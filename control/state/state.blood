@@ -98,6 +98,13 @@ pub struct State {
     pub errand: Option<control.state.Errand> = .None
     /// What to ask the model next. Empty calls off what it was asked before.
     pub ask_mind: Option<str> = .None
+    /// What to ask the model on this computer while ChatGPT thinks (`State.ask_first`), the request that is about, the screen it has
+    /// read for it, when it read along last, and what it said.
+    pub ask_quick: Option<str> = .None
+    quick_for: str = ""
+    quick_read: str = ""
+    quick_at: u64 = 0u64
+    quick_step: Option<control.mind.Step> = .None
     /// The last question it was really asked, for tests to keep.
     pub asked: str = ""
     /// The same for its eyes.
