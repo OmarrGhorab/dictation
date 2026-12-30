@@ -1,0 +1,146 @@
+/// The download section: one choice of computer, one button, and what happens next.
+namespace parts
+
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub struct PickerProps {
+    pub released: bool = false
+}
+
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub struct Picker {
+    pub released: bool = false
+    pub pick: Computer = .Windows
+}
+
+@derive(Copy, Eq, Show)
+pub enum PickerMsg {
+    Pick(Computer)
+}
+
+pub fn picker() -> web.App<Picker, PickerMsg, PickerProps> {
+    web.App.from("picker", open_picker, draw_picker, on_picker)
+}
+
+priv fn open_picker(move p: PickerProps) -> Picker {
+    Picker { released: p.released, pick: .Windows }
+}
+
+priv fn on_picker(mut s: Picker, move msg: PickerMsg, mut _c: web.Cmds<PickerMsg>) {
+    match msg {
+        .Pick(computer) => s.pick = computer,
+    }
+}
+
+/// The class names and ids here are what the style sheet and the 3D scene look for.
+priv fn draw_picker(s: Picker, mut v: web.View<PickerMsg>) {
+    let id = s.pick.id()
+    v.div(class: "get", id: "picker") { v =>
+        v.attr("data-pick", id)
+        v.h2 { v => v.text("Get me on your computer.") }
+        draw_systems(s, mut v)
+        v.div(class: "kind") { v =>
+            draw_chips(s, mut v)
+            v.p { v => v.text(s.pick.needs_text()) }
+        }
+        draw_download_button(s, mut v)
+        v.p(id: "dnote") { v => v.text(s.pick.note_text(s.released)) }
+    }
+    v.div(class: "spot") { v => draw_laptop(s.pick, mut v) }
+    v.el("ol", class: "next") { v =>
+        draw_step("Open the file", s.pick.open_text(), mut v)
+        draw_step("Pick your language", "It downloads once, about 35 MB, then works offline.", mut v)
+        draw_step("Hold two keys and talk", "Click into any app first. Your words land there.", mut v)
+    }
+}
+
+priv fn draw_systems(s: Picker, mut v: web.View<PickerMsg>) {
+    v.div(class: "os", id: "os", role: "group", label: "Your computer") { v =>
+        for c in [Computer.Windows, .MacSilicon, .Linux] {
+            let system = c.system()
+            let id = c.id()
+            v.el("button", key: id) { v =>
+                v.attr("type", "button")
+                v.attr("data-k", id)
+                v.aria(.Pressed(s.pick.system() == system))
+                v.on_click(.Pick(c))
+                system_icon(system, mut v)
+                v.text(system.name())
+            }
+        }
+    }
+}
+
+/// Browsers don't say which chip a Mac has, so that stays a question.
+priv fn draw_chips(s: Picker, mut v: web.View<PickerMsg>) {
+    v.div(class: "chip", id: "chip", role: "group", label: "Which Mac", hidden: s.pick.system() != .Mac) { v =>
+        for c in [Computer.MacSilicon, .MacIntel] {
+            let id = c.id()
+            v.el("button", key: id) { v =>
+                v.attr("type", "button")
+                v.attr("data-k", id)
+                v.aria(.Pressed(s.pick == c))
+                v.on_click(.Pick(c))
+                v.text(if c == .MacIntel { "Intel" } else { "Apple Silicon" })
+            }
+        }
+    }
+}
+
+priv fn draw_download_button(s: Picker, mut v: web.View<PickerMsg>) {
+    let href = if s.released { s.pick.url() } else { parts.REPO }
+    v.link(href, class: "btn", id: "dbtn") { v =>
+        v.text(if s.released { "Download for ${s.pick.system().name()}" } else { "Follow the release on GitHub" })
+    }
+}
+
+priv fn draw_step(title: str, body: str, mut v: web.View<PickerMsg>) {
+    v.li { v =>
+        v.el("b") { v => v.text(title) }
+        v.span { v => v.text(body) }
+    }
+}
+
+/// A drawing of the app at work. It changes with the chosen system, and says nothing a reader needs.
+priv fn draw_laptop(pick: Computer, mut v: web.View<PickerMsg>) {
+    let system = match pick.system() {
+        .Windows => "scr on-win",
+        .Mac => "scr on-mac",
+        .Linux => "scr on-linux",
+    }
+    v.div(class: "lap", id: "lap", decorative: true) { v =>
+        v.div(class: system, id: "scr") { v =>
+            v.div(class: "wipes") { _v => }
+            v.div(class: "menu") { v => bars(2, mut v) }
+            v.div(class: "note") { v =>
+                v.div(class: "tb") { v =>
+                    dots(3, mut v)
+                    v.el("b") { v => v.text("Notes") }
+                }
+                v.el("small") { v => v.text("Today") }
+                v.div(class: "field", id: "typed") { v => words("Hello from your new keyboard.", mut v) }
+            }
+            v.div(class: "pill", id: "pill") { v =>
+                dots(9, mut v)
+                v.el("b") { v => v.text("EN") }
+            }
+            v.div(class: "dock") { v => dots(5, mut v) }
+        }
+    }
+}
+
+priv fn dots<M: std.Storable>(n: u64, mut v: web.View<M>) {
+    for _i in 0..n { v.el("i") { _v => } }
+}
+
+priv fn bars<M: std.Storable>(n: u64, mut v: web.View<M>) {
+    for _i in 0..n { v.span { _v => } }
+}
+
+/// A line the character types: each word is its own element so it can fly in, followed by the caret.
+pub fn words<M: std.Storable>(line: str, mut v: web.View<M>) {
+    for word in line.split(" ") {
+        v.span { v => v.text(word.clone()) }
+        v.text(" ")
+    }
+    v.el("i", class: "caret") { _v => }
+}

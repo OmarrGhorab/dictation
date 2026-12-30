@@ -29,7 +29,7 @@ jobs:
       - name: Only components from the design
         run: blood run uilint.main
       - name: Shell scripts
-        run: shellcheck scripts/*.sh packaging/*/*.sh packaging/linux/AppRun
+        run: shellcheck scripts/*.sh site/scripts/*.sh packaging/*/*.sh packaging/linux/AppRun
 
   test:
     name: Test on ${{ matrix.name }}
@@ -48,6 +48,80 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: blood test
+
+  site:
+    name: Website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      # The same Blood commit as .github/actions/setup. The site needs none of the app's libraries.
+      - uses: anomalyco/blood/.github/actions/setup-blood@635fdfc3b31d20361847ba01d5da6d3fd8193937 # v0.0.27
+      - name: Install Clang, npm packages and a browser
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang-19 lld-19
+          sudo ln -sf /usr/bin/wasm-ld-19 /usr/local/bin/wasm-ld
+          echo "BLOOD_CC=clang-19" >> "$GITHUB_ENV"
+          npm ci
+          npx playwright install --with-deps chromium
+          blood pkg fetch
+      - run: blood check
+      - run: blood lint
+      - run: blood test
+      - run: npm run lint
+      - run: scripts/build.sh
+      - run: npm test -- --trace off
+      - name: Check that Cloudflare would take it
+        run: npx cf deploy dist --dry-run
+        env:
+          CF_SEND_TELEMETRY: "false"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: site
+          path: site/dist
+          if-no-files-found: error
+
+  publish-site:
+    name: Put the website online
+    needs: site
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: site
+          path: site/dist
+      - run: npm ci --ignore-scripts
+      - name: Deploy to Cloudflare
+        env:
+          CF_SEND_TELEMETRY: "false"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Not put online: the Cloudflare secrets are missing. See site/README.md."
+            exit 0
+          fi
+          npx cf deploy dist
 
   package:
     name: Package

@@ -1,0 +1,306 @@
+/// The app's window, with its five rooms working.
+namespace parts
+
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub enum Room {
+    @std.Default(default)
+    Home
+    Dictionary
+    Snippets
+    Languages
+    Settings
+}
+
+pub const ROOMS: [parts.Room; 5] = [.Home, .Dictionary, .Snippets, .Languages, .Settings]
+
+pub fn Room.name(r: Room) -> str {
+    match r {
+        .Home => "Home",
+        .Dictionary => "Dictionary",
+        .Snippets => "Snippets",
+        .Languages => "Languages",
+        .Settings => "Settings",
+    }
+}
+
+priv fn Room.class(r: Room) -> str {
+    match r {
+        .Home => "main",
+        .Dictionary => "main dict",
+        .Snippets => "main snip",
+        .Languages => "main lng",
+        .Settings => "main set",
+    }
+}
+
+/// The app keeps 32 names, and a name tag has room for 14 letters.
+pub const NAMES_MAX: u64 = 32u64
+pub const NAME_LETTERS_MAX: u64 = 14u64
+
+@derive(Eq, Show, web.Wire)
+pub struct Rooms {
+    pub room: Room
+    pub find: str
+    pub draft: str
+    pub names: Vec<str>
+    /// The last name taught, and how many there have been, so the scene notices the same name twice.
+    pub added: str
+    pub adds: u64
+    pub speak: str
+    pub toggles: Vec<bool>
+}
+
+pub enum RoomsMsg {
+    Go(Room)
+    Find(str)
+    Draft(str)
+    Teach
+    Speak(str)
+    Toggle(u64)
+}
+
+pub struct Said { pub at: str, pub text: str, pub app: str }
+pub struct Snippet { pub short: str, pub long: str }
+
+priv const SAID: [parts.Said; 5] = [
+    Said { at: "10:42", text: "Can we move the design review to Thursday and invite Priyanka too?", app: "Outlook" }
+    Said { at: "10:31", text: "Looks good to me. Ship it once the tests are green.", app: "Slack" }
+    Said { at: "9:58", text: "The export button does nothing when the file name has a slash in it.", app: "Linear" }
+    Said { at: "9:12", text: "Milk, eggs, coriander and the good olive oil.", app: "Notepad" }
+    Said { at: "8:47", text: "Running ten minutes late, start without me.", app: "WhatsApp" }
+]
+priv const SNIPPETS: [parts.Snippet; 4] = [
+    Snippet { short: "polite no", long: "Thanks for thinking of me. I can’t take this on right now, but I hope it goes well." }
+    Snippet { short: "my calendar link", long: "Pick any time that suits you: cal.example.com/half-hour" }
+    Snippet { short: "bug report", long: "What I did, what I expected, and what happened instead." }
+    Snippet { short: "office address", long: "Third floor, 18 Harbour Street. Ring the bell marked Kestrel." }
+]
+priv const NAMES: [str; 12] = ["Priyanka", "Kestrel", "Siobhan", "Oyelaran", "Figma", "Nguyen", "Ximena", "kubectl", "Wójcik", "Bjørn", "Okonkwo", "Zoë"]
+/// The languages this pretend computer already has.
+priv const DOWNLOADED: [str; 3] = ["English", "French", "German"]
+priv const TOGGLES: [(str, bool); 4] = [
+    ("Start with the computer", true)
+    ("Show words as I speak", true)
+    ("Keep what I said for 30 days", true)
+    ("Play sounds", false)
+]
+
+pub fn rooms() -> web.App<Rooms, RoomsMsg, ()> {
+    web.App.from("rooms", open_rooms, draw_rooms, on_rooms)
+}
+
+pub fn open_rooms(move _p: ()) -> Rooms {
+    let names: Vec<str> = []
+    for n in NAMES { names.push(n.clone()) }
+    let toggles: Vec<bool> = []
+    for t in TOGGLES { toggles.push(t.1) }
+    Rooms { room: .Home, find: "", draft: "", names, added: "", adds: 0u64, speak: "English", toggles }
+}
+
+pub fn on_rooms(mut s: Rooms, move msg: RoomsMsg, mut _c: web.Cmds<RoomsMsg>) {
+    match move msg {
+        .Go(room) => {
+            s.room = room
+            s.find = ""
+            s.draft = ""
+            s.added = ""
+        },
+        .Find(text) => s.find = move text,
+        .Draft(text) => s.draft = move text,
+        .Teach => teach(mut s),
+        .Speak(name) => s.speak = move name,
+        .Toggle(i) => {
+            if i < s.toggles.len() { s.toggles[i] = !s.toggles[i] }
+        },
+    }
+}
+
+/// Puts the drafted name first. A name it already knows moves up instead of appearing twice.
+priv fn teach(mut s: Rooms) {
+    let name = first_letters(s.draft.trim(), NAME_LETTERS_MAX)
+    s.draft = ""
+    if name.is_empty() { return }
+    let names: Vec<str> = [name.clone()]
+    for old in s.names {
+        if old != name && names.len() < NAMES_MAX { names.push(old.clone()) }
+    }
+    s.names = move names
+    s.added = move name
+    s.adds += 1u64
+}
+
+priv fn first_letters(text: str, n: u64) -> str {
+    let out = ""
+    let count: u64 = 0u64
+    let at: u64 = 0u64
+    while at < text.len() && count < n {
+        let c = std.text.decode_char(text, at)
+        out.push(text[at..(at + c.len)])
+        at += c.len
+        count += 1u64
+    }
+    out
+}
+
+/// `data-room`, `data-speak` and `data-added` tell the 3D scene what just happened.
+priv fn draw_rooms(s: Rooms, mut v: web.View<RoomsMsg>) {
+    v.div(class: "side", role: "group", label: "Rooms") { v =>
+        for r in parts.ROOMS {
+            let name = r.name()
+            v.el("button", key: name) { v =>
+                v.attr("type", "button")
+                v.aria(.Pressed(r == s.room))
+                v.on_click(.Go(r))
+                v.text(name)
+            }
+        }
+    }
+    v.div(class: s.room.class(), id: "main") { v =>
+        v.attr("data-room", s.room.name())
+        v.attr("data-speak", s.speak)
+        v.attr("data-added", if s.added.is_empty() { "" } else { "${s.adds} ${s.added}" })
+        match s.room {
+            .Home => draw_home(s, mut v),
+            .Dictionary => draw_dictionary(s, mut v),
+            .Snippets => draw_snippets(mut v),
+            .Languages => draw_languages(s, mut v),
+            .Settings => draw_settings(s, mut v),
+        }
+    }
+}
+
+/// The key gives every room, and every language it speaks, a headline of its own: the scene splits it into letters.
+priv fn headline(key: str, first: str, second: str, mut v: web.View<RoomsMsg>) {
+    v.h3(key: key) { v =>
+        v.text(first)
+        if !second.is_empty() {
+            v.leaf("br")
+            v.text(second)
+        }
+    }
+}
+
+priv fn draw_home(s: Rooms, mut v: web.View<RoomsMsg>) {
+    headline("home", "What shall", "we write?", mut v)
+    v.div(key: "home-keys", class: "ctl") { v =>
+        v.el("b", class: "kb") { v => v.text("Ctrl") }
+        v.el("b", class: "kb") { v => v.text("Win") }
+        v.span { v => v.text("Hold, talk, let go.") }
+    }
+    v.div(key: "home-spot", class: "spot") { _v => }
+    v.div(key: "home-panel", class: "panel") { v =>
+        v.header { v =>
+            v.text("What you said")
+            v.el("input", key: "find", id: "find", label: "Search what you said") { v =>
+                v.attr("placeholder", "Search what you said")
+                v.value(s.find)
+                v.on(web.INPUT) { ev => if ev.composing { .None } else { .Some(.Find(ev.value.clone())) } }
+            }
+        }
+        let want = std.text.ascii_lower_str(s.find.trim())
+        let shown: u64 = 0u64
+        for line in SAID {
+            if !std.text.ascii_lower_str("${line.at} ${line.text} ${line.app}").contains(want) { continue }
+            shown += 1u64
+            v.div(key: line.at, class: "said") { v =>
+                v.el("time") { v => v.text(line.at) }
+                v.span { v => v.text(line.text) }
+                v.el("small") { v => v.text(line.app) }
+            }
+        }
+        if shown == 0u64 { v.p(key: "none", class: "none") { v => v.text("You haven’t said that yet.") } }
+    }
+}
+
+priv fn draw_dictionary(s: Rooms, mut v: web.View<RoomsMsg>) {
+    headline("dictionary", "Names", "I know.", mut v)
+    v.form("teach", "#app", { move _f => .Teach }) { v =>
+        v.class("ctl")
+        v.el("input", key: "nm", id: "nm", label: "Teach me a name") { v =>
+            v.attr("maxlength", "${NAME_LETTERS_MAX}")
+            v.attr("placeholder", "Teach me a name")
+            v.attr("autocomplete", "off")
+            v.value(s.draft)
+            v.on(web.INPUT) { ev => if ev.composing { .None } else { .Some(.Draft(ev.value.clone())) } }
+        }
+        v.submit("Add", class: "btn dark")
+    }
+    v.div(key: "dictionary-spot", class: "spot") { _v => }
+    v.div(key: "dictionary-panel", class: "panel") { v =>
+        v.header { v => v.text("Your names") }
+        v.div(class: "chips") { v =>
+            for name in s.names {
+                v.span(key: name, class: if name == s.added { "new" } else { "" }) { v => v.text(name) }
+            }
+        }
+    }
+}
+
+priv fn draw_snippets(mut v: web.View<RoomsMsg>) {
+    headline("snippets", "Say a little.", "I’ll write a lot.", mut v)
+    v.div(key: "snippets-hint", class: "ctl needs3d") { v => v.text("Click one to hear how it goes.") }
+    v.div(key: "snippets-spot", class: "spot") { _v => }
+    v.div(key: "snippets-panel", class: "panel") { v =>
+        for s in SNIPPETS {
+            v.el("button", key: s.short) { v =>
+                v.attr("type", "button")
+                v.el("b") { v => v.text("“${s.short}”") }
+                v.span(class: "t") { v => v.text(s.long) }
+            }
+        }
+    }
+}
+
+priv fn draw_languages(s: Rooms, mut v: web.View<RoomsMsg>) {
+    headline("speak-${s.speak}", "I speak", "${s.speak}.", mut v)
+    v.div(key: "languages-hint", class: "ctl") { v => v.text("Languages stay on this computer.") }
+    v.div(key: "languages-spot", class: "spot") { _v => }
+    v.div(key: "languages-panel", class: "panel") { v =>
+        v.header { v => v.text("On this computer") }
+        for name in DOWNLOADED {
+            let on = s.speak == name
+            v.el("button", key: name, class: "ln") { v =>
+                v.attr("type", "button")
+                v.aria(.Pressed(on))
+                v.on_click(.Speak(name.clone()))
+                if language_named(name) is .Some(i) { flag(parts.LANGUAGES[i].flag, mut v) }
+                v.text(name)
+                v.el("small") { v => v.text(if on { "Speaking now" } else { "Switch" }) }
+            }
+        }
+        v.el("button", key: "more", class: "more") { v =>
+            v.attr("type", "button")
+            v.attr("commandfor", "dlg")
+            v.attr("command", "show-modal")
+            v.text("See all ${parts.LANGUAGES.len()} languages")
+        }
+    }
+}
+
+priv fn draw_settings(s: Rooms, mut v: web.View<RoomsMsg>) {
+    headline("settings", "Set me up.", "", mut v)
+    v.div(key: "settings-spot", class: "spot") { _v => }
+    v.div(key: "settings-panel", class: "panel") { v =>
+        v.header { v => v.text("Keys") }
+        keys_row("Hold to talk", ["Ctrl", "Win"], mut v)
+        keys_row("Talk hands-free", ["Ctrl", "Win", "Space"], mut v)
+        keys_row("Paste the last one", ["Alt", "Shift", "Z"], mut v)
+        keys_row("Switch language", ["Alt", "Shift", "L"], mut v)
+        for i in 0..s.toggles.len() {
+            v.el("button", key: TOGGLES[i].0, class: "tg") { v =>
+                v.attr("type", "button")
+                v.aria(.Pressed(s.toggles[i]))
+                v.on_click(.Toggle(i))
+                v.span { v => v.text(TOGGLES[i].0) }
+                v.el("i") { _v => }
+            }
+        }
+    }
+}
+
+priv fn keys_row(what: str, keys: [str], mut v: web.View<RoomsMsg>) {
+    v.div(class: "kr") { v =>
+        v.span { v => v.text(what) }
+        for k in keys { v.el("kbd") { v => v.text(k) } }
+    }
+}

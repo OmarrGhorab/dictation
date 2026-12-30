@@ -1,0 +1,14 @@
+/// The things to change: the name, the links, and whether there is something to download yet.
+namespace parts
+
+/// Every mention of the app on the page follows this.
+pub const NAME: str = "Dictation"
+pub const REPO: str = "https://github.com/OmarrGhorab/dictation"
+/// Turn on after the first release. Until then the buttons lead to the project instead of to missing files.
+pub const RELEASED: bool = false
+/// The site's address, such as `https://example.com`. Empty leaves out what needs one: the sitemap and canonical links.
+pub const ORIGIN: str = ""
+/// Set to `/folder` if the site doesn't live at the top of its address.
+pub const BASE: str = ""
+
+pub fn asset(path: str) -> str { "${parts.BASE}${path}" }
