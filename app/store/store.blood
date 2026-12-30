@@ -66,6 +66,9 @@ pub struct Settings {
 @derive(std.Json, Eq, Show)
 pub struct History { pub said: Vec<dictation.store.Said> = [] }
 
+@derive(std.Json)
+pub struct Learned { pub all: Vec<control.mind.Learned> = [] }
+
 /// How long what was said is kept.
 pub const KEEP_SECONDS: i64 = 2592000i64
 /// How many names the speech model can listen for at once.
@@ -102,6 +105,15 @@ pub fn save(folder: str, s: dictation.store.Settings) -> bool needs { std.sys.Fs
 
 pub fn save_history(folder: str, h: dictation.store.History) -> bool needs { std.sys.Fs } {
     dictation.store.write("$folder/history.json", std.json.encode(h))
+}
+
+/// How requests to voice control were done that worked. An empty list is written too, so that nothing stays behind.
+pub fn load_learned(folder: str) -> dictation.store.Learned needs { std.sys.Fs } {
+    std.json.decode<dictation.store.Learned>(dictation.store.read("$folder/learned.json")) ?? dictation.store.Learned {}
+}
+
+pub fn save_learned(folder: str, all: Vec<control.mind.Learned>) -> bool needs { std.sys.Fs } {
+    dictation.store.write("$folder/learned.json", std.json.encode(dictation.store.Learned { all: all.clone() }))
 }
 
 pub fn sound_path(folder: str, at: i64) -> str { "$folder/sounds/$at.wav" }

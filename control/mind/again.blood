@@ -1,0 +1,71 @@
+/// What worked once is done the same way the next time, without asking a model. Only the way is remembered, as lines with the names
+/// of what was pressed. Every name is looked for on the screen again, and when one isn't there the model goes on from that point.
+namespace control.mind
+
+/// `words`: what the request is known by. `app`: the program that has to be in front, when the way begins in it.
+@derive(std.Json, Eq, Show)
+pub struct Learned { pub words: str, pub goal: str = "", pub app: str = "", pub lines: Vec<str> = [] }
+
+/// With one of these a request means something else each time, depending on what is on the screen, what day it is, or what was said.
+const DEPENDS: [str; 71] = [
+    "this", "that", "these", "those", "here", "there", "he", "him", "his", "she", "her", "they", "them", "their", "first", "second", "third", "fourth", "fifth", "last", "latest", "newest", "oldest", "next", "previous", "other", "another", "same", "best",
+    "cheaper", "cheapest", "today", "tomorrow", "yesterday", "tonight", "what", "whats", "which", "who", "why", "how", "when", "instead", "again",
+    "ده", "دي", "دا", "هذا", "هذه", "ذلك", "هنا", "هناك", "الاول", "الاولي", "التاني", "الثاني", "التالت", "الثالث", "الاخير", "اخر", "احدث", "ارخص", "تاني", "نفس", "النهارده", "اليوم", "بكره", "غدا", "ايه", "مين", "كام",
+]
+
+/// Kinds with a name of their own. The name of a link, a row or a message is what somebody wrote, and another one next time.
+const LASTING: [str; 8] = ["button", "tab", "menu item", "edit", "combobox", "checkbox", "option", "slider"]
+
+/// The words without what changes nothing. Empty for a request that may mean something else the next time.
+pub fn known_by(words: str) -> str {
+    if control.mind.says(words, control.mind.DEPENDS) || words.len() > 300u64 { return "" }
+    control.words.core(control.words.bare_request(words))
+}
+
+/// The program a window belongs to: "Inbox - Mail" is "Mail".
+fn app_of(title: str) -> str {
+    let parts = title.replace(" — ", " - ").split(" - ")
+    parts[parts.len() - 1u64].trim().clone()
+}
+
+/// A step that was done, as a line to do it by the next time. None when it was about something that won't be there again.
+fn line_of(step: control.mind.Step, s: control.mind.Sight) -> Option<control.mind.Line> {
+    let line = match step {
+        .Press { n } | .Fill { n, .. } => {
+            let t = if s.thing(n) is .Some(t) { t } else { return .None }
+            let lasts = false
+            for kind in control.mind.LASTING { if t.kind == kind { lasts = true } }
+            if !lasts || t.name.contains("\"") { return .None }
+            let one = if step is .Fill { text, .. } { "fill \"${t.name}\" \"${text.replace("\n", "\\n")}\"" } else { "click \"${t.name}\"" }
+            // It has to lead to the same thing, on this screen at least.
+            if control.mind.came_true(one, s) != .Some(step.clone()) { return .None }
+            "then $one"
+        }
+        .Write { text } => "write \"${text.replace("\n", "\\n")}\""
+        .Keys { keys } => "key $keys"
+        .Open { name } => "open \"$name\""
+        .Web { address } => "web \"$address\""
+        .Search { site, words } => "search \"$site\" \"$words\""
+        .Scroll { n } => "scroll ${match n { -1i32 => "up", -2i32 => "top", 2i32 => "bottom", _ => "down" }}"
+        _ => return .None
+    }
+    // More quotation marks than the line needs would be read as something else.
+    let marks = 0u64
+    for i in 0u64..line.len() { if line.byte(i) == '"' { marks += 1u64 } }
+    if marks > 4u64 || marks % 2u64 == 1u64 { return .None }
+    .Some(control.mind.Line { text: line })
+}
+struct Line { text: str }
+
+/// Whether this line brings its own place along, and the way can begin with it anywhere.
+fn goes_somewhere(line: str) -> bool { line.starts_with("open ") || line.starts_with("web ") || line.starts_with("search ") }
+
+/// Whether the way can begin on this screen.
+fn Learned.fits(l: control.mind.Learned, s: control.mind.Sight) -> bool { !l.lines.is_empty() && (control.mind.goes_somewhere(l.lines[0u64]) || (!l.app.is_empty() && l.app == control.mind.app_of(s.title))) }
+
+/// The steps to do it again. What sends, buys or deletes asks first, as always.
+fn Learned.thought(l: control.mind.Learned, s: control.mind.Sight) -> control.mind.Thought {
+    let steps: Vec<control.mind.Step> = []
+    for line in l.lines { if control.mind.step(line, s) is .Some(one) { steps.push(one) } }
+    control.mind.guard(control.mind.Thought { goal: l.goal.clone(), steps }, s)
+}

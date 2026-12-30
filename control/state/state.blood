@@ -101,6 +101,9 @@ pub struct State {
     pub shows: bool = false
     /// What is being said is about what can be seen, and it is asked about as soon as there is a picture.
     sees_first: str = ""
+    /// How requests were done that worked, and whether that changed since it was written down.
+    pub learned: Vec<control.mind.Learned> = []
+    pub learned_new: bool = false
     /// What becomes of what was found in pictures.
     pub learn: Option<control.platform.Learn> = .None
     /// The computer has looked at the screen, and what it saw has to be fetched.
@@ -352,6 +355,8 @@ fn State.judge(mut s: control.state.State, text: str) {
     s.starts_so = s.surely() && !s.judged.is_empty() && control.words.after(words, s.judged) is .Some(_)
     s.judged = words
     s.heard = text.clone()
+    // It was for the computer the last time, too.
+    if s.again(text) is .Some(_) { s.meant = .Some(true); return }
     // Without a model only what is certain gets here.
     s.meant = if s.tells_whom() { .None } else { .Some(true) }
     // The model on this computer is asked when it is there, so that talk that isn't meant for the computer stays here.

@@ -290,7 +290,7 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
 
         .Autostart => { s.settings.autostart = !s.settings.autostart; s.job(.Autostart); s.setting() }
         .Live => { s.settings.live = !s.settings.live; s.setting() }
-        .Keep => { s.settings.keep = !s.settings.keep; s.setting() }
+        .Keep => { s.settings.keep = !s.settings.keep; if !s.settings.keep { s.control.learned = []; s.control.learned_new = true }; s.setting() }
         .Sounds => { s.settings.sounds = !s.settings.sounds; s.setting() }
         .Dark => { s.settings.dark = !s.settings.dark; s.setting() }
         .Talk { press } => s.talk(press)

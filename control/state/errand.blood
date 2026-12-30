@@ -39,6 +39,11 @@ pub struct Errand {
     blind: bool = false
     /// What it wants pointed out in the picture.
     what: str = ""
+    /// What was done, as lines to do it by the next time, and the program it began in. `cut`: the rest was about something that
+    /// won't be there again.
+    lines: Vec<str> = []
+    app: str = ""
+    cut: bool = false
     /// What it asks before it goes on.
     pub ask: str = ""
     asked: u64 = 0u64
@@ -63,12 +68,14 @@ fn State.wish(mut s: control.state.State, words: str, done: Vec<str>) {
     // "No, the other one": what was taken for the brush isn't the brush.
     let soon = if s.ended_at is .Some(at) { s.ms - at < control.state.READ_ON_MS } else { false }
     s.learn = .Some(if soon && control.mind.wrong(words) { .Wrong } else { .Begin })
+    s.unlearn(words)
     s.add(.Wish { words: words.clone() }, .Waiting, "Thinking")
     let e = control.state.Errand { number: s.last_number, words: words.clone(), done: done.clone(), began: s.ms }
     if done.is_empty() {
         if control.mind.direct(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting }
         // What is asked for by its name on the screen needs no model, when that name is there once.
         if e.phase == .Looking && s.sight_known() { if s.by_name(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting; e.looks = 1u64 } }
+        if e.phase == .Looking { if s.again(words) is .Some(l) { let t = l.thought(s.sight); e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting; s.trail.push("0 ms | done before: ${std.text.join(l.lines, ", ")}") } }
     }
     let fresh = done.is_empty() && e.phase == .Looking
     s.errand = .Some(e)
@@ -83,7 +90,7 @@ fn State.think_ahead(mut s: control.state.State, text: str) {
     // What nobody pressed a key for only leaves this computer once it is known to be for the computer.
     if far && !s.surely() { return }
     if !known || !s.thinks() || s.errand is .Some(_) || !s.early.is_empty() || control.words.plain(text).split(" ").len() < 3u64 { return }
-    if control.words.plain(text) == control.words.plain(s.guess) || s.certain(s.book.read(text, true), text) || control.mind.direct(text) is .Some(_) || s.by_name(text) is .Some(_) { return }
+    if control.words.plain(text) == control.words.plain(s.guess) || s.certain(s.book.read(text, true), text) || control.mind.direct(text) is .Some(_) || s.by_name(text) is .Some(_) || s.again(text) is .Some(_) { return }
     // The picture comes first when the words are about what can be seen. Taking it is a matter of a moment.
     if s.worth_showing(text) && !s.picture_new() { if s.eyes == .Shut || s.eyes == .Open { s.eyes = .Wanted }; s.sees_first = text.clone(); return }
     s.put(text, [])
@@ -327,6 +334,9 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
             // The look from when the person began to speak will do, when nothing happened since.
             if e.looks == 0u64 && s.sight_known() {
                 e.looks = 1u64
+                let known: Option<control.mind.Thought> = if e.hopes { e.foreseen(s.sight) } else { .None }
+                e.hopes = false
+                if known is .Some(t) { e.steps = t.steps.clone(); e.at = 0u64; e.phase = .Acting; s.errand = .Some(move e); return s.errand_next() }
                 e.phase = .Thinking
                 s.errand = .Some(move e)
                 s.put_errand()
@@ -387,6 +397,7 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
             .Done => {
                 let plan = e.goal.clone()
                 s.learn = .Some(.Right)
+                s.remember(e)
                 s.errand = .Some(move e)
                 s.end(number, true, "Done")
                 if s.entry(number) is .Some(i) { s.list[i].plan = move plan }
@@ -450,6 +461,7 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
             let line = if answer == .Done { did } else { "$did, which didn’t work" }
             s.trail.push("${s.ms - e.began} ms | $line")
             e.done.push(line)
+            if answer == .Done { let step = e.steps[e.at - 1u64].clone(); e.keep(step, s.sight) }
         }
         if answer != .Done {
             e.slips += 1u64
