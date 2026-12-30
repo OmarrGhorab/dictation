@@ -1,0 +1,20 @@
+namespace dictation
+
+@derive(Copy, Eq) pub enum Msg { Quit }
+@derive(Copy) pub struct State {}
+
+pub fn draw(_s: State, mut v: ui.View<Msg>) {
+    dictation.screens.home(mut v)
+    v.key(ui.KeyIn.Char { ch: 'q' }, ui.Mods { cmd: true }, .Quit)
+}
+
+pub fn on(mut _s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg {
+        .Quit => cmds.quit()
+    }
+    move cmds
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } { ui.run("Dictation", 960.0, 640.0, State {}, draw, on) }
+}

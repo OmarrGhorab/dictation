@@ -1,0 +1,11 @@
+namespace dictation
+
+test "the home screen shows its title" {
+    let scene = ui.Scene.open<Msg>(64, 960.0, 640.0)
+    let shell = ui.Window.headless(.Light)
+    let _ = scene.step_with(State {}, mut shell, ui.OutlineText {}, draw)
+    let title = ui.key("home").child("title")
+    let .Some(rect) = scene.rect_of(title) else { assert false; return }
+    assert rect.w > 0.0
+    assert rect.h > 0.0
+}

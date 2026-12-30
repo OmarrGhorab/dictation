@@ -1,0 +1,8 @@
+/// The first screen people see.
+namespace dictation.screens
+
+pub fn home<Msg>(mut v: ui.View<Msg>) {
+    v.col("home", ui.Box { h: .Fill, pad: ui.Insets.all(28.0) }) { mut v =>
+        dictation.kit.title(mut v, "title", "Dictation")
+    }
+}
