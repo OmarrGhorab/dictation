@@ -436,13 +436,19 @@ pub fn Reading.sure(r: control.words.Reading, text: str) -> bool {
     for step in r.steps {
         match step.goal {
             .Refused { .. } | .Result { .. } => return false
-            .Search { words, .. } => if words.split(" ").len() > 6u64 { return false }
+            .Search { site, words, .. } => if words.split(" ").len() > 6u64 || (site == .Here && control.words.elsewhere(words)) { return false }
             _ => {}
         }
         // A short command that was misheard is still a command. In a longer sentence a likeness is chance.
         if !step.exact && control.words.plain(text).split(" ").len() > 3u64 { return false }
     }
     true
+}
+
+/// Whether the words of a search say where to look, which only the model can sort out: "tree houses on this site".
+fn elsewhere(words: str) -> bool {
+    if words.contains(" on ") || words.contains(" in ") { return true }
+    control.words.before(words, "here") is .Some(_)
 }
 
 /// Whether the last step so far ends in free words, which may go on.

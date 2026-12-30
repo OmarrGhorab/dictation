@@ -24,8 +24,12 @@ pub struct Errand {
     at: u64 = 0u64
     /// What was done, in the words the model gets to read.
     done: Vec<str> = []
+    /// What it wanted to do last, and the screen it wanted that for.
+    plan: str = ""
+    saw: str = ""
     looks: u64 = 0u64
     slips: u64 = 0u64
+    stuck: bool = false
     /// The person said yes, which is good for one step.
     allowed: bool = false
     /// What it asks before it goes on.
@@ -82,6 +86,7 @@ pub fn State.agree(mut s: control.state.State, yes: bool) {
 /// Takes in what is on the screen, and says what to ask the model.
 pub fn State.see(mut s: control.state.State, text: str) {
     s.sight = control.mind.sight(text)
+    s.saw = text.clone()
     if s.errand is .Some(e) { s.trail.push("${s.ms - e.began} ms | saw ${s.sight.things.len()} things in “${s.sight.title}”") }
     s.seen_at = s.ms
     s.look_at = false
@@ -108,6 +113,14 @@ pub fn State.think(mut s: control.state.State, body: Option<str>) {
             s.trail.push("${s.ms - e.began} ms | goal: ${e.goal} | ${std.text.join(plan, ", ")}")
             e.at = 0u64
             e.phase = .Acting
+            // The same again on the same screen leads nowhere. It is told so once.
+            let again = std.text.join(plan, ", ")
+            if e.steps.contains(.Look) && again == e.plan && s.saw == e.saw {
+                if e.stuck { s.errand = .Some(move e); s.end(number, false, "I got stuck there"); return }
+                e.stuck = true
+                e.done.push("That changed nothing. Do something else, or end with done if it is finished, or with say.")
+                e.steps = [.Look]
+            } else { e.plan = move again; e.saw = s.saw.clone() }
             if s.entry(number) is .Some(i) { s.list[i].note = if e.goal.is_empty() { "Working on it" } else { e.goal.clone() } }
             s.errand = .Some(move e)
         } else { s.errand = .Some(move e); s.end(number, false, "I couldn’t work that out") }

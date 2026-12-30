@@ -132,3 +132,9 @@ test "while somebody still talks only certain commands count" {
     assert control.words.said(b.read("Volume", false)) == ""
     assert control.words.said(b.read("Open crown", false)) == ""
 }
+
+test "a search that says where is for the model" {
+    let b = control.words.sample()
+    for heard in ["look for tree houses on this site", "find red pandas on wikipedia", "search for shoes here"] { assert !b.read(heard, true).sure(heard) }
+    for heard in ["search for red pandas", "search for cats on google", "find piano music on youtube"] { assert b.read(heard, true).sure(heard) }
+}

@@ -63,6 +63,7 @@ pub struct State {
     pub look_at: bool = false
     /// What the last look saw, when that was, and whether nothing was done since.
     sight: control.mind.Sight = control.mind.Sight {}
+    saw: str = ""
     seen_at: u64 = 0u64
     untouched: bool = false
     /// What was thought and done for the last request, for tests to show.

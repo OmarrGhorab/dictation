@@ -170,3 +170,21 @@ test "without the model it says what it doesn't know" {
     assert s.does() == "nothing"
     assert s.list[0].stage == .Failed
 }
+
+test "the same again on the same screen is no use" {
+    let s = control.state.thinking()
+    s.ask("fix my headphones please now")
+    assert s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Fix it\"\nclick 1\nlook"))
+    assert s.does() == "Press 1 memes"
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    assert s.looks(control.state.CHAT)
+    // It isn't done a second time, only thought about once more.
+    s.think(control.state.says("goal \"Fix it\"\nclick 1\nlook"))
+    assert s.does() == "nothing"
+    assert s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Fix it\"\nclick 1\nlook"))
+    assert !s.busy()
+    assert s.note() == "I got stuck there"
+}
