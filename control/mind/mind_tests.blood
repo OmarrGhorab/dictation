@@ -185,7 +185,7 @@ test "buttons and fields in Arabic need a yes too" {
 
 test "the question whom words are for is short and has its own place" {
     let q = control.mind.meant("say \"hi\" to Sara")
-    assert q.contains("\"id_slot\":1") && q.contains("say 'hi' to Sara") && q.contains("n_predict\":4")
+    assert q.contains("\"id_slot\":1") && q.contains("say 'hi' to Sara") && q.contains("n_predict\":1")
     assert control.mind.is_meant("{\"content\":\"computer\"}") && !control.mind.is_meant("{\"content\":\"people\"}") && !control.mind.is_meant("?")
 }
 

@@ -173,10 +173,10 @@ pub fn State.redirect(mut s: control.state.State, text: str) -> bool {
 fn State.think_ahead(mut s: control.state.State, text: str) {
     let far = s.asks_far()
     let known = s.untouched && !s.look_at && s.now is .None && (far || s.read == s.saw) && !s.saw.is_empty()
-    // What nobody pressed a key for only leaves this computer once it is known to be for the computer.
-    if far && !s.surely() { return }
     if !known || !s.thinks() || s.errand is .Some(_) || !s.early.is_empty() || control.words.plain(text).split(" ").len() < 3u64 { return }
     if control.words.plain(text) == control.words.plain(s.guess) || s.certain(s.book.read(text, true), text) || control.mind.direct(text) is .Some(_) || s.by_name(text) is .Some(_) || s.again(text) is .Some(_) { return }
+    // What nobody pressed a key for only leaves this computer once it is known to be for the computer.
+    if far && !s.surely() { s.first_early(text); return }
     // The picture comes first when the words are about what can be seen. Taking it is a matter of a moment.
     if s.worth_showing(text) && !s.picture_new() { if s.eyes == .Shut || s.eyes == .Open { s.eyes = .Wanted }; s.sees_first = text.clone(); return }
     s.put(text, [])
@@ -341,6 +341,7 @@ fn State.put_errand(mut s: control.state.State) {
         s.goes_on = next && s.went_far
         s.thinks_first = s.went_badly()
         if s.errand.take() is .Some(e) { e.wants = false; if s.shows { s.trail.push("${s.ms - e.began} ms | asked with a picture of the screen") }; s.errand = .Some(move e) }
+        s.begin_quickly() // it may be known already
     }
 }
 

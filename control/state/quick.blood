@@ -16,12 +16,12 @@ pub fn State.hands_mind(mut s: control.state.State) { s.rules = match s.rules { 
 pub fn State.breaks_off(mut s: control.state.State) {
     if s.rules == .Reading { s.rules = .Unread }
     s.then_all = .None
-    if s.ask_quick is .None { s.quick_for = "" }
+    if s.ask_quick is .None { s.forget_first() }
 }
 
 /// Keeps the question for all of it until the model on this computer has said what comes first. False when it isn't asked for that.
 pub fn State.waits_for_first(mut s: control.state.State, all: str) -> bool {
-    if s.ask_quick is .None || s.quick_for.is_empty() || all.is_empty() { return false }
+    if s.quick_for.is_empty() || all.is_empty() { return false }
     s.then_all = .Some(all.clone())
     true
 }
@@ -33,17 +33,33 @@ fn State.has_read(mut s: control.state.State, body: Option<str>) {
     if body is .Some(b) { if control.mind.only_watched(b) { s.rules = .Read } }
 }
 
+fn State.forget_first(mut s: control.state.State) { s.quick_for = ""; s.quick_step = .None; s.first_of = "" }
+
 /// Asks for the first step of what is being asked. In the middle of a request only when it is known that something is left to do.
 fn State.ask_first(mut s: control.state.State, words: str, done: [str]) {
-    s.quick_for = ""
-    s.quick_step = .None
     // What is about how things look can't be told from a list of names.
     let more = done.is_empty() || (if s.errand is .Some(e) { e.more } else { false })
-    if s.mind != .Ready || !more || s.shows || s.saw.is_empty() || words.contains("\n") || control.mind.is_question(words) { return }
+    if s.mind != .Ready || !more || s.shows || s.saw.is_empty() || words.contains("\n") || control.mind.is_question(words) { s.forget_first(); return }
+    // It was asked while nobody knew yet whom the words were meant for.
+    if done.is_empty() && !s.first_of.is_empty() && s.first_of == control.words.plain(words) && s.first_saw == s.saw { return }
+    s.forget_first()
     s.quick_for = words.clone()
     s.quick_read = s.saw.clone()
     s.quick_sight = s.sight.clone()
     s.ask_quick = .Some(control.mind.first(s.sight, words, done, s.eyes != .None, false))
+}
+
+/// Asks for the first step at the same moment as whom the words are meant for. Both stay on this computer, and nothing is done
+/// before that is known.
+fn State.first_early(mut s: control.state.State, text: str) {
+    if s.errand is .Some(_) || s.worth_showing(text) { return }
+    let words = control.words.plain(text)
+    if words == s.first_of && s.first_saw == s.saw { return }
+    let shows = s.shows
+    s.shows = false
+    s.ask_first(text, [])
+    s.shows = shows
+    if !s.quick_for.is_empty() { s.first_of = words; s.first_saw = s.saw.clone() }
 }
 
 /// So many steps are done before ChatGPT says anything, at most.
@@ -53,6 +69,7 @@ const LED: u64 = 4u64
 fn State.ask_next(mut s: control.state.State) {
     if s.errand is .Some(e) {
         if !e.quick || e.at < e.steps.len() || e.led.len() >= control.state.LED || s.mind != .Ready || !s.went_far { return }
+        s.first_of = ""
         s.quick_for = e.words.clone()
         s.quick_read = s.saw.clone()
         s.quick_sight = s.sight.clone()
