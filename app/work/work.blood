@@ -65,7 +65,7 @@ pub fn wake(mut w: dictation.work.Work, mut s: dictation.state.State) needs { di
     s.controls = control.works()
     if s.controls {
         s.control.book = control.words.book([])
-        s.has_mind = dictation.work.there("${w.mind_folder()}/model.gguf")
+        s.has_mind = dictation.work.there("${w.mind_folder()}/model.gguf") && dictation.work.there("${w.mind_folder()}/eyes.gguf")
         s.mind_bytes = control.platform.Computer.got(std.bytes.of_str(w.mind_folder()))
         w.switch_control(mut s)
     }
@@ -177,7 +177,9 @@ fn Work.switch_control(w: dictation.work.Work, mut s: dictation.state.State) nee
     if !s.controls { return }
     if !s.settings.control { control.rest_mind(mut s.control); return }
     let _ = control.platform.Computer.start()
-    if s.control.mind == .Missing { s.has_mind = control.wake_mind(mut s.control, w.mind_folder()) }
+    // It came without its eyes at first, and now they are there.
+    if s.has_mind && s.control.mind == .Ready && s.control.eyes == .None { control.rest_mind(mut s.control) }
+    if s.control.mind == .Missing && !control.wake_mind(mut s.control, w.mind_folder()) { s.has_mind = false }
 }
 
 /// Moves voice control on. True when there is something new to show.

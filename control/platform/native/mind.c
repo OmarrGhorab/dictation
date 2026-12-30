@@ -27,18 +27,27 @@ typedef int Socket;
 #define SD_BOTH SHUT_RDWR
 #endif
 
-enum { START_S = 120 };
+enum { START_S = 120, ROOM = 8192 /* tokens a line can hold */ };
+
+// Questions about the screen's list, and questions about a picture. Each has a thread and a place in the server of its own, so
+// that what one of them has read already isn't lost to the other.
+typedef struct {
+    Thread thread;
+    bool running;
+    char *body, *answer; // the next question, and the last answer
+    size_t body_size, answer_size;
+    uint32_t number, asked; // the question that waits, and the one being answered
+    Socket talking;
+    int32_t well, badly; // what to tell about an answer
+} Line;
 
 static Lock g_lock;
 static Cond g_wake;
-static Thread g_thread;
-static bool g_made, g_running, g_quit;
-static char g_server[1024], g_model[1024], g_key[33];
+static bool g_made, g_quit, g_up, g_eyes;
+static char g_server[1024], g_model[1024], g_eye_file[1100], g_key[33];
 static uint16_t g_port;
-static char *g_body, *g_thought; // the next question, and the last answer
-static size_t g_body_size, g_thought_size;
-static uint32_t g_number, g_asked; // the question that waits, and the one being answered
-static Socket g_talking = NO_SOCKET;
+static Line g_text = { .talking = NO_SOCKET, .well = CTL_MIND_THOUGHT, .badly = CTL_MIND_FAILED };
+static Line g_picture = { .talking = NO_SOCKET, .well = CTL_MIND_POINTED, .badly = CTL_MIND_BLIND };
 
 #ifdef _WIN32
 static HANDLE g_process, g_family;
@@ -51,9 +60,10 @@ static void end_server(void) {
 }
 
 static bool begin_server(void) {
-    static wchar_t line[4096], server[1024], model[1024], folder[1024];
+    static wchar_t line[5120], server[1024], model[1024], eyes[1100], folder[1024];
     MultiByteToWideChar(CP_UTF8, 0, g_server, -1, server, 1024);
     MultiByteToWideChar(CP_UTF8, 0, g_model, -1, model, 1024);
+    MultiByteToWideChar(CP_UTF8, 0, g_eye_file, -1, eyes, 1100);
     for (wchar_t *c = server; *c; c++) if (*c == L'/') *c = L'\\';
     wcscpy_s(folder, 1024, server);
     wchar_t *slash = wcsrchr(folder, L'\\');
@@ -62,7 +72,9 @@ static bool begin_server(void) {
     wchar_t key[33];
     MultiByteToWideChar(CP_UTF8, 0, g_key, -1, key, 33);
     SetEnvironmentVariableW(L"LLAMA_API_KEY", key);
-    swprintf_s(line, 4096, L"\"%s\" -m \"%s\" --host 127.0.0.1 --port %u -c 8192 -np 1 -ngl 99 --no-webui", server, model, g_port);
+    SetEnvironmentVariableW(L"LLAMA_MEDIA_MARKER", L"" CTL_PICTURE_MARK);
+    int n = swprintf_s(line, 5120, L"\"%s\" -m \"%s\" --host 127.0.0.1 --port %u -c %d -np %d -ngl 99 --no-webui", server, model, g_port, g_eyes ? 2 * ROOM : ROOM, g_eyes ? 2 : 1);
+    if (g_eyes) swprintf_s(line + n, 5120 - (size_t)n, L" --mmproj \"%s\"", eyes);
     STARTUPINFOW s = { .cb = sizeof s };
     PROCESS_INFORMATION p = { 0 };
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit = { .BasicLimitInformation = { .LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE } };
@@ -89,14 +101,16 @@ static void end_server(void) {
 }
 
 static bool begin_server(void) {
-    char port[8];
+    char port[8], room[8];
     snprintf(port, sizeof port, "%u", g_port);
-    char *args[] = { g_server, "-m", g_model, "--host", "127.0.0.1", "--port", port, "-c", "8192", "-np", "1", "-ngl", "99", "--no-webui", NULL };
+    snprintf(room, sizeof room, "%d", g_eyes ? 2 * ROOM : ROOM);
+    char *args[] = { g_server, "-m", g_model, "--host", "127.0.0.1", "--port", port, "-c", room, "-np", g_eyes ? "2" : "1", "-ngl", "99", "--no-webui", g_eyes ? "--mmproj" : NULL, g_eye_file, NULL };
     posix_spawn_file_actions_t quiet;
     posix_spawn_file_actions_init(&quiet);
     posix_spawn_file_actions_addopen(&quiet, 1, "/dev/null", O_WRONLY, 0);
     posix_spawn_file_actions_addopen(&quiet, 2, "/dev/null", O_WRONLY, 0);
     setenv("LLAMA_API_KEY", g_key, 1);
+    setenv("LLAMA_MEDIA_MARKER", CTL_PICTURE_MARK, 1);
     bool ok = posix_spawn(&g_process, g_server, &quiet, NULL, args, environ) == 0;
     unsetenv("LLAMA_API_KEY");
     posix_spawn_file_actions_destroy(&quiet);
@@ -136,7 +150,7 @@ static bool send_all(Socket s, const char *data, size_t n) {
 }
 
 // Asks the server something and gives back what stands after the headers, for the caller to free. NULL when it didn't answer with 200.
-static char *request(const char *method, const char *path, const char *body, size_t body_size, size_t *size) {
+static char *request(Line *l, const char *method, const char *path, const char *body, size_t body_size, size_t *size) {
     char head[512], *all = NULL;
     size_t have = 0, room = 0;
     struct sockaddr_in a = here(g_port);
@@ -145,7 +159,7 @@ static char *request(const char *method, const char *path, const char *body, siz
     int on = 1, n = snprintf(head, sizeof head, "%s %s HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer %s\r\nContent-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n", method, path, g_key, body_size);
     setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char *)&on, sizeof on);
     lock(&g_lock);
-    g_talking = s;
+    l->talking = s;
     unlock(&g_lock);
     bool ok = !connect(s, (struct sockaddr *)&a, sizeof a) && send_all(s, head, (size_t)n) && send_all(s, body, body_size);
     while (ok) {
@@ -160,7 +174,7 @@ static char *request(const char *method, const char *path, const char *body, siz
         have += (size_t)got;
     }
     lock(&g_lock);
-    g_talking = NO_SOCKET;
+    l->talking = NO_SOCKET;
     unlock(&g_lock);
     close_socket(s);
     if (ok && have) {
@@ -177,52 +191,104 @@ static char *request(const char *method, const char *path, const char *body, siz
     return NULL;
 }
 
+// Puts the last picture into a question, in base64, where CTL_PICTURE_HERE stands. NULL when there is no picture.
+static char *with_picture(const char *body, size_t size, size_t *whole) {
+    static const char LETTERS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", HERE[] = CTL_PICTURE_HERE;
+    size_t bytes = 0, at = 0, mark = sizeof HERE - 1;
+    while (at + mark <= size && memcmp(body + at, HERE, mark)) at++;
+    if (at + mark > size) return NULL;
+    uint8_t *p = ctl_picture(&bytes);
+    char *all = p ? malloc(size + bytes / 3 * 4 + 8) : NULL;
+    if (all) {
+        memcpy(all, body, at);
+        char *to = all + at;
+        for (size_t i = 0; i < bytes; i += 3) {
+            uint32_t three = (uint32_t)p[i] << 16 | (i + 1 < bytes ? (uint32_t)p[i + 1] << 8 : 0) | (i + 2 < bytes ? p[i + 2] : 0);
+            *to++ = LETTERS[three >> 18];
+            *to++ = LETTERS[three >> 12 & 63];
+            *to++ = i + 1 < bytes ? LETTERS[three >> 6 & 63] : '=';
+            *to++ = i + 2 < bytes ? LETTERS[three & 63] : '=';
+        }
+        memcpy(to, body + at + mark, size - at - mark);
+        *whole = (size_t)(to - all) + size - at - mark;
+    }
+    free(p);
+    return all;
+}
+
+// Answers one question after another until the server is gone or this program ends.
+static void answer_all(Line *l) {
+    for (;;) {
+        lock(&g_lock);
+        while (!g_quit && g_up && !l->body) cond_wait(&g_wake, &g_lock);
+        char *body = l->body;
+        size_t size = l->body_size, got = 0;
+        uint32_t number = l->asked = l->number;
+        l->body = NULL;
+        bool quit = g_quit || !g_up;
+        unlock(&g_lock);
+        if (quit) { free(body); return; }
+        if (l == &g_picture) {
+            char *full = with_picture(body, size, &size);
+            free(body);
+            body = full;
+        }
+        char *answer = body ? request(l, "POST", "/completion", body, size, &got) : NULL;
+        free(body);
+        lock(&g_lock);
+        bool wanted = number == l->number && !l->body; // nothing newer was asked, and nobody called it off
+        l->asked = 0;
+        bool there = wanted && answer;
+        if (there) {
+            free(l->answer);
+            l->answer = answer;
+            l->answer_size = got;
+            answer = NULL;
+        }
+        unlock(&g_lock);
+        free(answer);
+        if (wanted) ctl_tell(CTL_EV_MIND, there ? l->well : l->badly);
+        if (!alive()) return;
+    }
+}
+
+THREAD_FN(look) {
+    (void)arg;
+    answer_all(&g_picture);
+    return 0;
+}
+
 THREAD_FN(think) {
     (void)arg;
     bool up = begin_server();
     double from = now();
     for (bool ready = false; up && !ready && !g_quit;) {
         size_t n;
-        char *answer = request("GET", "/health", "", 0, &n);
+        char *answer = request(&g_text, "GET", "/health", "", 0, &n);
         ready = answer != NULL;
         free(answer);
         if (!ready) pause_ms(100);
         up = alive() && now() - from < START_S;
     }
-    ctl_tell(CTL_EV_MIND, up ? CTL_MIND_READY : CTL_MIND_MISSING);
-    while (up) {
-        lock(&g_lock);
-        while (!g_quit && !g_body) cond_wait(&g_wake, &g_lock);
-        char *body = g_body;
-        size_t size = g_body_size, got = 0;
-        uint32_t number = g_asked = g_number;
-        g_body = NULL;
-        bool quit = g_quit;
-        unlock(&g_lock);
-        if (quit) { free(body); break; }
-        char *answer = request("POST", "/completion", body, size, &got);
-        free(body);
-        lock(&g_lock);
-        bool wanted = number == g_number && !g_body; // nothing newer was asked, and nobody called it off
-        g_asked = 0;
-        bool there = wanted && answer;
-        if (there) {
-            free(g_thought);
-            g_thought = answer;
-            g_thought_size = got;
-            answer = NULL;
-        }
-        unlock(&g_lock);
-        free(answer);
-        if (wanted) ctl_tell(CTL_EV_MIND, there ? CTL_MIND_THOUGHT : CTL_MIND_FAILED);
-        if (!alive()) { ctl_tell(CTL_EV_MIND, CTL_MIND_MISSING); break; }
-    }
+    g_up = up;
+    g_picture.running = up && g_eyes && THREAD_START(g_picture.thread, look);
+    ctl_tell(CTL_EV_MIND, !up ? CTL_MIND_MISSING : g_picture.running ? CTL_MIND_READY_TO_SEE : CTL_MIND_READY);
+    if (up) answer_all(&g_text);
+    lock(&g_lock);
+    bool lost = up && !g_quit;
+    g_up = false;
+    if (g_picture.talking != NO_SOCKET) shutdown(g_picture.talking, SD_BOTH);
+    cond_signal(&g_wake);
+    unlock(&g_lock);
+    if (g_picture.running) THREAD_JOIN(g_picture.thread);
+    g_picture.running = false;
+    if (lost) ctl_tell(CTL_EV_MIND, CTL_MIND_MISSING);
     end_server();
     return 0;
 }
 
 void ctl_mind(const uint8_t *server, size_t server_size, const uint8_t *model, size_t model_size) {
-    if (g_running || server_size >= sizeof g_server || model_size >= sizeof g_model) return;
+    if (g_text.running || server_size >= sizeof g_server || model_size >= sizeof g_model) return;
     if (!g_made) {
         locks_init(&g_lock, &g_wake);
 #ifdef _WIN32
@@ -234,49 +300,61 @@ void ctl_mind(const uint8_t *server, size_t server_size, const uint8_t *model, s
     memcpy(g_server, server, server_size);
     memcpy(g_model, model, model_size);
     g_server[server_size] = g_model[model_size] = 0;
+    // What the model sees with lies beside it.
+    snprintf(g_eye_file, sizeof g_eye_file, "%s", g_model);
+    char *slash = strrchr(g_eye_file, '/');
+    snprintf(slash ? slash + 1 : g_eye_file, 16, "eyes.gguf");
     uint8_t dice[16];
     random_bytes(dice, sizeof dice);
     for (int i = 0; i < 16; i++) snprintf(g_key + i * 2, 3, "%02x", dice[i]);
     g_port = free_port();
-    FILE *f = open_file(g_model), *p = open_file(g_server);
+    FILE *f = open_file(g_model), *p = open_file(g_server), *e = open_file(g_eye_file);
     bool there = f && p && g_port;
+    g_eyes = e != NULL;
     if (f) fclose(f);
     if (p) fclose(p);
-    g_quit = false;
-    g_running = there && THREAD_START(g_thread, think);
-    if (!g_running) ctl_tell(CTL_EV_MIND, CTL_MIND_MISSING);
+    if (e) fclose(e);
+    g_quit = g_up = false;
+    g_text.running = there && THREAD_START(g_text.thread, think);
+    if (!g_text.running) ctl_tell(CTL_EV_MIND, CTL_MIND_MISSING);
 }
 
-void ctl_think(const uint8_t *body, size_t size) {
-    if (!g_running) return;
+static void ask(Line *l, const uint8_t *body, size_t size) {
+    if (!g_text.running) return;
     char *copy = size ? malloc(size) : NULL;
     if (copy) memcpy(copy, body, size);
     lock(&g_lock);
-    free(g_body);
-    g_body = copy;
-    g_body_size = size;
-    g_number++;
-    if (g_asked && g_talking != NO_SOCKET) shutdown(g_talking, SD_BOTH); // the server stops when nobody listens any more
+    free(l->body);
+    l->body = copy;
+    l->body_size = size;
+    l->number++;
+    if (l->asked && l->talking != NO_SOCKET) shutdown(l->talking, SD_BOTH); // the server stops when nobody listens any more
     cond_signal(&g_wake);
     unlock(&g_lock);
 }
 
-uint64_t ctl_thought(uint8_t *out, size_t cap) {
+static uint64_t answer_of(Line *l, uint8_t *out, size_t cap) {
     if (!g_made) return 0;
     lock(&g_lock);
-    size_t n = g_thought_size;
-    if (n <= cap && g_thought) memcpy(out, g_thought, n);
+    size_t n = l->answer_size;
+    if (n <= cap && l->answer) memcpy(out, l->answer, n);
     unlock(&g_lock);
     return n;
 }
 
+void ctl_think(const uint8_t *body, size_t size) { ask(&g_text, body, size); }
+void ctl_point(const uint8_t *body, size_t size) { ask(&g_picture, body, size); }
+uint64_t ctl_thought(uint8_t *out, size_t cap) { return answer_of(&g_text, out, cap); }
+uint64_t ctl_pointed(uint8_t *out, size_t cap) { return answer_of(&g_picture, out, cap); }
+
 void ctl_mind_quit(void) {
-    if (!g_running) return;
+    if (!g_text.running) return;
     lock(&g_lock);
     g_quit = true;
-    if (g_talking != NO_SOCKET) shutdown(g_talking, SD_BOTH);
+    if (g_text.talking != NO_SOCKET) shutdown(g_text.talking, SD_BOTH);
+    if (g_picture.talking != NO_SOCKET) shutdown(g_picture.talking, SD_BOTH);
     cond_signal(&g_wake);
     unlock(&g_lock);
-    THREAD_JOIN(g_thread);
-    g_running = false;
+    THREAD_JOIN(g_text.thread);
+    g_text.running = false;
 }

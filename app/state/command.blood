@@ -8,7 +8,7 @@ const LAST_WORD_MS: u64 = 220u64
 const LAST_WORD: f32 = 0.35
 
 /// The language model that understands free requests: what it is called, where it comes from, and what has to arrive.
-pub const MIND_BYTES: u64 = 2740937888u64
+pub const MIND_BYTES: u64 = 3413361504u64
 
 /// What there is to try.
 pub const TRIES: [str; 8] = ["Open YouTube and find me something about redstone", "Show me my downloads", "Write a shopping list in Notepad", "Where do I change the wallpaper?", "Turn the volume up", "Close this tab", "Scroll down", "Pause"]
@@ -16,7 +16,13 @@ pub const TRIES: [str; 8] = ["Open YouTube and find me something about redstone"
 /// Whether voice control can be spoken to now.
 pub fn State.can_command(s: dictation.state.State) -> bool { s.controls && s.settings.control }
 
-/// "1.2 of 2.7 GB".
+/// How long something took, to stand behind what came of it: " · 0.8 s". Only for what was done.
+pub fn took(e: control.state.Entry) -> str {
+    if e.stage != .Done { return "" }
+    if e.ms < 1000u64 { " · ${e.ms} ms" } else { " · ${e.ms / 1000u64}.${e.ms % 1000u64 / 100u64} s" }
+}
+
+/// "1.2 of 3.4 GB".
 pub fn State.mind_so_far(s: dictation.state.State) -> str {
     "${dictation.state.tenths(s.mind_bytes)} of ${dictation.state.tenths(dictation.state.MIND_BYTES)} GB"
 }

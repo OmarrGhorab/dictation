@@ -63,7 +63,13 @@ static uint32_t g_job_first, g_job_count;
 static App *g_apps;
 static size_t g_app_count;
 static volatile LONG g_halts;
+static INIT_ONCE g_once = INIT_ONCE_STATIC_INIT;
 static HWND volatile g_last; // the window that was in front before this program's own
+
+// The app asks for news also while voice control is off, so the lock can't wait for ctl_start.
+static BOOL CALLBACK make_lock(PINIT_ONCE once, PVOID p, PVOID *q) { (void)once, (void)p, (void)q; InitializeCriticalSection(&g_lock); return TRUE; }
+static void hold(void) { InitOnceExecuteOnce(&g_once, make_lock, NULL, NULL); EnterCriticalSection(&g_lock); }
+static void release(void) { LeaveCriticalSection(&g_lock); }
 
 // ---- Text and events ----
 
@@ -78,25 +84,25 @@ static void narrow(const wchar_t *s, char *out, int cap) {
 }
 
 static void tell(uint32_t kind, int32_t a, int32_t b, int32_t c, const wchar_t *text) {
-    EnterCriticalSection(&g_lock);
+    hold();
     if (g_event_count < EVENTS) {
         Event *e = &g_events[(g_event_first + g_event_count++) % EVENTS];
         *e = (Event){ .kind = kind, .a = a, .b = b, .c = c };
         if (text) narrow(text, e->text, sizeof e->text);
     }
-    LeaveCriticalSection(&g_lock);
+    release();
     blood_win_wake_ui();
 }
 
 uint32_t ctl_event(int32_t *a, int32_t *b, int32_t *c, uint8_t *text, size_t cap) {
-    EnterCriticalSection(&g_lock);
+    hold();
     Event e = { 0 };
     if (g_event_count) {
         e = g_events[g_event_first];
         g_event_first = (g_event_first + 1) % EVENTS;
         g_event_count--;
     }
-    LeaveCriticalSection(&g_lock);
+    release();
     *a = e.a;
     *b = e.b;
     *c = e.c;
@@ -435,17 +441,17 @@ static void read_apps(void) {
     }
     if (all) IEnumShellItems_Release(all);
     if (folder) IShellItem_Release(folder);
-    EnterCriticalSection(&g_lock);
+    hold();
     free(g_apps);
     g_apps = apps;
     g_app_count = apps ? n : 0;
-    LeaveCriticalSection(&g_lock);
+    release();
     tell(CTL_EV_APPS, (int32_t)n, 0, 0, NULL);
 }
 
 uint64_t ctl_apps(uint8_t *out, size_t cap) {
     size_t used = 0;
-    EnterCriticalSection(&g_lock);
+    hold();
     for (size_t i = 0; i < g_app_count; i++) {
         char name[400];
         narrow(g_apps[i].name, name, sizeof name);
@@ -453,7 +459,7 @@ uint64_t ctl_apps(uint8_t *out, size_t cap) {
         if (used + n + 1 <= cap) { memcpy(out + used, name, n); out[used + n] = '\n'; }
         used += n + 1;
     }
-    LeaveCriticalSection(&g_lock);
+    release();
     return used;
 }
 
@@ -509,18 +515,127 @@ static bool can_start(const wchar_t *run) {
     return RegGetValueW(HKEY_CLASSES_ROOT, scheme, L"URL Protocol", RRF_RT_ANY, NULL, NULL, NULL) == ERROR_SUCCESS;
 }
 
-// Waits until a window that wasn't in front is. It may take a program long to show one, and then it's still a success.
-static void wait_for_window(HWND was, bool browser, DWORD ms) {
-    for (ULONGLONG end = GetTickCount64() + ms; GetTickCount64() < end;) {
+typedef struct { HWND all[256], fresh, browser; int count; bool first; } Before;
+
+static BOOL CALLBACK note_window(HWND w, LPARAM arg) {
+    Before *b = (Before *)arg;
+    if (!is_place(w) || GetWindow(w, GW_OWNER) || !GetWindowTextLengthW(w)) return TRUE;
+    if (b->first) { if (b->count < 256) b->all[b->count++] = w; return TRUE; }
+    if (!b->browser && is_browser(w)) b->browser = w;
+    for (int i = 0; i < b->count; i++) if (b->all[i] == w) return TRUE;
+    if (!b->fresh) b->fresh = w;
+    return TRUE;
+}
+
+static void note_windows(Before *b) {
+    *b = (Before){ .first = true };
+    EnumWindows(note_window, (LPARAM)b);
+    b->first = false;
+}
+
+// Waits until a window that wasn't in front is. Windows leaves some behind the others, and those are brought to the front.
+// It may take a program long to show one, and then it's still a success.
+static void wait_for_window(HWND was, bool browser, DWORD ms, Before *b) {
+    ULONGLONG begin = GetTickCount64();
+    while (GetTickCount64() - begin < ms) {
         HWND w = GetForegroundWindow();
         if (is_place(w) && (w != was || (browser && is_browser(w)))) return;
         if (!rest(15)) return;
+        if (GetTickCount64() - begin < 500) continue; // most come to the front by themselves
+        b->fresh = b->browser = NULL;
+        EnumWindows(note_window, (LPARAM)b);
+        HWND behind = b->fresh ? b->fresh : browser && GetTickCount64() - begin > 1500 ? b->browser : NULL;
+        if (behind) { bring_front(behind); return; }
     }
 }
 
+// ---- Files and folders ----
+
+// Small letters, digits and single spaces.
+static void plain_name(const wchar_t *from, wchar_t *to, int cap) {
+    int n = 0;
+    for (; *from && n < cap - 2; from++) {
+        if (IsCharAlphaNumericW(*from)) to[n++] = *from;
+        else if (n && to[n - 1] != L' ') to[n++] = L' ';
+    }
+    while (n && to[n - 1] == L' ') n--;
+    to[n] = 0;
+    CharLowerW(to);
+}
+
+// Programs and scripts are never started by a name that only sounds like theirs.
+static bool runs_code(const wchar_t *file) {
+    static const wchar_t *const KINDS[] = { L"exe", L"bat", L"cmd", L"com", L"msi", L"ps1", L"vbs", L"vbe", L"js", L"jse", L"wsf", L"scr", L"hta", L"reg", L"dll", L"jar", L"pif", L"msc", L"cpl", L"sh", L"py" };
+    const wchar_t *dot = wcsrchr(file, L'.');
+    if (!dot) return false;
+    for (size_t i = 0; i < sizeof KINDS / sizeof *KINDS; i++) if (!_wcsicmp(dot + 1, KINDS[i])) return true;
+    return false;
+}
+
+typedef struct { wchar_t want[128], path[1024]; int score; } Hunt;
+
+static void hunt(Hunt *h, const wchar_t *folder, int deeper) {
+    wchar_t path[1024], name[256];
+    WIN32_FIND_DATAW d;
+    if (swprintf_s(path, 1024, L"%s\\*", folder) < 0) return;
+    HANDLE all = FindFirstFileExW(path, FindExInfoBasic, &d, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
+    if (all == INVALID_HANDLE_VALUE) return;
+    for (int i = 0; i < 4000; i++) {
+        bool inside = d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY;
+        if (d.cFileName[0] != L'.' && !(d.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) && (inside || !runs_code(d.cFileName))) {
+            wchar_t bare[256];
+            wcscpy_s(bare, 256, d.cFileName);
+            wchar_t *dot = inside ? NULL : wcsrchr(bare, L'.');
+            if (dot) *dot = 0;
+            plain_name(bare, name, 256);
+            size_t n = wcslen(h->want);
+            int score = !wcscmp(name, h->want) ? 6 : !wcsncmp(name, h->want, n) && name[n] == L' ' ? 4 : n > 3 && wcsstr(name, h->want) ? 2 : 0;
+            if (score && deeper) score++; // what lies nearer comes first
+            if (score > h->score && swprintf_s(h->path, 1024, L"%s\\%s", folder, d.cFileName) > 0) h->score = score;
+            if (inside && deeper && h->score < 7 && swprintf_s(path, 1024, L"%s\\%s", folder, d.cFileName) > 0) hunt(h, path, deeper - 1);
+        }
+        if (!FindNextFileW(all, &d)) break;
+    }
+    FindClose(all);
+}
+
+// Something of theirs with this name: on the desktop, in Downloads, Documents and so on, or one folder further down.
+static bool find_file(const wchar_t *name, wchar_t out[1024]) {
+    static const GUID PLACES[] = {
+        { 0xb4bfcc3a, 0xdb2c, 0x424c, { 0xb0, 0x29, 0x7f, 0xe9, 0x9a, 0x87, 0xc6, 0x41 } }, // the desktop
+        { 0xc4aa340d, 0xf20f, 0x4863, { 0xaf, 0xef, 0xf8, 0x7e, 0xf2, 0xe6, 0xba, 0x25 } }, // the one everybody shares
+        { 0xfdd39ad0, 0x238f, 0x46af, { 0xad, 0xb4, 0x6c, 0x85, 0x48, 0x03, 0x69, 0xc7 } }, // Documents
+        { 0x374de290, 0x123f, 0x4565, { 0x91, 0x64, 0x39, 0xc4, 0x92, 0x5e, 0x46, 0x7b } }, // Downloads
+        { 0x33e28130, 0x4e1e, 0x4676, { 0x83, 0x5a, 0x98, 0x39, 0x5c, 0x3b, 0xc3, 0xbb } }, // Pictures
+        { 0x18989b1d, 0x99b5, 0x455b, { 0x84, 0x1c, 0xab, 0x7c, 0x74, 0xe4, 0xdd, 0xfc } }, // Videos
+        { 0x4bd8d571, 0x6d19, 0x48d3, { 0xbe, 0x97, 0x42, 0x22, 0x20, 0x08, 0x0e, 0x43 } }, // Music
+    };
+    static const wchar_t *const KINDS[] = { L" folder", L" file", L" document", L" sheet", L" spreadsheet", L" picture", L" photo" };
+    static Hunt h;
+    h = (Hunt){ 0 };
+    plain_name(name, h.want, 128);
+    for (int round = 0; round < 2 && h.score == 0 && h.want[0]; round++) {
+        for (size_t i = 0; i < sizeof PLACES / sizeof *PLACES && h.score < 7; i++) {
+            wchar_t *place = NULL;
+            if (SUCCEEDED(SHGetKnownFolderPath(&PLACES[i], 0, NULL, &place))) hunt(&h, place, 1);
+            CoTaskMemFree(place);
+        }
+        // "Budget sheet" may only be called "budget".
+        for (size_t i = 0; i < sizeof KINDS / sizeof *KINDS && h.score == 0; i++) {
+            size_t n = wcslen(h.want), k = wcslen(KINDS[i]);
+            if (n > k && !wcscmp(h.want + n - k, KINDS[i])) { h.want[n - k] = 0; break; }
+        }
+    }
+    wcscpy_s(out, 1024, h.path);
+    return h.score > 0;
+}
+
 static uint32_t open_app(const Job *j) {
-    const App *app = find_app(j->a);
+    static wchar_t file[1024];
+    static Before before;
+    const App *app = j->a[0] ? find_app(j->a) : NULL;
     HWND was = GetForegroundWindow();
+    note_windows(&before);
     if (app) {
         Search s = { .app = app };
         EnumWindows(window_of, (LPARAM)&s);
@@ -528,14 +643,18 @@ static uint32_t open_app(const Job *j) {
         wchar_t what[400];
         swprintf_s(what, 400, L"shell:AppsFolder\\%s", app->id);
         if (!start(what)) return CTL_FAILED;
-    } else if (!can_start(j->b) || !start(j->b)) return CTL_NOT_FOUND;
-    wait_for_window(was, false, 8000);
+    } else if (can_start(j->b)) {
+        if (!start(j->b)) return CTL_NOT_FOUND;
+    } else if (!find_file(j->a, file) || !start(file)) return CTL_NOT_FOUND;
+    wait_for_window(was, false, 8000, &before);
     return CTL_OK;
 }
 
 static uint32_t open_page(const wchar_t *address) {
+    static Before before;
+    note_windows(&before);
     if (!start(address)) return CTL_FAILED;
-    wait_for_window(GetForegroundWindow(), true, 6000);
+    wait_for_window(GetForegroundWindow(), true, 6000, &before);
     return CTL_OK;
 }
 
@@ -786,6 +905,9 @@ static void run(const Job *j) {
         case CTL_LOOK: answer = see_look(j->n); break;
         case CTL_PRESS: answer = see_press(j->n, j->a); break;
         case CTL_FILL: answer = see_fill(j->n, j->a); break;
+        case CTL_PICTURE: answer = see_picture(); break;
+        case CTL_AT: answer = see_at(j->n, name, 128); break;
+        case CTL_TOUCH: answer = see_touch(j->n); break;
         default:
             if (w) app_name(w, name);
             answer = work_window(j, w);
@@ -813,7 +935,7 @@ static DWORD WINAPI work_thread(void *arg) {
     HANDLE wake[2] = { g_quit, g_work };
     while (WaitForSingleObject(g_quit, 0) != WAIT_OBJECT_0) {
         static Job j;
-        EnterCriticalSection(&g_lock);
+        hold();
         bool some = g_job_count > 0;
         if (some) {
             j = g_jobs[g_job_first];
@@ -821,7 +943,7 @@ static DWORD WINAPI work_thread(void *arg) {
             g_job_count--;
             g_job_halts = g_halts;
         }
-        LeaveCriticalSection(&g_lock);
+        release();
         if (some) { run(&j); continue; }
         MsgWaitForMultipleObjects(2, wake, FALSE, INFINITE, QS_ALLINPUT);
         MSG m;
@@ -834,22 +956,22 @@ static DWORD WINAPI work_thread(void *arg) {
 }
 
 void ctl_do(uint32_t number, uint32_t job, int32_t n, const uint8_t *a, size_t a_len, const uint8_t *b, size_t b_len) {
-    EnterCriticalSection(&g_lock);
+    hold();
     if (g_job_count < JOBS) {
         Job *j = &g_jobs[(g_job_first + g_job_count++) % JOBS];
         *j = (Job){ .number = number, .job = job & ~(uint32_t)CTL_COME_BACK, .n = n, .back = (job & CTL_COME_BACK) != 0, .asked = GetTickCount64() };
         wide(a, a_len, j->a, TEXT);
         wide(b, b_len, j->b, 256);
     }
-    LeaveCriticalSection(&g_lock);
+    release();
     SetEvent(g_work);
 }
 
 void ctl_halt(void) {
-    EnterCriticalSection(&g_lock);
+    hold();
     g_job_count = 0;
     g_halts++;
-    LeaveCriticalSection(&g_lock);
+    release();
 }
 
 uint64_t ctl_front(uint8_t *out, size_t cap) {
@@ -873,7 +995,6 @@ uint32_t ctl_works(void) { return 1; }
 
 uint32_t ctl_start(void) {
     if (g_thread) return 0;
-    InitializeCriticalSection(&g_lock);
     g_quit = CreateEventW(NULL, TRUE, FALSE, NULL);
     g_work = CreateEventW(NULL, FALSE, FALSE, NULL);
     g_thread = CreateThread(NULL, 0, work_thread, NULL, 0, NULL);

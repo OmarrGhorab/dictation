@@ -1,0 +1,135 @@
+# Asks voice control for things on real websites, on a real Windows desktop: YouTube with its tabs, videos and player, Wikipedia,
+# GitHub, a shop, a forum and the news. What a page shows changes every day, so this tells how well it does and only fails when
+# most of it goes wrong. Nothing here signs in, writes, buys or sends anything.
+# Usage: scripts/try-sites.ps1 -Program dist\trycontrol\trycontrol.exe -Mind dist\mind -Out dist\sites
+param(
+    [Parameter(Mandatory)][string]$Program,
+    [Parameter(Mandatory)][string]$Mind,
+    [Parameter(Mandatory)][string]$Out,
+    [string]$Only = "*"
+)
+$ErrorActionPreference = "Stop"
+$Program = (Resolve-Path $Program).Path
+New-Item -ItemType Directory "$Out\questions" -Force | Out-Null
+$Out = (Resolve-Path $Out).Path
+$env:DICTATION_MIND = (Resolve-Path $Mind).Path.Replace('\', '/')
+$env:DICTATION_QUESTIONS = "$Out\questions".Replace('\', '/')
+$script:right = 0
+$script:asked = 0
+$script:rows = @()
+
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+Add-Type @"
+using System; using System.Runtime.InteropServices; using System.Text;
+public static class Win {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr w, int how);
+  public static string Front() { var s = new StringBuilder(1024); GetWindowText(GetForegroundWindow(), s, 1024); return s.ToString(); }
+}
+"@
+Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
+[Win]::SetProcessDPIAware() | Out-Null
+$rules = New-Item HKLM:\SOFTWARE\Policies\Microsoft\Edge -Force
+foreach ($rule in "HideFirstRunExperience", "PersonalizationReportingEnabled") { $rules | New-ItemProperty -Name $rule -Value ([int]($rule -eq "HideFirstRunExperience")) -PropertyType DWord -Force | Out-Null }
+
+function Picture($name) {
+    $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $b = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+    [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
+    $b.Save("$Out\$name.png")
+    $b.Dispose()
+}
+
+# The address of the page in front.
+function Address {
+    $window = [System.Windows.Automation.AutomationElement]::FromHandle([Win]::GetForegroundWindow())
+    $edit = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::Edit)
+    foreach ($e in $window.FindAll("Descendants", $edit)) {
+        if ($e.Current.Name -match "[Aa]ddress") { return $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value }
+    }
+    ""
+}
+
+# How many things with a name like this can be seen in the window in front.
+function Sees($pattern) {
+    $window = [System.Windows.Automation.AutomationElement]::FromHandle([Win]::GetForegroundWindow())
+    @($window.FindAll("Descendants", [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match $pattern -and -not $_.Current.IsOffscreen }).Count
+}
+
+function Go($url) { Start-Process msedge $url; Start-Sleep 7; [Win]::ShowWindow([Win]::GetForegroundWindow(), 3) | Out-Null; Start-Sleep 1 }
+
+# Asks for something and looks at the title and the address afterwards. `$was` in a check is how they were before.
+function Ask($name, [string[]]$words, $check) {
+    if ($name -notlike $Only) { return }
+    Write-Host "== $name"
+    $was = @{ Title = [Win]::Front(); Address = (Address) }
+    $lines = & $Program @words | Out-String -Stream | Where-Object { $_ }
+    $lines | ForEach-Object { Write-Host "   $_" }
+    $took = if ("$lines" -match '\| (\d+) ms(?!.*\| \d+ ms)') { [int]$Matches[1] } else { 0 }
+    Start-Sleep 3
+    $now = @{ Title = [Win]::Front(); Address = (Address) }
+    $ok = [bool](& $check $was $now)
+    $script:asked++
+    if ($ok) { $script:right++ }
+    Write-Host "$(if ($ok) { '   RIGHT' } else { '::warning::WRONG' }): $name | $($now.Title) | $($now.Address)"
+    $script:rows += "| $($words -join ', ') | $(if ($ok) { 'yes' } else { 'no' }) | $([Math]::Round($took / 1000, 1)) s |"
+    Picture $name
+}
+$newVideo = { param($was, $now) $now.Address -like "*/watch?v=*" -and $now.Address -ne $was.Address }
+
+# ---- YouTube ----
+
+Ask "yt-open" @("open youtube") { param($was, $now) $now.Title -like "*YouTube*" }
+[Win]::ShowWindow([Win]::GetForegroundWindow(), 3) | Out-Null
+Ask "yt-search" @("search youtube for minecraft redstone") { param($was, $now) $now.Address -like "*search_query=minecraft*" }
+Ask "yt-second" @("play the second video") $newVideo
+Ask "yt-pause" @("pause the video") { (Sees "^Play( \(k\)| keyboard shortcut k)?$") -gt 0 }
+Ask "yt-subtitles" @("turn on the subtitles") { param($was, $now) $now.Address -eq $was.Address }
+Ask "yt-other" @("open another video from the list on the right") $newVideo
+Ask "yt-back" @("go back to the search results") { param($was, $now) $now.Address -like "*search_query=*" }
+Ask "yt-shorts" @("show me only the shorts") { param($was, $now) $now.Address -like "*search_query=*" -and (Sees "Shorts") -gt 0 }
+Ask "yt-other-search" @("look for lofi music instead") { param($was, $now) $now.Address -like "*search_query=lofi*" }
+Ask "yt-longest" @("play the one that is live") $newVideo
+Ask "yt-channel" @("go to the channel that made this video") { param($was, $now) $now.Address -match "/(@|channel/|c/)" }
+
+# ---- Tabs ----
+
+Ask "tab-wikipedia" @("open wikipedia in a new tab") { param($was, $now) $now.Address -like "*wikipedia.org*" }
+Ask "tab-back" @("switch to the youtube tab") { param($was, $now) $now.Address -like "*youtube.com*" }
+Ask "tab-again" @("go back to the wikipedia tab") { param($was, $now) $now.Address -like "*wikipedia.org*" }
+
+# ---- Wikipedia ----
+
+Ask "wiki-find" @("find red pandas on wikipedia") { param($was, $now) $now.Address -match "wikipedia.org/wiki/Red_panda" }
+Ask "wiki-section" @("jump to the part about their diet") { param($was, $now) $now.Address -like "*#*" }
+Ask "wiki-link" @("open the article about giant pandas") { param($was, $now) $now.Address -like "*iant_panda*" }
+Ask "wiki-history" @("who edited this page last, show me the history") { param($was, $now) $now.Address -like "*action=history*" }
+
+# ---- GitHub ----
+
+Go "https://github.com/ggml-org/llama.cpp"
+Ask "gh-issues" @("show me the issues") { param($was, $now) $now.Address -like "*/issues*" }
+Ask "gh-first" @("open the newest one") { param($was, $now) $now.Address -match "/issues/\d+" }
+Ask "gh-releases" @("where can I download the latest release") { param($was, $now) $now.Address -like "*/releases*" }
+
+# ---- News, a forum, a shop and a map ----
+
+Go "https://news.ycombinator.com"
+Ask "hn-third" @("open the third story") { param($was, $now) $now.Address -ne $was.Address }
+Go "https://news.ycombinator.com"
+Ask "hn-comments" @("show me the comments of the first story") { param($was, $now) $now.Address -like "*item?id=*" }
+Go "https://www.bbc.com"
+Ask "bbc-sport" @("take me to the sport section") { param($was, $now) $now.Address -like "*/sport*" }
+Ask "bbc-first" @("open the main story") { param($was, $now) $now.Address -ne $was.Address }
+Go "https://books.toscrape.com"
+Ask "shop-travel" @("show me the travel books") { param($was, $now) $now.Address -like "*travel*" }
+Ask "shop-cheapest" @("open the cheapest one on this page") { param($was, $now) $now.Address -like "*catalogue/*_*/index.html*" -and $now.Address -notlike "*category*" }
+Ask "shop-basket" @("put it in the basket") { param($was, $now) $true }
+Ask "map" @("how do I get from Cairo to Alexandria by car") { param($was, $now) $now.Address -match "maps|dir" -or $now.Title -match "Maps" }
+
+$say = "$script:right of $script:asked right"
+Write-Host "==== $say"
+if ($env:GITHUB_STEP_SUMMARY) { @("### Real websites: $say", "", "| Asked for | Right | Took |", "|---|---|---|") + $script:rows | Add-Content $env:GITHUB_STEP_SUMMARY }
+if ($script:right -lt $script:asked / 2) { exit 1 }

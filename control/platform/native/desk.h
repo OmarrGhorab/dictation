@@ -20,6 +20,14 @@ void desk_narrow(const wchar_t *s, char *out, int cap);
 uint32_t see_look(int32_t settle);    // takes in the window in front; with `settle`, once it has stopped changing
 uint32_t see_press(int32_t n, const wchar_t *name);
 uint32_t see_fill(int32_t n, const wchar_t *text);
+uint32_t see_picture(void);           // takes a picture of the window in front
+uint32_t see_at(int32_t spot, wchar_t *name, int cap); // the name of what is at a spot in the picture
+uint32_t see_touch(int32_t spot);     // clicks it
 bool see_caret(POINT *at);            // where the keyboard writes now
 void see_quit(void);
+
+// picture.c: pictures of a window. They stay in this program's memory, and only the model on this computer gets them.
+bool picture_take(HWND w);
+HWND picture_of(void);                // the window in the last one
+POINT picture_spot(int32_t spot);     // where a spot in it is on the screen
 #endif

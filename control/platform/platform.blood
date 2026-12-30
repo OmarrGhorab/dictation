@@ -15,6 +15,8 @@ pub extern service Computer {
     fn mind_quit() = "ctl_mind_quit"
     fn think(body: [u8]) = "ctl_think"
     fn thought(mut out: [u8]) -> u64 = "ctl_thought"
+    fn point(body: [u8]) = "ctl_point"
+    fn pointed(mut out: [u8]) -> u64 = "ctl_pointed"
     fn get(folder: [u8]) = "ctl_get"
     fn get_stop() = "ctl_get_stop"
     fn got(folder: [u8]) -> u64 = "ctl_got"
@@ -23,7 +25,7 @@ pub extern service Computer {
 /// Something the computer can be asked to do, numbered as in `control.h`.
 @derive(Copy, Eq, Show)
 @repr(u32)
-pub enum Job { None, App, Page, Replace, Scroll, Back, Forward, Refresh, NextTab, PreviousTab, NewTab, CloseTab, FullScreen, Media, Sound, Type, Look, Press, Fill, Keys }
+pub enum Job { None, App, Page, Replace, Scroll, Back, Forward, Refresh, NextTab, PreviousTab, NewTab, CloseTab, FullScreen, Media, Sound, Type, Look, Press, Fill, Keys, Picture, At, Touch }
 
 /// Added to a job's number: afterwards this program's own window is in front again, when it was before.
 pub const COME_BACK: u32 = 256u32
@@ -32,7 +34,7 @@ pub fn Job.number(j: control.platform.Job) -> u32 {
     match j {
         .None => 0u32, .App => 1u32, .Page => 2u32, .Replace => 3u32, .Scroll => 4u32, .Back => 5u32, .Forward => 6u32, .Refresh => 7u32, .NextTab => 8u32
         .PreviousTab => 9u32, .NewTab => 10u32, .CloseTab => 11u32, .FullScreen => 12u32, .Media => 13u32, .Sound => 14u32, .Type => 15u32
-        .Look => 16u32, .Press => 17u32, .Fill => 18u32, .Keys => 19u32
+        .Look => 16u32, .Press => 17u32, .Fill => 18u32, .Keys => 19u32, .Picture => 20u32, .At => 21u32, .Touch => 22u32
     }
 }
 
@@ -52,9 +54,11 @@ pub enum Event {
     /// The list of installed programs is there.
     Apps
     /// The language model can be asked, or can't.
-    Mind { ready: bool }
+    Mind { ready: bool, eyes: bool }
     /// It answered, or it couldn't.
     Thought { there: bool }
+    /// It found something in a picture or took the picture in, or it couldn't.
+    Pointed { there: bool }
     /// Fetching it is over or almost over.
     Got { how: control.platform.Got }
     /// Something is about to be done at this place on the screen, in pixels.
@@ -91,7 +95,7 @@ pub fn next_event() -> Option<control.platform.Event> needs { control.platform.C
             .Some(.Finished { number: a.to_u32(), answer: control.platform.answer_of(b), ms: c.to_u64(), app: control.platform.read_text(n, text) })
         }
         2u32 => .Some(.Apps)
-        3u32 => .Some(match a { 1i32 => .Mind { ready: true }, 2i32 => .Thought { there: true }, 3i32 => .Thought { there: false }, _ => .Mind { ready: false } })
+        3u32 => .Some(match a { 1i32 => .Mind { ready: true, eyes: false }, 4i32 => .Mind { ready: true, eyes: true }, 2i32 => .Thought { there: true }, 3i32 => .Thought { there: false }, 5i32 => .Pointed { there: true }, 6i32 => .Pointed { there: false }, _ => .Mind { ready: false, eyes: false } })
         4u32 => .Some(.Got { how: match a { 1i32 => .All, 2i32 => .Checking, _ => .Failed } })
         5u32 => .Some(.Spot { x: a, y: b, hand: match c { 0i32 => .Press, 1i32 => .Write, _ => .Window } })
         _ => .None
@@ -111,6 +115,9 @@ pub fn sight() -> str needs { control.platform.Computer } { control.platform.lon
 
 /// What the language model gave back.
 pub fn thought() -> str needs { control.platform.Computer } { control.platform.long_text { mut b => control.platform.Computer.thought(mut b) } }
+
+/// What it said about the picture.
+pub fn pointed() -> str needs { control.platform.Computer } { control.platform.long_text { mut b => control.platform.Computer.pointed(mut b) } }
 
 /// The names of the programs on this computer.
 pub fn apps() -> Vec<str> needs { control.platform.Computer } {

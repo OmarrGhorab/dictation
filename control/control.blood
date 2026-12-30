@@ -28,18 +28,20 @@ pub fn turn(mut s: control.state.State) -> bool needs { control.platform.Compute
         if event == .Apps { s.book = control.words.book(control.platform.apps()) }
         s.hear(event)
         if event is .Thought { there } { s.think(if there { .Some(control.platform.thought()) } else { .None }) }
+        if event is .Pointed { there } { s.found(if there { .Some(control.platform.pointed()) } else { .None }) }
         if s.look_at { s.see(control.platform.sight()) }
         changed = true
     }
     if s.tidy() { changed = true }
     if s.halt { s.halt = false; control.platform.Computer.halt() }
-    if (s.busy() || s.peek) && s.now is .None {
+    if (s.busy() || s.peek || s.eyes == .Wanted) && s.now is .None {
         if s.next(control.platform.front()) is .Some(task) {
             let back = if s.hand(task) { control.platform.COME_BACK } else { 0u32 }
             control.platform.Computer.work(task.number, task.job.number() + back, task.n, std.bytes.of_str(task.a), std.bytes.of_str(task.b))
             changed = true
         }
     }
-    if s.ask_mind.take() is .Some(body) { control.platform.Computer.think(std.bytes.of_str(body)) }
+    if s.ask_mind.take() is .Some(body) { s.asked = body.clone(); control.platform.Computer.think(std.bytes.of_str(body)) }
+    if s.ask_eyes.take() is .Some(body) { control.platform.Computer.point(std.bytes.of_str(body)) }
     changed
 }

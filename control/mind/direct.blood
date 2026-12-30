@@ -1,0 +1,44 @@
+/// Requests in free words that take no thinking, because every word in them says what to do: "find red pandas on wikipedia",
+/// "open my downloads". The language model would come to the same, only later.
+namespace control.mind
+
+const POLITE: [str; 9] = ["please", "can you", "could you", "i want to", "i would like to", "id like to", "now", "okay", "just"]
+const FINDS: [str; 8] = ["search for", "search", "find me", "find", "look for", "look up", "look", "google"]
+const GOES: [str; 7] = ["open up", "open", "show me", "show", "go to", "take me to", "bring up"]
+const SITES: [str; 11] = ["youtube", "wikipedia", "amazon", "github", "reddit", "google maps", "maps", "google images", "images", "google", "ebay"]
+
+/// What is left of the words after the first of these they start with.
+fn past(s: str, starts: [str]) -> Option<str> {
+    for start in starts { if control.words.after(s, start) is .Some(rest) { if !rest.is_empty() { return .Some(rest) } } }
+    .None
+}
+
+fn site_named(name: str) -> str { if name == "youtube" { "YouTube" } else if name == "github" { "GitHub" } else { "${name[0u64..1u64].upper()}${name[1u64..name.len()]}" } }
+
+fn search(site: str, words: str) -> Option<control.mind.Thought> {
+    // "Find a lamp and put it in the basket on Amazon" is more than a search.
+    if words.is_empty() || words.contains(" and ") || words.starts_with("and ") { return .None }
+    .Some(control.mind.Thought { goal: "Search ${control.mind.site_named(site)} for “$words”", steps: [.Search { site: site.clone(), words: words.clone() }, .Done] })
+}
+
+/// The steps for a request like that, or none when it has to be thought about.
+pub fn direct(text: str) -> Option<control.mind.Thought> {
+    let s = control.words.plain(text)
+    while control.mind.past(s, control.mind.POLITE) is .Some(rest) { s = rest }
+    if s.ends_with(" please") { s = s[0u64..s.len() - 7u64].trim().clone() }
+    if control.mind.past(s, control.mind.FINDS) is .Some(what) {
+        for site in control.mind.SITES {
+            // "Search youtube for cats"
+            if control.words.after(what, "$site for") is .Some(words) { return control.mind.search(site, words) }
+            for word in ["on", "in"] { if what.ends_with(" $word $site") { return control.mind.search(site, what[0u64..what.len() - site.len() - 4u64].clone()) } }
+        }
+    }
+    if control.mind.past(s, control.mind.GOES) is .Some(where) {
+        let name = control.mind.past(where, ["my", "the"]) ?? where
+        let folder = false
+        for (say, _) in control.mind.FOLDERS { if name == say || name == "$say folder" { folder = true } }
+        let page = name.ends_with(" settings") && name.split(" ").len() <= 3u64 && control.mind.known(name) is .Some(_)
+        if folder || page { return .Some(control.mind.Thought { goal: "Open ${control.mind.site_named(name)}", steps: [.Open { name }, .Done] }) }
+    }
+    .None
+}

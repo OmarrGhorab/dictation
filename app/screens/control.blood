@@ -58,7 +58,7 @@ fn mind_offer(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: 
                     dictation.kit.progress(mut v, t, "progress", s.mind_bytes.to_f32() / dictation.state.MIND_BYTES.to_f32(), 160.0)
                     dictation.kit.button(mut v, t, "stop", "Pause", .Secondary, .StopMind)
                 }
-                _ => dictation.kit.button(mut v, t, "get", if s.mind_bytes > 0u64 { "Go on" } else { "Download, 2.7 GB" }, .Primary, .GetMind)
+                _ => dictation.kit.button(mut v, t, "get", if s.mind_bytes > 0u64 { "Go on" } else { "Download, ${dictation.state.tenths(dictation.state.MIND_BYTES)} GB" }, .Primary, .GetMind)
             }
         }
         dictation.kit.divider(mut v, t, "below")
@@ -82,7 +82,7 @@ fn asked_for(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: d
         let e = s.control.list[i]
         let ink: dictation.kit.Ink = match e.stage { .Failed => .Danger, .Working => .Live, _ => .Secondary }
         dictation.kit.setting(mut v, t, "ask-${e.number}", dictation.words.beginning(control.state.wish(e.goal), 64u64), "", 40.0, .Primary) { mut v =>
-            dictation.kit.text(mut v, t, "note", dictation.words.beginning(e.note, 60u64), .Body, ink)
+            dictation.kit.text(mut v, t, "note", "${dictation.words.beginning(e.note, 60u64)}${dictation.state.took(e)}", .Body, ink)
         }
     }
 }

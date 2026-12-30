@@ -12,11 +12,14 @@
 
 typedef struct { const wchar_t *url, *part; int64_t size; uint8_t sum[32]; } Piece;
 
-// llama.cpp's server for any graphics card, build b13815 (MIT), and Qwen3.5 4B as unsloth packed it (Apache 2.0).
+// llama.cpp's server for any graphics card, build b13815 (MIT), and Qwen3.5 4B with its eyes as unsloth packed them (Apache 2.0).
 static const Piece SERVER = { L"https://github.com/ggml-org/llama.cpp/releases/download/b13815/llama-b13815-bin-win-vulkan-x64.zip", L"server.part", 0,
     { 0xc0, 0x30, 0xa9, 0x56, 0x51, 0xca, 0x5d, 0xaf, 0x5d, 0x8a, 0x56, 0x63, 0x6f, 0x00, 0xd9, 0x4f, 0x67, 0xfc, 0x97, 0x77, 0x9b, 0xd2, 0x67, 0x41, 0xfb, 0x53, 0xb3, 0x20, 0xa9, 0x56, 0xa0, 0x7b } };
 static const Piece MODEL = { L"https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf", L"model.part", 2740937888,
     { 0x00, 0xfe, 0x79, 0x86, 0xff, 0x5f, 0x6b, 0x46, 0x3e, 0x62, 0x45, 0x58, 0x21, 0x14, 0x60, 0x49, 0xdb, 0x6f, 0x93, 0x13, 0x60, 0x39, 0x38, 0xa7, 0x08, 0x00, 0xd1, 0xfb, 0x69, 0xef, 0x11, 0xa4 } };
+
+static const Piece EYES = { L"https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/mmproj-F16.gguf", L"eyes.part", 672423616,
+    { 0xcd, 0x88, 0xed, 0xcf, 0x8d, 0x03, 0x18, 0x94, 0x96, 0x0b, 0xb0, 0xc9, 0xc5, 0xb9, 0xb7, 0xe1, 0xfe, 0xa6, 0xeb, 0xee, 0x02, 0xb9, 0xf7, 0xce, 0x92, 0x5a, 0x00, 0xd1, 0x28, 0x91, 0xf8, 0x64 } };
 
 static Thread g_thread;
 static bool g_running;
@@ -125,6 +128,7 @@ THREAD_FN(get_all) {
         if (ok) { copy_runtime(); drop(SERVER.part); }
     }
     if (ok && size_of(L"model.gguf") < 0) ok = get(&MODEL) && take(MODEL.part, L"model.gguf");
+    if (ok && size_of(L"eyes.gguf") < 0) ok = get(&EYES) && take(EYES.part, L"eyes.gguf");
     if (!g_stop) ctl_tell(CTL_EV_GOT, ok ? CTL_GOT_ALL : CTL_GOT_FAILED);
     g_running = false;
     return 0;
@@ -162,6 +166,11 @@ void ctl_get_stop(void) {
 
 uint64_t ctl_got(const uint8_t *folder, size_t n) {
     if (!g_running && !set_folder(folder, n)) return 0;
-    int64_t whole = size_of(L"model.gguf"), part = size_of(MODEL.part);
-    return whole > 0 ? (uint64_t)whole : part > 0 ? (uint64_t)part : 0;
+    static const wchar_t *const NAMES[][2] = { { L"model.gguf", L"model.part" }, { L"eyes.gguf", L"eyes.part" } };
+    uint64_t all = 0;
+    for (int i = 0; i < 2; i++) {
+        int64_t whole = size_of(NAMES[i][0]), part = size_of(NAMES[i][1]);
+        all += whole > 0 ? (uint64_t)whole : part > 0 ? (uint64_t)part : 0;
+    }
+    return all;
 }

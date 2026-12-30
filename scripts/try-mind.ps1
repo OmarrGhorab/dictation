@@ -9,6 +9,8 @@ param(
 $ErrorActionPreference = "Stop"
 $Program = (Resolve-Path $Program).Path
 $env:DICTATION_MIND = (Resolve-Path $Mind).Path.Replace('\', '/')
+New-Item -ItemType Directory "$Out\questions" -Force | Out-Null
+$env:DICTATION_QUESTIONS = "$((Resolve-Path $Out).Path)\questions".Replace('\', '/')
 New-Item -ItemType Directory $Out -Force | Out-Null
 $Out = (Resolve-Path $Out).Path
 $script:right = 0
@@ -107,6 +109,21 @@ Page "Videos" @'
 Ask "second-video" @("play the second one") { Front "playing farm" }
 Ask "video-by-maker" @("open the one that Lina made") { Front "playing boat" }
 Ask "search-here" @("look for tree houses on this site") { Front "results tree house" }
+
+# ---- What only a picture shows ----
+
+Page "Drawing" @'
+<title>Drawing</title><canvas id=c width=1000 height=480 style="border:1px solid #999"></canvas>
+<script>let g=c.getContext('2d');g.font='26px sans-serif'
+g.fillStyle='#d22';g.beginPath();g.arc(180,160,60,0,7);g.fill()
+g.fillStyle='#28f';g.fillRect(420,100,120,120)
+g.fillStyle='#2a4';g.beginPath();g.moveTo(780,90);g.lineTo(850,220);g.lineTo(710,220);g.fill()
+g.fillStyle='#333';g.fillRect(400,350,220,64);g.fillStyle='#fff';g.fillText('Start game',444,391)
+c.onclick=e=>{let x=e.offsetX,y=e.offsetY;let hit=y>345&&y<420&&x>395&&x<625?'started':y>90&&y<230?(x<250&&x>110?'red':x>410&&x<550?'blue':x>700&&x<860?'green':'nothing'):'nothing';document.title='hit '+hit+' - Drawing'}</script>
+'@
+Ask "picture-shape" @("click on the green triangle") { Front "hit green" }
+Ask "picture-round" @("now the red circle") { Front "hit red" }
+Ask "picture-button" @("start the game") { Front "hit started" }
 
 # ---- The web ----
 

@@ -7,7 +7,7 @@
 
 // Jobs. `n` means what stands beside it.
 enum {
-    CTL_APP = 1,    // a: name in the start menu, b: how to start it when nothing there has that name, or empty
+    CTL_APP = 1,    // a: name in the start menu, b: how to start it when nothing there has that name. Without b also a file or folder of theirs
     CTL_PAGE,       // a: address, opened in a new tab
     CTL_REPLACE,    // a: address, opened in the tab in front when its title contains b, otherwise in a new tab
     CTL_SCROLL,     // n: -1 up, 1 down, -2 to the top, 2 to the bottom
@@ -21,6 +21,9 @@ enum {
     CTL_PRESS,       // n: a number from the last look, a: its name then
     CTL_FILL,        // n: a number from the last look, a: the text that replaces what is there
     CTL_KEYS,        // a: keys pressed together, such as "ctrl+shift+t"
+    CTL_PICTURE,     // takes a picture of the window in front, for ctl_point
+    CTL_AT,          // n: a spot in that picture, x * 1024 + y in thousandths. The answer's text is the name of what is there
+    CTL_TOUCH,       // n: a spot like that, to click
     CTL_COME_BACK = 256, // added to any of them: afterwards this program's own window is in front again, when it was before
 };
 
@@ -49,8 +52,8 @@ enum {
 };
 
 // The language model: it can be asked, it can't (its files are missing, or it stopped), an answer stands in ctl_thought, or
-// there won't be one.
-enum { CTL_MIND_MISSING = 0, CTL_MIND_READY, CTL_MIND_THOUGHT, CTL_MIND_FAILED };
+// there won't be one. The same for questions about a picture, which it can only take when it came with its eyes.
+enum { CTL_MIND_MISSING = 0, CTL_MIND_READY, CTL_MIND_THOUGHT, CTL_MIND_FAILED, CTL_MIND_READY_TO_SEE, CTL_MIND_POINTED, CTL_MIND_BLIND };
 
 // What is about to be done at a spot: a press, writing, or something for the whole window.
 enum { CTL_SPOT_PRESS = 0, CTL_SPOT_WRITE, CTL_SPOT_WINDOW };
@@ -66,15 +69,18 @@ void ctl_do(uint32_t number, uint32_t job, int32_t n, const uint8_t *a, size_t a
 void ctl_halt(void);      // stops the job that runs and forgets the ones that wait
 uint64_t ctl_apps(uint8_t *out, size_t cap);  // installed programs, one per line; returns the size it needs
 uint64_t ctl_front(uint8_t *out, size_t cap); // the window commands go to: its app, a line break, its title
-// What the last look saw. First line: the title of the window in front. Second line: the titles of all windows, with tabs
+// What the last look saw. First line: the title of the window in front, a tab, and how many things in it have no name. Second line: the titles of all windows, with tabs
 // between them. Then one thing per line: kind, name, what is in it, how it is. All but "text" have a number, from 1.
 uint64_t ctl_sight(uint8_t *out, size_t cap);
 
-// The language model, in llama.cpp's server. One question at a time: a new one calls off the one before.
-void ctl_mind(const uint8_t *server, size_t server_len, const uint8_t *model, size_t model_len); // starts it
+// The language model, in llama.cpp's server. One question at a time: a new one calls off the one before. Questions about a
+// picture have a line of their own, and both lines can be busy together.
+void ctl_mind(const uint8_t *server, size_t server_len, const uint8_t *model, size_t model_len); // starts it, with eyes.gguf when that lies beside the model
 void ctl_mind_quit(void);
 void ctl_think(const uint8_t *body, size_t len);  // what the server's /completion takes; empty only calls off
 uint64_t ctl_thought(uint8_t *out, size_t cap);   // what it gave back
+void ctl_point(const uint8_t *body, size_t len);  // the same, about the last picture: that takes the place of CTL_PICTURE_HERE
+uint64_t ctl_pointed(uint8_t *out, size_t cap);
 
 // Fetches the language model and its server into a folder, or goes on with what is there of them.
 void ctl_get(const uint8_t *folder, size_t len);
@@ -82,5 +88,8 @@ void ctl_get_stop(void);
 uint64_t ctl_got(const uint8_t *folder, size_t len); // how many bytes of the model are there
 
 // Between this folder's own files.
+#define CTL_PICTURE_HERE "(the picture)"      // in a question's data
+#define CTL_PICTURE_MARK "<__the_picture__>"  // in its text, where the picture belongs
+uint8_t *ctl_picture(size_t *size); // the last picture, as a BMP file for the caller to free. NULL when there is none
 void ctl_tell(uint32_t kind, int32_t a); // puts an event in the queue
 #endif

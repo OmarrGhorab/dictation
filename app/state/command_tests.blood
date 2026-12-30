@@ -125,3 +125,12 @@ test "the download goes on where it was, and ends with a model" {
     s.control.got = .Some(.All)
     assert s.follow_control() && s.has_mind && s.mind == .Idle
 }
+
+test "the list says how long a thing took" {
+    let e = control.state.Entry { number: 1u32, goal: .Wish { words: "hi" }, stage: .Done, ms: 1849u64 }
+    assert dictation.state.took(e) == " · 1.8 s"
+    e.ms = 94u64
+    assert dictation.state.took(e) == " · 94 ms"
+    e.stage = .Failed
+    assert dictation.state.took(e) == ""
+}

@@ -71,8 +71,14 @@ def check_control():
     there = {f.name: {name for name, _ in functions(bare(f))} for f in CONTROL_FILES if f.suffix == ".c"}
     shared = there.get("mind.c", set())
     for m in re.finditer(r"\b(ctl_\w+)\([^;{}]*\);", code):
-        for system, files in {"Windows": ("windows.c", "see.c", "get.c"), "Linux and macOS": ("other.c",)}.items():
+        for system, files in {"Windows": ("windows.c", "see.c", "picture.c", "get.c"), "Linux and macOS": ("other.c",)}.items():
             if m[1] not in shared.union(*(there[f] for f in files)): problem(CONTROL / "control.h", code, m.start(1), f"{system} has no {m[1]}. Write it there too, or one that clearly refuses.")
+    # The app calls these while voice control is off too, and a lock that nobody has made yet ends the program.
+    for f in CONTROL_FILES:
+        text = bare(f)
+        for m in re.finditer(r"\bInitializeCriticalSection\(", text):
+            line = text[text.rfind("\n", 0, m.start()) + 1:m.start()]
+            if "PINIT_ONCE" not in line and "locks_init" not in line: problem(f, text, m.start(), "a call that comes before this one crashes. Make the lock with InitOnceExecuteOnce, where it is taken.")
     for name in there:
         if f"platform/native/{name}" not in package: problems.append(f"control/platform/native/{name}: control/package.blood doesn't list it, so it isn't built.")
 

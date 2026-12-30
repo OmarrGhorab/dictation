@@ -4,7 +4,7 @@ const CHAT: str = "#general - Discord\n#general - Discord\tSpotify\nlink\tmemes\
 
 fn thinking() -> control.state.State {
     let s = control.state.fresh()
-    s.hear(.Mind { ready: true })
+    s.hear(.Mind { ready: true, eyes: false })
     s
 }
 
@@ -187,4 +187,82 @@ test "the same again on the same screen is no use" {
     s.think(control.state.says("goal \"Fix it\"\nclick 1\nlook"))
     assert !s.busy()
     assert s.note() == "I got stuck there"
+}
+
+const DRAWING: str = "Paint\t000\nPaint\nbutton\tFile\t\t"
+
+fn seeing() -> control.state.State {
+    let s = control.state.fresh()
+    s.hear(.Mind { ready: true, eyes: true })
+    s
+}
+
+test "what has no name is pointed out in a picture and pressed there" {
+    let s = control.state.seeing()
+    s.ask("pick the red one")
+    assert s.looks(control.state.DRAWING)
+    // There is little in the list, so a picture is taken while the model reads it.
+    assert s.does() == "Picture 0"
+    s.finish(.Done)
+    assert s.ask_eyes.take() == .Some(control.mind.watch())
+    s.think(control.state.says("goal \"Pick red\"\npoint \"the red square\"\ndone"))
+    // The question waits until the picture has been taken in, or that work would be lost.
+    assert s.does() == "nothing" && s.ask_eyes is .None
+    s.found(control.state.says(""))
+    assert s.ask_eyes.take() == .Some(control.mind.where_is("the red square"))
+    s.found(control.state.says("{\"point_2d\": [500, 250]}"))
+    assert s.does() == "At 512250 the red square"
+    s.hear(.Finished { number: s.now ?? 0u32, answer: .Done, ms: 5u64, app: "Canvas" })
+    assert s.does() == "Touch 512250 the red square"
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    assert s.list[0].stage == .Done && s.note() == "Done"
+}
+
+test "a place that turns out to send something is asked about first" {
+    let s = control.state.seeing()
+    s.ask("press the arrow at the bottom")
+    assert s.looks(control.state.DRAWING)
+    let _ = s.does()
+    s.finish(.Done)
+    s.found(control.state.says(""))
+    s.think(control.state.says("goal \"Press the arrow\"\npoint \"the arrow at the bottom\"\ndone"))
+    assert s.does() == "nothing"
+    s.found(control.state.says("{\"point_2d\": [900, 990]}"))
+    assert s.does().starts_with("At ")
+    s.hear(.Finished { number: s.now ?? 0u32, answer: .Done, ms: 5u64, app: "Send message" })
+    assert s.does() == "nothing" && s.asking() && s.question() == "Press the arrow"
+    s.agree(true)
+    assert s.does().starts_with("Touch ")
+}
+
+test "a picture that doesn't show it leads to another look, and not to a guess" {
+    let s = control.state.seeing()
+    s.ask("pick the red one")
+    assert s.looks(control.state.DRAWING)
+    let _ = s.does()
+    s.finish(.Failed)
+    s.think(control.state.says("goal \"Pick red\"\npoint \"the red square\"\ndone"))
+    // The first picture failed, so another one is taken for the question itself.
+    assert s.does() == "nothing" && s.eyes == .Wanted
+    assert s.does() == "Picture 0"
+    s.finish(.Failed)
+    assert s.does() == "nothing"
+    assert s.does().starts_with("Look")
+}
+
+test "a request that says it all is done without the model" {
+    let s = control.state.thinking()
+    s.ask("find red pandas on wikipedia")
+    assert s.does() == "Page 0 https://en.wikipedia.org/w/index.php?search=red+pandas"
+    s.finish(.Done)
+    assert s.does() == "nothing" && !s.busy() && s.note() == "Done"
+}
+
+test "what the person wants tells which page of Windows' settings it takes" {
+    let s = control.state.thinking()
+    s.ask("I want to change my wallpaper")
+    assert s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Change the wallpaper\"\nopen \"Settings\"\nlook"))
+    assert s.does() == "App 0 ms-settings:personalization-background"
 }

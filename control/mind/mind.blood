@@ -6,13 +6,24 @@ namespace control.mind
 @derive(Eq, Show)
 pub struct Thing { pub number: i32, pub kind: str, pub name: str, pub value: str = "", pub how: str = "" }
 
-/// What the last look saw.
-pub struct Sight { pub title: str = "", pub windows: Vec<str> = [], pub things: Vec<control.mind.Thing> = [] }
+/// What the last look saw. `nameless` counts what can be used and has no name.
+pub struct Sight { pub title: str = "", pub nameless: u64 = 0u64, pub windows: Vec<str> = [], pub things: Vec<control.mind.Thing> = [] }
+
+/// Whether the list says so little about the window that a picture will probably be needed.
+pub fn Sight.poor(s: control.mind.Sight) -> bool {
+    let usable = 0u64
+    for t in s.things { if t.number > 0i32 { usable += 1u64 } }
+    usable < 12u64 || s.nameless * 3u64 > usable
+}
 
 /// One thing to do, or how it ends.
 @derive(Eq, Show)
 pub enum Step {
     Press { n: i32 }
+    /// Something only a picture shows, in words.
+    Point { what: str }
+    /// The place in the picture where that is, as the computer counts it. `sure` once it is known what is there.
+    Touch { spot: i32, what: str, sure: bool }
     Fill { n: i32, text: str }
     Write { text: str }
     Keys { keys: str }
@@ -42,7 +53,8 @@ fn part(parts: Vec<str>, i: u64) -> str { if i < parts.len() { parts[i].clone() 
 /// Reads what `ctl_sight` gives.
 pub fn sight(text: str) -> control.mind.Sight {
     let lines = text.split("\n")
-    let s = control.mind.Sight { title: control.mind.part(lines, 0u64) }
+    let first = control.mind.part(lines, 0u64).split("\t")
+    let s = control.mind.Sight { title: control.mind.part(first, 0u64), nameless: std.num.parse_u64(control.mind.part(first, 1u64)) ?? 0u64 }
     for w in control.mind.part(lines, 1u64).split("\t") { if !w.is_empty() { s.windows.push(w.clone()) } }
     let number = 0i32
     for i in 2u64..lines.len() {
@@ -76,29 +88,80 @@ fn Sight.show(s: control.mind.Sight) -> str {
 }
 
 @derive(std.Json)
-struct Question { prompt: str, n_predict: u64, temperature: f64, cache_prompt: bool, grammar: str }
+struct Question { prompt: str, n_predict: u64, temperature: f64, cache_prompt: bool, id_slot: u64, grammar: str }
+
+/// What the model is told about its work. With `eyes` it can also point at things.
+fn rules(eyes: bool) -> str {
+    let out = ""
+    for line in control.mind.RULES {
+        if !out.is_empty() { out.push("\n") }
+        out.push(line)
+        if eyes && line.starts_with("click ") { out.push("\n"); out.push(control.mind.POINTS) }
+    }
+    out
+}
 
 /// Everything before the words. The model takes this in while the person still talks.
-fn before(s: control.mind.Sight) -> str { "<|im_start|>system\n${control.mind.lines(control.mind.RULES)}<|im_end|>\n<|im_start|>user\n${s.show()}\n" }
+fn before(s: control.mind.Sight, eyes: bool) -> str { "<|im_start|>system\n${control.mind.rules(eyes)}<|im_end|>\n<|im_start|>user\n${s.show()}\n" }
 
 /// Asks for nothing yet, so that the real question is answered sooner.
-pub fn warm(s: control.mind.Sight) -> str {
-    std.json.encode(control.mind.Question { prompt: control.mind.before(s), n_predict: 0u64, temperature: 0.0, cache_prompt: true, grammar: "" })
+pub fn warm(s: control.mind.Sight, eyes: bool) -> str {
+    std.json.encode(control.mind.Question { prompt: control.mind.before(s, eyes), n_predict: 0u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: "" })
 }
 
 /// The question for a request. `done` is what was done for it so far.
-pub fn question(s: control.mind.Sight, words: str, done: [str]) -> str {
+pub fn question(s: control.mind.Sight, words: str, done: [str], eyes: bool) -> str {
     let so_far = if done.is_empty() { "" } else { "Done so far for this:\n${control.mind.lines(done)}\n" }
-    let prompt = "${control.mind.before(s)}\n${so_far}The person said: $words<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
-    std.json.encode(control.mind.Question { prompt, n_predict: 400u64, temperature: 0.0, cache_prompt: true, grammar: control.mind.lines(control.mind.SHAPE) })
+    let shape = control.mind.lines(control.mind.SHAPE)
+    if eyes { shape = shape.replace("step ::= ", control.mind.POINTS_SHAPE) }
+    let prompt = "${control.mind.before(s, eyes)}\n${so_far}The person said: $words<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    std.json.encode(control.mind.Question { prompt, n_predict: 400u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: shape })
+}
+
+// ---- Pictures ----
+
+@derive(std.Json)
+struct Seen { multimodal_data: Vec<str>, prompt_string: str }
+
+@derive(std.Json)
+struct Pointing { prompt: control.mind.Seen, n_predict: u64, temperature: f64, cache_prompt: bool, id_slot: u64, grammar: str }
+
+/// `native/control.h` has the same two: what a picture takes the place of, and where it stands in the text.
+const PICTURE: str = "(the picture)"
+const PICTURE_MARK: str = "<__the_picture__>"
+const POINT_SHAPE: str = "root ::= \"{\\\"point_2d\\\": [\" [0-9]+ \", \" [0-9]+ \"]}\""
+
+fn pointing(more: str, n_predict: u64, grammar: str) -> str {
+    let prompt = control.mind.Seen { multimodal_data: [control.mind.PICTURE.clone()], prompt_string: "<|im_start|>user\n${control.mind.PICTURE_MARK}This is a computer screen.$more" }
+    std.json.encode(control.mind.Pointing { prompt, n_predict, temperature: 0.0, cache_prompt: true, id_slot: 1u64, grammar: grammar.clone() })
+}
+
+/// Only takes the picture in.
+pub fn watch() -> str { control.mind.pointing("", 0u64, "") }
+
+/// Asks where something is in the picture.
+pub fn where_is(what: str) -> str {
+    control.mind.pointing(" Where would you click for: \"${what.replace("\"", "'")}\"? Answer with the point as JSON: {\"point_2d\": [x, y]}, from 0 to 1000.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", 40u64, control.mind.POINT_SHAPE)
+}
+
+/// Whether this is what comes back when the picture was only taken in.
+pub fn only_watched(body: str) -> bool { match try std.json.decode<control.mind.Reply>(body) { .Ok(r) => r.content.trim().is_empty(), .Err(_) => false } }
+
+/// The place in the answer, as the computer counts it: x * 1024 + y, in thousandths of the picture.
+pub fn place(body: str) -> Option<i32> {
+    let r = match try std.json.decode<control.mind.Reply>(body) { .Ok(r) => r, .Err(_) => return .None }
+    let numbers: Vec<i64> = []
+    for part in r.content.replace("[", ",").replace("]", ",").split(",") { let n = std.num.parse_i64(part.trim()) ?? -1i64; if n >= 0i64 { numbers.push(n) } }
+    if numbers.len() != 2u64 || numbers[0] > 1000i64 || numbers[1] > 1000i64 { return .None }
+    .Some((numbers[0] * 1024i64 + numbers[1]).to_i32())
 }
 
 @derive(std.Json)
 struct Reply { content: str }
 
-/// The answer in what the server gave back.
-pub fn answer(body: str) -> Option<control.mind.Thought> {
-    match try std.json.decode<control.mind.Reply>(body) { .Ok(r) => .Some(control.mind.read(r.content)), .Err(_) => .None }
+/// The answer in what the server gave back, about this screen.
+pub fn answer(body: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    match try std.json.decode<control.mind.Reply>(body) { .Ok(r) => .Some(control.mind.read(r.content, s)), .Err(_) => .None }
 }
 
 /// The words between the first two quotation marks, and what follows them. A written-out line break becomes a real one.
@@ -115,15 +178,41 @@ fn quoted(s: str) -> Option<(str, str)> {
 
 fn number(s: str) -> i32 { (std.num.parse_i64(s.trim()) ?? 0i64).to_i32() }
 
+/// The number of what the model means. It writes the name and the number, and now and then the number is off by one: then the
+/// name decides, when exactly one thing has it. When nothing has that name the number comes back below zero, as a doubt.
+fn Sight.meant(s: control.mind.Sight, name: str, n: i32) -> i32 {
+    let want = control.words.plain(name)
+    if want.is_empty() { return n }
+    if s.thing(n) is .Some(t) {
+        let have = control.words.plain(t.name)
+        if have.contains(want) || (!have.is_empty() && want.contains(have)) { return n }
+    }
+    let same = 0i32
+    let count = 0u64
+    for t in s.things { if t.number > 0i32 && control.words.plain(t.name) == want { same = t.number; count += 1u64 } }
+    if count == 1u64 { same } else { 0i32 - n }
+}
+
+/// A name, a number and what follows them: `"Message Tom" 14 "On my way"`. The name can be missing.
+fn Sight.named(s: control.mind.Sight, rest: str) -> (i32, str) {
+    let name = ""
+    let more = rest.clone()
+    if rest.starts_with("\"") { if control.mind.quoted(rest) is .Some((first, after)) { name = first; more = after.trim().clone() } }
+    let end = more.find(" ") ?? more.len()
+    let n = control.mind.number(more[0u64..end].clone())
+    (s.meant(name, n), more[end..more.len()].trim().clone())
+}
+
 /// One line of an answer.
-fn step(line: str) -> Option<control.mind.Step> {
+fn step(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
     let space = line.find(" ") ?? line.len()
     let verb = line[0u64..space].clone()
     let rest = line[space..line.len()].trim().clone()
     let text = if control.mind.quoted(rest) is .Some((t, _)) { t } else { "" }
     match verb {
-        "click" => .Some(.Press { n: control.mind.number(rest) })
-        "fill" => { let end = rest.find(" ") ?? rest.len(); .Some(.Fill { n: control.mind.number(rest[0u64..end].clone()), text }) }
+        "click" => { let (n, _) = s.named(rest); .Some(.Press { n }) }
+        "point" => .Some(.Point { what: text })
+        "fill" => { let (n, more) = s.named(rest); let words = if control.mind.quoted(more) is .Some((t, _)) { t } else { "" }; .Some(.Fill { n, text: words }) }
         "write" => .Some(.Write { text })
         "key" => .Some(.Keys { keys: rest })
         "open" => .Some(.Open { name: text })
@@ -140,13 +229,13 @@ fn step(line: str) -> Option<control.mind.Step> {
 
 const BROWSERS: [str; 10] = ["brave", "chrome", "google chrome", "edge", "microsoft edge", "firefox", "opera", "vivaldi", "browser", "web browser"]
 
-/// Reads an answer. It always ends with one of the four ways to end.
-pub fn read(text: str) -> control.mind.Thought {
+/// Reads an answer about this screen. It always ends with one of the four ways to end.
+pub fn read(text: str, s: control.mind.Sight) -> control.mind.Thought {
     let t = control.mind.Thought {}
     for line in text.split("\n") {
         let line = line.trim().clone()
         if line.starts_with("goal ") { if control.mind.quoted(line) is .Some((goal, _)) { t.goal = goal }; continue }
-        if control.mind.step(line) is .Some(one) {
+        if control.mind.step(line, s) is .Some(one) {
             // A page opens in the person's own browser by itself.
             if one is .Web { .. } | .Search { .. } {
                 if t.steps.len() > 0u64 { if t.steps[t.steps.len() - 1u64] is .Open { name } { let low = std.text.ascii_lower_str(name).clone(); let is = false; for b in control.mind.BROWSERS { if b == low { is = true } }; if is { let _ = try t.steps.pop() } } }
@@ -170,6 +259,11 @@ const RISKY: [str; 34] = [
 /// In a field with one of these in its name, Enter sends what was written.
 const TALKS: [str; 6] = ["message", "comment", "reply", "chat", "tweet", "post"]
 
+/// In a field with one of these in its name it doesn't. In any other it may, so that is asked about too.
+const QUIET: [str; 22] = [
+    "search", "find", "address", "url", "filter", "file", "folder", "name", "editor", "document", "location", "go to", "jump to", "look up", "query", "command", "page", "zoom", "from", "to", "where", "text area",
+]
+
 fn says(name: str, words: [str]) -> bool {
     let s = " ${control.words.plain(name)} "
     for w in words { if s.contains(" $w ") { return true } }
@@ -188,27 +282,49 @@ fn is_button(kind: str) -> bool { kind == "button" || kind == "menu item" || kin
 fn risky(step: control.mind.Step, s: control.mind.Sight, talks: bool) -> bool {
     match step {
         .Press { n } => if s.thing(n) is .Some(t) { control.mind.is_button(t.kind) && t.name.len() < 60u64 && control.mind.says(t.name, control.mind.RISKY) } else { false }
+        .Point { what } => control.mind.says(what, control.mind.RISKY)
         .Keys { keys } => keys == "delete" || keys == "del" || keys.ends_with("+delete") || (talks && (keys == "enter" || keys == "return")) || keys == "ctrl+enter"
         _ => false
     }
 }
 
-fn is_talk(t: control.mind.Thing) -> bool { (t.kind == "edit" || t.kind == "combobox") && control.mind.says(control.mind.head(t.name), control.mind.TALKS) }
+fn is_talk(t: control.mind.Thing) -> bool {
+    if t.kind != "edit" && t.kind != "combobox" { return false }
+    let head = control.mind.head(t.name)
+    control.mind.says(head, control.mind.TALKS) || !control.mind.says(head, control.mind.QUIET)
+}
 
 fn takes_text(kind: str) -> bool { kind == "edit" || kind == "combobox" }
+
+/// Words belong into a page's own search, and only addresses into the browser's bar.
+fn Sight.field_for(s: control.mind.Sight, n: i32, text: str) -> i32 {
+    let bar = if s.thing(n) is .Some(t) { control.mind.says(t.name, ["address and search bar", "search or enter address", "address bar"]) } else { false }
+    if !bar || control.mind.address(text) is .Some(_) { return n }
+    for t in s.things { if t.number > n && control.mind.takes_text(t.kind) && control.mind.says(t.name, ["search", "find"]) { return t.number } }
+    n
+}
 
 /// Stops an answer where it goes on about things it can't have seen: words for something that takes none, or typing right
 /// after pressing a button, when what the button opens isn't on the screen yet.
 pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind.Thought {
     let out: Vec<control.mind.Step> = []
     let pressed = false
-    for step in t.steps {
+    for raw in t.steps {
+        let step = raw.clone()
+        // A name that isn't in the list is of something that comes later, or only another word for it. Words never go into a
+        // field that may be the wrong one.
+        if raw is .Fill { n, .. } { if n < 0i32 { out.push(.Look); break } }
+        if raw is .Press { n } { if n < 0i32 { if !out.is_empty() { out.push(.Look); break }; step = .Press { n: 0i32 - n } } }
         match step {
-            .Fill { n, .. } => if s.thing(n) is .Some(x) {
-                if !control.mind.takes_text(x.kind) { if !pressed { out.push(.Press { n }) }; out.push(.Look); break }
+            .Fill { n: named, text } => {
+                let n = s.field_for(named, text)
+                if n != named { out.push(.Fill { n, text: text.clone() }); pressed = false; continue }
+                if s.thing(n) is .Some(x) { if !control.mind.takes_text(x.kind) { if !pressed { out.push(.Press { n }) }; out.push(.Look); break } }
                 pressed = false
             }
             .Press { n } => pressed = if s.thing(n) is .Some(x) { !control.mind.takes_text(x.kind) } else { false }
+            // The picture is of the screen as it is now, and not as it will be after another step.
+            .Point { .. } => if !out.is_empty() { out.push(.Look); break }
             .Write { .. } => if pressed { out.push(.Look); break }
             _ => pressed = false
         }
@@ -227,15 +343,20 @@ pub fn guard(move t: control.mind.Thought, s: control.mind.Sight) -> control.min
         if step is .Ask { .. } { asked = true }
         if !asked && control.mind.risky(step, s, talks) { out.push(.Ask { what: t.goal.clone() }); asked = true }
         if step is .Press { n } | .Fill { n, .. } { if s.thing(n) is .Some(x) { if x.kind == "edit" || x.kind == "combobox" { talks = control.mind.is_talk(x) } } }
+        if step is .Point { what } { talks = control.mind.says(what, control.mind.TALKS) }
         out.push(step.clone())
     }
     control.mind.Thought { goal: t.goal.clone(), steps: out }
 }
 
+/// Whether a press there needs a yes: `name` is what the computer says about that place in the picture.
+pub fn touchy(name: str) -> bool { name.len() < 60u64 && control.mind.says(name, control.mind.RISKY) }
+
 /// What a step did, for the model to know the next time it looks.
 pub fn told(step: control.mind.Step, s: control.mind.Sight) -> str {
     match step {
         .Press { n } => if s.thing(n) is .Some(t) { "click “${t.name}”" } else { "click" }
+        .Point { what } | .Touch { what, .. } => "point “$what”"
         .Fill { n, text } => if s.thing(n) is .Some(t) { "fill “${t.name}” with “$text”" } else { "fill in “$text”" }
         .Write { text } => "write “$text”"
         .Keys { keys } => "key $keys"
@@ -274,9 +395,9 @@ const SETTINGS: [(str, str); 44] = [
     ("privacy", "privacy"), ("update", "windowsupdate"),
 ]
 
-const FOLDERS: [(str, str); 9] = [
+const FOLDERS: [(str, str); 10] = [
     ("downloads", "shell:Downloads"), ("documents", "shell:Personal"), ("pictures", "shell:My Pictures"), ("music", "shell:My Music"), ("videos", "shell:My Video"), ("desktop", "shell:Desktop"),
-    ("recycle bin", "shell:RecycleBinFolder"), ("this pc", "shell:MyComputerFolder"), ("file explorer", "shell:MyComputerFolder"),
+    ("recycle bin", "shell:RecycleBinFolder"), ("this pc", "explorer.exe"), ("file explorer", "explorer.exe"), ("explorer", "explorer.exe"),
 ]
 
 /// How Windows opens a folder or a settings page with this name.

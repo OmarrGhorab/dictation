@@ -1,5 +1,5 @@
 // Windows: what is on the screen, as a list of the things a person could press or fill in, and pressing and filling them.
-// It comes from UI Automation, which screen readers use too. No picture of the screen is taken.
+// It comes from UI Automation, which screen readers use too. What it has no name for is found in a picture of the window.
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
 #ifndef UNICODE
@@ -142,7 +142,7 @@ static IUIAutomationCondition *useful(void) {
     return both;
 }
 
-typedef struct { int words, tabs; RECT room; wchar_t last[NAME]; } Listing;
+typedef struct { int words, tabs, nameless; RECT room; wchar_t last[NAME]; } Listing;
 
 // Adds what one window holds to the list, in the order it's read.
 static void list_window(HWND w, IUIAutomationCacheRequest *cache, IUIAutomationCondition *which, Listing *l) {
@@ -168,7 +168,7 @@ static void list_window(HWND w, IUIAutomationCacheRequest *cache, IUIAutomationC
         if (type == UIA_TabItemControlTypeId && ++l->tabs > TABS && !prop_int(e, UIA_SelectionItemIsSelectedPropertyId, 0)) keep = false;
         if (keep && writes && !prop_int(e, UIA_IsPasswordPropertyId, 0)) prop_text(e, UIA_ValueValuePropertyId, value, NAME);
         if (keep && !name[0]) prop_text(e, UIA_HelpTextPropertyId, name, NAME);
-        if (keep && !name[0] && !writes) keep = false;
+        if (keep && !name[0] && !writes) { l->nameless += type != UIA_TextControlTypeId; keep = false; }
         if (keep && !wcscmp(name, l->last) && !writes) keep = false; // a picture and its title, one inside the other
         if (keep && type == UIA_TextControlTypeId) {
             if (wcsstr(l->last, name) || ++l->words > WORDS) keep = false;
@@ -231,7 +231,7 @@ static bool on_desktop(HWND w) {
     return !wcscmp(class, L"Progman") || !wcscmp(class, L"WorkerW");
 }
 
-// First line: the title of the window in front. Second: the titles of all open windows. Then what is in it, one per line.
+// First line: the title of the window in front and how many things in it have no name. Second: the titles of all open windows. Then what is in it, one per line.
 static void take_in(HWND w) {
     wchar_t title[256] = L"", name[NAME];
     forget();
@@ -241,7 +241,8 @@ static void take_in(HWND w) {
     if (w) GetWindowTextW(w, title, 256);
     clean(on_desktop(w) ? L"Desktop" : title, name, NAME);
     say_wide(name);
-    say("\n");
+    size_t count_at = g_text_size + 1;
+    say("\t000\n");
     Others o = { 0 };
     EnumWindows(name_window, (LPARAM)&o);
     say("\n");
@@ -254,6 +255,8 @@ static void take_in(HWND w) {
         EnumWindows(find_popup, (LPARAM)&p);
         for (int i = 0; i < p.count; i++) list_window(p.found[i], cache, which, &l);
         list_window(w, cache, which, &l);
+        int n = min(l.nameless, 999);
+        for (int i = 2; i >= 0; i--, n /= 10) g_text[count_at + (size_t)i] = (char)('0' + n % 10);
     }
     if (cache) IUIAutomationCacheRequest_Release(cache);
     if (which) IUIAutomationCondition_Release(which);
@@ -335,13 +338,11 @@ static bool open_up(IUIAutomationElement *e) {
     return ok;
 }
 
-// Clicks where it is, and puts the pointer back. Only when that spot really belongs to the window that was looked at.
-static bool click_at(const Seen *s) {
-    RECT r = s->where;
-    IUIAutomationElement_get_CurrentBoundingRectangle(s->at, &r);
-    POINT at = { (r.left + r.right) / 2, (r.top + r.bottom) / 2 }, back;
+// Clicks there, and puts the pointer back. Only when that spot really belongs to the window that was looked at.
+static bool click_spot(POINT at, HWND in_window) {
+    POINT back;
     HWND under = GetAncestor(WindowFromPoint(at), GA_ROOT);
-    if (r.right <= r.left || !under || GetWindowThreadProcessId(under, NULL) != GetWindowThreadProcessId(g_seen_in, NULL)) return false;
+    if (!under || GetWindowThreadProcessId(under, NULL) != GetWindowThreadProcessId(in_window, NULL)) return false;
     GetCursorPos(&back);
     SetCursorPos(at.x, at.y);
     INPUT in[2] = { { .type = INPUT_MOUSE, .mi = { .dwFlags = MOUSEEVENTF_LEFTDOWN } }, { .type = INPUT_MOUSE, .mi = { .dwFlags = MOUSEEVENTF_LEFTUP } } };
@@ -349,6 +350,12 @@ static bool click_at(const Seen *s) {
     desk_rest(40);
     SetCursorPos(back.x, back.y);
     return ok;
+}
+
+static bool click_at(const Seen *s) {
+    RECT r = s->where;
+    IUIAutomationElement_get_CurrentBoundingRectangle(s->at, &r);
+    return r.right > r.left && click_spot((POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 }, g_seen_in);
 }
 
 // The thing with this number, if it's still the one that was seen.
@@ -424,4 +431,31 @@ uint32_t see_fill(int32_t n, const wchar_t *text) {
     }
     if (!desk_press(ALL, 2) || !desk_rest(30) || !desk_write(text)) return CTL_FAILED;
     return CTL_OK;
+}
+
+uint32_t see_picture(void) {
+    HWND w = looked_at();
+    return !w ? CTL_NO_WINDOW : picture_take(w) ? CTL_OK : CTL_FAILED;
+}
+
+uint32_t see_at(int32_t spot, wchar_t *name, int cap) {
+    IUIAutomationElement *e = NULL;
+    BSTR text = NULL;
+    if (!ready() || !picture_of()) return CTL_GONE;
+    if (SUCCEEDED(IUIAutomation2_ElementFromPoint(g_ui, picture_spot(spot), &e)) && e) {
+        if (SUCCEEDED(IUIAutomationElement_get_CurrentName(e, &text)) && text) clean(text, name, cap);
+        SysFreeString(text);
+        IUIAutomationElement_Release(e);
+    }
+    return CTL_OK;
+}
+
+uint32_t see_touch(int32_t spot) {
+    HWND w = picture_of();
+    if (!w || !IsWindow(w)) return CTL_GONE;
+    if (desk_protected(w)) return CTL_PROTECTED;
+    if (!on_desktop(w) && !desk_front(w)) return CTL_FAILED;
+    POINT at = picture_spot(spot);
+    desk_spot(at.x, at.y, CTL_SPOT_PRESS);
+    return click_spot(at, w) ? CTL_OK : CTL_FAILED;
 }

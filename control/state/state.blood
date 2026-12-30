@@ -59,6 +59,11 @@ pub struct State {
     pub errand: Option<control.state.Errand> = .None
     /// What to ask the model next. Empty calls off what it was asked before.
     pub ask_mind: Option<str> = .None
+    /// The last question it was really asked, for tests to keep.
+    pub asked: str = ""
+    /// The same for its eyes.
+    pub ask_eyes: Option<str> = .None
+    pub eyes: control.state.Eyes = .None
     /// The computer has looked at the screen, and what it saw has to be fetched.
     pub look_at: bool = false
     /// What the last look saw, when that was, and whether nothing was done since.
@@ -97,7 +102,7 @@ fn on_keyboard(keys: str) -> str {
 /// What a task does, in the few words that fit beside the pointer. Empty for what has no place on the screen.
 fn label(t: control.state.Task) -> str {
     match t.job {
-        .Press | .Fill | .Type => t.a.trim().clone()
+        .Press | .Fill | .Type | .Touch => t.a.trim().clone()
         .Scroll => match t.n { -1i32 => "Scrolling up", 1i32 => "Scrolling down", -2i32 => "To the top", _ => "To the bottom" }
         .Keys => control.state.on_keyboard(t.a)
         .Back => "Going back", .Forward => "Going forward", .Refresh => "Refreshing"
@@ -111,6 +116,7 @@ fn label(t: control.state.Task) -> str {
 /// asked for by voice, or was to be opened, stays in front.
 pub fn State.hand(mut s: control.state.State, t: control.state.Task) -> bool {
     s.label = control.state.label(t)
+    if t.job != .Picture && t.job != .At { s.look_away() }
     s.typed && s.errand is .None && t.job != .App && t.job != .Page && t.job != .Replace
 }
 
@@ -290,6 +296,7 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
         s.peek = false
         if s.errand is .None && s.mind == .Ready { s.now = .Some(control.state.PEEK); s.untouched = true; return .Some(control.state.Task { number: control.state.PEEK, job: .Look }) }
     }
+    if s.eyes == .Wanted { s.now = .Some(control.state.PICTURE); return .Some(control.state.Task { number: control.state.PICTURE, job: .Picture }) }
     for i in 0..s.list.len() {
         if s.list[i].stage != .Waiting { continue }
         // Everything before it is done, so it's its turn.
@@ -373,6 +380,7 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
     match event {
         .Finished { number, answer, ms, app } => {
             if s.now != .Some(number) { return }
+            if number == control.state.PICTURE { s.now = .None; s.picture_taken(answer == .Done); return }
             if number == control.state.PEEK { s.now = .None; s.look_at = answer == .Done; return }
             if s.errand is .Some(e) { if e.number == number { s.stepped(answer, app); return } }
             s.now = .None
@@ -385,8 +393,8 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
             if answer != .Done { for i in 0..s.list.len() { if s.list[i].stage == .Waiting { s.list[i].stage = .Failed; s.list[i].note = "Skipped, because the one before didn’t work" } } }
         }
         .Apps => s.ready = true
-        .Mind { ready } => { s.mind = if ready { .Ready } else { .Missing }; if !ready { if s.errand is .Some(e) { s.end(e.number, false, "The language model stopped") } } }
-        .Thought { .. } => {}
+        .Mind { ready, eyes } => { s.mind = if ready { .Ready } else { .Missing }; s.eyes = if eyes { .Shut } else { .None }; if !ready { if s.errand is .Some(e) { s.end(e.number, false, "The language model stopped") } } }
+        .Thought { .. } | .Pointed { .. } => {}
         .Got { how } => s.got = .Some(how)
         .Spot { x, y, hand } => s.touch = .Some(control.state.Touch { x, y, hand, words: s.label.clone() })
     }
