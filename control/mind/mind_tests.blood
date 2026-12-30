@@ -291,3 +291,14 @@ test "a video is picked by its place in the list" {
     let mixed = control.mind.sight(control.mind.VIDEOS.replace("link\tRed Panda Facts for Kids 7 minutes, 3 seconds\t\t\n", "link\tMix - Red Pandas\t\t\n"))
     assert control.mind.by_name("play the first video", mixed).contains("Snow") && control.mind.by_name("play the second video", mixed) == "think"
 }
+
+fn text_of(all: str) -> str { if control.mind.tail(all) is .Some(end) { end.text } else { "(none)" } }
+
+test "text at the end of an answer is only the text" {
+    assert control.mind.text_of("goal \"a\"\ninsert\nHi Mia,\n\nSee you.\n\nSaid: done") == "Hi Mia,\n\nSee you."
+    assert control.mind.text_of("insert\none\ntwo\ndone") == "one\ntwo"
+    assert control.mind.text_of("answer \"It’s 36.\"") == "It’s 36."
+    assert control.mind.text_of("answer\n## Tea\n* **green**\n* black") == "Tea\n- green\n- black"
+    assert control.mind.text_of("insert\n```python\ndef f(**k):\n    pass\n```") == "def f(**k):\n    pass"
+    assert control.mind.text_of("goal \"answer it\"\nfill \"Answer 1\" 5 \"Lima\"\ndone") == "(none)"
+}

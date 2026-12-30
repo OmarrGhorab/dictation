@@ -4,6 +4,7 @@ namespace control.state
 
 /// Takes in what the model has written so far.
 pub fn State.think_start(mut s: control.state.State, so_far: str) {
+    s.answer_grows(so_far)
     let lines = so_far[0u64..so_far.rfind("\n") ?? 0u64].clone()
     if lines.is_empty() || lines == s.start { return }
     s.start = lines.clone()

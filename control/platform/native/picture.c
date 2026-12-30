@@ -227,6 +227,16 @@ uint8_t *ctl_picture(size_t *size) {
     return copy;
 }
 
+uint32_t ctl_picture_place(int32_t place[4]) {
+    lock();
+    RECT r = g_room;
+    bool there = g_whole;
+    LeaveCriticalSection(&g_lock);
+    if (!there) return 0;
+    place[0] = r.left, place[1] = r.top, place[2] = r.right - r.left, place[3] = r.bottom - r.top;
+    return 1;
+}
+
 uint32_t ctl_picture_size(void) {
     BITMAPINFOHEADER i = { 0 };
     lock();

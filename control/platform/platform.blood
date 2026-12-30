@@ -27,6 +27,7 @@ pub extern service Computer {
     fn cloud_say(line: [u8]) = "ctl_cloud_say"
     fn cloud_said(mut out: [u8]) -> u64 = "ctl_cloud_said"
     fn picture_size() -> u32 = "ctl_picture_size"
+    fn picture_place(@ptr mut place: [i32]) -> u32 = "ctl_picture_place"
     fn get(folder: [u8]) = "ctl_get"
     fn get_stop() = "ctl_get_stop"
     fn got(folder: [u8]) -> u64 = "ctl_got"
@@ -153,6 +154,13 @@ pub fn codex() -> control.platform.Codex needs { control.platform.Computer } {
 
 /// The next line from it.
 pub fn codex_said() -> str needs { control.platform.Computer } { control.platform.long_text { mut b => control.platform.Computer.cloud_said(mut b) } }
+
+/// The part of the screen that the last picture shows. It has no size when that isn't known.
+pub fn picture_place() -> control.mind.Place needs { control.platform.Computer } {
+    let p: [i32; 4] = [0i32; 4]
+    if control.platform.Computer.picture_place(mut p) == 0u32 { return control.mind.Place {} }
+    control.mind.Place { x: p[0], y: p[1], w: p[2], h: p[3] }
+}
 
 /// The names of the programs on this computer.
 pub fn apps() -> Vec<str> needs { control.platform.Computer } {
