@@ -118,3 +118,29 @@ test "what was written while the person still spoke is done once they are done" 
     s.listen("mute me and show me the memes", .Last)
     assert s.does() == "Press 3 Mute"
 }
+
+test "what is needed next is looked for the moment it appears, and calmly when there are two of it" {
+    let s = control.state.waiting("put on the first song", control.state.PLAYER)
+    s.think(control.state.says("goal \"Play it\"\nclick \"Play\" 2\nthen click \"First song\"\ndone"))
+    assert s.does() == "Press 2 Play"
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    // It wasn't there before, so once it is the screen is the next one.
+    assert s.does() == "Look 1 First song"
+    s.finish(.Done)
+    s.see("Results - Player\nResults\tPlayer\nbutton\tFirst song\t\t\nbutton\tFirst song\t\t")
+    assert s.ask_mind is .None
+    assert s.does() == "Look 1"
+    s.finish(.Done)
+    s.see(control.state.RESULTS)
+    assert s.does() == "Press 2 First song"
+}
+
+test "what was there before says nothing about the next screen" {
+    let s = control.state.waiting("start over and mute it", control.state.PLAYER)
+    s.think(control.state.says("goal \"Mute\"\nclick \"Play\" 2\nthen click \"Mute\"\ndone"))
+    assert s.does() == "Press 2 Play"
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    assert s.does() == "Look 1 Mutethere"
+}

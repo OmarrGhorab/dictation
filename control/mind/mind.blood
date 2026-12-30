@@ -360,6 +360,14 @@ fn Sight.only(s: control.mind.Sight, want: str, kind: str, part: bool) -> i32 {
     if sames == 1u64 { same } else if sames == 0u64 && times == 1u64 { within } else { 0i32 }
 }
 
+/// Whether something that can be used has these words in its name.
+pub fn Sight.any(s: control.mind.Sight, name: str) -> bool {
+    let want = control.words.letters(name)
+    if want.is_empty() { return false }
+    for t in s.things { if t.number > 0i32 && " ${control.words.letters(t.name)} ".contains(" $want ") { return true } }
+    false
+}
+
 /// The same steps for a screen that has changed a little since the model was asked. None when it isn't certain what they mean now.
 pub fn moved(t: control.mind.Thought, old: control.mind.Sight, now: control.mind.Sight) -> Option<control.mind.Thought> {
     let steps: Vec<control.mind.Step> = []
