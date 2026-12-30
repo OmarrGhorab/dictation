@@ -5,6 +5,8 @@ import json, os, pathlib, subprocess, sys, tempfile, time
 if sys.platform == "win32": import on_windows as desk
 elif sys.platform == "darwin": import on_macos as desk
 else: import on_linux as desk
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from screen import picture
 
 NEAR_EDGE = 28  # the middle of the small bar, from the edge that it is at
 
@@ -47,8 +49,7 @@ class App:
 
     def saved(self): return json.loads(self.file.read_text())
 
-    def picture(self, name):
-        if self.pictures: desk.picture(str(pathlib.Path(self.pictures) / f"{name}.png"))
+    def picture(self, name): picture(self.pictures, name)
 
     def rests(self):
         """Where the bar is once it stands still."""
@@ -77,7 +78,6 @@ class App:
 
 def main():
     pictures = sys.argv[2] if len(sys.argv) > 2 else ""
-    if pictures: pathlib.Path(pictures).mkdir(parents=True, exist_ok=True)
     w, h = desk.screen()
     desk.mouse("move", w // 2, h // 3)
     app = App(sys.argv[1], pictures)

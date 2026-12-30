@@ -10,4 +10,3 @@ def ask(*words): return tuple(map(int, subprocess.run([HANDS, *map(str, words)],
 def screen(): return ask("screen")
 def mouse(what, x, y): ask(what, x, y)
 def middle_of_bar(pid): return ask("bar", pid) or None
-def picture(path): subprocess.run(["screencapture", "-x", path])

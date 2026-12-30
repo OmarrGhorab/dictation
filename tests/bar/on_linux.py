@@ -1,4 +1,4 @@
-"""The hands and eyes of bar_test.py on Linux, with xdotool and ImageMagick."""
+"""The hands and eyes of bar_test.py on Linux, with xdotool."""
 import re, subprocess
 
 
@@ -17,5 +17,3 @@ def middle_of_bar(pid):
         return x + w // 2, y + h // 2
     return None
 
-
-def picture(path): run("import", "-window", "root", path)

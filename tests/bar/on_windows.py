@@ -1,5 +1,5 @@
 """The hands and eyes of bar_test.py on Windows."""
-import ctypes, subprocess
+import ctypes
 from ctypes import wintypes as w
 
 user32 = ctypes.WinDLL("user32")
@@ -24,8 +24,3 @@ def middle_of_bar(pid):
     user32.GetWindowRect(window, ctypes.byref(box))
     return round((box.left + box.right) / 2 / scale()), round((box.top + box.bottom) / 2 / scale())
 
-
-def picture(path):
-    script = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "
-              "$p = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($p).CopyFromScreen(0, 0, 0, 0, $p.Size); $p.Save($args[0])")
-    subprocess.run(["powershell", "-NoProfile", "-Command", f"& {{ {script} }} '{path}'"], check=True)
