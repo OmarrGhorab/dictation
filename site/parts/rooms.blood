@@ -1,21 +1,23 @@
-/// The app's window, with its five rooms working.
+/// The app's window, with its six rooms working.
 namespace parts
 
 @derive(Copy, Eq, Show, Default, web.Wire)
 pub enum Room {
     @std.Default(default)
     Home
+    VoiceControl
     Dictionary
     Snippets
     Languages
     Settings
 }
 
-pub const ROOMS: [parts.Room; 5] = [.Home, .Dictionary, .Snippets, .Languages, .Settings]
+pub const ROOMS: [parts.Room; 6] = [.Home, .VoiceControl, .Dictionary, .Snippets, .Languages, .Settings]
 
 pub fn Room.name(r: Room) -> str {
     match r {
         .Home => "Home",
+        .VoiceControl => "Voice control",
         .Dictionary => "Dictionary",
         .Snippets => "Snippets",
         .Languages => "Languages",
@@ -26,6 +28,7 @@ pub fn Room.name(r: Room) -> str {
 priv fn Room.class(r: Room) -> str {
     match r {
         .Home => "main",
+        .VoiceControl => "main voice",
         .Dictionary => "main dict",
         .Snippets => "main snip",
         .Languages => "main lng",
@@ -74,6 +77,14 @@ priv const SNIPPETS: [parts.Snippet; 4] = [
     Snippet { short: "my calendar link", long: "Pick any time that suits you: cal.example.com/half-hour" }
     Snippet { short: "bug report", long: "What I did, what I expected, and what happened instead." }
     Snippet { short: "office address", long: "Third floor, 18 Harbour Street. Ring the bell marked Kestrel." }
+]
+/// What was asked of the assistant: when, what, and how it went.
+priv const ASKED: [parts.Said; 5] = [
+    Said { at: "10:40", text: "Open the invoice from Sam", app: "Done" }
+    Said { at: "10:22", text: "Tell Maya I’m running late", app: "Sent, after you said yes" }
+    Said { at: "9:51", text: "Play something calm", app: "Done" }
+    Said { at: "9:15", text: "Make the text bigger", app: "Done" }
+    Said { at: "8:49", text: "Empty the recycle bin", app: "You said no" }
 ]
 priv const NAMES: [str; 12] = ["Priyanka", "Kestrel", "Siobhan", "Oyelaran", "Figma", "Nguyen", "Ximena", "kubectl", "Wójcik", "Bjørn", "Okonkwo", "Zoë"]
 /// The languages this pretend computer already has.
@@ -161,6 +172,7 @@ priv fn draw_rooms(s: Rooms, mut v: web.View<RoomsMsg>) {
         v.attr("data-added", if s.added.is_empty() { "" } else { "${s.adds} ${s.added}" })
         match s.room {
             .Home => draw_home(s, mut v),
+            .VoiceControl => draw_voice_control(mut v),
             .Dictionary => draw_dictionary(s, mut v),
             .Snippets => draw_snippets(mut v),
             .Languages => draw_languages(s, mut v),
@@ -209,6 +221,22 @@ priv fn draw_home(s: Rooms, mut v: web.View<RoomsMsg>) {
             }
         }
         if shown == 0u64 { v.p(key: "none", class: "none") { v => v.text("You haven’t said that yet.") } }
+    }
+}
+
+priv fn draw_voice_control(mut v: web.View<RoomsMsg>) {
+    headline("voice", "Ask, and", "it’s done.", mut v)
+    v.div(key: "voice-hint", class: "ctl") { v => v.text("Say what you want. I’ll press the buttons.") }
+    v.div(key: "voice-spot", class: "spot") { _v => }
+    v.div(key: "voice-panel", class: "panel") { v =>
+        v.header { v => v.text("What you asked for") }
+        for line in ASKED {
+            v.div(key: line.at, class: "said") { v =>
+                v.el("time") { v => v.text(line.at) }
+                v.span { v => v.text(line.text) }
+                v.el("small") { v => v.text(line.app) }
+            }
+        }
     }
 }
 

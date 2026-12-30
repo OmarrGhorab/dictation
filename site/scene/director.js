@@ -35,6 +35,7 @@ import { stepCharacter, placeCharacter } from './character.js';
 import { placeSpeech } from './speech.js';
 import { hero } from './sections/hero.js';
 import { tryIt } from './sections/try.js';
+import { assistant } from './sections/assistant.js';
 import { offline } from './sections/offline.js';
 import { languages } from './sections/languages.js';
 import { rooms } from './sections/rooms.js';
@@ -44,7 +45,7 @@ import { ending } from './sections/end.js';
 import { fitMark } from './wordmark.js';
 
 /* ---------- moving between sections, input, and the loop ---------- */
-export const SECTIONS = [hero, tryIt, offline, languages, rooms, questions, download, ending];
+export const SECTIONS = [hero, tryIt, assistant, offline, languages, rooms, questions, download, ending];
 
 export function goTo(s, again) {
   if (stage.section === s && !again) return;

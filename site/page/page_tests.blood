@@ -8,7 +8,7 @@ test "every place the scene looks for is on the page" {
     let page = html(false)
     for id in [
         "hero", "try", "off", "lang", "app", "faq", "download", "end", "gl", "fx", "say", "get", "where", "paper",
-        "holdkeys", "tabs", "pane", "out", "time", "still", "net", "orbit", "greet", "win", "main", "picker", "os",
+        "do", "screen", "holdkeys", "tabs", "pane", "out", "time", "still", "net", "orbit", "greet", "win", "main", "picker", "os",
         "chip", "dbtn", "lap", "scr", "typed", "pill", "fdl", "snd", "mark", "dlg",
     ] {
         assert page.contains("id=\"${id}\"")

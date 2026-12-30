@@ -52,6 +52,19 @@ test.describe('with the character', () => {
     await expect(page.locator('#say')).toHaveText('Still here!');
   });
 
+  test('the assistant does what it is asked, and asks before it sends', async ({ page }) => {
+    await open(page, 'do');
+    const screen = page.locator('#screen');
+    await page.getByRole('button', { name: 'Tell Maya' }).click();
+    await expect(screen).toHaveAttribute('data-stage', 'asking', { timeout: 20000 });
+    await run(page, 300);
+    await expect(page.locator('#say')).toHaveText('Shall I?');
+    await expect(page.locator('.talk .me')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Yes', exact: true }).click();
+    await expect(page.locator('.talk .me')).toBeVisible();
+    await expect(screen).toHaveAttribute('data-stage', 'done');
+  });
+
   test('picking a language writes in it', async ({ page }) => {
     await open(page, 'lang');
     await page.locator('.lg[data-name=Arabic]').evaluate((b) => b.click());
@@ -66,6 +79,8 @@ test.describe('with the character', () => {
       await page.locator('.side').getByRole('button', { name: room }).click();
       await run(page, 1500);
     };
+    await go('Voice control');
+    await expect(page.locator('#say')).toHaveText('Just ask.');
     await go('Dictionary');
     await page.getByLabel('Teach me a name').fill('Amira');
     await page.getByRole('button', { name: 'Add' }).click();

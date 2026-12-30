@@ -5,6 +5,7 @@ priv fn mounts(mut m: web.Mounts) {
     m.mount(parts.picker())
     m.mount(parts.language_list())
     m.mount(parts.rooms())
+    m.mount(parts.assistant())
 }
 
 @export("bw_call")

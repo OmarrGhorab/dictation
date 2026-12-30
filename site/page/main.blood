@@ -1,7 +1,7 @@
 /// Writes the finished site into `dist/`. Run `scripts/build.sh`, which makes what this needs first.
 namespace page
 
-priv const DESCRIPTION: str = "Hold two keys and talk. Your words land in any app, and your voice never leaves your computer. Free for Windows, Mac and Linux."
+priv const DESCRIPTION: str = "Hold two keys and talk. Your words land in any app, and your voice never leaves your computer. Ask, and it presses the buttons too. Free for Windows, Mac and Linux."
 
 priv struct Page {
     route: str

@@ -18,6 +18,7 @@ pub fn draw_page(b: Built, mut v: web.View<()>) {
     v.main { v =>
         draw_hero(mut v)
         draw_try(mut v)
+        v.section(id: "do") { v => v.mount(parts.assistant(), src: b.wasm, class: "do", boot: .Visible) }
         draw_offline(mut v)
         draw_languages(mut v)
         draw_app(b, mut v)
@@ -60,7 +61,7 @@ priv fn draw_home_link(mut v: web.View<()>) {
 priv fn draw_nav(mut v: web.View<()>) {
     v.nav(label: "Main") { v =>
         draw_home_link(mut v)
-        for l in [("#try", "Try it"), ("#off", "Privacy"), ("#lang", "Languages"), ("#app", "The app")] {
+        for l in [("#try", "Try it"), ("#do", "Assistant"), ("#off", "Privacy"), ("#lang", "Languages"), ("#app", "The app")] {
             v.link(l.0, class: "l") { v => v.text(l.1) }
         }
         v.link("#download", class: "btn") { v => v.text("Download") }
@@ -118,11 +119,11 @@ priv fn draw_try(mut v: web.View<()>) {
 
 priv fn draw_offline(mut v: web.View<()>) {
     v.section(id: "off") { v =>
-        headline("h2", "Nothing you say", "leaves your computer.", mut v)
+        headline("h2", "What you dictate", "never leaves your computer.", mut v)
         v.div(class: "top") { v =>
             v.div { v =>
                 v.p(class: "lead") { v =>
-                    v.text("I listen right here on your machine. There’s no account and no cloud.")
+                    v.text("I turn your voice into words right here on your machine, with no account and no cloud.")
                     v.span(class: "needs3d") { v => v.text(" Go on, turn the internet off and see if I stop.") }
                 }
                 v.div(class: "words", id: "still") { v => parts.words("Still writing this down.", mut v) }
@@ -187,7 +188,7 @@ priv fn draw_app(b: Built, mut v: web.View<()>) {
     v.section(id: "app") { v =>
         v.div(class: "top") { v =>
             v.h2 { v => v.text("Have a look around.") }
-            v.p(class: "lead") { v => v.text("This is the app. Click through its five rooms.") }
+            v.p(class: "lead") { v => v.text("This is the app. Click through its six rooms.") }
         }
         v.div(class: "win", id: "win") { v =>
             v.div(class: "wipes") { _v => }
@@ -223,6 +224,12 @@ priv fn draw_questions(mut v: web.View<()>) {
             }
             question("Which apps do you work in?", false, mut v) { v =>
                 v.text("Any app with a place to type: mail, chat, documents, your browser, your code editor. Put the cursor there, hold the keys and talk.")
+            }
+            question("What does the assistant see?", false, mut v) { v =>
+                v.text("The window you’re using, so it knows which buttons there are. It thinks on your computer. If you choose ChatGPT for the thinking instead, your request in words and what’s on your screen go to OpenAI, but never the sound of your voice.")
+            }
+            question("Will the assistant send or buy something by itself?", false, mut v) { v =>
+                v.text("It asks you before it sends, buys or deletes anything. You can stop it at any moment.")
             }
             question("What if you get a name wrong?", false, mut v) { v =>
                 v.text("Fix it once and I’ll remember it. You can teach me up to 32 names and unusual words.")
@@ -266,7 +273,7 @@ priv fn draw_footer(released: bool, mut v: web.View<()>) {
                 v.p { v => v.text("Talk, and it types. In any app, without your voice ever leaving your computer.") }
                 v.link("#download", class: "btn") { v => v.text("Download for free") }
             }
-            footer_links("Explore", [("#try", "Try it"), ("#off", "Privacy"), ("#lang", "Languages"), ("#app", "The app"), ("#faq", "Questions")], mut v)
+            footer_links("Explore", [("#try", "Try it"), ("#do", "Assistant"), ("#off", "Privacy"), ("#lang", "Languages"), ("#app", "The app"), ("#faq", "Questions")], mut v)
             v.div { v =>
                 v.h3 { v => v.text("Download") }
                 v.ul(id: "fdl") { v =>

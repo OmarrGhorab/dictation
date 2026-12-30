@@ -38,7 +38,7 @@ new ResizeObserver(() => {
 if (
   scrollY < stage.height * 0.4 &&
   !calm &&
-  !location.hash.slice(1).match(/try|off|lang|app|faq|download|end/)
+  !location.hash.slice(1).match(/try|do|off|lang|app|faq|download|end/)
 ) {
   const a = hero.a;
   hero.boot = 1;
