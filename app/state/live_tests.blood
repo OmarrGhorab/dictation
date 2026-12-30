@@ -133,3 +133,14 @@ test "the list says how long a thing took, and how much of it was thinking" {
     e.stage = .Failed
     assert dictation.state.time_of(e) == ""
 }
+
+test "what the bar turns away from keeps its own words" {
+    let s = dictation.state.at_work()
+    let _ = s.shows_live(control.state.Live { mode: .Acting, steps: [dictation.state.bit("Press Play", .Now)] })
+    s.control.errand = .None
+    s.notice = .Did
+    s.news = "Playing lofi"
+    let _ = s.shows_live(control.state.Live { mode: .Done })
+    let info = s.bar_info(.Did)
+    assert info.ends.title == "Playing lofi" && info.does.title == "Press Play"
+}

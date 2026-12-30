@@ -74,6 +74,8 @@ test "whatever the bar shows fits in it, and is on the screen wherever the bar i
     g.state.news = "Something that voice control says, which is about as long as it can be here"
     g.state.settled = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty and then some more words after all of them until there are five lines of text in the bar, which is more than it ever shows at once, and so the first ones are gone"
     g.state.live.says = dictation.kit.Does { title: "Press “A button with a name that is a lot longer than most of them are”", under: "What was asked for, which is about as long as it can be here before it ends in dots", done: 9u64, now: true, left: 9u64, took: "12.4 s", yes: "Yes, publish it" }
+    g.state.live.asks = g.state.live.says.clone()
+    g.state.live.ends = g.state.live.says.clone()
     g.state.show_answer(dictation.kit.Answer { asked: "What was asked for, which is about as long as it can be here before it ends in dots", text: g.state.settled.clone(), types: true })
     g.state.live.answer = .None
     g.state.mic_lost = "Headset Microphone (A Very Long Name From Its Maker)"
