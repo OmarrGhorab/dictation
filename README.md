@@ -18,4 +18,4 @@ claude plugin marketplace add cursor/plugins
 claude plugin install pstack@cursor-plugins --scope project
 ```
 
-Run `/pstack:setup-pstack` once to choose models, then start a task with `/pstack:poteto-mode`. `/pstack:poteto-help` explains the other skills.
+Start a task with `/pstack:poteto-mode`. The models it uses for each role are already set in `.claude/rules/pstack-models.md`; edit that file to change them. `/pstack:poteto-help` explains the other skills.
