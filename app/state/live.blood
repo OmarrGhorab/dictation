@@ -21,6 +21,9 @@ pub struct Live {
     notes: Vec<dictation.kit.Note> = []
     /// What the bar said last. It is still seen for a moment while it goes.
     says: dictation.kit.Does = dictation.kit.Does {}
+    /// The same for its last question, and for what came of the last request.
+    asks: dictation.kit.Does = dictation.kit.Does {}
+    ends: dictation.kit.Does = dictation.kit.Does {}
     /// The answer that is being read. It stays until it is closed or something else is asked.
     pub answer: Option<dictation.kit.Answer> = .None
     /// What the answer was made from, and whether something else was asked since. Then it no longer covers the bar.
@@ -105,7 +108,10 @@ pub fn State.shows_live(mut s: dictation.state.State, move now: control.state.Li
     }
     if s.for_face() {
         let says = s.does_now()
-        if says != s.live.says { s.live.says = move says; changed = true }
+        if s.commanding && s.phase == .Finishing { if says != s.live.says { s.live.says = move says; changed = true } }
+        else if s.control.asking() { if says != s.live.asks { s.live.asks = move says; changed = true } }
+        else if s.control.busy() { if says != s.live.says { s.live.says = move says; changed = true } }
+        else if says != s.live.ends { s.live.ends = move says; changed = true }
     }
     changed
 }

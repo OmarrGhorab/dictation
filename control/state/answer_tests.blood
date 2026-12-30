@@ -187,3 +187,8 @@ test "text for “what should I reply” is shown and not typed" {
     s.think(control.state.says("goal \"Suggest a reply\"\nnote \"-\"\ninsert\nI'd love to!"))
     assert s.does() == "nothing" && !s.busy() && s.puts is .None && s.went_to() == .Card
 }
+
+test "a text of several lines is never handed to a terminal, which would run it" {
+    for app in ["Windows Terminal Host", "WindowsTerminal", "Windows PowerShell", "Command Prompt", "cmd.exe"] { assert control.state.runs_there("one\ntwo", app) && !control.state.runs_there("one two\n", app) }
+    for app in ["Notepad", "Google Chrome", "Slack", ""] { assert !control.state.runs_there("one\ntwo", app) }
+}
