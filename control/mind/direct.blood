@@ -21,6 +21,24 @@ fn search(site: str, words: str) -> Option<control.mind.Thought> {
     .Some(control.mind.Thought { goal: "Search ${control.mind.site_named(site)} for “$words”", steps: [.Search { site: site.clone(), words: words.clone() }, .Done] })
 }
 
+const PLACES: [str; 8] = ["on the desktop", "on my desktop", "in my documents", "in documents", "in my downloads", "in downloads", "in my pictures", "in my folders"]
+const KINDS: [str; 7] = ["folder", "file", "document", "sheet", "spreadsheet", "picture", "photo"]
+const WHICH: [str; 22] = ["first", "second", "third", "fourth", "fifth", "last", "next", "previous", "newest", "latest", "oldest", "biggest", "new", "this", "that", "other", "another", "same", "one", "and", "of", "from"]
+
+/// A folder or file of theirs that is named, as in "my homework folder on the desktop". "The newest file" has to be looked for.
+fn theirs(name: str) -> Option<str> {
+    let s = name.clone()
+    let placed = false
+    for place in control.mind.PLACES { if s.ends_with(" $place") { s = s[0u64..s.len() - place.len() - 1u64].clone(); placed = true; break } }
+    let words = s.split(" ")
+    let kind = words[words.len() - 1u64].clone()
+    let named = placed
+    for k in control.mind.KINDS { if k == kind { named = true } }
+    if !named || words.len() > 5u64 || (words.len() == 1u64 && !placed) { return .None }
+    for word in words { for w in control.mind.WHICH { if w == word { return .None } } }
+    .Some(s)
+}
+
 /// The steps for a request like that, or none when it has to be thought about.
 pub fn direct(text: str) -> Option<control.mind.Thought> {
     let s = control.words.plain(text)
@@ -38,6 +56,7 @@ pub fn direct(text: str) -> Option<control.mind.Thought> {
         let folder = false
         for (say, _) in control.mind.FOLDERS { if name == say || name == "$say folder" { folder = true } }
         let page = name.ends_with(" settings") && name.split(" ").len() <= 3u64 && control.mind.known(name) is .Some(_)
+        if !folder { if control.mind.theirs(name) is .Some(theirs) { return .Some(control.mind.Thought { goal: "Open $name", steps: [.Open { name: theirs }, .Done] }) } }
         if folder || page { return .Some(control.mind.Thought { goal: "Open ${control.mind.site_named(name)}", steps: [.Open { name }, .Done] }) }
     }
     .None

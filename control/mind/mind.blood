@@ -92,21 +92,21 @@ fn Sight.show(s: control.mind.Sight) -> str {
 @derive(std.Json)
 struct Question { prompt: str, n_predict: u64, temperature: f64, cache_prompt: bool, id_slot: u64, grammar: str }
 
-/// What the model is told about its work. With `eyes` it can also point at things.
-fn rules(eyes: bool) -> str {
-    let out = ""
-    for line in control.mind.RULES {
-        if !out.is_empty() { out.push("\n") }
-        out.push(line)
-        if eyes && line.starts_with("click ") { out.push("\n"); out.push(control.mind.POINTS) }
-    }
+/// What the model is told about its work. With `points` it can also point at things. That comes last, so that everything
+/// before it needn't be read again when it comes and goes.
+fn rules(points: bool) -> str {
+    let out = control.mind.lines(control.mind.RULES)
+    if points { out.push("\n\n"); out.push(control.mind.POINTS) }
     out
 }
 
+/// Pointing is for windows that are a picture. Elsewhere a name that isn't in the list says the same (`step`).
+fn Sight.points(s: control.mind.Sight, eyes: bool) -> bool { eyes && s.poor }
+
 /// Everything before the words. The model takes this in while the person still talks.
 fn before(s: control.mind.Sight, eyes: bool) -> str {
-    let more = if eyes && s.poor { "The page shows a picture. What has no number here may be in the picture, so use point for it.\n" } else { "" }
-    "<|im_start|>system\n${control.mind.rules(eyes)}<|im_end|>\n<|im_start|>user\n${s.show()}\n$more"
+    let more = if s.points(eyes) { "The page shows a picture. What has no number here may be in the picture, so use point for it.\n" } else { "" }
+    "<|im_start|>system\n${control.mind.rules(s.points(eyes))}<|im_end|>\n<|im_start|>user\n${s.show()}\n$more"
 }
 
 /// Asks for nothing yet, so that the real question is answered sooner.
@@ -118,7 +118,7 @@ pub fn warm(s: control.mind.Sight, eyes: bool) -> str {
 pub fn question(s: control.mind.Sight, words: str, done: [str], eyes: bool) -> str {
     let so_far = if done.is_empty() { "" } else { "Done so far for this:\n${control.mind.lines(done)}\n" }
     let shape = control.mind.lines(control.mind.SHAPE)
-    if eyes { shape = shape.replace("step ::= ", control.mind.POINTS_SHAPE) }
+    if s.points(eyes) { shape = shape.replace("step ::= ", control.mind.POINTS_SHAPE) }
     let prompt = "${control.mind.before(s, eyes)}\n${so_far}The person said: $words<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
     std.json.encode(control.mind.Question { prompt, n_predict: 400u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: shape })
 }
@@ -349,7 +349,8 @@ pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind
             }
             .Press { n } => pressed = if s.thing(n) is .Some(x) { !control.mind.takes_text(x.kind) } else { false }
             // The picture is of the screen as it is now, and not as it will be after another step.
-            .Point { .. } => if !out.is_empty() { out.push(.Look); break }
+            // The example is not an answer.
+            .Point { what } => if !out.is_empty() || (what == "the red car on the left" && !t.goal.contains("car")) { out.push(.Look); break }
             .Write { .. } => if pressed { out.push(.Look); break }
             .Search { site, words } => if out.is_empty() { if s.own_search(site) is .Some(n) { out.push(.Fill { n, text: words.clone() }); out.push(.Keys { keys: "enter" }); continue } }
             _ => pressed = false

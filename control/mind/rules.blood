@@ -6,7 +6,7 @@ const RULES: [str; 107] = [
     "First write the goal: what they want, in a few words. Then a note of a few words: what to use for it, or the facts to compare or count. Then write the actions, one per line, in the order to do them:",
     "click \"name\" N - press the control with this name and number (this also opens a file, folder or message in the list)",
     "fill \"name\" N \"text\" - put this text in an edit control, replacing what is there",
-    "write \"text\" - type more text where the cursor is",
+    "write \"text\" - type more text where the cursor is. \\n in it starts a new line",
     "key enter - press keys: enter, delete, ctrl+z to undo, ctrl+s to save, ctrl+plus to make a page bigger, alt+f4 to close a window, volumeup, volumedown, volumemute, playpause",
     "open \"name\" - start or switch to a program, open a file or folder of theirs such as Downloads, or a Windows settings page such as Sound settings",
     "web \"address\" - open a web address in a new tab",
@@ -112,7 +112,8 @@ const RULES: [str; 107] = [
 ]
 
 /// Comes after `fill` when the model can also look at a picture of the window.
-const POINTS: str = "point \"the gear at the top right\" - press something that isn't in the list, such as an icon without a name or something in a picture, a drawing or a game. Say in words what it is and where"
+// Offered only where the window in front is a picture: where there is a list, a model this small points when it should press.
+const POINTS: str = "One more action, because the window in front shows a picture:\npoint \"the red car on the left\" - press something in the picture. Say in words what it is and where"
 const POINTS_SHAPE: str = "step ::= \"point \" str | "
 
 /// llama.cpp's grammar: an answer that isn't a goal and a list of actions can't be written.

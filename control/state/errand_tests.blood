@@ -190,6 +190,27 @@ test "the same again on the same screen is no use" {
     assert s.note() == "I got stuck there"
 }
 
+test "a menu that opens and closes again is no way on" {
+    let s = control.state.thinking()
+    s.ask("turn on the subtitles please now")
+    let other = "${control.state.CHAT}\nlink\tHelp\t\t"
+    for screen in [control.state.CHAT, other.clone()] {
+        assert s.looks(screen)
+        s.think(control.state.says("goal \"Turn on subtitles\"\nclick 1\nlook"))
+        assert s.does().starts_with("Press 1")
+        s.finish(.Done)
+        assert s.does() == "nothing"
+    }
+    // The third time it is told so, and after that it is over.
+    for screen in [control.state.CHAT, other.clone()] {
+        assert s.looks(screen)
+        s.think(control.state.says("goal \"Turn on subtitles\"\nclick 1\nlook"))
+        assert s.does() == "nothing"
+    }
+    assert !s.busy()
+    assert s.note() == "I got stuck there"
+}
+
 const DRAWING: str = "Paint\t000\t1\nPaint\nbutton\tFile\t\t"
 
 fn seeing() -> control.state.State {
