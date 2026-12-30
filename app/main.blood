@@ -2,7 +2,7 @@
 namespace dictation
 
 @derive(Copy, Eq, Show)
-pub enum Win { Main, Bar, Menu, Pointer }
+pub enum Win { Main, Bar, Menu, Layer }
 
 /// A small window that comes and goes softly: it is still there for a moment after it is closed.
 @derive(Copy)
@@ -50,7 +50,9 @@ struct Stage {
     /// The menu belongs to the bar, not to the tray icon. The bar stays as it is under the pointer until the menu closes.
     menu_of_bar: bool = false
     bar: dictation.Visit = dictation.Visit {}
-    pointer: dictation.Visit = dictation.Visit {}
+    layer: dictation.Visit = dictation.Visit {}
+    /// When the layer was drawn last.
+    layer_at: u64 = 0u64
     /// No mouse button is down since a shortcut began to wait for its new keys.
     let_go: bool = false
     /// What the bar shows, or showed last.
@@ -59,9 +61,13 @@ struct Stage {
     bar_pictures: dictation.kit.Pictures = dictation.kit.Pictures {}
     bar_speaks: str = ""
     bar_window: u64 = 0u64
+    /// The window over the screen that the bar was last put in front of.
+    under_bar: u64 = 0u64
     /// The bar is on its way somewhere, or the pointer is close to it, so the loop looks more often.
     bar_moves: bool = false
     bar_close: bool = false
+    /// The face on the bar has turned its eyes.
+    looks: bool = false
 }
 
 fn draw(win: dictation.Win, g: dictation.Stage, mut v: ui.View<dictation.state.Msg>) {
@@ -69,7 +75,7 @@ fn draw(win: dictation.Win, g: dictation.Stage, mut v: ui.View<dictation.state.M
         .Main => dictation.screens.main_window(mut v, g.state, g.pictures, g.lit)
         .Bar => dictation.screens.bar_window(mut v, g.state, g.bar_state, g.bar_pictures, g.bar.lit(g.state.ms))
         .Menu => dictation.screens.tray_menu(mut v, g.state, g.menu.lit(g.state.ms))
-        .Pointer => dictation.screens.pointer_window(mut v, g.state)
+        .Layer => dictation.screens.layer_window(mut v, g.state, g.layer.lit(g.state.ms))
     }
 }
 
@@ -127,28 +133,55 @@ fn shell(g: dictation.Stage, mut sh: ui.app.Shell<dictation.Win, dictation.state
     if g.menu.there(s.ms) {
         sh.window_with(.Menu, "Dictation menu", ui.app.WindowSpec { theme, kind: dictation.floating(g, dictation.screens.MENU_W, dictation.screens.menu_h(g.state), g.menu_x, g.menu_y, false) })
     }
-    if g.pointer.there(s.ms) {
-        let (x, y) = s.pointer.at(s.ms)
-        let (w, h) = (dictation.screens.POINTER_W, dictation.screens.POINTER_H)
-        sh.window_with(.Pointer, "Voice control pointer", ui.app.WindowSpec { theme, kind: dictation.floating(g, w, h, (x - w / 2.0).round(), (y - h / 2.0).round(), true) })
+    if g.layer.there(s.ms) {
+        let on = s.live.area
+        // One point short of the whole screen. A window as large as the screen would pass for a game, and games are left alone.
+        sh.window_with(.Layer, "Voice control layer", ui.app.WindowSpec { theme, kind: dictation.floating(g, on.w, on.h - 1.0, on.x, on.y, true) })
     }
 }
 
-/// Sends voice control's pointer to where something is done. True while it has something new to draw.
-fn lead_pointer(mut g: dictation.Stage) -> bool needs { dictation.platform.System } {
+/// A place on the screen in points instead of pixels.
+fn in_points(p: control.mind.Place) -> dictation.state.Area needs { dictation.platform.System } {
+    let (x, y, right, bottom) = (p.x, p.y, p.x + p.w, p.y + p.h)
+    dictation.platform.System.points(mut x, mut y)
+    dictation.platform.System.points(mut right, mut bottom)
+    dictation.state.Area { x: x.to_f32(), y: y.to_f32(), w: (right - x).to_f32(), h: (bottom - y).to_f32() }
+}
+
+/// Shows on the screen what voice control is doing there: the pointer goes ahead to what is used next, with a frame around it.
+/// `news`: what it does isn't what it did a moment ago. True while there is something new to draw.
+fn lead_layer(mut g: dictation.Stage, news: bool) -> bool needs { dictation.platform.System } {
     let ms = g.state.ms
+    if g.state.live.area.w < 1.0 || !g.layer.there(ms) { g.state.live.area = dictation.monitor_at(g.state.bar_x, g.state.bar_y) }
+    if news {
+        if g.state.live.now.target.clone() is .Some(to) {
+            let at = dictation.in_points(to.place)
+            let (x, y) = (at.x + at.w / 2.0, at.y + at.h / 2.0)
+            g.state.live.area = dictation.monitor_at(x, y)
+            let end = dictation.in_points(control.mind.Place { x: to.to_x, y: to.to_y })
+            g.state.live.show_frame(at, to.deed == .Drag, end.x, end.y, ms)
+            g.state.pointer.go(x, y, .Window, to.name, g.state.live.area, g.state.bar_x, g.state.bar_y, ms)
+        }
+        let places: Vec<dictation.state.Area> = []
+        for one in g.state.live.now.marks { places.push(dictation.in_points(one.place)) }
+        g.state.live.show_notes(places)
+    }
     if g.state.control.touch.take() is .Some(touch) {
-        let px = touch.x
-        let py = touch.y
-        dictation.platform.System.points(mut px, mut py)
-        let (x, y) = (px.to_f32(), py.to_f32())
-        g.state.pointer.go(x, y, touch.hand, touch.words, dictation.screen_at(x, y), g.state.bar_x, g.state.bar_y, ms)
+        let at = dictation.in_points(control.mind.Place { x: touch.x, y: touch.y })
+        g.state.live.area = dictation.monitor_at(at.x, at.y)
+        g.state.pointer.go(at.x, at.y, touch.hand, touch.words, g.state.live.area, g.state.bar_x, g.state.bar_y, ms)
     }
     let busy = g.state.control.busy() && !g.state.control.asking()
     let moves = g.state.pointer.turn(busy, ms)
     // Its window is there from the first word on, because opening one takes a moment.
-    g.pointer.turn(g.state.pointer.there || g.state.control.talking || busy, ms) || moves
+    let turns = g.layer.turn(g.state.has_layer() || g.state.control.talking, ms)
+    // The glow is slow, so half as many pictures are enough for it.
+    let glows = g.state.control.busy() && ms >= g.layer_at + dictation.GLOW_PAUSE
+    if glows || moves || turns { g.layer_at = ms }
+    glows || moves || turns || news
 }
+
+const GLOW_PAUSE: u64 = 30u64
 
 /// Loads the pictures a new main window needs, dresses it, and shows the character's next frame.
 /// True when there is something new to draw.
@@ -227,11 +260,19 @@ fn dress_bar(mut g: dictation.Stage, mut r: ui.app.Runner<dictation.Win, dictati
     true
 }
 
+/// Keeps the bar in front of the glow, whose window opens after it.
+fn raise_bar(mut g: dictation.Stage, mut r: ui.app.Runner<dictation.Win, dictation.state.Msg>) needs { ui.WindowHost } {
+    let handle = if g.layer.there(g.state.ms) { r.window_handle(.Layer) } else { 0u64 }
+    if handle == g.under_bar { return }
+    g.under_bar = handle
+    if handle != 0u64 { dictation.kit.raise(mut r, .Bar) }
+}
+
 /// Puts the cursor in the field that was asked for.
 fn focus_of(place: dictation.state.Place) -> ui.Id {
     match place {
         .Hello => ui.key("window").child("home").child("try").child("in").child("hello").child("words")
-        .Ask => ui.key("window").child("control").child("asked").child("in").child("sheet").child("type").child("ask").child("words")
+        .Ask => ui.key("window").child("control").child("asked").child("in").child("sheet").child("ask").child("words")
         .Name => ui.key("window").child("dictionary").child("teach").child("in").child("row").child("name").child("words")
         .SnippetSay => ui.key("window").child("snippets").child("write").child("in").child("sheet").child("fields").child("say").child("field").child("words")
         .SnippetLine { line } => ui.key("window").child("snippets").child("write").child("in").child("sheet").child("fields").child("types").child("field").child("line-$line").child("line")
@@ -261,6 +302,16 @@ fn screen_at(x: f32, y: f32) -> dictation.state.Area needs { dictation.platform.
     dictation.state.Area { x: left.to_f32(), y: top.to_f32(), w: wide.to_f32(), h: tall.to_f32() }
 }
 
+/// The whole screen nearest to a place, with what belongs to the system on it.
+fn monitor_at(x: f32, y: f32) -> dictation.state.Area needs { dictation.platform.System } {
+    let (left, top) = (x.to_i32(), y.to_i32())
+    let wide: i32 = 0i32
+    let tall: i32 = 0i32
+    dictation.platform.System.monitor(mut left, mut top, mut wide, mut tall)
+    if wide <= 0i32 || tall <= 0i32 { return dictation.screen_at(x, y) }
+    dictation.state.Area { x: left.to_f32(), y: top.to_f32(), w: wide.to_f32(), h: tall.to_f32() }
+}
+
 /// Follows the pointer over the bar, lets it carry the bar, and ends what a press somewhere else ends. `shape` is the bar
 /// in its window, and `passed` how many milliseconds ago this ran before. True when there is something new to draw.
 fn follow_pointer(mut g: dictation.Stage, shape: Option<(f32, f32, f32, f32)>, passed: u64) -> bool needs { dictation.platform.System } {
@@ -280,6 +331,7 @@ fn follow_pointer(mut g: dictation.Stage, shape: Option<(f32, f32, f32, f32)>, p
         if !pressed { g.state.lay() }
     }
     g.bar_moves = g.state.move_bar(x, y, passed)
+    g.looks = g.state.notice_mouse(x, y)
 
     let (window_x, window_y) = dictation.bar_place(g)
     let bar = dictation.state.Area { x, y, w: 0.0, h: 0.0 }
@@ -334,8 +386,10 @@ fn pause(g: dictation.Stage) -> u64 {
     if g.bar_close { return 16u64 }
     if s.menu || s.phase == .Held || s.phase == .HandsFree || s.measuring || s.step == .Keys { return 40u64 }
     if s.pointer.there { return s.pointer.pause(s.ms) }
-    if s.control.busy() { return 15u64 }
+    if s.control.busy() || s.face_moves() { return 15u64 }
+    if g.looks { return 25u64 }
     if s.open { return 33u64 }
+    if s.shows_face() && s.bar() is .Some(_) { return std.num.max(std.num.min(s.to_blink(), 50u64), 5u64) }
     if s.bar() is .Some(_) { 50u64 } else { 500u64 }
 }
 
@@ -366,7 +420,9 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
         work.run(mut g.state)
         if work.listen(mut g.state) { changed = true }
         if work.control(mut g.state) { changed = true }
-        let leads = dictation.lead_pointer(mut g)
+        let news = g.state.follow_live()
+        if news { changed = true }
+        let leads = dictation.lead_layer(mut g, news)
         if g.state.get != .Idle && work.follow_download(mut g.state) { changed = true }
         if dictation.follow_pointer(mut g, dictation.kit.bar_place(mut r, .Bar), passed) { changed = true }
         for win in [dictation.Win.Main, .Bar, .Menu] { dictation.kit.show_cursor(mut r, win) }
@@ -378,6 +434,7 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
         if g.menu.turn(g.state.menu, ms) { changed = true }
         if dictation.dress(mut g, mut r, work.assets) { r.invalidate(.Main) }
         if dictation.dress_bar(mut g, mut r, work.assets) { r.invalidate(.Bar) }
+        dictation.raise_bar(mut g, mut r)
         g.state.watch_microphone()
         work.run(mut g.state)
         if work.focus.take() is .Some(place) {
@@ -385,8 +442,8 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
             let _ = r.send(mut g, .Main, .None) { (mut _g: dictation.Stage, move _m: dictation.state.Msg, mut c: ui.Cmds<dictation.state.Msg>) -> () => c.focus(id) }
         }
         if changed { r.invalidate_all() } else {
-            if g.bar_moves { r.invalidate(.Bar) }
-            if leads { r.invalidate(.Pointer) }
+            if g.bar_moves || g.state.face_moves() || g.looks { r.invalidate(.Bar) }
+            if leads { r.invalidate(.Layer) }
         }
         if work.quit { break }
         r.set_idle_wait_ms(dictation.pause(g))

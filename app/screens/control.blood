@@ -1,47 +1,106 @@
 namespace dictation.screens
 
+/// Between the edge of the sheet and what lies on it, and between two cards.
+const SHEET_PAD: f32 = 16.0
+const CARD_SPACE: f32 = 12.0
+
 /// Voice control: ask for something and it's done.
 fn control(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, dx: f32, dy: f32) {
     let t = dictation.screens.theme(s)
     let on = s.can_command()
+    let w = 920.0 + dx
     dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "Ask, and", "it’s done.", 72.0) }
-    if on && !s.settings.by_key {
-        dictation.screens.at(mut v, "always", 236.0, 236.0) { mut v => dictation.kit.text(mut v, t, "text", "Just talk. No key needed.", .Lead, .On { room: dictation.screens.room(s) }) }
-    } else if on { dictation.screens.keys(mut v, s, .Command, 232.0, 226.0, s.commanding && s.phase == .Held) } else {
-        dictation.screens.at(mut v, "off", 236.0, 236.0) { mut v =>
-            dictation.kit.text(mut v, t, "text", if s.controls { "Voice control is off." } else { "It only works on Windows for now." }, .Lead, .SoftOn { room: dictation.screens.room(s) })
-        }
-    }
+    dictation.screens.at(mut v, "how", 224.0, 236.0) { mut v => dictation.screens.how(mut v, s, on) }
     dictation.screens.actor(mut v, p, 713.0 + dx, 134.0)
     dictation.screens.at(mut v, "bubble", 602.0 + dx, 70.0) { mut v => dictation.kit.bubble(mut v, "bubble", dictation.screens.reply(s), .Right) }
     dictation.screens.at(mut v, "asked", 224.0, 328.0) { mut v =>
-        dictation.kit.sheet(mut v, t, "sheet", 920.0 + dx, 416.0 + dy, ui.Insets { left: 28.0, right: 28.0, top: 21.0 }) { mut v =>
-            v.row("top", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 44.0 }, gap: 12.0 }) { mut v =>
-                v.col("name", ui.Box { w: .Hug, pad: ui.Insets { top: 3.0 } }) { mut v => dictation.kit.text(mut v, t, "text", "What do you want done?", .Title, .Primary) }
-                v.spacer("gap", .Fill, ui.Sizing.Fixed { pt: 1.0 })
-                if on { dictation.kit.segments(mut v, t, "how", ["With a key", "Always on"], if s.settings.by_key { 0u64 } else { 1u64 }) { ix => .Always { on: ix == 1u64 } } }
-                if s.controls { v.col("switch", ui.Box { w: .Hug, pad: ui.Insets { top: 6.0 } }) { mut v => dictation.kit.toggle(mut v, t, "on", "Voice control", s.settings.control, .Control) } }
-            }
-            if s.controls {
-                dictation.screens.thinker(mut v, s, t)
-                // What the choice needs opens under it, and everything below makes room little by little.
-                let offers = !s.settings.chatgpt && !s.has_mind
-                dictation.kit.room(mut v, "needs", if s.settings.chatgpt { 74.0 } else if offers { 94.0 } else { 0.0 }) { mut v =>
-                    if s.settings.chatgpt { dictation.screens.account(mut v, s, t) }
-                    if offers { dictation.kit.unfold(mut v, "offer", 0.0, 0.0) { mut v => dictation.screens.mind_offer(mut v, s, t) } }
+        dictation.kit.sheet(mut v, t, "sheet", w, 416.0 + dy, ui.Insets { left: SHEET_PAD, right: SHEET_PAD, top: SHEET_PAD }) { mut v =>
+            if on { dictation.kit.composer(mut v, t, "ask", if s.control.busy() { "Change your mind any time" } else { "What do you want done?" }, s.ask, { move text => .AskDraft { text } }, .Ask) }
+            if s.controls { dictation.screens.missing(mut v, s, t) }
+            let steps = s.steps()
+            // The request that is being done opens under the field, and closes when it is over.
+            dictation.kit.room(mut v, "live", if s.control.busy() { dictation.kit.live_request_h(steps.len()) + CARD_SPACE } else { 0.0 }) { mut v =>
+                if s.control.busy() {
+                    dictation.kit.unfold(mut v, "is", 0.0, 0.0) { mut v =>
+                        v.col("in", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { top: CARD_SPACE } }) { mut v =>
+                            dictation.kit.live_request(mut v, "request", s.live.request, steps, if s.live.now.shows { "Looking at your screen" } else { "Working it out" }, s.so_far(), (s.ms % 1100u64).to_f32() / 1100.0, w - 2.0 * SHEET_PAD, .Bar { act: .Cancel })
+                        }
+                    }
                 }
             }
-            if on {
-                v.col("type", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { bottom: 14.0 } }) { mut v =>
-                    dictation.kit.sunken_field(mut v, t, "ask", "Or type it here", s.ask, 864.0 + dx, 52.0, { move text => .AskDraft { text } }, .Ask)
+            v.scroll("list", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { top: if on { CARD_SPACE } else { 0.0 }, bottom: SHEET_PAD } }) { mut v =>
+                let rows = dictation.screens.is_over(s).to_f32() * dictation.kit.REQUEST_H
+                dictation.kit.room_above(mut v, "over", rows) { mut v => dictation.screens.asked_for(mut v, s, t, w - 2.0 * SHEET_PAD) }
+                // The ideas have the sheet to themselves at first. Later they stay below as long as their pictures have room.
+                let left = 416.0 + dy - 2.0 * SHEET_PAD - (if on { 64.0 + CARD_SPACE } else { 0.0 }) - dictation.screens.missing_h(s)
+                let first = rows == 0.0 && !s.control.busy()
+                if !first { left = left - rows - CARD_SPACE - (if s.control.busy() { dictation.kit.live_request_h(steps.len()) + CARD_SPACE } else { 0.0 }) }
+                let lines = if first { 2u64 } else if left >= dictation.kit.PICTURED { 1u64 } else { 0u64 }
+                let tall = if first { std.num.max(std.num.min((left - CARD_SPACE) / 2.0, 320.0), 103.0) } else { std.num.min(left, 260.0) }
+                dictation.kit.room(mut v, "ideas", if lines == 0u64 { 0.0 } else { lines.to_f32() * (tall + CARD_SPACE) }) { mut v =>
+                    if lines > 0u64 { dictation.kit.unfold(mut v, "few", 0.0, 0.0) { mut v => dictation.screens.ideas(mut v, s, t, w - 2.0 * SHEET_PAD, tall, lines, if first { 0.0 } else { CARD_SPACE }) } }
                 }
             }
-            v.scroll("list", ui.Box { w: .Fill, h: .Fill, gap: 2.0, pad: ui.Insets { bottom: 20.0 } }) { mut v =>
-                if s.choosing_model && s.with_chatgpt() { dictation.screens.models(mut v, s, t, 864.0 + dx) } else if s.control.list.is_empty() {
-                    let words: Vec<str> = []
-                    for one in dictation.state.TRIES { words.push(one.clone()) }
-                    dictation.kit.word_chips(mut v, t, "tries", words, std.u64.MAX, 864.0 + dx) { ix => .AskThis { ix } }
-                } else { dictation.screens.asked_for(mut v, s, t, dx) }
+        }
+    }
+}
+
+/// How voice control is set up now. A press opens the panel where it can be changed.
+fn how(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, on: bool) {
+    if !s.controls || !on {
+        v.row("off", ui.Box { w: .Hug, h: .Hug, gap: 16.0, align: .Center }) { mut v =>
+            if s.controls { dictation.kit.big_button(mut v, "on", "Switch it on", .White, .Control) }
+            dictation.kit.text(mut v, dictation.screens.theme(s), "text", if s.controls { "Then just say what you want." } else { "It only works on Windows for now." }, .Lead, .On { room: dictation.screens.room(s) })
+        }
+        return
+    }
+    let beat = (s.ms % 1800u64).to_f32() / 1800.0
+    v.row("on", ui.Box { w: .Hug, h: .Hug, gap: 8.0 }) { mut v =>
+        let when = if s.settings.by_key { "${if s.settings.press { "Press" } else { "Hold" }} ${s.spoken(.Command)}" } else if s.now < s.paused { "Paused" } else { "Always listening" }
+        dictation.kit.room_choice(mut v, dictation.screens.theme(s), "when", if s.settings.by_key { .Some(.Mic) } else { .None }, !s.settings.by_key, when, if s.ear || s.commanding { beat } else { 1.0 }, .HowItWorks { on: true })
+        dictation.kit.room_choice(mut v, dictation.screens.theme(s), "who", .Some(if s.with_chatgpt() { .Bolt } else { .Lock }), false, dictation.screens.thinks(s), 0.0, .HowItWorks { on: true })
+    }
+}
+
+/// Who does the thinking, in a few words.
+fn thinks(s: dictation.state.State) -> str {
+    if !s.with_chatgpt() { return "On this ${s.computer()}" }
+    if s.control.cloud.stage != .Ready { return "ChatGPT" }
+    let c = s.control.cloud
+    "${c.chosen().name}${if c.fast && !c.chosen().fast.is_empty() { ", fast" } else { "" }}"
+}
+
+/// How many requests are over.
+fn is_over(s: dictation.state.State) -> u64 { let n = 0u64; for e in s.control.list { if e.stage == .Done || e.stage == .Failed { n += 1u64 } }; n }
+
+/// What voice control still needs before it understands everything: its language model, or the ChatGPT account.
+fn missing(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
+    let account = dictation.screens.lacks_account(s)
+    let mind = !s.settings.chatgpt && !s.has_mind
+    dictation.kit.room(mut v, "needs", dictation.screens.missing_h(s)) { mut v =>
+        if account { dictation.screens.account(mut v, s, t) }
+        if mind { dictation.kit.unfold(mut v, "offer", 0.0, 0.0) { mut v => dictation.screens.mind_offer(mut v, s, t) } }
+    }
+}
+
+fn lacks_account(s: dictation.state.State) -> bool {
+    let (_, _, bad) = s.account_note()
+    let stage = s.control.cloud.stage
+    s.with_chatgpt() && (bad || stage == .Missing || stage == .SignedOut || stage == .SigningIn)
+}
+
+fn missing_h(s: dictation.state.State) -> f32 { if !s.controls { 0.0 } else if dictation.screens.lacks_account(s) { 78.0 } else if !s.settings.chatgpt && !s.has_mind { 88.0 } else { 0.0 } }
+
+/// Things to ask for, three in a line.
+fn ideas(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme, w: f32, tall: f32, lines: u64, above: f32) {
+    let wide = (w - 2.0 * CARD_SPACE) / 3.0
+    v.col("ideas", ui.Box { w: .Fill, h: .Hug, gap: CARD_SPACE, pad: ui.Insets { top: above } }) { mut v =>
+        for line in 0..lines {
+            v.row_ix(line, ui.Box { w: .Fill, h: .Hug, gap: CARD_SPACE }) { mut v =>
+                for i in line * 3u64..line * 3u64 + 3u64 {
+                    let one = dictation.state.IDEAS[i]
+                    dictation.kit.idea(mut v, t, i, one.icon, one.picture, one.words, one.note, wide, tall, if s.can_command() { .AskThis { ix: i } } else { .Control })
+                }
             }
         }
     }
@@ -51,83 +110,114 @@ fn control(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dic
 fn reply(s: dictation.state.State) -> str {
     if !s.controls { return "Not here yet." }
     if s.control.asking() { return "${dictation.words.beginning(s.control.question(), 26u64)}?" }
+    if s.commanding { return "Mhm…" }
+    if s.live.now.mode == .Yours { return "After you." }
     if s.control.busy() { return "On it." }
+    if s.notice == .Did { return "Done!" }
+    if s.notice == .DidNot { return "Hm, sorry." }
     if s.mind == .Fetching || s.mind == .Unpacking { return "Learning… ${s.mind_percent()}" }
     if s.with_chatgpt() && (s.control.cloud.stage == .SignedOut || s.control.cloud.stage == .SigningIn) { return "Sign in first." }
     if s.settings.control { "I’m all ears." } else { "Switch me on." }
 }
 
-/// Who does the thinking: the model on this computer, or one in the person's ChatGPT account. What that means for them stands
-/// beside it, before they choose.
-fn thinker(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
-    dictation.screens.explained(mut v, t, "thinker", "Who does the thinking", s.thinker_note(), false) { mut v =>
-        dictation.kit.segments(mut v, t, "who", ["This ${s.computer()}", "ChatGPT"], if s.settings.chatgpt { 1u64 } else { 0u64 }) { ix => .ThinkWith { chatgpt: ix == 1u64 } }
+/// The panel that says how voice control works, and where all of it can be changed.
+fn how_it_works(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
+    let t = dictation.screens.theme(s)
+    dictation.kit.side_panel(mut v, t, "works", "How it works", s.w, s.h, s.page == .Control && s.how_it_works, .HowItWorks { on: false }, .None) { mut v =>
+        dictation.kit.setting(mut v, t, "on", "Voice control", "", 44.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", "Voice control", s.settings.control, .Control) }
+        dictation.kit.panel_title(mut v, t, "who", "Who does the thinking")
+        let (what, note, bad) = s.account_note()
+        let ready = s.control.cloud.stage == .Ready
+        let about = if !s.settings.chatgpt { if ready { "Codex is signed in, so it’s ready. Quick and clever." } else { "With your own plan, through Codex. Quick and clever." } } else if ready { note } else { "$what. $note" }
+        dictation.kit.option(mut v, t, "chatgpt", if s.settings.chatgpt && ready { "ChatGPT, $what" } else { "ChatGPT" }, about, bad && s.settings.chatgpt, s.settings.chatgpt, dictation.screens.account_h(mut v, s), .ThinkWith { chatgpt: true }) { mut v => dictation.screens.account_choices(mut v, s, t) }
+        let here = if s.mind != .Idle || (!s.has_mind && s.mind_bytes > 0u64) { dictation.screens.mind_note(s) } else if s.has_mind { "Private and free, but slower to understand." } else { "Private and free, but slower to understand. ${dictation.state.tenths(dictation.state.MIND_BYTES)} GB to download once." }
+        dictation.kit.option(mut v, t, "here", "This ${s.computer()}", here, s.mind == .Failed, !s.settings.chatgpt, 0.0, .ThinkWith { chatgpt: false }) { mut _v => () }
+        dictation.kit.panel_title(mut v, t, "when", "When I listen")
+        dictation.kit.option(mut v, t, "always", "Always", "Just talk. I act when you stop.", false, !s.settings.by_key, 0.0, .Always { on: true }) { mut _v => () }
+        dictation.kit.option(mut v, t, "key", "With a key", "${if s.settings.press { "Press" } else { "Hold" }} ${s.spoken(.Command)} ${if s.settings.press { "and talk, then press it again." } else { "while you talk." }}", false, s.settings.by_key, 0.0, .Always { on: false }) { mut _v => () }
+        dictation.kit.panel_title(mut v, t, "leaves", "What leaves this ${s.computer()}")
+        v.col("leaves-note", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 2.0 } }) { mut v => dictation.kit.paragraph(mut v, t, "note", s.thinker_note(), .Body, .Secondary, dictation.kit.PANEL_W - 52.0) }
     }
 }
 
-/// The person's ChatGPT account, or what is missing for it.
-fn account(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
-    let (what, note, bad) = s.account_note()
-    dictation.kit.unfold(mut v, "account", 0.0, 14.0) { mut v =>
-        dictation.screens.explained(mut v, t, "row", what, note, bad) { mut v =>
-            match s.control.cloud.stage {
-                .Missing | .Lost => dictation.kit.button(mut v, t, "codex", "Get Codex", .Primary, .GetCodex)
-                .SignedOut => dictation.kit.button(mut v, t, "sign-in", "Continue with ChatGPT", .Primary, .SignIn)
-                .SigningIn => dictation.kit.button(mut v, t, "stop", "Cancel", .Secondary, .StopSignIn)
-                .Ready => {
-                    if s.control.cloud.trouble == .Limit { dictation.kit.button(mut v, t, "usage", "Manage usage", .Secondary, .SeeUsage) }
-                    if !s.control.cloud.chosen().fast.is_empty() { dictation.kit.segments(mut v, t, "speed", ["Standard", "Fast"], if s.settings.chatgpt_fast { 1u64 } else { 0u64 }) { ix => .Hurry { fast: ix == 1u64 } } }
-                    dictation.kit.button(mut v, t, "models", if s.choosing_model { "Close" } else { "Change model" }, .Secondary, .ChooseModel)
-                }
-                _ => {}
+/// How the account's own choices need to be tall: the button to sign in, or the speed and the models.
+fn account_h(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) -> f32 {
+    match s.control.cloud.stage {
+        .Missing | .Lost | .SignedOut | .SigningIn => 54.0
+        .Ready => {
+            let models = if s.choosing_model { dictation.kit.word_chips_h(mut v, dictation.screens.model_names(s), dictation.kit.PANEL_W - 76.0) + 12.0 } else { 0.0 }
+            50.0 + models
+        }
+        _ => 0.0
+    }
+}
+
+fn model_names(s: dictation.state.State) -> Vec<str> { let names: Vec<str> = []; for m in s.control.cloud.models { names.push(m.name.clone()) }; names }
+
+fn account_choices(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
+    v.col("choices", ui.Box { w: .Fill, h: .Hug, gap: 12.0 }) { mut v =>
+        v.row("row", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            dictation.screens.account_button(mut v, s, t)
+            if s.control.cloud.stage == .Ready {
+                if !s.control.cloud.chosen().fast.is_empty() { dictation.kit.segments(mut v, t, "speed", ["Standard", "Fast"], if s.settings.chatgpt_fast { 1u64 } else { 0u64 }) { ix => .Hurry { fast: ix == 1u64 } } }
+                v.spacer("gap", .Fill, ui.Sizing.Fixed { pt: 1.0 })
+                dictation.kit.button(mut v, t, "models", if s.choosing_model { "Close" } else { "Other models" }, .Quiet, .ChooseModel)
             }
         }
-    }
-}
-
-/// A choice with a line under it that says what it means, and what there is to press on the right.
-fn explained(mut v: ui.View<dictation.state.Msg>, t: dictation.kit.Theme, key: str, what: str, note: str, bad: bool, control: |mut ui.View<dictation.state.Msg>| -> ()) {
-    v.row(key, ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 60.0 }, gap: 12.0, align: .Center }) { mut v =>
-        v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
-            dictation.kit.text(mut v, t, "what", what, .Words, .Primary)
-            dictation.kit.text(mut v, t, "note", note, .Body, if bad { .Danger } else { .Secondary })
+        if s.choosing_model && s.control.cloud.stage == .Ready {
+            let on = std.u64.MAX
+            for i in 0..s.control.cloud.models.len() { if s.control.cloud.models[i].id == s.control.cloud.model { on = i } }
+            dictation.kit.unfold(mut v, "names", 0.0, 0.0) { mut v => dictation.kit.word_chips(mut v, t, "all", dictation.screens.model_names(s), on, dictation.kit.PANEL_W - 76.0) { ix => .UseModel { ix } } }
         }
-        control(mut v)
     }
 }
 
-/// The models the account can use.
-fn models(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme, w: f32) {
-    let names: Vec<str> = []
-    let on = std.u64.MAX
-    for m in s.control.cloud.models { if m.id == s.control.cloud.model { on = names.len() }; names.push(m.name.clone()) }
-    dictation.kit.unfold(mut v, "models", 0.0, 0.0) { mut v => dictation.kit.word_chips(mut v, t, "names", names, on, w) { ix => .UseModel { ix } } }
+/// What there is to press for the account while something is missing.
+fn account_button(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
+    match s.control.cloud.stage {
+        .Missing | .Lost => dictation.kit.button(mut v, t, "codex", "Get Codex", .Primary, .GetCodex)
+        .SignedOut => dictation.kit.button(mut v, t, "sign-in", "Continue with ChatGPT", .Primary, .SignIn)
+        .SigningIn => dictation.kit.button(mut v, t, "stop", "Cancel", .Secondary, .StopSignIn)
+        .Ready => if s.control.cloud.trouble == .Limit { dictation.kit.button(mut v, t, "usage", "Manage usage", .Secondary, .SeeUsage) }
+        _ => ()
+    }
+}
+
+/// The person's ChatGPT account when something is missing or wrong.
+fn account(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
+    let (what, note, bad) = s.account_note()
+    dictation.kit.unfold(mut v, "account", 6.0, 0.0) { mut v =>
+        v.row("row", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 78.0 }, gap: 12.0, align: .Center, pad: ui.Insets { right: 6.0 } }) { mut v =>
+            v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
+                dictation.kit.text(mut v, t, "what", what, .Words, .Primary)
+                dictation.kit.text(mut v, t, "note", note, .Body, if bad { .Danger } else { .Secondary })
+            }
+            dictation.screens.account_button(mut v, s, t)
+        }
+    }
 }
 
 /// The language model that has to be downloaded first: what it is for, and how far it is.
 fn mind_offer(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
-    v.col("mind", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { bottom: 18.0 } }) { mut v =>
-        v.row("row", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 76.0 }, gap: 24.0, align: .Center }) { mut v =>
-            v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
-                dictation.kit.text(mut v, t, "what", "Let me understand anything you say", .Words, .Primary)
-                dictation.kit.text(mut v, t, "how", dictation.screens.mind_note(s), .Body, if s.mind == .Failed { .Danger } else { .Secondary })
-            }
-            match s.mind {
-                .Fetching | .Unpacking => {
-                    v.col("loader", ui.Box { w: ui.Sizing.Fixed { pt: 240.0 }, h: .Hug, gap: 9.0 }) { mut v =>
-                        v.row("far", ui.Box { w: .Fill, h: .Hug, align: .Center }) { mut v =>
-                            dictation.kit.text(mut v, t, "percent", s.mind_percent(), .Words, .Primary)
-                            v.spacer("gap", .Fill, ui.Sizing.Fixed { pt: 1.0 })
-                            dictation.kit.text(mut v, t, "left", s.mind_left(), .Body, .Secondary)
-                        }
-                        dictation.kit.progress(mut v, t, "progress", s.mind_part(), 240.0)
-                    }
-                    dictation.kit.button(mut v, t, "stop", "Pause", .Secondary, .StopMind)
-                }
-                _ => dictation.kit.button(mut v, t, "get", if s.mind_bytes > 0u64 { "Go on" } else { "Download, ${dictation.state.tenths(dictation.state.MIND_BYTES)} GB" }, .Primary, .GetMind)
-            }
+    v.row("mind", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 88.0 }, gap: 20.0, align: .Center, pad: ui.Insets { left: 6.0, right: 6.0 } }) { mut v =>
+        v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 3.0 }) { mut v =>
+            dictation.kit.text(mut v, t, "what", "Let me understand anything you say", .Words, .Primary)
+            dictation.kit.text(mut v, t, "how", dictation.screens.mind_note(s), .Body, if s.mind == .Failed { .Danger } else { .Secondary })
         }
-        dictation.kit.divider(mut v, t, "below")
+        match s.mind {
+            .Fetching | .Unpacking => {
+                v.col("loader", ui.Box { w: ui.Sizing.Fixed { pt: 240.0 }, h: .Hug, gap: 9.0 }) { mut v =>
+                    v.row("far", ui.Box { w: .Fill, h: .Hug, align: .Center }) { mut v =>
+                        dictation.kit.text(mut v, t, "percent", s.mind_percent(), .Words, .Primary)
+                        v.spacer("gap", .Fill, ui.Sizing.Fixed { pt: 1.0 })
+                        dictation.kit.text(mut v, t, "left", s.mind_left(), .Body, .Secondary)
+                    }
+                    dictation.kit.progress(mut v, t, "progress", s.mind_part(), 240.0)
+                }
+                dictation.kit.button(mut v, t, "stop", "Pause", .Secondary, .StopMind)
+            }
+            _ => dictation.kit.button(mut v, t, "get", if s.mind_bytes > 0u64 { "Go on" } else { "Download, ${dictation.state.tenths(dictation.state.MIND_BYTES)} GB" }, .Primary, .GetMind)
+        }
     }
 }
 
@@ -141,17 +231,12 @@ fn mind_note(s: dictation.state.State) -> str {
 }
 
 /// What was asked for and what came of it, the last one first.
-fn asked_for(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme, dx: f32) {
-    // A letter takes about seven points, and what was asked and what came of it share what there is.
-    let more = (std.num.max(dx, 0.0) / 16.0).to_u64()
+fn asked_for(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme, w: f32) {
     let i = s.control.list.len()
     while i > 0u64 {
         i = i - 1u64
         let e = s.control.list[i]
-        let ink: dictation.kit.Ink = match e.stage { .Failed => .Danger, .Working => .Live, _ => .Secondary }
-        dictation.kit.setting(mut v, t, "ask-${e.number}", dictation.words.beginning(control.state.wish(e.goal), 56u64 + more), "", 40.0, .Primary) { mut v =>
-            dictation.kit.text(mut v, t, "note", dictation.state.outcome(e, more), .Body, ink)
-            if e.stage == .Done { dictation.kit.text(mut v, t, "took", dictation.state.took(e), .Body, ink) }
-        }
+        if e.stage != .Done && e.stage != .Failed { continue }
+        dictation.kit.request(mut v, t, i, dictation.state.asked_words(e.goal), e.note, e.stage == .Failed, dictation.state.time_of(e), e.stage == .Done && e.thoughts == 0u64, w, .AskAgain { ix: i })
     }
 }

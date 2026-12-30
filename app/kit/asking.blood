@@ -1,0 +1,231 @@
+/// The parts of the Voice control page: where a request is typed, ideas for one, the request that is being done, the ones that
+/// are over, and the panel that says how it all works.
+namespace dictation.kit
+
+fn cobalt_over() -> ui.Color { ui.Color.from_rgb(0x2f58e0u32, 1.0) }
+/// A blue so light that it only tints what it is on.
+fn Theme.tint(t: dictation.kit.Theme) -> ui.Color { t.pick(0xe8eeffu32, 0x2c3a66u32) }
+
+/// Where a request is typed, with the button that sends it.
+/// Figma: Composer
+pub fn composer<Msg: std.Clone>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, hint: str, value: str, send: |move str| -> Msg, move enter: Msg) {
+    let ready = !value.trim().is_empty()
+    let skin = v.style(ui.Style { radius: 14.0, bg: .Some(t.chip()) })
+    let words = v.style(ui.Style { font: dictation.kit.Type.WordsLarge.font(), color: .Some(if value.is_empty() { t.tertiary() } else { t.primary() }), bg: .Some(ui.Color.clear()), caret_ink: .Some(dictation.kit.cobalt()), pad: ui.Insets.zero() })
+    v.row(key, ui.Box { style: skin, w: .Fill, h: dictation.kit.pt(64.0), align: .Center, gap: 12.0, pad: ui.Insets { left: 22.0, right: 12.0 } }) { mut v =>
+        v.field("words", hint, value, ui.FieldSpec { w: .Fill, h: dictation.kit.pt(56.0), style: words }) { move s => send(move s) }
+        v.on_key(.Enter, ui.Mods {}, enter.clone())
+        let round = v.style(ui.Style { radius: 20.0, animate: true, bg: .Some(if ready { dictation.kit.cobalt() } else { t.chosen() }), hover_bg: .Some(if ready { dictation.kit.cobalt_over() } else { t.chosen() }), transition: .Curve(dictation.kit.SMALL) })
+        v.row("send", ui.Box { style: round, w: dictation.kit.pt(40.0), h: dictation.kit.pt(40.0), align: .Center, justify: .Center }) { mut v =>
+            if ready { v.on_click(move enter); v.describe_click_label("Do it") }
+            dictation.kit.icon(mut v, "icon", .ArrowUp, if ready { dictation.kit.white() } else { t.tertiary() }, 19.0)
+        }
+    }
+}
+
+/// An icon on a small tile.
+priv fn tile<Msg>(mut v: ui.View<Msg>, key: str, icon: dictation.kit.Icon, fill: ui.Color, ink: ui.Color, size: f32) {
+    let skin = v.style(ui.Style { radius: size * 0.27, animate: true, bg: .Some(fill), transition: .Curve(dictation.kit.SMALL) })
+    v.row(key, ui.Box { style: skin, w: dictation.kit.pt(size), h: dictation.kit.pt(size), align: .Center, justify: .Center }) { mut v => dictation.kit.icon(mut v, "icon", icon, ink, size / 2.0) }
+}
+
+/// From this height on an idea has a picture.
+pub const PICTURED: f32 = 190.0
+
+/// Something to ask for, on a card to press.
+/// Figma: Idea
+pub fn idea<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, ix: u64, icon: dictation.kit.Icon, picture: dictation.kit.Sketch, words: str, note: str, w: f32, h: f32, move msg: Msg) {
+    let over = v.hover_within(v.id_at("idea", ix))
+    let h = v.spring("tall-$ix", h, motion.REFLOW)
+    let skin = v.style(ui.Style { radius: 14.0, animate: true, bg: .Some(if over { t.tint() } else { t.chip() }), transition: .Curve(dictation.kit.SMALL) })
+    let side: f32 = if h < 124.0 { 14.0 } else { 16.0 }
+    let up = v.spring("up-$ix", if over { 1.0 } else { 0.0 }, motion.SNAP)
+    v.stack_at("idea", ix, ui.Box { style: skin, w: dictation.kit.pt(w), h: dictation.kit.pt(h) }) { mut v =>
+        v.on_click(move msg)
+        v.describe_click_label(words)
+        // With enough room it shows what it does, and otherwise only a sign for it.
+        let large = h >= dictation.kit.PICTURED
+        v.col("in", ui.Box { w: .Fill, h: .Fill, pad: if large { ui.Insets { left: 8.0, right: 8.0, top: 8.0, bottom: side } } else { ui.Insets.all(side) } }) { mut v =>
+            if large { dictation.kit.sketch(mut v, t, "picture", picture, w - 16.0, h - 78.0, up) } else { dictation.kit.tile(mut v, "tile", icon, if over { dictation.kit.cobalt() } else { t.tint() }, if over { dictation.kit.white() } else { t.live_text() }, 36.0) }
+            v.spacer("gap", dictation.kit.pt(1.0), .Fill)
+            v.col("says", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets.xy(if large { 8.0 } else { 0.0 }, 0.0) }) { mut v =>
+                dictation.kit.caption(mut v, "words", words, .Line, t.primary())
+                dictation.kit.caption(mut v, "note", note, .Under, t.secondary())
+            }
+        }
+        // The arrow comes in from below when the card is pointed at.
+        if up > 0.02 && !large {
+            let seen = v.style(ui.Style { opacity: std.num.min(up, 1.0) })
+            v.row("go", ui.Box { style: seen, w: .Fill, h: .Hug, justify: .End, pad: ui.Insets { top: 24.0 + 8.0 * std.num.max(1.0 - up, 0.0), right: 20.0 } }) { mut v => dictation.kit.icon(mut v, "icon", .ArrowUp, t.live_text(), 18.0) }
+        }
+    }
+}
+
+/// How a step of a request is getting on.
+@derive(Copy, Eq, Show)
+pub enum Going { Done, Now, Next, Failed }
+
+/// The small sign before a step.
+priv fn going<Msg>(mut v: ui.View<Msg>, key: str, how: dictation.kit.Going, beat: f32) {
+    let glow = 0.5 + 0.5 * std.f32.cos(beat * motion.TAU)
+    let (fill, line): (ui.Color, f32) = match how { .Done => (dictation.kit.cobalt(), 0.0), .Now => (dictation.kit.sky(), 0.0), .Next => (ui.Color.clear(), 2.0), .Failed => (dictation.kit.bar_danger(), 0.0) }
+    let skin = v.style(ui.Style { radius: 10.0, animate: true, bg: .Some(fill), border_w: line, border: .Some(dictation.kit.bar_border()), transition: .Curve(dictation.kit.SMALL) })
+    v.row(key, ui.Box { style: skin, w: dictation.kit.pt(20.0), h: dictation.kit.pt(20.0), align: .Center, justify: .Center }) { mut v =>
+        match how {
+            .Done => dictation.kit.icon(mut v, "is", .Check, dictation.kit.white(), 13.0)
+            .Failed => dictation.kit.icon(mut v, "is", .X, dictation.kit.ink(), 13.0)
+            .Now => {
+                let dot = v.style(ui.Style { radius: 5.0, bg: .Some(dictation.kit.white()) })
+                let size = 7.0 + 3.0 * glow
+                v.stack("is", ui.Box { style: dot, w: dictation.kit.pt(size), h: dictation.kit.pt(size) }) { mut _v => () }
+            }
+            .Next => ()
+        }
+    }
+}
+
+/// How tall the card of the request that is being done is with this many steps.
+pub fn live_request_h(steps: u64) -> f32 { 74.0 + 30.0 * std.num.max(std.num.min(steps, dictation.kit.STEPS), 2u64).to_f32() }
+
+/// How many steps are listed. Of a longer request the last ones.
+const STEPS: u64 = 5u64
+
+/// The request that is being done: what was asked, step by step what is done about it, and the button to stop.
+/// Figma: Live request
+pub fn live_request<Msg>(mut v: ui.View<Msg>, key: str, asked: str, steps: Vec<(str, dictation.kit.Going)>, thinks: str, time: str, beat: f32, w: f32, move stop: Msg) {
+    let tall = v.spring("$key-tall", dictation.kit.live_request_h(steps.len()), motion.REFLOW)
+    let skin = v.style(ui.Style { radius: 14.0, bg: .Some(dictation.kit.ink()), gradient: .Some(ui.Gradient { from: dictation.kit.shell(), to: dictation.kit.ink(), vertical: true, rim_alpha: 0.0 }), border_w: 1.0, border: .Some(dictation.kit.bar_border()), clip_children: true })
+    v.stack(key, ui.Box { style: skin, w: .Fill, h: dictation.kit.pt(tall) }) { mut v =>
+        v.col("in", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 20.0, right: 20.0, top: 16.0 } }) { mut v =>
+            v.row("top", ui.Box { w: .Fill, h: dictation.kit.pt(38.0), gap: 16.0 }) { mut v =>
+                let title = dictation.kit.fitted(mut v, asked, dictation.kit.Type.Heading.font(), w - 150.0)
+                dictation.kit.caption(mut v, "asked", title, .Heading, dictation.kit.bar_text())
+                v.spacer("gap", .Fill, dictation.kit.pt(1.0))
+                dictation.kit.caption(mut v, "time", time, .Mono, dictation.kit.sky())
+            }
+            if steps.is_empty() {
+                v.row("thinks", ui.Box { w: .Fill, h: dictation.kit.pt(30.0), gap: 12.0, align: .Center }) { mut v =>
+                    dictation.kit.thinking_dots(mut v, dictation.kit.sky(), beat)
+                    dictation.kit.caption(mut v, "words", thinks, .Body, dictation.kit.bar_muted())
+                }
+            }
+            let from = if steps.len() > dictation.kit.STEPS { steps.len() - dictation.kit.STEPS } else { 0u64 }
+            for i in from..steps.len() {
+                let (words, how) = steps[i]
+                let come = v.style(ui.Style { fade_enter: true, enter_dy: 6.0, transition: .Curve(dictation.kit.SMALL) })
+                v.row_ix(i, ui.Box { style: come, w: .Fill, h: dictation.kit.pt(30.0), gap: 12.0, align: .Center }) { mut v =>
+                    dictation.kit.going(mut v, "sign", how, beat)
+                    dictation.kit.caption(mut v, "words", dictation.kit.fitted(mut v, words, dictation.kit.Type.Label.font(), w - 210.0), if how == .Now { .Label } else { .Body }, if how == .Next { dictation.kit.bar_muted() } else { dictation.kit.bar_text() })
+                }
+            }
+        }
+        v.col("end", ui.Box { w: .Fill, h: .Fill, align: .End, justify: .End, pad: ui.Insets.all(16.0) }) { mut v => dictation.kit.card_button(mut v, "stop", .Stop, "Stop", move stop) }
+    }
+}
+
+pub const REQUEST_H: f32 = 60.0
+
+/// A request that is over: what was asked, what came of it, and how long it took. `fast`: no model had to think about it.
+/// The button at its end does it again.
+/// Figma: Request
+pub fn request<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, ix: u64, asked: str, came: str, failed: bool, time: str, fast: bool, w: f32, move again: Msg) {
+    let skin = v.style(ui.Style { fade_enter: true, enter_dy: -8.0, transition: .Curve(dictation.kit.SMALL) })
+    v.row_at("request", ix, ui.Box { style: skin, w: .Fill, h: dictation.kit.pt(dictation.kit.REQUEST_H), gap: 14.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+        dictation.kit.tile(mut v, "tile", if failed { .Alert } else { .Check }, if failed { t.pick(0xfbe9e6u32, 0x4a2b2eu32) } else { t.tint() }, if failed { t.danger() } else { t.live_text() }, 32.0)
+        v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 1.0 }) { mut v =>
+            for (key, words, kind, color) in [("asked", asked.clone(), dictation.kit.Type.Words, t.primary()), ("came", came.clone(), dictation.kit.Type.Under, if failed { t.danger() } else { t.secondary() })] {
+                let line = dictation.kit.fitted(mut v, words, kind.font(), w - 330.0)
+                // Arabic begins on the right, but the list doesn't change sides for it.
+                dictation.kit.caption(mut v, key, line, kind, color)
+            }
+        }
+        if !time.is_empty() {
+            v.row("took", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                if fast { dictation.kit.icon(mut v, "fast", .Bolt, t.live_text(), 14.0) }
+                dictation.kit.caption(mut v, "time", time, .Mono, t.tertiary())
+            }
+        }
+        dictation.kit.icon_button(mut v, t, "again", "Do it again", .Again, move again)
+    }
+}
+
+/// A choice shown on a room's own color, which opens something. `live`: a light on it says that it is going on now.
+/// Figma: Room choice
+pub fn room_choice<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, icon: Option<dictation.kit.Icon>, live: bool, words: str, beat: f32, move msg: Msg) {
+    let skin = v.style(ui.Style { radius: 18.0, bg: .Some(t.pick(0x5b80f8u32, 0x2f45a6u32)), hover_bg: .Some(t.pick(0x7393fau32, 0x3b53bdu32)), animate: true, transition: .Curve(dictation.kit.SMALL) })
+    v.row(key, ui.Box { style: skin, w: .Hug, h: dictation.kit.pt(36.0), gap: 8.0, align: .Center, pad: ui.Insets { left: 14.0, right: 12.0 } }) { mut v =>
+        v.on_click(move msg)
+        v.describe_click_label(words)
+        if live {
+            v.canvas_static("live", ui.Size.new(10.0, 10.0)) { mut c =>
+                let at = ui.canvas.Pt.new(5.0, 5.0)
+                let ring = ui.canvas.StrokeStyle { width: 1.5, ink: dictation.kit.white().with_alpha(0.7 * (1.0 - beat)), caps: ui.CAP_ROUND }
+                c.arc(at, 2.5 + 2.2 * beat, 0.0, motion.TAU, ring)
+                c.line(at, ui.canvas.Pt.new(5.02, 5.0), ui.canvas.StrokeStyle { width: 6.0, ink: dictation.kit.white(), caps: ui.CAP_ROUND })
+            }
+        }
+        if icon is .Some(which) { dictation.kit.icon(mut v, "icon", which, dictation.kit.white(), 15.0) }
+        dictation.kit.caption(mut v, "words", words, .Label, dictation.kit.white())
+        dictation.kit.icon(mut v, "opens", .ChevronDown, dictation.kit.white(), 14.0)
+    }
+}
+
+/// A panel that comes in from the right over a darker window, and goes the same way. A press beside it closes it.
+/// Figma: How it works
+pub fn side_panel<Msg: std.Clone>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, title: str, w: f32, h: f32, open: bool, move close: Msg, move stay: Msg, body: |mut ui.View<Msg>| -> ()) {
+    let part = std.num.max(std.num.min(v.spring("$key-open", if open { 1.0 } else { 0.0 }, motion.SETTLE), 1.0), 0.0)
+    if part <= 0.01 { return }
+    let shade = v.style(ui.Style { bg: .Some(dictation.kit.ink().with_alpha(0.46 * part)) })
+    v.stack("$key-shade", ui.Box { style: shade, w: .Fill, h: .Fill }) { mut v =>
+        v.on_click(close.clone())
+        v.describe_click_label("Close")
+    }
+    let skin = v.style(ui.Style { bg: .Some(t.sheet()), radius: 18.0, shadow_blur: 44.0, shadow_dy: 14.0, shadow_alpha: 0.24 * part, clip_children: true, opacity: std.num.min(part * 2.0, 1.0), group_opacity: true })
+    v.row(key, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: w - dictation.kit.PANEL_W - 16.0 + (1.0 - part) * 90.0, top: 48.0 } }) { mut v =>
+        v.col("panel", ui.Box { style: skin, w: dictation.kit.pt(dictation.kit.PANEL_W), h: dictation.kit.pt(h - 64.0) }) { mut v =>
+            // A press on the panel isn't one on what lies behind it.
+            v.on_click(move stay)
+            v.row("top", ui.Box { w: .Fill, h: dictation.kit.pt(70.0), align: .Center, pad: ui.Insets { left: 24.0, right: 18.0 } }) { mut v =>
+                dictation.kit.caption(mut v, "title", title, .Title, t.primary())
+                v.spacer("gap", .Fill, dictation.kit.pt(1.0))
+                dictation.kit.icon_button(mut v, t, "close", "Close", .X, move close)
+            }
+            v.scroll("in", ui.Box { w: .Fill, h: .Fill, gap: 8.0, pad: ui.Insets { left: 22.0, right: 22.0, bottom: 24.0 } }) { mut v => body(mut v) }
+        }
+    }
+}
+
+pub const PANEL_W: f32 = 460.0
+
+/// What the choices below are about.
+/// Figma: How it works
+pub fn panel_title<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, words: str) {
+    v.col(key, ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 2.0, top: 14.0, bottom: 2.0 } }) { mut v => dictation.kit.caption(mut v, "words", words, .Label, t.secondary()) }
+}
+
+/// One of a few choices, with a line that says what it means. What it needs stands under it, `more` high, while it is chosen.
+/// Figma: How it works
+pub fn option<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, words: str, note: str, bad: bool, on: bool, more: f32, move msg: Msg, body: |mut ui.View<Msg>| -> ()) {
+    let skin = v.style(ui.Style { radius: 12.0, animate: true, bg: .Some(if on { t.tint() } else { t.chip() }), hover_bg: .Some(if on { t.tint() } else { t.chosen() }), transition: .Curve(dictation.kit.SMALL), clip_children: true })
+    let lines = dictation.kit.broken(mut v, note, dictation.kit.Type.Under.font(), dictation.kit.PANEL_W - 118.0)
+    let extra = v.spring("$key-more", if on { more } else { 0.0 }, motion.REFLOW)
+    let dot = v.spring("$key-dot", if on { 1.0 } else { 0.0 }, motion.SNAP)
+    v.col(key, ui.Box { style: skin, w: .Fill, h: .Hug }) { mut v =>
+        v.row("choice", ui.Box { w: .Fill, h: dictation.kit.pt(46.0 + 18.0 * std.num.max(lines.len(), 1u64).to_f32()), gap: 14.0, align: .Center, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
+            v.on_click(move msg)
+            v.describe_radio(on)
+            let ring = v.style(ui.Style { radius: 10.0, animate: true, border_w: 2.0, border: .Some(if on { dictation.kit.cobalt() } else { t.tertiary() }), bg: .Some(if on { dictation.kit.cobalt() } else { ui.Color.clear() }) })
+            v.row("ring", ui.Box { style: ring, w: dictation.kit.pt(20.0), h: dictation.kit.pt(20.0), align: .Center, justify: .Center }) { mut v =>
+                let disc = v.style(ui.Style { radius: 4.0, bg: .Some(dictation.kit.white()), opacity: std.num.min(dot, 1.0) })
+                v.stack("disc", ui.Box { style: disc, w: dictation.kit.pt(8.0), h: dictation.kit.pt(8.0) }) { mut _v => () }
+            }
+            v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 1.0 }) { mut v =>
+                dictation.kit.caption(mut v, "what", words, .Line, t.primary())
+                for i in 0..lines.len() { v.row_ix(i, ui.Box { w: .Fill, h: .Hug }) { mut v => dictation.kit.caption(mut v, "note", lines[i], .Under, if bad { t.danger() } else { t.secondary() }) } }
+            }
+        }
+        if extra > 0.5 {
+            v.stack("more", ui.Box { w: .Fill, h: dictation.kit.pt(extra), pad: ui.Insets { left: 16.0, right: 16.0 } }) { mut v => body(mut v) }
+        }
+    }
+}

@@ -8,6 +8,13 @@ struct Sure { token: str, logprob: f64 }
 @derive(std.Json)
 struct SureReply { content: str, completion_probabilities: Vec<control.state.Sure> }
 
+/// The model on this computer has started, and read what stands before every sentence and every screen.
+fn State.starts_mind(mut s: control.state.State, eyes: bool) {
+    s.hear(.Mind { ready: true, eyes })
+    s.ask_who = .None
+    s.rules = .Read
+}
+
 /// What the model on this computer says, and how sure it is of its first word.
 fn sure(line: str, logprob: f64) -> Option<str> { .Some(std.json.encode(control.state.SureReply { content: line.clone(), completion_probabilities: [control.state.Sure { token: "a", logprob }, control.state.Sure { token: "b", logprob: -0.1 }] })) }
 
@@ -115,4 +122,34 @@ test "the screen is read before anything is asked" {
     assert first.contains("\"n_predict\":0") && first.contains("Open basket") && s.ask_mind is .None
     s.read_ahead()
     assert s.ask_quick is .None
+}
+
+test "what stands before every screen is read once, when the model starts" {
+    let s = control.state.fresh()
+    s.hear(.Mind { ready: true, eyes: true })
+    assert (s.ask_who.take() ?? "").contains("\"n_predict\":0")
+    s.judge_said(control.state.says(""))
+    s.read_ahead()
+    let rules = s.ask_quick.take() ?? ""
+    s.hands_mind()
+    assert rules.contains("\"n_predict\":0") && !rules.contains("Open windows")
+    // The screen waits until that is done.
+    s.talking = true
+    s.see(control.state.SHOP)
+    s.read_ahead()
+    assert s.ask_mind is .None && s.ask_quick is .None
+    s.think(control.state.says(""))
+    s.read_ahead()
+    assert (s.ask_mind.take() ?? "").contains("Open basket") && s.ask_quick is .None
+}
+
+test "what was broken off is read again later" {
+    let s = control.state.fresh()
+    s.hear(.Mind { ready: true, eyes: true })
+    s.read_ahead()
+    let _ = s.ask_quick.take()
+    s.hands_mind()
+    s.breaks_off()
+    s.read_ahead()
+    assert s.ask_quick.take() is .Some(_)
 }
