@@ -1068,7 +1068,11 @@ static DWORD WINAPI work_thread(void *arg) {
             g_job_halts = g_halts;
         }
         release();
-        if (some) { run(&j); continue; }
+        if (some) {
+            run(&j);
+            if (j.job == CTL_LOOK) live_warm(place()); // a picture may be next
+            continue;
+        }
         MsgWaitForMultipleObjects(2, wake, FALSE, keep_up() ? 60 : INFINITE, QS_ALLINPUT);
         MSG m;
         while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
