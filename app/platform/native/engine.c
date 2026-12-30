@@ -81,9 +81,10 @@ static uint32_t g_sum_n;
 static double g_began;
 static uint64_t g_heard_ms;
 static char g_mic[256];
-static char *g_want_model, *g_want_folder, *g_want_lang, *g_names;
+static char *g_want_model, *g_want_folder, *g_want_lang, *g_names, *g_few;
 static bool g_want_load;
 static bool g_commands;       // what is said is for voice control
+static uint32_t g_enough;     // the listen whose words are all that was wanted, unless more come
 static float *g_file;         // sound in the microphone's place, for tests
 static size_t g_file_n;
 static uint32_t g_take;       // counts listens, so work for an old one is dropped
@@ -245,7 +246,12 @@ void dict_commands(uint32_t on) {
     lock(&g_lock);
     g_commands = on;
     unlock(&g_lock);
-    tinyasr_set_refresh(on ? EAR_QUICK_REFRESH : EAR_REFRESH);
+}
+
+void dict_enough(void) {
+    lock(&g_lock);
+    g_enough = g_take;
+    unlock(&g_lock);
 }
 
 void dict_finish(void) {
@@ -414,10 +420,11 @@ THREAD_FN(work) {
             told = false;
             bool command = g_commands;
             float room = g_ear ? g_room.db : -90.0f;
-            char *names = g_names ? strdup(g_names) : NULL;
+            char *names = g_names ? strdup(g_names) : NULL, *few = g_few ? strdup(g_few) : NULL;
             unlock(&g_lock);
-            ear_begin(&ear, models, lang, names, command, room, now);
+            ear_begin(&ear, models, lang, names, few, command, room, now);
             free(names);
+            free(few);
             lock(&g_lock);
             continue;
         }
@@ -427,11 +434,14 @@ THREAD_FN(work) {
         if (ready >= step || (finishing && ready)) {
             size_t n = ready < step ? ready : step;
             memcpy(chunk, g_pcm + ear.fed, n * sizeof *chunk);
+            bool command = g_commands;
             unlock(&g_lock);
+            ear_quick(&ear, command);
             bool steady = ear_push(&ear, chunk, n);
             publish(take, &ear.settled, &ear.open);
             if (steady) dict_post(DICT_EV_STEADY, 0, 0);
             lock(&g_lock);
+            if (g_enough) { if (g_enough == take) ear_enough(&ear); g_enough = 0; }
             // After a click or a short press nothing is held either. The app knows which of them it was.
             if (!g_ear && ear.command && take == g_take && g_mode == LISTENING && !told && ear.words.n >= 2 && ear_over(&ear)) {
                 told = true;
@@ -462,7 +472,7 @@ THREAD_FN(work) {
                 if (ear.settled.n) text_add(&g_final, ear.settled.p, ear.settled.n);
             }
             unlock(&g_lock);
-            if (wanted) dict_post(DICT_EV_TEXT, 0, 0);
+            if (wanted) dict_post(DICT_EV_TEXT, (int32_t)(ear.quiet * 1000 / DICT_RATE), 0);
             lock(&g_lock);
             continue;
         }
@@ -493,6 +503,13 @@ void dict_names(const uint8_t *names, size_t len) {
     lock(&g_lock);
     free(g_names);
     g_names = dup_n(names, len);
+    unlock(&g_lock);
+}
+
+void dict_few(const uint8_t *words, size_t len) {
+    lock(&g_lock);
+    free(g_few);
+    g_few = dup_n(words, len);
     unlock(&g_lock);
 }
 

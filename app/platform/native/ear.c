@@ -15,11 +15,19 @@ enum {
     ROOM_STEP = DICT_RATE / 50,       // 20 ms
     VOICE_STEPS = 5,
     LEAD = DICT_RATE * 3 / 10,        // 0.3 s before that: words begin softly
-    // They stopped once it is quiet this long: sooner when the model says that the sentence is over.
-    OVER = DICT_RATE / 2,             // 0.5 s
-    OPEN = DICT_RATE * 9 / 10,        // 0.9 s
-    NOTHING = DICT_RATE * 9 / 10,     // no word in it, such as a door or a cough
+    // Once it is quiet for a moment the model looks at all of it again and says whether the sentence is over. Asked again
+    // when it stays quiet, because it gets surer.
+    ASK = DICT_RATE * 2 / 25,         // 80 ms
+    ASK_AGAIN = DICT_RATE * 4 / 25,   // 160 ms
+    // They stopped once it is quiet this long: sooner the surer the model is.
+    SURE = DICT_RATE * 4 / 25,        // 160 ms
+    LIKELY = DICT_RATE * 8 / 25,      // 320 ms
+    OPEN = DICT_RATE * 7 / 10,        // 0.7 s
+    UNKNOWN = DICT_RATE * 2 / 5,      // 0.4 s, for languages whose model can't say
+    NOTHING = DICT_RATE * 6 / 10,     // no word in it, such as a door or a cough
     NO_MORE = DICT_RATE * 5 / 2,      // 2.5 s without a new word, for a room with music in it
+    FEW = DICT_RATE * 6 / 25,         // 0.24 s after one of the few short words that say it all
+    BRIEF = DICT_RATE * 12 / 10,      // a single short word is over in this time
 };
 
 void text_clear(Text *t) { t->n = 0; if (t->p) t->p[0] = 0; }
@@ -139,61 +147,143 @@ void ear_drop(Ear *e) {
     e->session = NULL;
 }
 
-void ear_begin(Ear *e, const tinyasr_models *m, const char *lang, const char *names, bool command, float room, double (*clock)(void)) {
+void ear_begin(Ear *e, const tinyasr_models *m, const char *lang, const char *names, const char *few, bool command, float room, double (*clock)(void)) {
     static const float quiet[EAR_QUICK_STEP];
     ear_drop(e);
     text_clear(&e->settled);
     text_clear(&e->open);
     text_clear(&e->words);
     e->command = command;
-    e->fed = e->changed = e->quiet = 0;
+    e->fed = e->changed = e->quiet = e->silent = e->voiced = e->asked = 0;
     e->loudest = -90.0f;
     e->room = room;
     e->ends = 0;
-    e->told = false;
+    e->told = e->picked = e->enough = false;
+    free(e->few);
+    e->few = few && *few ? strdup(few) : NULL;
     char err[512] = "";
     if (!m) return;
     e->session = tinyasr_session_new(m, lang, clock, 0, 0, err, sizeof err);
     if (!e->session) { fprintf(stderr, "speech: %s\n", err); return; }
     if (names && *names) tinyasr_session_set_context(e->session, names, NULL, NULL, 0);
+    tinyasr_session_quick(e->session, command);
     for (size_t at = 0; command && at < QUIET; at += EAR_QUICK_STEP) tinyasr_session_push(e->session, quiet, EAR_QUICK_STEP);
 }
 
-bool ear_over(const Ear *e) {
-    if (e->words.n < 2) return e->quiet >= NOTHING;
-    return e->quiet >= (e->ends > 0.5f ? OVER : OPEN) || e->fed - e->changed >= NO_MORE;
+void ear_quick(Ear *e, bool command) {
+    if (e->command == command) return;
+    e->command = command;
+    tinyasr_session_quick(e->session, command);
 }
 
-bool ear_push(Ear *e, const float *pcm, size_t n) {
-    float ends = -1, sum = 0;
-    e->fed += n;
-    if (!e->session) return false;
-    take_events(tinyasr_session_push(e->session, pcm, n), &e->settled, &e->open, &ends);
-    if (!e->command) return false;
-    for (size_t i = 0; i < n; i++) sum += pcm[i] * pcm[i];
-    float db = 10.0f * log10f(sum / (float)n + 1e-9f);
-    if (db > e->loudest) e->loudest = db;
-    e->quiet = db < e->loudest - 20.0f || db < e->room + 6.0f ? e->quiet + n : 0;
+void ear_enough(Ear *e) { if (e->told) e->enough = true; }
+
+bool ear_over(const Ear *e) {
+    if (e->enough) return e->quiet >= SURE;
+    if (e->picked) return e->quiet >= FEW;
+    if (e->words.n < 2) return e->quiet >= NOTHING;
+    size_t wait = e->ends < 0 ? UNKNOWN : e->ends > 0.5f ? SURE : e->ends > 0.35f ? LIKELY : OPEN;
+    return e->quiet >= wait || e->fed - e->changed >= NO_MORE;
+}
+
+static bool one_word(const Ear *e) {
+    size_t words = 0;
+    bool in = false;
+    for (const char *p = e->words.p; p && *p; p++) {
+        bool gap = *p == ' ' || *p == '|';
+        words += !gap && !in;
+        in = !gap;
+    }
+    return words < 2;
+}
+
+// Which of the few short commands was said, when there is little or nothing written down for a short sound.
+static void pick(Ear *e) {
+    size_t long_ = 0;
+    const char *w = e->words.p ? e->words.p + 1 : "";
+    while (w[long_] && !strchr(" .!?،؟", w[long_])) long_++;
+    for (const char *f = e->few; f && *f && long_; f = strchr(f, '\n') ? strchr(f, '\n') + 1 : NULL) {
+        if (strcspn(f, "\n") != long_) continue;
+        bool same = true;
+        for (size_t i = 0; i < long_; i++) same = same && (w[i] == f[i] || (w[i] >= 'A' && w[i] <= 'Z' && w[i] + 32 == f[i]));
+        if (same) { e->picked = true; return; }
+    }
+    float p[EAR_FEW + 1];
+    size_t n = tinyasr_session_likely(e->session, e->few, p, EAR_FEW + 1), best = 0;
+    if (n < 3) return;
+    float next = -1e9f, none = p[n - 1];
+    for (size_t i = 1; i + 1 < n; i++) if (p[i] > p[best]) best = i;
+    for (size_t i = 0; i + 1 < n; i++) if (i != best && p[i] > next) next = p[i];
+    if (getenv("EAR_SHOW")) fprintf(stderr, "[%s] best %zu %.1f next %.1f none %.1f\n", e->words.p ? e->words.p : "", best, p[best], next, none);
+    if (p[best] < -12.0f || p[best] - next < 2.0f || p[best] - none < -8.0f) return;
+    const char *from = e->few;
+    while (best--) from = strchr(from, '\n') + 1;
+    text_clear(&e->settled);
+    text_clear(&e->open);
+    text_clear(&e->words);
+    text_add(&e->open, from, strcspn(from, "\n"));
+    text_add(&e->words, "|", 1);
+    text_add(&e->words, e->open.p, e->open.n);
+    e->changed = e->fed;
+    e->told = false;
+    e->picked = true;
+}
+
+// Takes in what the model wrote, and notes when that is something else than before.
+static void read_words(Ear *e, const char *events) {
+    float ends = -1; // only `ended` says that for commands
+    take_events(events, &e->settled, &e->open, &ends);
+    if (!e->command) return;
+    // In a pause it puts dots behind a sentence that goes on.
+    while (e->open.n > 2 && !strcmp(e->open.p + e->open.n - 3, "...")) e->open.p[e->open.n -= 3] = 0;
     Text all = { 0 };
-    if (e->settled.n) text_add(&all, e->settled.p, e->settled.n);
     text_add(&all, "|", 1);
+    if (e->settled.n) text_add(&all, e->settled.p, e->settled.n);
+    if (e->settled.n && e->open.n) text_add(&all, " ", 1);
     if (e->open.n) text_add(&all, e->open.p, e->open.n);
     if (all.p && (!e->words.p || strcmp(all.p, e->words.p))) {
         Text was = e->words;
         e->words = all;
         all = was;
         e->changed = e->fed;
-        e->told = false;
-        e->ends = 0;
+        e->told = e->enough = false;
     }
     free(all.p);
-    if (ends >= 0) e->ends = ends;
-    bool looked = e->changed > e->fed - e->quiet || e->fed - e->changed >= EAR_QUICK_REFRESH;
+}
+
+bool ear_push(Ear *e, const float *pcm, size_t n) {
+    float sum = 0;
+    e->fed += n;
+    if (!e->session) return false;
+    for (size_t i = 0; i < n; i++) sum += pcm[i] * pcm[i];
+    float db = 10.0f * log10f(sum / (float)n + 1e-9f);
+    if (db > e->loudest) e->loudest = db;
+    bool quiet = db < e->loudest - 20.0f || db < e->room + 6.0f;
+    e->silent = quiet ? e->silent + n : 0;
+    read_words(e, tinyasr_session_push(e->session, pcm, n));
+    // Where a fan or music plays it never gets as quiet as that. Another small model knows voices from other sounds.
+    size_t no_voice = tinyasr_session_silent(e->session);
+    e->quiet = no_voice > e->silent ? no_voice : e->silent;
+    if (!e->quiet) { e->voiced += n; e->asked = 0; e->ends = 0; }
+    if (!e->command) return false;
+    if (e->voiced && e->quiet >= ASK && (!e->asked || (e->quiet >= e->asked + ASK_AGAIN && e->ends <= 0.5f && e->ends >= 0))) {
+        e->asked = e->quiet;
+        read_words(e, tinyasr_session_ended(e->session, &e->ends));
+        if (e->few && e->voiced < BRIEF && one_word(e) && !e->picked) pick(e);
+    }
+    bool looked = e->asked || e->fed - e->changed >= ASK_AGAIN;
     if (e->told || e->words.n < 2 || !((e->quiet >= PAUSE && looked) || e->fed - e->changed >= STOOD)) return false;
     return e->told = true;
 }
 
 void ear_finish(Ear *e) {
+    // A command was looked at in its last pause, and nothing came after it.
+    if (e->session && e->command && e->asked) {
+        if (e->settled.n && e->open.n) text_add(&e->settled, " ", 1);
+        if (e->open.n) text_add(&e->settled, e->open.p, e->open.n);
+        text_clear(&e->open);
+        ear_drop(e);
+    }
     if (e->session) {
         Text last = { 0 };
         float ends;
@@ -210,5 +300,6 @@ void ear_free(Ear *e) {
     free(e->settled.p);
     free(e->open.p);
     free(e->words.p);
+    free(e->few);
     memset(e, 0, sizeof *e);
 }
