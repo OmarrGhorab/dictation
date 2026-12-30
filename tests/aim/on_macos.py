@@ -19,7 +19,9 @@ def click_page(window):
     app.do(f"click {right - 200} {bottom - 60}")
 
 
+# A window is known by its program here.
 def front(): return int(app.do("front").split()[1])
+def window_of(program): return program.pid
 def bring_front(window): app.do(f"raise {window}"); time.sleep(0.4)
 def clipboard(): return subprocess.run(["pbpaste"], capture_output=True, encoding="utf-8").stdout.strip()
 def fold(window): app.do(f"fold {window} 1")

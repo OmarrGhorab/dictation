@@ -51,6 +51,21 @@ def click_page(window):
 def front(): return user32.GetForegroundWindow()
 
 
+def window_of(program):
+    """The window a program shows, or None until there is one."""
+    found = []
+
+    @ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    def look(window, _):
+        pid = w.DWORD()
+        user32.GetWindowThreadProcessId(window, ctypes.byref(pid))
+        if pid.value == program.pid and user32.IsWindowVisible(window) and user32.GetWindowTextLengthW(window): found.append(window)
+        return True
+
+    user32.EnumWindows(look, 0)
+    return found[0] if found else None
+
+
 def bring_front(window):
     send(0)
     user32.SetForegroundWindow(window)

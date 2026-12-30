@@ -86,6 +86,10 @@ class Browser:
         self.p = subprocess.Popen([desk.PROGRAMS[name], "--user-data-dir=" + tempfile.mkdtemp(), f"--remote-debugging-port={self.port}", "--no-first-run",
                                    "--no-default-browser-check", "--use-mock-keychain", "--disable-features=msEdgeWelcomePage", "--window-size=1000,700", "--window-position=20,20", PAGE + "?focus=input"], stderr=subprocess.DEVNULL)
         wait(self.up, "the browser", 40)
+        # A window doesn't always open in front, and the keys and the app go by what is there.
+        window = wait(lambda: desk.window_of(self.p), "the browser's window", 20)
+        desk.bring_front(window)
+        wait(lambda: front() == window, "the browser to be in front")
 
     def call(self, path, method="GET"):
         return urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", method=method)).read().decode()
