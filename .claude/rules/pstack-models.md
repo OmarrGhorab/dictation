@@ -7,7 +7,7 @@ bug-fix: opus xhigh
 perf-issue: opus xhigh
 hillclimb: opus xhigh
 judgment and prose: opus xhigh
-arena runners: fable high, opus high, sonnet xhigh
+arena runners: fable high, opus high, fable high
 arena cross-judge pool: opus high
 swarm workers: opus high
-interrogate reviewers: fable high, opus high, sonnet xhigh
+interrogate reviewers: fable high, opus high, fable high
