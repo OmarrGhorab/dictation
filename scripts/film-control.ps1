@@ -1,11 +1,12 @@
 # Films the whole app on a real Windows desktop while a computer voice tells it what to do with voice control's own key.
-# It writes commands.mkv and requests.mkv, and what happened when beside each, in seconds since the green flash at its start.
-# Usage: scripts/film-control.ps1 -Program dist\dictation.exe -Mind dist\mind -Speech dist\speech\en.tzf -Out dist\film
+# It writes the films it is asked for as .mkv, and what happened when beside each, in seconds since the green flash at its start.
+# Usage: scripts/film-control.ps1 -Program dist\dictation.exe -Mind dist\mind -Speech dist\speech\en.tzf -Out dist\film -Films sites
 param(
     [Parameter(Mandatory)][string]$Program,
     [Parameter(Mandatory)][string]$Mind,
     [Parameter(Mandatory)][string]$Speech,
-    [Parameter(Mandatory)][string]$Out
+    [Parameter(Mandatory)][string]$Out,
+    [ValidateSet("commands", "requests", "sites")][string[]]$Films = @("commands", "requests", "sites")
 )
 $ErrorActionPreference = "Stop"
 $Program = (Resolve-Path $Program).Path
@@ -115,6 +116,7 @@ Idle 4 120
 Start-Sleep 1
 
 # What it knows by itself.
+if ($Films -contains "commands") {
 Film "commands"
 Say "Open Notepad" 3
 Say "Type hello there, how are you?" 3
@@ -125,8 +127,10 @@ Say "Scroll down" 2
 Say "Scroll up" 2
 Say "Open the calculator" 4
 Cut
+}
 
 # What the language model has to understand.
+if ($Films -contains "requests") {
 Get-Process notepad, msedge, CalculatorApp, win32calc -ErrorAction SilentlyContinue | Stop-Process -Force
 @'
 <!doctype html><meta charset=utf-8><title>Book shop</title><body style="font:22px Segoe UI;margin:40px"><h1>Book shop</h1><p>Basket: <b id=n>0</b> items</p>
@@ -147,6 +151,25 @@ Say "Put the cheapest book in the basket" 150
 Say "Buy what is in the basket" 150
 Say "Yes" 150
 Cut
+}
+
+# Real websites: YouTube with its videos, player and tabs, Wikipedia, GitHub and a shop.
+if ($Films -contains "sites") {
+Get-Process notepad, msedge -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep 1
+Film "sites" 8
+Say "Search YouTube for Minecraft redstone" 8
+Say "Play the second video" 90
+Say "Pause the video" 4
+Say "Open another video from the list on the right" 90
+Say "Find red pandas on Wikipedia" 8
+Say "Jump to the part about their diet" 90
+Say "Go back to the YouTube tab" 90
+Say "Look for lo-fi music instead" 90
+Say "Open the llama dot C P P project on GitHub" 90
+Say "Show me the issues" 90
+Cut
+}
 
 if ($app.HasExited) { throw "The app closed by itself" }
 Stop-Process $app

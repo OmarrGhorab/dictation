@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory)][string]$Program,
     [Parameter(Mandatory)][string]$Mind,
     [Parameter(Mandatory)][string]$Out,
-    [string]$Only = "*"
+    [ValidateSet("Everything", "YouTube", "Wikipedia and GitHub", "News and shops")][string]$Part = "Everything"
 )
 $ErrorActionPreference = "Stop"
 $Program = (Resolve-Path $Program).Path
@@ -17,6 +17,7 @@ $env:DICTATION_QUESTIONS = "$Out\questions".Replace('\', '/')
 $script:right = 0
 $script:asked = 0
 $script:rows = @()
+$mine = @{ "Everything" = "."; "YouTube" = "^(yt|tab)-"; "Wikipedia and GitHub" = "^(wiki|gh)-"; "News and shops" = "^(hn|bbc|shop)-|^map" }[$Part]
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type @"
@@ -58,11 +59,11 @@ function Sees($pattern) {
     @($window.FindAll("Descendants", [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -match $pattern -and -not $_.Current.IsOffscreen }).Count
 }
 
-function Go($url) { Start-Process msedge $url; Start-Sleep 7; [Win]::ShowWindow([Win]::GetForegroundWindow(), 3) | Out-Null; Start-Sleep 1 }
+function Go($name, $url) { if ($name -notmatch $mine) { return }; Start-Process msedge $url; Start-Sleep 7; [Win]::ShowWindow([Win]::GetForegroundWindow(), 3) | Out-Null; Start-Sleep 1 }
 
 # Asks for something and looks at the title and the address afterwards. `$was` in a check is how they were before.
 function Ask($name, [string[]]$words, $check) {
-    if ($name -notlike $Only) { return }
+    if ($name -notmatch $mine) { return }
     Write-Host "== $name"
     $was = @{ Title = [Win]::Front(); Address = (Address) }
     $lines = & $Program @words | Out-String -Stream | Where-Object { $_ }
@@ -109,21 +110,21 @@ Ask "wiki-history" @("who edited this page last, show me the history") { param($
 
 # ---- GitHub ----
 
-Go "https://github.com/ggml-org/llama.cpp"
+Go "gh-" "https://github.com/ggml-org/llama.cpp"
 Ask "gh-issues" @("show me the issues") { param($was, $now) $now.Address -like "*/issues*" }
 Ask "gh-first" @("open the newest one") { param($was, $now) $now.Address -match "/issues/\d+" }
 Ask "gh-releases" @("where can I download the latest release") { param($was, $now) $now.Address -like "*/releases*" }
 
 # ---- News, a forum, a shop and a map ----
 
-Go "https://news.ycombinator.com"
+Go "hn-" "https://news.ycombinator.com"
 Ask "hn-third" @("open the third story") { param($was, $now) $now.Address -ne $was.Address }
-Go "https://news.ycombinator.com"
+Go "hn-" "https://news.ycombinator.com"
 Ask "hn-comments" @("show me the comments of the first story") { param($was, $now) $now.Address -like "*item?id=*" }
-Go "https://www.bbc.com"
+Go "bbc-" "https://www.bbc.com"
 Ask "bbc-sport" @("take me to the sport section") { param($was, $now) $now.Address -like "*/sport*" }
 Ask "bbc-first" @("open the main story") { param($was, $now) $now.Address -ne $was.Address }
-Go "https://books.toscrape.com"
+Go "shop-" "https://books.toscrape.com"
 Ask "shop-travel" @("show me the travel books") { param($was, $now) $now.Address -like "*travel*" }
 Ask "shop-cheapest" @("open the cheapest one on this page") { param($was, $now) $now.Address -like "*catalogue/*_*/index.html*" -and $now.Address -notlike "*category*" }
 Ask "shop-basket" @("put it in the basket") { param($was, $now) $true }
@@ -131,5 +132,5 @@ Ask "map" @("how do I get from Cairo to Alexandria by car") { param($was, $now) 
 
 $say = "$script:right of $script:asked right"
 Write-Host "==== $say"
-if ($env:GITHUB_STEP_SUMMARY) { @("### Real websites: $say", "", "| Asked for | Right | Took |", "|---|---|---|") + $script:rows | Add-Content $env:GITHUB_STEP_SUMMARY }
+if ($env:GITHUB_STEP_SUMMARY) { @("### Real websites, ${Part}: $say", "", "| Asked for | Right | Took |", "|---|---|---|") + $script:rows | Add-Content $env:GITHUB_STEP_SUMMARY }
 if ($script:right -lt $script:asked / 2) { exit 1 }

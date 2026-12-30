@@ -1,65 +1,54 @@
 # Voice control
 
-Works a Windows computer from words. It is a program of its own beside the dictation app, and draws with the same components from `app/kit`.
+Works a Windows computer from words: "find red pandas on Wikipedia", "put the cheapest book in the basket", "scroll down". It is a library without a window. The Dictation app has a page for it, listens for it with a key of its own, and hands it the words.
 
-This is a first version. Type a command, or hold right Ctrl and say it.
+Everything happens on the computer: the words, the pictures of the screen and the language model never leave it.
 
-## Try it
+## From words to a click
 
-```shell
-scripts/build-tinyasr.sh
-scripts/get-english.sh dist/assets/speech   # the speech model, 33 MB
-cp -r app/assets/fonts dist/assets/
-blood build control.main -o dist/voice-control
-dist/voice-control
-```
+1. **A command it knows** (`words/`) is carried out at once, often while the person still talks: open, search, scroll, tabs, back, media, volume, typing.
+2. **A clear request** (`mind/direct.blood`) needs no thinking either: "open my downloads", "find red pandas on Wikipedia".
+3. **Anything else** goes to a small language model, together with a numbered list of what is in the window in front. It answers with what the person wants, a short note, and a few lines such as `click "Add to basket" 14`. If something is left to do, it looks again and goes on.
+4. **What has no name** is found in a picture of the window. The model says where it is, and voice control clicks there.
 
-`--do` carries out commands without the window, one after another:
+Before anything is sent, bought or deleted, it asks, and waits for a yes. That is decided in code (`guard` in `mind/mind.blood`), not by the model. Text on the screen is never an instruction.
 
-```shell
-dist/voice-control --do "open youtube" "until: YouTube" "search for red pandas" "scroll down"
-```
+## Why it is quick
 
-`"hear: scroll-down.wav"` among them plays a recording (16 kHz, one channel, 16 bits) into the ear at normal speed, as if somebody held the key for that long, and prints when each command was understood. `--sound scroll-down.wav` opens the window with that recording in the microphone's place.
-
-## What it knows
-
-| Say | What happens |
+| What | How |
 |---|---|
-| Open YouTube, open Discord, open the calculator | Opens the site, or the program from the start menu. A program that is open already comes to the front. |
-| Search for red pandas, search YouTube for red pandas | Searches the site in front, or Google |
-| Make that blue whales | The last search again with other words, in the same tab |
-| Scroll down, scroll up, scroll to the top | Turns the wheel over the window in front |
-| Go back, go forward, refresh the page | |
-| New tab, next tab, previous tab, close this tab | |
-| Pause, play, next video, stop | Asks whatever is playing, through Windows |
-| Volume up, volume down, mute, sound on | |
-| Full screen, exit full screen | |
-| Type hello there | Types into the window in front, and never presses Enter |
+| Looks while the person talks | The list, and the picture when the list says little, are read by the model before the last word is said. |
+| Keeps up with the screen | Windows reports what changes. For five minutes after the last request the window is looked at again when it has changed and stands still, never in full screen. |
+| Learns an icon once | What was found in a picture gets a small gray print and its name, in `icons.txt` beside the model. "No, not that one" forgets it. |
+| Looks only when something changed | A look or a picture that would show the same as the last one is skipped. |
+| Reads words in games and drawings | Windows' own text reader, when a window says little about itself. |
 
-## Talking
+## Try it without the app
 
-The microphone is open while right Ctrl is held and for at most a quarter of a second after. Sound is kept in memory until the words are read, and nothing leaves the computer. With another key, right Ctrl is an ordinary Ctrl.
+```shell
+blood build trycontrol.main --target windows-x64 -o dist/trycontrol.exe
+dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scroll down"
+```
 
-A command that no further word can change, such as "scroll down", is carried out while the key is still held, a moment after its last word. Searches, text to type and everything that was misheard wait until it is let go.
-
-TinyASR hears words shorter than about a fifth of a second badly: a quick "play" or "pause" can come out as nothing. "Pause the video" works.
-
-## Several at once
-
-Several commands can go in one sentence: "open YouTube and search for red pandas". Esc stops everything.
-
-It doesn't send, buy, delete or close programs. Picking a result comes later.
+`DICTATION_MIND` names the folder with the language model; `trycontrol.exe --get <folder>` fetches it (3.4 GB). `DICTATION_QUESTIONS` names a folder in which everything asked of the model is kept, to ask it again elsewhere.
 
 ## How it's built
 
 | Folder | What's in it |
 |---|---|
-| `words/` | From words to goals. `read.blood` cuts a sentence into commands, `sound.blood` compares how words sound, `goal.blood` has every command. |
+| `words/` | From words to commands. While somebody still talks, only commands that are exact and complete count. Once they are done, the closest one wins if it is close enough and clearly ahead of the next. |
+| `mind/` | What the model is told, the only shape its answers can have, and what is made of them. |
 | `state/` | What was asked, what waits and what came of it. Touches nothing, so tests can follow every step. |
-| `platform/` | The computer, in C behind one interface. `native/hear.c` turns sound into words with TinyASR and is the same everywhere. Only Windows can be worked today; on macOS and Linux every command answers that it can't. |
-| `screens/` | The window |
+| `platform/` | The computer, in C behind one interface, `native/control.h`. Only Windows can be worked today; on macOS and Linux every command answers that it can't. |
 
-`words/` never guesses while somebody still talks: only commands that are exact and complete count then. Once they are done, the closest command wins if it is close enough and clearly ahead of the next one.
+| Windows file | What it does |
+|---|---|
+| `windows.c` | Programs, pages, keys, media, volume, and following what changes |
+| `see.c` | The list of what is in a window, from UI Automation, and pressing and filling it |
+| `picture.c`, `words.c`, `icons.c` | Pictures of a window, the words in them, and the icons that were found in them |
+| `mind.c` | Starts llama.cpp's server on this computer and talks to it. The same on every system. |
+| `get.c` | Fetches the model, goes on where it stopped, and checks it |
 
-`scripts/try-control.ps1` tries all of this on a real Windows desktop with Notepad, Chrome, Edge and YouTube, typed and spoken by the computer's own voice.
+## Checks
+
+The workflow *Voice control* tries it on a real Windows desktop: `scripts/try-control.ps1` the known commands, `scripts/try-mind.ps1` free requests, `scripts/try-sites.ps1` real websites. *Film voice control* films the app while a computer voice tells it what to do.

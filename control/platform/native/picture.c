@@ -28,8 +28,9 @@ static void lock(void) { InitOnceExecuteOnce(&g_once, make_lock, NULL, NULL); En
 
 typedef struct { HDC dc; HBITMAP map; HGDIOBJ was; void *pixels; } Sheet;
 
-static bool begin(Sheet *s, HDC like, int w, int h) {
-    BITMAPINFO i = { .bmiHeader = { .biSize = sizeof i.bmiHeader, .biWidth = w, .biHeight = h, .biPlanes = 1, .biBitCount = 24 } };
+// With 32 bits the first line is the top one. With 24 it is the lowest, as in a file.
+static bool begin(Sheet *s, HDC like, int w, int h, WORD bits) {
+    BITMAPINFO i = { .bmiHeader = { .biSize = sizeof i.bmiHeader, .biWidth = w, .biHeight = bits == 32 ? -h : h, .biPlanes = 1, .biBitCount = bits } };
     *s = (Sheet){ .dc = CreateCompatibleDC(like) };
     if (s->dc) s->map = CreateDIBSection(s->dc, &i, DIB_RGB_COLORS, &s->pixels, NULL, 0);
     if (s->map) s->was = SelectObject(s->dc, s->map);
@@ -53,7 +54,7 @@ static BOOL CALLBACK take_away(HWND w, LPARAM arg) {
     if (pid != GetCurrentProcessId() || !IsWindowVisible(w) || !GetWindowRect(w, &r) || !IntersectRect(&part, &r, &c->room)) return TRUE;
     if (!c->tried) {
         c->tried = true;
-        c->got = begin(&c->own, c->screen, c->room.right - c->room.left, c->room.bottom - c->room.top) && PrintWindow(c->of, c->own.dc, PW_RENDERFULLCONTENT);
+        c->got = begin(&c->own, c->screen, c->room.right - c->room.left, c->room.bottom - c->room.top, 32) && PrintWindow(c->of, c->own.dc, PW_RENDERFULLCONTENT);
     }
     if (!c->got) return FALSE;
     int x = part.left - c->room.left, y = part.top - c->room.top;
@@ -61,21 +62,57 @@ static BOOL CALLBACK take_away(HWND w, LPARAM arg) {
     return TRUE;
 }
 
-bool picture_take(HWND w) {
-    RECT r;
-    if (!GetWindowRect(w, &r)) return false;
+// Whether two pictures of one size show the same. A blinking cursor or a clock makes no difference.
+static bool alike(const uint8_t *a, const uint8_t *b, size_t bytes) {
+    size_t other = 0, seen = 0;
+    for (size_t i = 0; i + 2 < bytes; i += 12, seen++) other += abs(a[i] - b[i]) > 20 || abs(a[i + 1] - b[i + 1]) > 20 || abs(a[i + 2] - b[i + 2]) > 20;
+    return other * 2000 < seen;
+}
+
+static bool copy(HWND w, RECT r, HDC screen, Sheet *all) {
     int wide = r.right - r.left, high = r.bottom - r.top;
-    if (wide < 8 || high < 8) return false;
+    if (!screen || !begin(all, screen, wide, high, 32) || !BitBlt(all->dc, 0, 0, wide, high, screen, r.left, r.top, SRCCOPY)) return false;
+    Clean c = { .of = w, .room = r, .to = all->dc, .screen = screen };
+    EnumWindows(take_away, (LPARAM)&c);
+    end(&c.own);
+    GdiFlush();
+    return true;
+}
+
+bool picture_shot(HWND w, Shot *s) {
+    *s = (Shot){ 0 };
+    if (!GetWindowRect(w, &s->room) || s->room.right - s->room.left < 8 || s->room.bottom - s->room.top < 8) return false;
+    HDC screen = GetDC(NULL);
+    Sheet *all = calloc(1, sizeof *all);
+    bool ok = all && copy(w, s->room, screen, all);
+    if (screen) ReleaseDC(NULL, screen);
+    s->sheet = all;
+    if (!ok) { picture_drop(s); return false; }
+    s->pixels = all->pixels;
+    s->wide = s->room.right - s->room.left;
+    s->high = s->room.bottom - s->room.top;
+    return true;
+}
+
+void picture_drop(Shot *s) {
+    if (s->sheet) end(s->sheet);
+    free(s->sheet);
+    *s = (Shot){ 0 };
+}
+
+uint32_t picture_take(HWND w, bool may_keep) {
+    RECT r;
+    if (!GetWindowRect(w, &r)) return CTL_FAILED;
+    int wide = r.right - r.left, high = r.bottom - r.top;
+    if (wide < 8 || high < 8) return CTL_FAILED;
     double by = min(1.0, sqrt((double)LARGEST / ((double)wide * high)));
     int little_wide = max(8, (int)(wide * by)), little_high = max(8, (int)(high * by));
     size_t bytes = (size_t)((little_wide * 3 + 3) & ~3) * (size_t)little_high;
     HDC screen = GetDC(NULL);
     Sheet all = { 0 }, little = { 0 };
     uint8_t *file = NULL;
-    if (screen && begin(&all, screen, wide, high) && begin(&little, screen, little_wide, little_high) && BitBlt(all.dc, 0, 0, wide, high, screen, r.left, r.top, SRCCOPY)) {
-        Clean c = { .of = w, .room = r, .to = all.dc, .screen = screen };
-        EnumWindows(take_away, (LPARAM)&c);
-        end(&c.own);
+    bool same = false;
+    if (copy(w, r, screen, &all) && begin(&little, screen, little_wide, little_high, 24)) {
         SetStretchBltMode(little.dc, HALFTONE);
         SetBrushOrgEx(little.dc, 0, 0, NULL);
         if (StretchBlt(little.dc, 0, 0, little_wide, little_high, all.dc, 0, 0, wide, high, SRCCOPY)) file = malloc(HEAD + bytes);
@@ -88,8 +125,9 @@ bool picture_take(HWND w) {
         memcpy(file + sizeof f, &i, sizeof i);
         memcpy(file + HEAD, little.pixels, bytes);
         lock();
-        free(g_file);
-        g_file = file;
+        same = may_keep && g_file && g_window == w && g_size == HEAD + bytes && !memcmp(g_file, file, HEAD) && alike(g_file + HEAD, file + HEAD, bytes);
+        free(same ? file : g_file);
+        if (!same) g_file = file;
         g_size = HEAD + bytes;
         g_window = w;
         g_room = r;
@@ -98,7 +136,7 @@ bool picture_take(HWND w) {
     end(&little);
     end(&all);
     if (screen) ReleaseDC(NULL, screen);
-    return file != NULL;
+    return same ? CTL_SAME : file ? CTL_OK : CTL_FAILED;
 }
 
 HWND picture_of(void) { return g_window; }

@@ -27,12 +27,15 @@ fn State.look_away(mut s: control.state.State) {
 }
 
 /// Takes a picture ahead of time where the list says little. The model can take it in while the person still talks.
-fn State.look_closer(mut s: control.state.State) { if s.eyes == .Shut && s.sight.poor() { s.eyes = .Wanted } }
+fn State.look_closer(mut s: control.state.State) { if s.eyes == .Shut && s.sight.poor() && (s.talking || s.errand is .Some(_)) { s.eyes = .Wanted } }
 
-fn State.picture_taken(mut s: control.state.State, well: bool) {
-    s.eyes = if well { .Watching } else { .Shut }
-    if well { s.ask_eyes = .Some(control.mind.watch()); return }
-    s.missed()
+fn State.picture_taken(mut s: control.state.State, answer: control.platform.Answer) {
+    match answer {
+        .Done => { s.eyes = .Watching; s.watched = false; s.ask_eyes = .Some(control.mind.watch()) }
+        // The window looks as it did, and the model knows that picture.
+        .Same => { s.eyes = .Open; s.point_out() }
+        _ => { s.eyes = .Shut; s.missed() }
+    }
 }
 
 /// Asks for the thing the errand wants pointed out, once the picture is there and taken in.
@@ -66,7 +69,8 @@ fn State.missed(mut s: control.state.State) {
 /// Takes in what the model says about the picture.
 pub fn State.found(mut s: control.state.State, body: Option<str>) {
     if s.eyes == .Watching {
-        s.eyes = if body is .Some(_) { .Open } else { .Shut }
+        s.watched = body is .Some(_)
+        s.eyes = if s.watched { .Open } else { .Shut }
         if s.eyes == .Shut { s.missed() } else { s.point_out() }
         return
     }

@@ -71,7 +71,7 @@ def check_control():
     there = {f.name: {name for name, _ in functions(bare(f))} for f in CONTROL_FILES if f.suffix == ".c"}
     shared = there.get("mind.c", set())
     for m in re.finditer(r"\b(ctl_\w+)\([^;{}]*\);", code):
-        for system, files in {"Windows": ("windows.c", "see.c", "picture.c", "get.c"), "Linux and macOS": ("other.c",)}.items():
+        for system, files in {"Windows": ("windows.c", "see.c", "picture.c", "words.c", "icons.c", "get.c"), "Linux and macOS": ("other.c",)}.items():
             if m[1] not in shared.union(*(there[f] for f in files)): problem(CONTROL / "control.h", code, m.start(1), f"{system} has no {m[1]}. Write it there too, or one that clearly refuses.")
     # The app calls these while voice control is off too, and a lock that nobody has made yet ends the program.
     for f in CONTROL_FILES:

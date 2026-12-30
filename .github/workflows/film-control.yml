@@ -15,9 +15,13 @@ concurrency:
 
 jobs:
   film:
-    name: Film it on Windows
+    name: Film the ${{ matrix.film }} on Windows
     runs-on: windows-2025
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        film: [commands, requests, sites]
     env:
       BLOOD_CPU: x86-64
     steps:
@@ -40,10 +44,10 @@ jobs:
           if ($LASTEXITCODE) { throw "The language model didn't arrive" }
       - name: Film
         shell: pwsh
-        run: scripts/film-control.ps1 -Program dist\dictation.exe -Mind dist\mind -Speech dist\speech\en.tzf -Out dist\film
+        run: scripts/film-control.ps1 -Program dist\dictation.exe -Mind dist\mind -Speech dist\speech\en.tzf -Out dist\film -Films ${{ matrix.film }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
-          name: Voice-control-film
+          name: Voice-control-film-${{ matrix.film }}
           path: dist/film
           retention-days: 3

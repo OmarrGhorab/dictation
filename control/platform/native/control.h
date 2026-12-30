@@ -17,13 +17,14 @@ enum {
     CTL_MEDIA,       // n: 0 pause, 1 play, 2 next, 3 previous
     CTL_SOUND,       // n: 0 mute, 1 sound on, 2 louder, 3 quieter
     CTL_TYPE,        // a: the text, typed into the window in front without ever pressing Enter
-    CTL_LOOK,        // takes in what is on the screen, for ctl_sight. n: 1 once it has stopped changing
+    CTL_LOOK,        // takes in what is on the screen, for ctl_sight. n: 1 once it has stopped changing, 2 only when it isn't known yet
     CTL_PRESS,       // n: a number from the last look, a: its name then
     CTL_FILL,        // n: a number from the last look, a: the text that replaces what is there
     CTL_KEYS,        // a: keys pressed together, such as "ctrl+shift+t"
-    CTL_PICTURE,     // takes a picture of the window in front, for ctl_point
+    CTL_PICTURE,     // takes a picture of the window in front, for ctl_point. n: 1 when it may answer CTL_SAME and keep the last one
     CTL_AT,          // n: a spot in that picture, x * 1024 + y in thousandths. The answer's text is the name of what is there
     CTL_TOUCH,       // n: a spot like that, to click
+    CTL_LEARN,       // remembers what was found in pictures, or forgets it. n: a CTL_LEARN_... number, a: the file
     CTL_COME_BACK = 256, // added to any of them: afterwards this program's own window is in front again, when it was before
 };
 
@@ -39,16 +40,21 @@ enum {
     CTL_FAILED,
     CTL_UNSUPPORTED, // not on this system yet
     CTL_GONE,        // what had this number isn't there any more
+    CTL_SAME,        // the window looks as it did in the last picture
 };
 
 // Events.
+// For CTL_LEARN: a new request begins, what was found for the last one was right, it was wrong, or here is the file to keep it in.
+enum { CTL_LEARN_BEGIN = 0, CTL_LEARN_RIGHT, CTL_LEARN_WRONG, CTL_LEARN_FILE };
+
 enum {
     CTL_EV_NONE = 0,
     CTL_EV_DONE, // a: the job's number, b: the answer, c: milliseconds it took, text: the app it was done to
     CTL_EV_APPS, // the list of installed programs is ready
     CTL_EV_MIND, // a: a CTL_MIND_... number
     CTL_EV_GOT,  // a: a CTL_GOT_... number
-    CTL_EV_SPOT, // a, b: the place on the screen, in pixels, where a job is about to do something, c: a CTL_SPOT_... number
+    CTL_EV_SPOT = 5, // a, b: the place on the screen, in pixels, where a job is about to do something, c: a CTL_SPOT_... number
+    CTL_EV_SEEN, // while ctl_watch is on: something else is on the screen now, and ctl_sight has it
 };
 
 // The language model: it can be asked, it can't (its files are missing, or it stopped), an answer stands in ctl_thought, or
@@ -72,6 +78,7 @@ uint64_t ctl_front(uint8_t *out, size_t cap); // the window commands go to: its 
 // What the last look saw. First line: the title of the window in front, a tab, and how many things in it have no name. Second line: the titles of all windows, with tabs
 // between them. Then one thing per line: kind, name, what is in it, how it is. All but "text" have a number, from 1.
 uint64_t ctl_sight(uint8_t *out, size_t cap);
+void ctl_watch(uint32_t how); // 0: leaves the screen alone, 1: notes when Windows says that the window in front has changed, 2: also looks again by itself then
 
 // The language model, in llama.cpp's server. One question at a time: a new one calls off the one before. Questions about a
 // picture have a line of their own, and both lines can be busy together.

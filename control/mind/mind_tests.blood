@@ -123,3 +123,11 @@ test "what needs no thinking gets none" {
     assert control.mind.at_once("show me the sound settings") == "open “sound settings”"
     for hard in ["find the cheapest one", "look for tree houses on this site", "find a lamp and put it in the basket on amazon", "open the second video", "open chrome settings", "show me what I downloaded"] { assert control.mind.at_once(hard) == "think" }
 }
+
+test "searching the site in front uses the search it has" {
+    let s = control.mind.sight("Inbox\nInbox\nedit\tAddress and search bar\thttps://mail.google.com/mail/u/0\t\nedit\tSearch mail\t\t\nbutton\tCompose\t\t")
+    let t = control.mind.mend(control.mind.read("search \"mail.google.com/mail/u/0/#inbox\" \"Steam\"\ndone", s), s)
+    assert t.steps == [.Fill { n: 2i32, text: "Steam" }, .Keys { keys: "enter" }, .Done]
+    assert control.mind.mend(control.mind.read("search \"youtube\" \"Steam\"\ndone", s), s).steps == [.Search { site: "youtube", words: "Steam" }, .Done]
+    assert control.mind.results("bbc.com", "red panda") == "https://www.google.com/search?q=red+panda+site:bbc.com"
+}

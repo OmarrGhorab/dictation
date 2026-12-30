@@ -20,7 +20,7 @@ static const GUID IS_TOGGLE = { 0x94cf8058, 0x9b8d, 0x4ab9, { 0x8b, 0xfd, 0x4c, 
 static const GUID IS_CHOICE = { 0xa8efa66a, 0x0fda, 0x421a, { 0x91, 0x94, 0x38, 0x02, 0x1f, 0x35, 0x78, 0xea } }; // SelectionItem
 static const GUID IS_OPENING = { 0x619be086, 0x1f4e, 0x4ee4, { 0xba, 0xfa, 0x21, 0x01, 0x28, 0x73, 0x87, 0x30 } }; // ExpandCollapse
 
-enum { SEEN = 160, NAME = 100, WORDS = 48, TABS = 14, WINDOWS = 12 };
+enum { SEEN = 160, NAME = 100, WORDS = 48, TABS = 14, WINDOWS = 12, BARE = 40, DRAWN = 60 };
 
 typedef struct { IUIAutomationElement *at; CONTROLTYPEID type; RECT where; wchar_t name[NAME]; } Seen;
 
@@ -51,7 +51,7 @@ static const char *kind_of(CONTROLTYPEID type) {
 }
 
 static void forget(void) {
-    for (int i = 0; i < g_seen_count; i++) IUIAutomationElement_Release(g_seen[i].at);
+    for (int i = 0; i < g_seen_count; i++) if (g_seen[i].at) IUIAutomationElement_Release(g_seen[i].at);
     g_seen_count = 0;
 }
 
@@ -142,7 +142,7 @@ static IUIAutomationCondition *useful(void) {
     return both;
 }
 
-typedef struct { int words, tabs, nameless; RECT room; wchar_t last[NAME]; } Listing;
+typedef struct { int words, tabs, nameless; RECT room, bare[BARE]; wchar_t last[NAME]; } Listing;
 
 // Adds what one window holds to the list, in the order it's read.
 static void list_window(HWND w, IUIAutomationCacheRequest *cache, IUIAutomationCondition *which, Listing *l) {
@@ -168,7 +168,10 @@ static void list_window(HWND w, IUIAutomationCacheRequest *cache, IUIAutomationC
         if (type == UIA_TabItemControlTypeId && ++l->tabs > TABS && !prop_int(e, UIA_SelectionItemIsSelectedPropertyId, 0)) keep = false;
         if (keep && writes && !prop_int(e, UIA_IsPasswordPropertyId, 0)) prop_text(e, UIA_ValueValuePropertyId, value, NAME);
         if (keep && !name[0]) prop_text(e, UIA_HelpTextPropertyId, name, NAME);
-        if (keep && !name[0] && !writes) { l->nameless += type != UIA_TextControlTypeId; keep = false; }
+        if (keep && !name[0] && !writes) {
+            if (type != UIA_TextControlTypeId) { if (l->nameless < BARE) l->bare[l->nameless] = shown; l->nameless++; }
+            keep = false;
+        }
         if (keep && !wcscmp(name, l->last) && !writes) keep = false; // a picture and its title, one inside the other
         if (keep && type == UIA_TextControlTypeId) {
             if (wcsstr(l->last, name) || ++l->words > WORDS) keep = false;
@@ -195,6 +198,58 @@ static void list_window(HWND w, IUIAutomationCacheRequest *cache, IUIAutomationC
     }
     if (all) IUIAutomationElementArray_Release(all);
     if (top) IUIAutomationElement_Release(top);
+}
+
+// Something that only the picture shows. It has a place, and no more than that.
+static void list_spot(const char *kind, const Words *what) {
+    wchar_t name[NAME];
+    clean(what->text, name, NAME);
+    if (!name[0] || g_seen_count == SEEN) return;
+    Seen *s = &g_seen[g_seen_count++];
+    *s = (Seen){ .where = what->where };
+    wcscpy_s(s->name, NAME, name);
+    say(kind);
+    say("\t");
+    say_wide(name);
+    say("\t\t\n");
+}
+
+// Whether the list has these words already, or they stand in a text somebody writes.
+static bool listed(const Words *w, int count) {
+    char text[NAME * 4];
+    desk_narrow(w->text, text, sizeof text);
+    if (strstr(g_text, text)) return true;
+    for (int i = 0; i < count; i++) {
+        const Seen *s = &g_seen[i];
+        RECT part;
+        if ((s->type == UIA_EditControlTypeId || s->type == UIA_DocumentControlTypeId) && IntersectRect(&part, &s->where, &w->where)) return true;
+    }
+    return false;
+}
+
+// What a window doesn't say about itself is read from a picture of it: words, and icons that were found there before.
+static void list_drawn(HWND w, Listing *l) {
+    static Words found[DRAWN];
+    wchar_t app[64] = L"";
+    desk_program(w, app);
+    bool poor = g_seen_count < 12 || l->nameless * 3 > g_seen_count, known = icons_any(app);
+    Shot s;
+    if ((!poor && !(known && l->nameless)) || IsIconic(w) || !picture_shot(w, &s)) return;
+    int bare = min(l->nameless, BARE), before = g_seen_count;
+    for (int i = 0; known && i < bare; i++) {
+        RECT r = l->bare[i];
+        const wchar_t *name = icons_name(&s, app, (POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 });
+        if (!name) continue;
+        Words one = { .where = r };
+        wcscpy_s(one.text, WORDS_LONG, name);
+        list_spot("icon", &one);
+        l->nameless--;
+    }
+    int n = known ? icons_there(&s, app, found, DRAWN) : 0;
+    for (int i = 0; i < n; i++) if (!listed(&found[i], before)) list_spot("icon", &found[i]);
+    n = poor ? words_read(&s, found, DRAWN) : 0;
+    for (int i = 0; i < n; i++) if (wcslen(found[i].text) > 1 && !listed(&found[i], before)) list_spot("words", &found[i]);
+    picture_drop(&s);
 }
 
 typedef struct { HWND main; DWORD thread; HWND found[4]; int count; } Popups;
@@ -234,6 +289,7 @@ static bool on_desktop(HWND w) {
 // First line: the title of the window in front and how many things in it have no name. Second: the titles of all open windows. Then what is in it, one per line.
 static void take_in(HWND w) {
     wchar_t title[256] = L"", name[NAME];
+    desk_looked();
     forget();
     g_text_size = 0;
     g_text[0] = 0;
@@ -255,6 +311,7 @@ static void take_in(HWND w) {
         EnumWindows(find_popup, (LPARAM)&p);
         for (int i = 0; i < p.count; i++) list_window(p.found[i], cache, which, &l);
         list_window(w, cache, which, &l);
+        list_drawn(w, &l);
         int n = min(l.nameless, 999);
         for (int i = 2; i >= 0; i--, n /= 10) g_text[count_at + (size_t)i] = (char)('0' + n % 10);
     }
@@ -273,8 +330,20 @@ static uint32_t sum(const char *s, size_t n) { // FNV-1a
     return h;
 }
 
-uint32_t see_look(int32_t settle) {
+bool see_again(void) {
+    uint32_t before = sum(g_text, g_text_size); // only this thread writes it
+    if (!ready()) return false;
+    text_lock();
+    take_in(looked_at());
+    text_free();
+    return sum(g_text, g_text_size) != before;
+}
+
+uint32_t see_look(int32_t how) {
+    bool settle = how == 1 && !desk_reports();
     if (!ready()) return CTL_FAILED;
+    if (how == 2 && g_text_size && g_seen_in == looked_at() && desk_known(g_seen_in)) return CTL_OK;
+    if (how == 1 && !desk_settle()) return CTL_STOPPED;
     ULONGLONG begin = GetTickCount64();
     uint32_t before = 0;
     for (int i = 0;; i++) {
@@ -354,7 +423,7 @@ static bool click_spot(POINT at, HWND in_window) {
 
 static bool click_at(const Seen *s) {
     RECT r = s->where;
-    IUIAutomationElement_get_CurrentBoundingRectangle(s->at, &r);
+    if (s->at) IUIAutomationElement_get_CurrentBoundingRectangle(s->at, &r);
     return r.right > r.left && click_spot((POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 }, g_seen_in);
 }
 
@@ -363,7 +432,7 @@ static Seen *still(int32_t n, const wchar_t *name) {
     if (n < 1 || n > g_seen_count) return NULL;
     Seen *s = &g_seen[n - 1];
     CONTROLTYPEID type = 0;
-    if (FAILED(IUIAutomationElement_get_CurrentControlType(s->at, &type)) || type != s->type) return NULL;
+    if (s->at && (FAILED(IUIAutomationElement_get_CurrentControlType(s->at, &type)) || type != s->type)) return NULL;
     return !name || !name[0] || !wcscmp(name, s->name) ? s : NULL;
 }
 
@@ -380,7 +449,7 @@ static bool point_at(IUIAutomationElement *e) { // puts the keyboard there
 // Where it is now, which isn't where it was seen when the page has moved since.
 static RECT place_of(const Seen *s) {
     RECT r = s->where, now;
-    if (SUCCEEDED(IUIAutomationElement_get_CurrentBoundingRectangle(s->at, &now)) && now.right > now.left) r = now;
+    if (s->at && SUCCEEDED(IUIAutomationElement_get_CurrentBoundingRectangle(s->at, &now)) && now.right > now.left) r = now;
     return r;
 }
 
@@ -408,6 +477,12 @@ uint32_t see_press(int32_t n, const wchar_t *name) {
     RECT r = place_of(s);
     desk_spot((r.left + r.right) / 2, (r.top + r.bottom) / 2, CTL_SPOT_PRESS);
     bool ok = false;
+    if (!s->at) {
+        wchar_t app[64] = L"";
+        desk_program(g_seen_in, app);
+        icons_used(app, s->name);
+        return click_at(s) ? CTL_OK : CTL_FAILED;
+    }
     switch (s->type) {
         case UIA_EditControlTypeId: case UIA_DocumentControlTypeId: ok = point_at(s->at) || click_at(s); break;
         case UIA_CheckBoxControlTypeId: ok = toggle(s->at) || invoke(s->at) || click_at(s); break;
@@ -421,7 +496,7 @@ uint32_t see_press(int32_t n, const wchar_t *name) {
 uint32_t see_fill(int32_t n, const wchar_t *text) {
     static const WORD ALL[] = { VK_CONTROL, 'A' };
     Seen *s = still(n, NULL);
-    if (!s) return CTL_GONE;
+    if (!s || !s->at) return CTL_GONE;
     if (desk_protected(g_seen_in)) return CTL_PROTECTED;
     if (!desk_front(g_seen_in) || !desk_hands_off()) return CTL_FAILED;
     POINT at = begin_of(place_of(s));
@@ -433,9 +508,9 @@ uint32_t see_fill(int32_t n, const wchar_t *text) {
     return CTL_OK;
 }
 
-uint32_t see_picture(void) {
+uint32_t see_picture(int32_t how) {
     HWND w = looked_at();
-    return !w ? CTL_NO_WINDOW : picture_take(w) ? CTL_OK : CTL_FAILED;
+    return w ? picture_take(w, how == 1) : CTL_NO_WINDOW;
 }
 
 uint32_t see_at(int32_t spot, wchar_t *name, int cap) {
@@ -450,12 +525,16 @@ uint32_t see_at(int32_t spot, wchar_t *name, int cap) {
     return CTL_OK;
 }
 
-uint32_t see_touch(int32_t spot) {
+uint32_t see_touch(int32_t spot, const wchar_t *name) {
     HWND w = picture_of();
     if (!w || !IsWindow(w)) return CTL_GONE;
     if (desk_protected(w)) return CTL_PROTECTED;
     if (!on_desktop(w) && !desk_front(w)) return CTL_FAILED;
     POINT at = picture_spot(spot);
     desk_spot(at.x, at.y, CTL_SPOT_PRESS);
+    wchar_t app[64] = L"";
+    Shot s;
+    desk_program(w, app);
+    if (picture_shot(w, &s)) { icons_learn(&s, app, at, name); picture_drop(&s); }
     return click_spot(at, w) ? CTL_OK : CTL_FAILED;
 }

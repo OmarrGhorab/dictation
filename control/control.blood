@@ -9,6 +9,7 @@ pub fn wake_mind(mut s: control.state.State, folder: str) -> bool needs { contro
     for server in ["llama-server.exe", "llama-server"] {
         if !(std.sys.Fs.exists("$folder/$server") ?? false) || !(std.sys.Fs.exists("$folder/model.gguf") ?? false) { continue }
         s.mind = .Loading
+        control.platform.Computer.work(0u32, control.platform.Job.Learn.number(), control.platform.Learn.File.number(), std.bytes.of_str("$folder/icons.txt"), [])
         control.platform.Computer.mind(std.bytes.of_str("$folder/$server"), std.bytes.of_str("$folder/model.gguf"))
         return true
     }
@@ -41,6 +42,10 @@ pub fn turn(mut s: control.state.State) -> bool needs { control.platform.Compute
             changed = true
         }
     }
+    s.read_ahead()
+    let watch = s.watch()
+    if watch != s.watching { s.watching = watch; control.platform.Computer.watch(watch.number()) }
+    if s.learn.take() is .Some(how) { control.platform.Computer.work(0u32, control.platform.Job.Learn.number(), how.number(), [], []) }
     if s.ask_mind.take() is .Some(body) { s.asked = body.clone(); control.platform.Computer.think(std.bytes.of_str(body)) }
     if s.ask_eyes.take() is .Some(body) { control.platform.Computer.point(std.bytes.of_str(body)) }
     changed

@@ -64,6 +64,10 @@ pub struct State {
     /// The same for its eyes.
     pub ask_eyes: Option<str> = .None
     pub eyes: control.state.Eyes = .None
+    /// They have taken in the last picture.
+    watched: bool = false
+    /// What becomes of what was found in pictures.
+    pub learn: Option<control.platform.Learn> = .None
     /// The computer has looked at the screen, and what it saw has to be fetched.
     pub look_at: bool = false
     /// What the last look saw, when that was, and whether nothing was done since.
@@ -75,11 +79,41 @@ pub struct State {
     pub trail: Vec<str> = []
     /// The person began to speak, so a look at the screen will be needed soon.
     pub peek: bool = false
+    /// When it was last asked for something, and how closely the computer follows what is on the screen.
+    used_at: Option<u64> = .None
+    ended_at: Option<u64> = .None
+    pub watching: control.state.Watch = .Off
+    /// The screen the model has read, and when it read ahead last.
+    read: str = ""
+    read_at: u64 = 0u64
+    reading: bool = false
     /// The last request was typed into the program's own window. That window comes back for the next one.
     pub typed: bool = false
     /// What the computer was handed last, in a few words, and where it does it. The place is news until somebody takes it.
     label: str = ""
     pub touch: Option<control.state.Touch> = .None
+}
+
+/// How closely the screen is followed: not at all, only noting that something changed, or looking again after every change.
+@derive(Copy, Eq, Show)
+pub enum Watch { Off, Notes, Looks }
+
+/// Numbered as in `control.h`.
+pub fn Watch.number(w: control.state.Watch) -> u32 { match w { .Off => 0u32, .Notes => 1u32, .Looks => 2u32 } }
+
+/// How long after the last request the screen is still followed. The next request is then answered sooner.
+const FOLLOW_MS: u64 = 300000u64
+/// How often the model reads a changed screen ahead of time, at most, and how long after the last request it still does.
+const READ_MS: u64 = 4000u64
+const READ_ON_MS: u64 = 60000u64
+
+/// How closely the screen should be followed now. Looking on its own must not get in the way of what is being done.
+pub fn State.watch(s: control.state.State) -> control.state.Watch {
+    if s.mind != .Ready { return .Off }
+    if s.busy() { return .Notes }
+    if s.talking { return .Looks }
+    if s.used_at is .Some(at) { if s.ms - at < control.state.FOLLOW_MS { return .Looks } }
+    .Off
 }
 
 /// Where voice control does something, for its pointer.
@@ -135,6 +169,7 @@ fn State.add(mut s: control.state.State, move goal: control.words.Goal, stage: c
 /// Takes in everything one sentence asked for.
 pub fn State.ask(mut s: control.state.State, text: str) {
     s.typed = true
+    s.used_at = .Some(s.ms)
     if s.answered(text) { return }
     let read = s.book.read(text, true)
     if s.mind == .Ready && !read.sure(text) { s.wish(text, []); return }
@@ -152,6 +187,7 @@ fn State.answered(mut s: control.state.State, text: str) -> bool {
 /// Somebody begins to speak to it.
 pub fn State.talk(mut s: control.state.State) {
     s.talking = true
+    s.used_at = .Some(s.ms)
     s.typed = false
     s.early = []
     s.peek = true
@@ -227,6 +263,9 @@ pub fn State.stop(mut s: control.state.State, note: str) {
     s.drop()
 }
 
+/// Whether it still looks at the screen or reads it, ahead of a request.
+pub fn State.reads(s: control.state.State) -> bool { s.peek || s.reading || s.now is .Some(_) || s.look_at || s.eyes == .Wanted || s.eyes == .Watching }
+
 /// Whether anything is going on that Esc should stop.
 pub fn State.busy(s: control.state.State) -> bool {
     if s.now is .Some(_) { return true }
@@ -294,9 +333,9 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
     // A look while the person still speaks. The request itself is then answered sooner.
     if s.peek {
         s.peek = false
-        if s.errand is .None && s.mind == .Ready { s.now = .Some(control.state.PEEK); s.untouched = true; return .Some(control.state.Task { number: control.state.PEEK, job: .Look }) }
+        if s.errand is .None && s.mind == .Ready { s.now = .Some(control.state.PEEK); s.untouched = true; return .Some(control.state.Task { number: control.state.PEEK, job: .Look, n: 2i32 }) }
     }
-    if s.eyes == .Wanted { s.now = .Some(control.state.PICTURE); return .Some(control.state.Task { number: control.state.PICTURE, job: .Picture }) }
+    if s.eyes == .Wanted { s.now = .Some(control.state.PICTURE); return .Some(control.state.Task { number: control.state.PICTURE, job: .Picture, n: if s.watched { 1i32 } else { 0i32 } }) }
     for i in 0..s.list.len() {
         if s.list[i].stage != .Waiting { continue }
         // Everything before it is done, so it's its turn.
@@ -380,7 +419,7 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
     match event {
         .Finished { number, answer, ms, app } => {
             if s.now != .Some(number) { return }
-            if number == control.state.PICTURE { s.now = .None; s.picture_taken(answer == .Done); return }
+            if number == control.state.PICTURE { s.now = .None; s.picture_taken(answer); return }
             if number == control.state.PEEK { s.now = .None; s.look_at = answer == .Done; return }
             if s.errand is .Some(e) { if e.number == number { s.stepped(answer, app); return } }
             s.now = .None
@@ -396,6 +435,7 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
         .Mind { ready, eyes } => { s.mind = if ready { .Ready } else { .Missing }; s.eyes = if eyes { .Shut } else { .None }; if !ready { if s.errand is .Some(e) { s.end(e.number, false, "The language model stopped") } } }
         .Thought { .. } | .Pointed { .. } => {}
         .Got { how } => s.got = .Some(how)
+        .Seen => if s.errand is .None && s.now is .None { s.look_at = true; s.untouched = true }
         .Spot { x, y, hand } => s.touch = .Some(control.state.Touch { x, y, hand, words: s.label.clone() })
     }
 }
@@ -453,5 +493,6 @@ fn failed(goal: control.words.Goal, answer: control.platform.Answer, app: str) -
         .Failed => "That didn’t work"
         .Unsupported => "I can only do this on Windows for now"
         .Gone => "That isn’t there any more"
+        .Same => ""
     }
 }

@@ -837,6 +837,7 @@ bool desk_hands_off(void) { return hands_off(); }
 bool desk_write(const wchar_t *text) { return write_text(text); }
 bool desk_protected(HWND w) { return is_protected(w); }
 void desk_narrow(const wchar_t *s, char *out, int cap) { narrow(s, out, cap); }
+void desk_program(HWND w, wchar_t out[64]) { wchar_t path[MAX_PATH]; program_of(w, path); short_name(path, out); }
 void desk_spot(int32_t x, int32_t y, int32_t how) { tell(CTL_EV_SPOT, x, y, how, NULL); }
 
 // The place of a job that is for the whole window: its middle, or where the keyboard writes.
@@ -905,9 +906,10 @@ static void run(const Job *j) {
         case CTL_LOOK: answer = see_look(j->n); break;
         case CTL_PRESS: answer = see_press(j->n, j->a); break;
         case CTL_FILL: answer = see_fill(j->n, j->a); break;
-        case CTL_PICTURE: answer = see_picture(); break;
+        case CTL_PICTURE: answer = see_picture(j->n); break;
         case CTL_AT: answer = see_at(j->n, name, 128); break;
-        case CTL_TOUCH: answer = see_touch(j->n); break;
+        case CTL_TOUCH: answer = see_touch(j->n, j->a); break;
+        case CTL_LEARN: answer = CTL_OK; if (j->n == CTL_LEARN_FILE) icons_file(j->a); else icons_proved(j->n); break;
         default:
             if (w) app_name(w, name);
             answer = work_window(j, w);
@@ -924,6 +926,85 @@ static void run(const Job *j) {
         bring_front(from);
     }
     tell(CTL_EV_DONE, (int32_t)j->number, (int32_t)answer, took, name);
+}
+
+// ---- Keeping up with the screen ----
+
+enum { QUIET_MS = 300, AT_MOST_MS = 1500, BETWEEN_MS = 1000 };
+static volatile LONG g_watch, g_say_anyway;
+static ULONGLONG g_look_took;
+static HWINEVENTHOOK g_changes;
+static HWND g_changes_in;           // the window whose changes are reported
+static ULONGLONG g_changed, g_first_change, g_look_at; // the last change, the first one since the last look, and that look
+
+static void CALLBACK on_change(HWINEVENTHOOK h, DWORD event, HWND w, LONG object, LONG child, DWORD thread, DWORD time) {
+    (void)h, (void)event, (void)child, (void)thread, (void)time;
+    if (object == OBJID_CURSOR || object == OBJID_CARET || object == OBJID_ALERT) return;
+    if (w && GetAncestor(w, GA_ROOT) != g_changes_in && GetWindow(GetAncestor(w, GA_ROOT), GW_OWNER) != g_changes_in) return;
+    g_changed = GetTickCount64();
+    if (!g_first_change) g_first_change = g_changed;
+}
+
+static BOOL CALLBACK by_another(HWND w, LPARAM arg) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(w, &pid);
+    if (pid == *(DWORD *)arg) return TRUE;
+    *(DWORD *)arg = 0;
+    return FALSE;
+}
+
+// Windows reports what changes in the window in front. It is asked about that program only, because all of them together say
+// something all the time. Some windows show what another program draws, such as Settings, and then all have to be asked.
+static void follow_changes(void) {
+    HWND w = g_watch ? place() : NULL;
+    if (w == g_changes_in) return;
+    if (g_changes) UnhookWinEvent(g_changes);
+    g_changes = NULL;
+    g_changes_in = w;
+    if (!w) return;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(w, &pid);
+    EnumChildWindows(w, by_another, (LPARAM)&pid);
+    g_changes = SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_VALUECHANGE, NULL, on_change, pid, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+    on_change(NULL, 0, NULL, 0, 0, 0, 0);
+}
+
+bool desk_known(HWND w) { follow_changes(); return g_changes && w == g_changes_in && !g_first_change; }
+void desk_looked(void) { g_first_change = 0; g_look_at = GetTickCount64(); }
+
+// Looks again once the window in front has stood still for a moment. True when it has to be asked again soon.
+static bool keep_up(void) {
+    follow_changes();
+    if (g_watch < 2 || !g_first_change) return false;
+    ULONGLONG now = GetTickCount64();
+    HWND w = place();
+    if (!w || fills_screen(w)) return false; // a film or a game
+    // A page that takes long to read is read less often, so that this never costs much.
+    if ((now - g_changed < QUIET_MS && now - g_first_change < AT_MOST_MS) || now - g_look_at < BETWEEN_MS + 10 * g_look_took) return true;
+    bool other = see_again();
+    g_look_took = GetTickCount64() - now;
+    if (InterlockedExchange(&g_say_anyway, 0) || other) tell(CTL_EV_SEEN, 0, 0, 0, NULL);
+    return false;
+}
+
+bool desk_reports(void) { return g_changes != NULL; }
+
+bool desk_settle(void) {
+    enum { STARTS_MS = 300, STILL_MS = 150, LONGEST_MS = 1200 };
+    for (ULONGLONG from = GetTickCount64();;) {
+        follow_changes(); // another window may have come
+        if (!g_changes) return rest(STARTS_MS);
+        ULONGLONG now = GetTickCount64();
+        if (g_first_change ? now - g_changed >= STILL_MS : now - from >= STARTS_MS) return true;
+        if (now - from >= LONGEST_MS) return true; // a video never stands still
+        if (!rest(20)) return false;
+    }
+}
+
+void ctl_watch(uint32_t how) {
+    g_watch = (LONG)how;
+    if (how == 2) g_say_anyway = 1;
+    if (g_work) SetEvent(g_work);
 }
 
 static DWORD WINAPI work_thread(void *arg) {
@@ -945,12 +1026,14 @@ static DWORD WINAPI work_thread(void *arg) {
         }
         release();
         if (some) { run(&j); continue; }
-        MsgWaitForMultipleObjects(2, wake, FALSE, INFINITE, QS_ALLINPUT);
+        MsgWaitForMultipleObjects(2, wake, FALSE, keep_up() ? 60 : INFINITE, QS_ALLINPUT);
         MSG m;
         while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
     }
     if (front) UnhookWinEvent(front);
+    if (g_changes) UnhookWinEvent(g_changes);
     see_quit();
+    words_quit();
     OleUninitialize();
     return 0;
 }

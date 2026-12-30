@@ -10,6 +10,7 @@ pub extern service Computer {
     fn halt() = "ctl_halt"
     fn apps(mut out: [u8]) -> u64 = "ctl_apps"
     fn front(mut out: [u8]) -> u64 = "ctl_front"
+    fn watch(how: u32) = "ctl_watch"
     fn sight(mut out: [u8]) -> u64 = "ctl_sight"
     fn mind(server: [u8], model: [u8]) = "ctl_mind"
     fn mind_quit() = "ctl_mind_quit"
@@ -25,7 +26,7 @@ pub extern service Computer {
 /// Something the computer can be asked to do, numbered as in `control.h`.
 @derive(Copy, Eq, Show)
 @repr(u32)
-pub enum Job { None, App, Page, Replace, Scroll, Back, Forward, Refresh, NextTab, PreviousTab, NewTab, CloseTab, FullScreen, Media, Sound, Type, Look, Press, Fill, Keys, Picture, At, Touch }
+pub enum Job { None, App, Page, Replace, Scroll, Back, Forward, Refresh, NextTab, PreviousTab, NewTab, CloseTab, FullScreen, Media, Sound, Type, Look, Press, Fill, Keys, Picture, At, Touch, Learn }
 
 /// Added to a job's number: afterwards this program's own window is in front again, when it was before.
 pub const COME_BACK: u32 = 256u32
@@ -34,17 +35,23 @@ pub fn Job.number(j: control.platform.Job) -> u32 {
     match j {
         .None => 0u32, .App => 1u32, .Page => 2u32, .Replace => 3u32, .Scroll => 4u32, .Back => 5u32, .Forward => 6u32, .Refresh => 7u32, .NextTab => 8u32
         .PreviousTab => 9u32, .NewTab => 10u32, .CloseTab => 11u32, .FullScreen => 12u32, .Media => 13u32, .Sound => 14u32, .Type => 15u32
-        .Look => 16u32, .Press => 17u32, .Fill => 18u32, .Keys => 19u32, .Picture => 20u32, .At => 21u32, .Touch => 22u32
+        .Look => 16u32, .Press => 17u32, .Fill => 18u32, .Keys => 19u32, .Picture => 20u32, .At => 21u32, .Touch => 22u32, .Learn => 23u32
     }
 }
+
+/// What becomes of what was found in pictures, numbered as in `control.h`. `File` says where it is kept.
+@derive(Copy, Eq, Show)
+pub enum Learn { Begin, Right, Wrong, File }
+
+pub fn Learn.number(l: control.platform.Learn) -> i32 { match l { .Begin => 0i32, .Right => 1i32, .Wrong => 2i32, .File => 3i32 } }
 
 /// How it went, numbered as in `control.h`.
 @derive(Copy, Eq, Show)
 @repr(u32)
-pub enum Answer { Done, Stopped, NotFound, NoWindow, NotThere, NothingOn, Protected, Failed, Unsupported, Gone }
+pub enum Answer { Done, Stopped, NotFound, NoWindow, NotThere, NothingOn, Protected, Failed, Unsupported, Gone, Same }
 
 fn answer_of(n: i32) -> control.platform.Answer {
-    match n { 0i32 => .Done, 1i32 => .Stopped, 2i32 => .NotFound, 3i32 => .NoWindow, 4i32 => .NotThere, 5i32 => .NothingOn, 6i32 => .Protected, 8i32 => .Unsupported, 9i32 => .Gone, _ => .Failed }
+    match n { 0i32 => .Done, 1i32 => .Stopped, 2i32 => .NotFound, 3i32 => .NoWindow, 4i32 => .NotThere, 5i32 => .NothingOn, 6i32 => .Protected, 8i32 => .Unsupported, 9i32 => .Gone, 10i32 => .Same, _ => .Failed }
 }
 
 @derive(Eq, Show)
@@ -63,6 +70,8 @@ pub enum Event {
     Got { how: control.platform.Got }
     /// Something is about to be done at this place on the screen, in pixels.
     Spot { x: i32, y: i32, hand: control.platform.Hand }
+    /// Something else is on the screen than at the last look.
+    Seen
 }
 
 /// What is about to be done at a spot, numbered as in `control.h`: a press, writing, or something for the whole window.
@@ -98,6 +107,7 @@ pub fn next_event() -> Option<control.platform.Event> needs { control.platform.C
         3u32 => .Some(match a { 1i32 => .Mind { ready: true, eyes: false }, 4i32 => .Mind { ready: true, eyes: true }, 2i32 => .Thought { there: true }, 3i32 => .Thought { there: false }, 5i32 => .Pointed { there: true }, 6i32 => .Pointed { there: false }, _ => .Mind { ready: false, eyes: false } })
         4u32 => .Some(.Got { how: match a { 1i32 => .All, 2i32 => .Checking, _ => .Failed } })
         5u32 => .Some(.Spot { x: a, y: b, hand: match c { 0i32 => .Press, 1i32 => .Write, _ => .Window } })
+        6u32 => .Some(.Seen)
         _ => .None
     }
 }

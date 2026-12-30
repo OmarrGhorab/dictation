@@ -1,5 +1,6 @@
 /// Carries out commands without the app: `trycontrol "open youtube" "until: YouTube" "scroll down"`. The language model has its
-/// say too when `DICTATION_MIND` names its folder. `trycontrol --get <folder>` fetches the model into a folder.
+/// say too when `DICTATION_MIND` names its folder. `trycontrol --get <folder>` fetches the model into a folder, and
+/// `trycontrol --screen` shows what is seen of the window in front and how long looking takes.
 namespace trycontrol
 
 /// Waits until the title of the window in front has these words, for up to 20 seconds.
@@ -60,6 +61,19 @@ fn say(words: [str]) -> u8 needs { std.sys.Host, control.platform.Computer } {
         }
         let before = s.last_number
         let answers = s.asking()
+        // Somebody who talks takes a few seconds, in which it looks and reads. That isn't part of what they wait for.
+        if s.mind == .Ready && !answers && !s.book.read(one, true).sure(one) && control.mind.direct(one) is .None {
+            let began = std.sys.Clock.now()
+            s.ms = (began - from) / 1000000u64
+            s.talk()
+            while s.reads() && std.sys.Clock.now() - began < 120000000000u64 {
+                s.ms = (std.sys.Clock.now() - from) / 1000000u64
+                let _ = control.turn(mut s)
+                std.time.sleep(std.time.millis(5))
+            }
+            s.drop()
+            trycontrol.print("     | looked and read ahead in ${(std.sys.Clock.now() - began) / 1000000u64} ms")
+        }
         s.ms = (std.sys.Clock.now() - from) / 1000000u64
         s.trail = []
         s.ask(one)
@@ -106,9 +120,41 @@ fn fetch(folder: str) -> u8 needs { std.sys.Host, control.platform.Computer } {
     1u8
 }
 
+/// Has one thing done and says how it went and how many milliseconds it took.
+fn one(job: control.platform.Job, n: i32) -> (control.platform.Answer, u64) needs { std.sys.Clock, control.platform.Computer } {
+    control.platform.Computer.work(7u32, job.number(), n, [], [])
+    let from = std.sys.Clock.now()
+    while std.sys.Clock.now() - from < 10000000000u64 {
+        if control.platform.next_event() is .Some(event) { if event is .Finished { number, answer, ms, .. } { if number == 7u32 { return (answer, ms) } } }
+        std.time.sleep(std.time.millis(1))
+    }
+    (.Failed, 10000u64)
+}
+
+fn screen() -> u8 needs { std.sys.Host, control.platform.Computer } {
+    if control.platform.Computer.start() != 0u32 { trycontrol.print("I can’t start"); return 2u8 }
+    defer { control.platform.Computer.quit() }
+    control.platform.Computer.watch(1u32)
+    // The first look of a program takes longer than all others, because everything has to be found first.
+    for (name, job, n) in [("first look", control.platform.Job.Look, 0i32), ("look", .Look, 0i32), ("look when it is known", .Look, 2i32), ("look after something was done", .Look, 1i32), ("picture", .Picture, 0i32), ("picture when it is known", .Picture, 1i32)] {
+        let (answer, ms) = trycontrol.one(job, n)
+        trycontrol.print("$name | $answer | $ms ms")
+    }
+    // Nobody asks now. It has to notice a change by itself.
+    control.platform.Computer.watch(2u32)
+    let from = std.sys.Clock.now()
+    let seen = 0u64
+    while std.sys.Clock.now() - from < 4000000000u64 {
+        if control.platform.next_event() is .Some(.Seen) { seen += 1u64; trycontrol.print("looked again by itself after ${(std.sys.Clock.now() - from) / 1000000u64} ms") }
+        std.time.sleep(std.time.millis(5))
+    }
+    trycontrol.print(control.platform.sight())
+    0u8
+}
+
 pub fn main() -> u8 {
     provide { std.sys.Host, control.platform.Computer } {
         let words = std.os.args()
-        if words.len() == 2u64 && words[0] == "--get" { trycontrol.fetch(words[1]) } else { trycontrol.say(words) }
+        if words.len() == 2u64 && words[0] == "--get" { trycontrol.fetch(words[1]) } else if words.len() == 1u64 && words[0] == "--screen" { trycontrol.screen() } else { trycontrol.say(words) }
     }
 }

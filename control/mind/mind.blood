@@ -12,8 +12,17 @@ pub struct Sight { pub title: str = "", pub nameless: u64 = 0u64, pub windows: V
 /// Whether the list says so little about the window that a picture will probably be needed.
 pub fn Sight.poor(s: control.mind.Sight) -> bool {
     let usable = 0u64
-    for t in s.things { if t.number > 0i32 { usable += 1u64 } }
+    // Words that were read from the picture itself say nothing about the icons beside them.
+    for t in s.things { if t.number > 0i32 && t.kind != "words" { usable += 1u64 } }
     usable < 12u64 || s.nameless * 3u64 > usable
+}
+
+/// How much of it was read from a picture, for tests to show.
+pub fn Sight.drawn(s: control.mind.Sight) -> str {
+    let words = 0u64
+    let icons = 0u64
+    for t in s.things { if t.kind == "words" { words += 1u64 } else if t.kind == "icon" { icons += 1u64 } }
+    if words + icons == 0u64 { "" } else { ", $words of them read and $icons known from a picture" }
 }
 
 /// One thing to do, or how it ends.
@@ -298,10 +307,20 @@ fn takes_text(kind: str) -> bool { kind == "edit" || kind == "combobox" }
 
 /// Words belong into a page's own search, and only addresses into the browser's bar.
 fn Sight.field_for(s: control.mind.Sight, n: i32, text: str) -> i32 {
-    let bar = if s.thing(n) is .Some(t) { control.mind.says(t.name, ["address and search bar", "search or enter address", "address bar"]) } else { false }
+    let bar = if s.thing(n) is .Some(t) { control.mind.says(t.name, control.mind.BARS) } else { false }
     if !bar || control.mind.address(text) is .Some(_) { return n }
     for t in s.things { if t.number > n && control.mind.takes_text(t.kind) && control.mind.says(t.name, ["search", "find"]) { return t.number } }
     n
+}
+
+const BARS: [str; 3] = ["address and search bar", "search or enter address", "address bar"]
+
+/// The search field of the page in front, when somebody wants to search the site it belongs to.
+fn Sight.own_search(s: control.mind.Sight, site: str) -> Option<i32> {
+    let host = site.replace("https://", "").replace("www.", "").split("/")[0u64].clone()
+    if !host.contains(".") { return .None }
+    for t in s.things { if control.mind.says(t.name, control.mind.BARS) && t.value.contains(host) { let n = s.field_for(t.number, "words"); return if n == t.number { .None } else { .Some(n) } } }
+    .None
 }
 
 /// Stops an answer where it goes on about things it can't have seen: words for something that takes none, or typing right
@@ -326,6 +345,7 @@ pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind
             // The picture is of the screen as it is now, and not as it will be after another step.
             .Point { .. } => if !out.is_empty() { out.push(.Look); break }
             .Write { .. } => if pressed { out.push(.Look); break }
+            .Search { site, words } => if out.is_empty() { if s.own_search(site) is .Some(n) { out.push(.Fill { n, text: words.clone() }); out.push(.Keys { keys: "enter" }); continue } }
             _ => pressed = false
         }
         out.push(step.clone())
@@ -383,6 +403,13 @@ pub fn yes(text: str) -> Option<bool> {
     .None
 }
 
+/// Whether somebody says that the last request went to the wrong place: "no, the other one".
+pub fn wrong(text: str) -> bool {
+    let s = " ${control.words.plain(text)} "
+    for w in [" no ", " wrong ", " not that ", " not this ", " not what ", " undo ", " the other one ", " that isn t ", " that isnt "] { if s.contains(w) { return true } }
+    false
+}
+
 // ---- Where things are ----
 
 const SETTINGS: [(str, str); 44] = [
@@ -425,6 +452,7 @@ pub fn results(site: str, words: str) -> str {
     if s.contains("image") { return "https://www.google.com/search?udm=2&q=$q" }
     for b in control.mind.BROWSERS { if b == s { return "https://www.google.com/search?q=$q" } }
     if s.is_empty() || s.contains("google") || s == "web" || s == "bing" { return "https://www.google.com/search?q=$q" }
+    if control.mind.address(site) is .Some(_) { return "https://www.google.com/search?q=$q+site:${site.replace("https://", "").split("/")[0u64]}" }
     "https://www.google.com/search?q=$q+${control.mind.encoded(site)}"
 }
 

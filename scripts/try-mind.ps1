@@ -124,6 +124,9 @@ c.onclick=e=>{let x=e.offsetX,y=e.offsetY;let hit=y>345&&y<420&&x>395&&x<625?'st
 Ask "picture-shape" @("click on the green triangle") { Front "hit green" }
 Ask "picture-round" @("now the red circle") { Front "hit red" }
 Ask "picture-button" @("start the game") { Front "hit started" }
+# This time it is known, and nobody has to look for it in the picture.
+Ask "picture-again" @("click the green triangle once more") { Front "hit green" }
+Get-Content "$env:DICTATION_MIND\icons.txt" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "   remembered: $($_.Substring(0, [Math]::Min(80, $_.Length)))" }
 
 # ---- The web ----
 
