@@ -180,3 +180,10 @@ test "with a picture it can show a place that has no name" {
     assert s.show_mark(0i32, 200i32 * 1024i32 + 200i32, "Here")
     assert s.marks[0].place == control.mind.Place { x: 300i32, y: 100i32 }
 }
+
+test "text for “what should I reply” is shown and not typed" {
+    let s = control.state.asked_aloud("what should I reply to her")
+    assert s.looks(control.state.LETTER)
+    s.think(control.state.says("goal \"Suggest a reply\"\nnote \"-\"\ninsert\nI'd love to!"))
+    assert s.does() == "nothing" && !s.busy() && s.puts is .None && s.went_to() == .Card
+}

@@ -277,3 +277,14 @@ test "an English name on the screen is found when it's said in Arabic" {
     for (text, n) in [("دوس على سبسكرايب", 1i32), ("دوس على زرار شير", 2i32), ("اضغط على داونلود", 3i32), ("اضغط سيتنجز", 4i32)] { assert (if control.mind.on_screen(text, s) is .Some(t) { "$text: ${t.steps[0u64]}" } else { "$text: nothing" }) == "$text: ${control.mind.Step.Press { n }}" }
     for text in ["دوس على لايك", "دوس على الصورة", "دوس على الاشتراك", "دوس على اول واحد"] { assert control.mind.on_screen(text, s) is .None }
 }
+
+fn text_of(all: str) -> str { if control.mind.tail(all) is .Some(end) { end.text } else { "(none)" } }
+
+test "text at the end of an answer is only the text" {
+    assert control.mind.text_of("goal \"a\"\ninsert\nHi Mia,\n\nSee you.\n\nSaid: done") == "Hi Mia,\n\nSee you."
+    assert control.mind.text_of("insert\none\ntwo\ndone") == "one\ntwo"
+    assert control.mind.text_of("answer \"It’s 36.\"") == "It’s 36."
+    assert control.mind.text_of("answer\n## Tea\n* **green**\n* black") == "Tea\n- green\n- black"
+    assert control.mind.text_of("insert\n```python\ndef f(**k):\n    pass\n```") == "def f(**k):\n    pass"
+    assert control.mind.text_of("goal \"answer it\"\nfill \"Answer 1\" 5 \"Lima\"\ndone") == "(none)"
+}

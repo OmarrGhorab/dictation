@@ -36,6 +36,8 @@ fn plain_text(raw: str) -> str {
     let out: Vec<str> = []
     let code = false
     for line in raw.replace("\r", "").split("\n") {
+        // A small model goes on with another example, as it was shown some.
+        if line.starts_with("Said: ") { break }
         if line.trim().starts_with("```") { code = !code; continue }
         if code { out.push(line.clone()); continue }
         let one = line.replace("**", "").trim_end().clone()
@@ -45,6 +47,8 @@ fn plain_text(raw: str) -> str {
         if one.starts_with("* ") { one = "- ${one[2u64..one.len()]}" }
         out.push(one)
     }
+    // It may also end with the last line that every other answer has.
+    while out.len() > 1u64 && (out[out.len() - 1u64].trim().is_empty() || out[out.len() - 1u64].trim() == "done") { let _ = try out.pop() }
     let text = std.text.join(out, "\n").trim().clone()
     let marks = 0u64
     for i in 0u64..text.len() { if text.byte(i) == '"' { marks += 1u64 } }
@@ -89,39 +93,51 @@ pub fn about_answer(text: str) -> Option<control.mind.About> {
 /// Whether the text was wanted for something that still has to be sent, so that the model goes on after it was written.
 pub fn goes_on_after(goal: str) -> bool { control.mind.says(goal, ["send", "sent", "post", "publish", "submit", "ارسل", "ابعت", "ارسال", "انشر"]) }
 
+/// Whether somebody asks for advice, and not to have it done: "what should I reply". Text for that is shown and not typed.
+pub fn wants_advice(words: str) -> bool {
+    let s = " ${control.words.letters(words)} "
+    for w in [" what should i ", " what can i ", " what could i ", " what would you ", " what do i say ", " what do i write ", " how should i ", " how can i ", " how do i ", " how would you ", " how to ", " ارد ازاي ", " اقول ايه ", " اكتب ايه ", " ارد عليه بايه ", " ارد عليها بايه ", " ماذا اقول ", " ماذا اكتب ", " كيف ارد "] { if s.contains(w) { return true } }
+    false
+}
+
 /// What a model is told about answering, writing and showing.
-const ANSWERS: [str; 11] = [
+const ANSWERS: [str; 16] = [
     "There are two more last lines, for text. The text starts on the line after it and goes on to the end, without quotation marks or Markdown:",
     "answer",
-    "The text. They read it beside what they are looking at. Use it for every question that needs more than a few words, about the screen or about anything you know. Begin with the answer itself. One to four short sentences, or a short list with \"- \".",
+    "The text. They read it beside what they are looking at. Use it for every question that needs more than a few words, about the screen or about anything you know. Begin with the answer itself. One to four short sentences, or a short list with \"- \". Never speak of controls by their number.",
     "insert",
     "The text, typed where their cursor is or into the edit control you clicked last. Use it when they want something written for them: a reply, a caption, a summary in their document, code, the answer to a question in a form. Write it as they would, ready to use, with nothing around it.",
     "One more action:",
-    "show \"name\" N \"few words\" - put a frame around the control with this number and a note beside it, and press nothing. Use it when they ask where something is or how to do something here, up to five times in the order they need them, then end with answer or done.",
-    "What changes from day to day, such as news, weather, prices and scores, you can't know: search for it instead.",
-    "When it isn't clear whether they want to know or want it done, do it. \"Reply to her\" and \"write\" want it written, \"what should I reply\" wants an answer.",
+    "show \"name\" N \"few words\" - put a frame around the control with this number and a note beside it, and press nothing. Up to five times, in the order they need them, then end with answer or done.",
+    "",
+    "Which one it is:",
+    "- \"How do I\", \"how can I\" and \"where is\" ask to be shown: use show and answer, and never click for them. If nothing on the screen helps, explain it with answer.",
+    "- Facts, meanings, sums, translations, explanations and advice: you know them, so answer at once. Never search for them.",
+    "- What changes from day to day, such as news, weather, prices and scores, you can't know: search for it.",
+    "- \"Reply to her\" and \"write\" want it written with insert. \"What should I reply\" wants an answer with a text they can use.",
+    "- Answer in the language they speak.",
     "",
     "Examples:",
 ]
-const ANSWER_EXAMPLES: [str; 28] = [
+const ANSWER_EXAMPLES: [str; 33] = [
     "Said: what does this error mean (- Error 0x80070070: There is not enough space on the disk)",
     "goal \"Explain the error\"",
     "note \"The disk is full\"",
     "answer",
-    "The disk is full, so Windows couldn't finish. Free some space, for example with Storage settings, and try again.",
+    "The disk is full, so Windows couldn't finish. Free some space, for example in Storage settings, and try again.",
     "Said: how do I turn the sound off here (6 button Settings, 9 button Mute)",
     "goal \"Show how to turn the sound off\"",
     "note \"Mute is there\"",
     "show \"Mute\" 9 \"Press this\"",
     "answer",
-    "Press Mute, below the video. The M key does the same.",
+    "Press Mute, below the video.",
     "Said: write a short thank you note to Mia here (3 edit Text editor (cursor here))",
     "goal \"Write a thank you note to Mia\"",
     "note \"The cursor is in the text\"",
     "insert",
     "Hi Mia,",
     "",
-    "thank you so much for your help this week. It made everything easier, and I really appreciate it.",
+    "thank you so much for your help this week. It made everything easier.",
     "Said: answer the first question for me (- 1. What is the capital of Peru?, 5 edit Answer 1)",
     "goal \"Answer the first question\"",
     "note \"The capital of Peru is Lima\"",
@@ -129,9 +145,14 @@ const ANSWER_EXAMPLES: [str; 28] = [
     "done",
     "Said: when did the Titanic sink",
     "goal \"Tell when the Titanic sank\"",
-    "note \"It was in April 1912\"",
+    "note \"I know that\"",
     "answer",
-    "On 15 April 1912, in the early morning, after it had hit an iceberg.",
+    "On 15 April 1912, after it had hit an iceberg.",
+    "Said: ترجم لي هذه الرسالة (- See you at six, Tom)",
+    "goal \"ترجمة الرسالة\"",
+    "note \"I can translate it\"",
+    "answer",
+    "أراك في السادسة، توم.",
 ]
 
 /// Everything a model is told about it.

@@ -108,6 +108,9 @@ void ctl_wake(void);                                  // the interface may be as
 uint64_t ctl_cloud_said(uint8_t *out, size_t cap);    // the next message from it, which is gone from here once it fits
 uint32_t ctl_picture_size(void);                      // of the last picture: its width * 65536 + its height. 0 when there is none
 
+// The part of the screen that the last picture shows, when it shows a whole one: left, top, width and height. 0 when it doesn't.
+uint32_t ctl_picture_place(int32_t place[4]);
+
 // Fetches the language model and its server into a folder, or goes on with what is there of them.
 void ctl_get(const uint8_t *folder, size_t len);
 void ctl_get_stop(void);
