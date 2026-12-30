@@ -61,9 +61,11 @@ cp READ-ME-FIRST.txt "$out/"
 
 flags=(-std=c11 -O2 -Wall -Wextra -Wshadow -Werror "-I$work/kit/include" "-I$src/include")
 if [ "${kit#*win}" != "$kit" ]; then
+  # clang asks for the static C library even here, and Rust uses the shared one: leave the static one out.
   clang "${flags[@]}" -D_CRT_SECURE_NO_WARNINGS -fms-runtime-lib=dll ./*.c \
     "$src/target/release/tinyasr.lib" "$work/kit/lib/sherpa-onnx-c-api.lib" \
-    -lole32 -ladvapi32 -lntdll -luserenv -lws2_32 -o "$out/speech-race.exe"
+    -lole32 -ladvapi32 -lntdll -luserenv -lws2_32 -lsynchronization \
+    -Xlinker -nodefaultlib:libcmt -o "$out/speech-race.exe"
   cp "$work"/kit/lib/{sherpa-onnx-c-api,onnxruntime}.dll "$out/"
   # The Visual C++ files those need, in case this PC doesn't have them.
   redist=$(cygpath -u "$(MSYS_NO_PATHCONV=1 "$(cygpath -u "${PROGRAMFILES_X86:-C:\\Program Files (x86)}")/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -find 'VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT\msvcp140.dll' | tr -d '\r' | tail -1)")
