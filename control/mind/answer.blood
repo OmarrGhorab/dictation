@@ -24,11 +24,31 @@ pub fn tail(all: str) -> Option<control.mind.Tail> {
             let rest = if line == word || line == "$word:" { "" } else if line.starts_with("$word ") { line[word.len() + 1u64..line.len()].trim().clone() } else { continue }
             let more = if end < all.len() { all[end + 1u64..all.len()].clone() } else { "" }
             let text = if rest.is_empty() { more } else if more.is_empty() { rest } else { "$rest\n$more" }
-            return .Some(control.mind.Tail { before: all[0u64..at].clone(), types: word == control.mind.INSERT, text: control.mind.plain_text(text) })
+            let (words, mixed) = control.mind.before_steps(text)
+            return .Some(control.mind.Tail { before: all[0u64..at].clone(), types: word == control.mind.INSERT && !mixed, text: control.mind.plain_text(words) })
         }
         at = end + 1u64
     }
     .None
+}
+
+/// The text up to where a small model forgets that it is writing text and goes on with steps. True when it has several texts for
+/// several places: nobody can tell then which one belongs where the cursor is, so they are only shown.
+fn before_steps(text: str) -> (str, bool) {
+    let out: Vec<str> = []
+    let mixed = false
+    for line in text.split("\n") {
+        let one = line.trim()
+        if !out.is_empty() {
+            if one == control.mind.INSERT || one == control.mind.ANSWER { mixed = true; continue }
+            let key = if one.starts_with("key ") { one[4u64..one.len()].clone() } else { " " }
+            let step = !key.contains(" ") && (key.contains("+") || control.mind.keys_named(key) is .Some(_))
+            for word in ["click \"", "fill \"", "say \"", "show \"", "then click \""] { if one.starts_with(word) { step = true } }
+            if step { break }
+        }
+        out.push(line.clone())
+    }
+    (std.text.join(out, "\n"), mixed)
 }
 
 /// The text without the marks of Markdown, which nobody draws, and without quotation marks around all of it.
@@ -101,12 +121,13 @@ pub fn wants_advice(words: str) -> bool {
 }
 
 /// What a model is told about answering, writing and showing.
-const ANSWERS: [str; 16] = [
+const ANSWERS: [str; 17] = [
     "There are two more last lines, for text. The text starts on the line after it and goes on to the end, without quotation marks or Markdown:",
     "answer",
     "The text. They read it beside what they are looking at. Use it for every question that needs more than a few words, about the screen or about anything you know. Begin with the answer itself. One to four short sentences, or a short list with \"- \". Never speak of controls by their number.",
     "insert",
     "The text, typed where their cursor is or into the edit control you clicked last. Use it when they want something written for them: a reply, a caption, a summary in their document, code, the answer to a question in a form. Write it as they would, ready to use, with nothing around it.",
+    "It is for one place only. For several fields use fill for each of them, with the finished text.",
     "One more action:",
     "show \"name\" N \"few words\" - put a frame around the control with this number and a note beside it, and press nothing. Up to five times, in the order they need them, then end with answer or done.",
     "",

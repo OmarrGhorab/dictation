@@ -61,9 +61,9 @@ enum {
 };
 
 // The language model: it can be asked, it can't (its files are missing, or it stopped), an answer stands in ctl_thought, or
-// there won't be one. The same for questions about a picture, which it can only take when it came with its eyes, and for the
+// there won't be one, or more of it stands in ctl_thinks while it is still being written. The same for questions about a picture, which it can only take when it came with its eyes, and for the
 // short question whom some words were meant for.
-enum { CTL_MIND_MISSING = 0, CTL_MIND_READY, CTL_MIND_THOUGHT, CTL_MIND_FAILED, CTL_MIND_READY_TO_SEE, CTL_MIND_POINTED, CTL_MIND_BLIND, CTL_MIND_JUDGED, CTL_MIND_UNSURE };
+enum { CTL_MIND_MISSING = 0, CTL_MIND_READY, CTL_MIND_THOUGHT, CTL_MIND_FAILED, CTL_MIND_READY_TO_SEE, CTL_MIND_POINTED, CTL_MIND_BLIND, CTL_MIND_JUDGED, CTL_MIND_UNSURE, CTL_MIND_WRITES };
 
 // What is about to be done at a spot: a press, writing, or something for the whole window.
 enum { CTL_SPOT_PRESS = 0, CTL_SPOT_WRITE, CTL_SPOT_WINDOW };
@@ -93,6 +93,7 @@ void ctl_mind(const uint8_t *server, size_t server_len, const uint8_t *model, si
 void ctl_mind_quit(void);
 void ctl_think(const uint8_t *body, size_t len);  // what the server's /completion takes; empty only calls off
 uint64_t ctl_thought(uint8_t *out, size_t cap);   // what it gave back
+uint64_t ctl_thinks(uint8_t *out, size_t cap);    // the same, as far as it is written, when the question had "stream": true
 void ctl_judge(const uint8_t *body, size_t len);  // the same, for a short question that mustn't disturb the others
 uint64_t ctl_judged(uint8_t *out, size_t cap);
 void ctl_point(const uint8_t *body, size_t len);  // the same, about the last picture: that takes the place of CTL_PICTURE_HERE

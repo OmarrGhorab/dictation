@@ -92,6 +92,7 @@ pub fn turn(mut s: control.state.State, folder: str) -> bool needs { control.pla
         if event == .Apps { s.book = control.words.book(control.platform.apps()) }
         s.hear(event)
         if event is .Thought { there } { if !s.went_far { s.think(if there { .Some(control.platform.thought()) } else { .None }) } }
+        if event == .Writes { if !s.went_far { if control.mind.words_of(.Some(control.platform.thinks())) is .Some(so_far) { s.think_start(so_far) } } }
         if event is .Judged { there } { if !s.who_far { s.judge_said(if there { .Some(control.platform.judged()) } else { .None }) } }
         if event is .Pointed { there } { if !s.eyes_far { s.found(if there { .Some(control.platform.pointed()) } else { .None }) } }
         if s.look_at { s.see(control.platform.sight()) }
