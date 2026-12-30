@@ -1,0 +1,39 @@
+diff --git a/src/ffi.rs b/src/ffi.rs
+index 4d4f8cc..952d4c2 100644
+--- a/src/ffi.rs
++++ b/src/ffi.rs
+@@ -188,6 +188,12 @@ pub fn events_json(ev: &[Event]) -> String {
+     o
+ }
+ 
++/// For the speech race: how many samples may pass between two re-decodes of a live session (5120 at first).
++#[unsafe(no_mangle)]
++pub extern "C" fn tinyasr_set_refresh(samples: i64) {
++    crate::session::REFRESH.store(samples, core::sync::atomic::Ordering::Relaxed);
++}
++
+ /// Version of the library (its API and the model files it reads).
+ #[unsafe(no_mangle)]
+ pub extern "C" fn tinyasr_version() -> u32 {
+diff --git a/src/session.rs b/src/session.rs
+index 21ba657..eb9b025 100644
+--- a/src/session.rs
++++ b/src/session.rs
+@@ -32,7 +32,7 @@ pub(crate) const PAD: i64 = 6;
+ /// Re-decode at least this often (0.32 s) while there is new audio: the stream's words are often corrected by the
+ /// re-decode, so this is how soon the right word shows. A slow device re-decodes less often: the gap after each one is
+ /// twice its time (at most ~1/3 of real time).
+-const REFRESH: i64 = 5120;
++pub(crate) static REFRESH: core::sync::atomic::AtomicI64 = core::sync::atomic::AtomicI64::new(5120);
+ /// Frames of speech (0.2 s) a re-decode waits for when a sound begins.
+ const ONSET: usize = 5;
+ /// Frames of speech (0.4 s) behind words that stay when the next re-decode writes nothing.
+@@ -607,7 +607,7 @@ impl<'m> Session<'m> {
+             self.full_dirty = true; // the stream heard something even if the VAD did not say so
+         }
+         // at most ~1/3 of real time on re-decodes (1/4 in low_cpu): the next one waits for 2x (3x) the audio the last one took
+-        let refresh = if self.opt.low_cpu { REFRESH * 2 } else { REFRESH };
++        let refresh = REFRESH.load(core::sync::atomic::Ordering::Relaxed) * if self.opt.low_cpu { 2 } else { 1 };
+         // not on the first moments of a sound: the model guesses whole words from 40 ms of it
+         let onset = voiced && self.vf.iter().rev().take(ONSET).any(|v| !v);
+         if self.full_dirty

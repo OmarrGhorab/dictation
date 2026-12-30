@@ -1,0 +1,22 @@
+Speech race
+===========
+
+1. Extract the whole ZIP: right-click it, then Extract All.
+2. Open speech-race.exe in the extracted folder. If Windows shows a blue warning, choose
+   More info, then Run anyway. It appears because this test program isn't signed.
+3. Say the 40 commands it shows. That takes about five minutes.
+4. Leave the PC alone for about ten minutes while the models race.
+5. Send back results.txt. It holds the scores and what each model wrote for the 40 commands.
+
+Your recordings stay in the "recordings" folder. The program never goes online.
+To remove everything, delete the folder.
+
+
+Whose work this uses
+--------------------
+TinyASR (dkaraush/tinyasr), Apache License 2.0, with one small change: how often it looks again can be set.
+sherpa-onnx (k2-fsa), Apache License 2.0. ONNX Runtime (Microsoft), MIT License.
+Silero VAD (Silero Team), MIT License.
+Zipformer English 20M (desh2608, exported by k2-fsa), Apache License 2.0.
+Zipformer English Kroko 2025-08-06 (Banafo, exported by k2-fsa), CC BY-SA 4.0.
+FastConformer Hybrid Large Streaming 80 ms English (NVIDIA, exported by k2-fsa), CC BY 4.0.
