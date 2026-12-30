@@ -11,6 +11,7 @@ games = []
 ANSWERS = [
     ('seven', 'goal "Seven times eight"\nopen "Calculator"\nthen click "7"\nthen click "Multiply"\nthen click "8"\nthen click "Equals"\ndone'),
     ('shopping', 'goal "Write a shopping list"\nopen "Notepad"\nthen fill "Text Editor" "Shopping:\\nmilk\\neggs"\ndone'),
+    ('panda', 'goal "Red panda, its history and talk"\nsearch "wikipedia" "red panda"\nthen click "View history"\nthen click "Talk"\ndone'),
     ('old list', 'goal "Throw the old list away"\nask "Throw the shopping list away"\nkey ctrl+a\nkey delete\ndone'),
     ('file menu', 'goal "Find the File menu"\nshow "File" 1 "Everything about saving is in here"\ndone'),
     ('elephant', 'goal "Press the elephant"\nsay "I can\u2019t find a purple elephant on this screen"'),
