@@ -354,6 +354,8 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if !s.talking || how == .Changing { return }
     let last = how == .Last
     if s.asking() { if !last { return }; if s.answered(said) { s.drop(); return } }
+    // In a game "up" is a move, and nothing scrolls.
+    if !last && s.plays() && !control.words.halts(said) { return }
     if last && s.meanwhile(said) { s.half = ""; s.drop(); return }
     let whole = s.joined(said)
     let text = if whole.is_empty() { said.clone() } else { whole.clone() }
