@@ -88,6 +88,7 @@ const STILL_MS: u32 = 900u32
 pub fn State.follow_person(mut s: control.state.State, ago: u32) {
     let had = s.person
     s.person = ago < control.state.STILL_MS && (if s.errand is .Some(e) { !e.past.is_empty() && s.ms - e.began >= ago.to_u64() } else { false })
+    if had != s.person { if s.errand is .Some(e) { s.trail.push("${s.ms - e.began} ms | ${if s.person { "the person has the mouse" } else { "the mouse is free again" }}") } }
     if had && !s.person { s.look_again() }
 }
 

@@ -415,6 +415,12 @@ fn State.sees_or_looks(s: control.state.State, move t: control.mind.Thought, bli
     control.mind.Thought { goal: t.goal.clone(), steps: out }
 }
 
+/// Whether there is something to do right away, although the last turn had nothing for the computer.
+pub fn State.goes_on(s: control.state.State) -> bool {
+    if s.held() || s.now is .Some(_) { return false }
+    if s.errand is .Some(e) { e.phase == .Looking || (e.phase == .Acting && (e.at < e.steps.len() || !e.streams)) } else { false }
+}
+
 /// The next thing the computer has to do for the errand.
 fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
     if s.errand.take() is .Some(e) {
