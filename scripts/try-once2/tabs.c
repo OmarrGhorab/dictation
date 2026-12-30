@@ -46,10 +46,11 @@ int main(void) {
     static const WORD NUMBER[] = { '1', '2', '3', '4' };
     for (int round = 0; round < 3; round++) for (int i = 0; i < 4; i++) { char what[64]; snprintf(what, 64, "tab %.5s", TABS[(i + 1) % 4]); double t = ms(); g_trace_from = t; press(VK_CONTROL, NUMBER[(i + 1) % 4], 0); until(what, t, TABS[(i + 1) % 4]); }
     summary("tabs");
-    struct { const char *what; HWND w; const char *mark; } W[] = { { "window Notepad", note, "Notepad\t0" }, { "window Calculator", calc, "Seven" }, { "window Explorer", files, "tabs.exe" }, { "window Edge", edge, " first" } };
+    struct { const char *what; HWND w; const char *mark; } W[] = { { "window Notepad", note, "Notepad\t0" }, { "window Calculator", calc, "Calculator\t0" }, { "window Explorer", files, "seen - " }, { "window Edge", edge, " first" } };
     for (int round = 0; round < 3; round++) for (int i = 0; i < 4; i++) if (W[i].w) { double t = ms(); g_trace_from = t; front(W[i].w); until(W[i].what, t, W[i].mark); }
     summary("windows");
     front(edge); Sleep(2500);
+    { RECT r; GetWindowRect(edge, &r); SetCursorPos((r.left + r.right) / 2, r.bottom - 120); INPUT c[2] = { { .type = INPUT_MOUSE, .mi = { .dwFlags = MOUSEEVENTF_LEFTDOWN } }, { .type = INPUT_MOUSE, .mi = { .dwFlags = MOUSEEVENTF_LEFTUP } } }; SendInput(2, c, sizeof *c); press(VK_CONTROL, '3', 0); Sleep(2500); while (ctl_event(&(int32_t){0}, &(int32_t){0}, &(int32_t){0}, (uint8_t[256]){0}, 256)) {} }
     for (int i = 0; i < 4; i++) { double t = ms(); g_trace_from = t; press(i & 1 ? VK_PRIOR : VK_NEXT, 0, 0); until("a page down or up", t, "button"); }
     summary("scrolling");
     ctl_quit();
