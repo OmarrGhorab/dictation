@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['dist/', 'target/', 'node_modules/', 'vendor/', '.blood/'] },
+  { ignores: ['dist/', 'target/', 'node_modules/', 'vendor/', '.blood/', '.cloudflare/'] },
   js.configs.recommended,
   {
     languageOptions: { globals: { ...globals.browser } },

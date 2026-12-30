@@ -8,7 +8,7 @@ scripts/build.sh     # writes dist/
 npm run serve        # http://127.0.0.1:4173
 ```
 
-It needs Blood 0.0.27, Clang with `wasm-ld` (`clang` and `lld`), and Node 22.
+It needs Blood 0.0.27, Clang with `wasm-ld` (`clang` and `lld`), and Node 22.19 or newer.
 
 | Folder    | What it holds                                                                            |
 | --------- | ---------------------------------------------------------------------------------------- |
@@ -25,6 +25,15 @@ blood check && blood lint && blood test
 npm run lint
 scripts/build.sh && npm test -- --trace off
 ```
+
+## Putting it online
+
+Every change to `main` that passes its checks goes to Cloudflare, where serving files is free. `cloudflare.config.ts` has the settings. The repo needs two Actions secrets:
+
+- `CLOUDFLARE_API_TOKEN`: a token made from Cloudflare's "Edit Cloudflare Workers" template.
+- `CLOUDFLARE_ACCOUNT_ID`: the account it goes to.
+
+Without them the site is built and tested, but not put online.
 
 ## Things to know
 
