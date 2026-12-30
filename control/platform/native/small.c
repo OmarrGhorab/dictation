@@ -62,13 +62,3 @@ uint8_t *ctl_picture_small(size_t *size) {
     free(file);
     return out;
 }
-
-uint32_t ctl_picture_size(void) {
-    size_t whole = 0;
-    uint8_t *file = ctl_picture(&whole);
-    if (!file) return 0;
-    BITMAPINFOHEADER head;
-    memcpy(&head, file + sizeof(BITMAPFILEHEADER), sizeof head);
-    free(file);
-    return (uint32_t)head.biWidth << 16 | (uint32_t)head.biHeight;
-}

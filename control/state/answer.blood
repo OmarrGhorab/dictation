@@ -37,7 +37,7 @@ const TOLD_LONG: u64 = 600u64
 
 /// The answer so far, while the model still writes it. `all` is everything it has written.
 pub fn State.answer_grows(mut s: control.state.State, all: str) {
-    let words = if s.errand is .Some(e) { if e.phase != .Thinking { return }; e.words.clone() } else { return }
+    let words = if s.errand is .Some(e) { if e.phase != .Thinking && !e.streams { return }; e.words.clone() } else { return }
     if control.mind.tail(all) is .Some(end) {
         if end.text.is_empty() { return }
         s.reply = .Some(control.state.Reply { words, text: end.text.clone(), writing: true, goes: if end.types { .Typing } else { .Card } })

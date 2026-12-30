@@ -706,6 +706,8 @@ void dict_screen(int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
     if (all) p_XFree(all);
 }
 
+void dict_monitor(int32_t *x, int32_t *y, int32_t *w, int32_t *h) { dict_screen(x, y, w, h); } // nobody asks for the panels here
+
 void dict_points(int32_t *x, int32_t *y) { (void)x, (void)y; } // they are the same here
 int32_t dict_origin(int32_t y, int32_t h) { (void)h; return y; }
 

@@ -129,6 +129,8 @@ pub struct State {
     /// The request as it was heard before the last word was sure, and what the model already said to it.
     guess: str = ""
     guessed: Option<str> = .None
+    /// The whole lines of an answer that is still being written.
+    start: str = ""
     /// The last request was typed into the program's own window. That window comes back for the next one.
     pub typed: bool = false
     /// What the computer was handed last, in a few words, and where it does it. The place is news until somebody takes it.
