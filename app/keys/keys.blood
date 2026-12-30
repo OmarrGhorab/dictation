@@ -9,11 +9,11 @@ pub struct Chord { pub mods: u32 = 0u32, pub key: u32 = 0u32 }
 pub fn Chord.is_none(c: dictation.keys.Chord) -> bool { c.mods == 0u32 && c.key == 0u32 }
 
 /// The shortcuts in the order Settings lists them.
-pub const ALL: [dictation.platform.Key; 6] = [.Hold, .HandsFree, .PasteLast, .Language, .Cancel, .Open]
+pub const ALL: [dictation.platform.Key; 7] = [.Hold, .HandsFree, .Command, .PasteLast, .Language, .Cancel, .Open]
 
 /// What a shortcut is called in the settings file.
 pub fn saved_as(what: dictation.platform.Key) -> str {
-    match what { .Hold => "talk", .HandsFree => "hands-free", .PasteLast => "paste", .Language => "language", .Cancel => "cancel", .Open => "open" }
+    match what { .Hold => "talk", .HandsFree => "hands-free", .PasteLast => "paste", .Language => "language", .Cancel => "cancel", .Open => "open", .Command => "command" }
 }
 
 /// What a shortcut is called on the screen. `press` is how the person talks: with one press instead of holding.
@@ -25,6 +25,7 @@ pub fn label(what: dictation.platform.Key, press: bool) -> str {
         .Language => "Switch language"
         .Cancel => "Cancel"
         .Open => "Open this window"
+        .Command => if press { "Start and stop voice control" } else { "Hold for voice control" }
     }
 }
 
@@ -38,6 +39,8 @@ pub fn default(what: dictation.platform.Key, os: dictation.platform.Os) -> dicta
         .Language => dictation.keys.Chord { mods: dictation.platform.ALT | dictation.platform.SHIFT, key: 'L' }
         .Cancel => dictation.keys.Chord { key: dictation.keys.ESC }
         .Open => dictation.keys.Chord { mods: dictation.platform.ALT | dictation.platform.SHIFT, key: 'S' }
+        // Mac keyboards have no Control on the right.
+        .Command => dictation.keys.Chord { key: if os == .Mac { dictation.keys.RIGHT_ALT } else { dictation.keys.RIGHT_CTRL } }
     }
 }
 
@@ -124,7 +127,7 @@ fn is_taken(c: dictation.keys.Chord, os: dictation.platform.Os) -> bool {
 
 /// Why these keys can't be used for `what`, in a few words. Nothing when they can. Clashes are for the caller to find.
 pub fn refusal(what: dictation.platform.Key, c: dictation.keys.Chord, os: dictation.platform.Os) -> str {
-    let talk = what == .Hold
+    let talk = what == .Hold || what == .Command
     if c.key == 0u32 {
         if !talk { return "Add one more key" }
         let count = 0u32

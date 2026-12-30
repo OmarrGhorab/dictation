@@ -1,0 +1,44 @@
+/// Works the computer from words. The Dictation app hands it what was said, and `tools/trycontrol` what was typed.
+namespace control
+
+/// Whether it can do anything on this system.
+pub fn works() -> bool needs { control.platform.Computer } { control.platform.Computer.works() == 1u32 }
+
+/// Starts the language model from its folder. False when it isn't there.
+pub fn wake_mind(mut s: control.state.State, folder: str) -> bool needs { control.platform.Computer, std.sys.Fs } {
+    for server in ["llama-server.exe", "llama-server"] {
+        if !(std.sys.Fs.exists("$folder/$server") ?? false) || !(std.sys.Fs.exists("$folder/model.gguf") ?? false) { continue }
+        s.mind = .Loading
+        control.platform.Computer.mind(std.bytes.of_str("$folder/$server"), std.bytes.of_str("$folder/model.gguf"))
+        return true
+    }
+    false
+}
+
+/// Ends the language model, which gives its memory back.
+pub fn rest_mind(mut s: control.state.State) needs { control.platform.Computer } {
+    s.mind = .Missing
+    control.platform.Computer.mind_quit()
+}
+
+/// Hands the computer the next command, and takes in what it says. True when there is something new to see.
+pub fn turn(mut s: control.state.State) -> bool needs { control.platform.Computer } {
+    let changed = false
+    while control.platform.next_event() is .Some(event) {
+        if event == .Apps { s.book = control.words.book(control.platform.apps()) }
+        s.hear(event)
+        if event is .Thought { there } { s.think(if there { .Some(control.platform.thought()) } else { .None }) }
+        if s.look_at { s.see(control.platform.sight()) }
+        changed = true
+    }
+    if s.tidy() { changed = true }
+    if s.halt { s.halt = false; control.platform.Computer.halt() }
+    if (s.busy() || s.peek) && s.now is .None {
+        if s.next(control.platform.front()) is .Some(task) {
+            control.platform.Computer.work(task.number, task.job.number(), task.n, std.bytes.of_str(task.a), std.bytes.of_str(task.b))
+            changed = true
+        }
+    }
+    if s.ask_mind.take() is .Some(body) { control.platform.Computer.think(std.bytes.of_str(body)) }
+    changed
+}

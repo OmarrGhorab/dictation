@@ -9,13 +9,14 @@ const TYPING_MS: u64 = 12000u64
 pub const PRACTICE_MS: u64 = 1200u64
 
 fn State.tell(mut s: dictation.state.State, what: dictation.kit.BarState) {
-    let ms = match what { .Inserted => 3000u64, .NoTextBox | .BoxGone => 5000u64, _ => 6000u64 }
+    let ms = match what { .Inserted | .Did => 3000u64, .NoTextBox | .BoxGone | .DidNot => 5000u64, _ => 6000u64 }
     s.notice = what
     s.notice_end = s.ms + ms
 }
 
-fn State.begin(mut s: dictation.state.State, phase: dictation.state.Phase) {
-    if s.step != .Done && s.step != .Try && s.step != .Ready { return }
+/// `command`: what is said is for voice control, and not for a text box.
+fn State.begin(mut s: dictation.state.State, phase: dictation.state.Phase, command: bool) {
+    if s.step != .Done && (command || (s.step != .Try && s.step != .Ready)) { return }
     if s.now < s.paused { return }
     if s.phase != .Resting { return }
     if s.speech != .Ready { s.tell(.NotReady); return }
@@ -31,10 +32,15 @@ fn State.begin(mut s: dictation.state.State, phase: dictation.state.Phase) {
     s.away = false
     s.starting = false
     s.ending = false
-    s.own = s.writes_here()
-    if !s.own { s.job(.Aim) }
+    s.commanding = command
+    s.own = !command && s.writes_here()
+    if command {
+        s.said_last = ""
+        s.said_steady = false
+        s.control.talk()
+    } else if !s.own { s.job(.Aim) }
     s.job(.Listen { recognize: true })
-    s.job(.CancelKey { on: true })
+    s.cancel_key(true)
     if s.settings.sounds { s.job(.Chime { done: false }) }
 }
 
@@ -42,18 +48,41 @@ fn State.finish(mut s: dictation.state.State) {
     if s.phase != .Held && s.phase != .HandsFree { return }
     s.phase = .Finishing
     s.job(.Finish)
-    s.job(.CancelKey { on: false })
+    s.cancel_key(s.control.busy())
+}
+
+/// The key to cancel is only taken from other apps while there is something to cancel.
+fn State.cancel_key(mut s: dictation.state.State, on: bool) {
+    if s.cancels == on { return }
+    s.cancels = on
+    s.job(.CancelKey { on })
+}
+
+/// Ends the talk, or what voice control is doing.
+fn State.cancel(mut s: dictation.state.State) {
+    if s.phase == .Resting && s.control.busy() { s.control.stop("Stopped") } else { s.stop() }
+}
+
+/// The keys to talk went down, or were pressed once.
+fn State.keys_down(mut s: dictation.state.State, command: bool) {
+    if s.phase == .HandsFree {
+        // It ends when they are let go: until then they may turn out to be another app's shortcut.
+        s.ending = true
+        return
+    }
+    s.begin(if s.settings.press { .HandsFree } else { .Held }, command)
+    s.starting = s.phase == .HandsFree
 }
 
 fn State.stop(mut s: dictation.state.State) {
     // Words that are being typed can't be stopped any more.
     if s.phase == .Resting || s.typing { return }
     s.phase = .Resting
-    s.job(.DropAim)
+    if s.commanding { s.commanding = false; s.control.drop() } else { s.job(.DropAim) }
     s.settled = ""
     s.unsettled = ""
     s.job(.Cancel)
-    s.job(.CancelKey { on: false })
+    s.cancel_key(s.control.busy())
 }
 
 /// Something happened outside the app's windows.
@@ -62,23 +91,18 @@ pub fn State.hear(mut s: dictation.state.State, event: dictation.platform.Event)
         .KeyDown { key } => match key {
             .Hold => {
                 if s.step == .Keys && !s.keys_done { s.held_since = s.ms }
-                if s.phase == .HandsFree {
-                    // It ends when they are let go: until then they may turn out to be another app's shortcut.
-                    s.ending = true
-                } else {
-                    s.begin(if s.settings.press { .HandsFree } else { .Held })
-                    s.starting = s.phase == .HandsFree
-                }
+                s.keys_down(s.for_control())
             }
+            .Command => if s.can_command() { s.keys_down(true) }
             .HandsFree => match s.phase {
                 .Held => { s.phase = .HandsFree }
                 .HandsFree => s.finish()
-                .Resting => s.begin(.HandsFree)
+                .Resting => s.begin(.HandsFree, s.for_control())
                 .Finishing => ()
             }
             .PasteLast => s.paste_last()
             .Language => s.next_language()
-            .Cancel => s.stop()
+            .Cancel => s.cancel()
             .Open => s.show()
         }
         .KeyUp { stolen } => {
@@ -139,6 +163,11 @@ pub fn State.heard(mut s: dictation.state.State, words: str) {
     s.settled = ""
     s.unsettled = ""
     let text = s.polish(words)
+    if s.commanding {
+        s.commanding = false
+        if text.is_empty() { s.control.drop(); s.tell(.NothingHeard) } else { s.control.listen(text, .Last) }
+        return
+    }
     if text.is_empty() {
         s.quiet = true
         s.job(.DropAim)

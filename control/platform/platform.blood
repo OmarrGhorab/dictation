@@ -4,25 +4,20 @@ namespace control.platform
 pub extern service Computer {
     fn start() -> u32 = "ctl_start"
     fn quit() = "ctl_quit"
+    fn works() -> u32 = "ctl_works"
     fn event(mut a: i32, mut b: i32, mut c: i32, mut text: [u8]) -> u32 = "ctl_event"
     fn work(number: u32, job: u32, n: i32, a: [u8], b: [u8]) = "ctl_do"
     fn halt() = "ctl_halt"
-    fn busy(on: u32) = "ctl_busy"
     fn apps(mut out: [u8]) -> u64 = "ctl_apps"
     fn front(mut out: [u8]) -> u64 = "ctl_front"
-    fn window(handle: u64, action: u32) = "ctl_window"
-    fn screen(mut w: i32, mut h: i32) = "ctl_screen"
-    fn program(mut out: [u8]) -> u64 = "ctl_program"
-    fn listen(model: [u8], vad: [u8]) = "ctl_listen"
-    fn talk(on: u32) = "ctl_talk"
-    fn heard(mut out: [u8]) -> u64 = "ctl_heard"
-    fn levels(mut out: [f32]) = "ctl_levels"
-    fn sound(path: [u8]) -> u32 = "ctl_sound"
     fn sight(mut out: [u8]) -> u64 = "ctl_sight"
     fn mind(server: [u8], model: [u8]) = "ctl_mind"
     fn mind_quit() = "ctl_mind_quit"
     fn think(body: [u8]) = "ctl_think"
     fn thought(mut out: [u8]) -> u64 = "ctl_thought"
+    fn get(folder: [u8]) = "ctl_get"
+    fn get_stop() = "ctl_get_stop"
+    fn got(folder: [u8]) -> u64 = "ctl_got"
 }
 
 /// Something the computer can be asked to do, numbered as in `control.h`.
@@ -51,44 +46,23 @@ fn answer_of(n: i32) -> control.platform.Answer {
 pub enum Event {
     /// A job ended. `app` is what it was done to, when that matters.
     Finished { number: u32, answer: control.platform.Answer, ms: u64, app: str }
-    /// Esc was pressed while something was going on. The computer has stopped already.
-    Halted
-    /// The program was started a second time.
-    Reopened
     /// The list of installed programs is there.
     Apps
-    /// The speech model is loaded, or can't be.
-    Ear { ready: bool }
-    /// The key to talk with is held.
-    Talking
-    /// It was let go. The last words are still to come.
-    LetGo
-    /// It was used for something else, so nothing was said.
-    Dropped
-    /// What was heard since the key went down.
-    Heard { text: str, how: control.platform.Words }
     /// The language model can be asked, or can't.
     Mind { ready: bool }
     /// It answered, or it couldn't.
     Thought { there: bool }
-    /// There is no sound to listen to.
-    NoSound { why: control.platform.Silence }
+    /// Fetching it is over or almost over.
+    Got { how: control.platform.Got }
 }
+
+/// How fetching the language model goes, numbered as in `control.h`.
+@derive(Copy, Eq, Show)
+pub enum Got { Failed, All, Checking }
 
 /// How far the words are: they may still change, they have stood still for a moment, or they are the last.
 @derive(Copy, Eq, Show)
 pub enum Words { Changing, Steady, Last }
-
-/// Why there is no sound, numbered as in `control.h`.
-@derive(Copy, Eq, Show)
-pub enum Silence { NoMicrophone, Blocked, Unsupported }
-
-/// What the window's own buttons do, numbered as in `control.h`.
-@derive(Copy, Eq, Show)
-@repr(u32)
-pub enum Move { Dress, Minimize, Maximize, Front, Drag }
-
-pub fn Move.number(m: control.platform.Move) -> u32 { match m { .Dress => 0u32, .Minimize => 1u32, .Maximize => 2u32, .Front => 3u32, .Drag => 4u32 } }
 
 fn read_text(size: u64, buf: [u8]) -> str {
     let n = if size > buf.len { 0u64 } else { size }
@@ -107,18 +81,9 @@ pub fn next_event() -> Option<control.platform.Event> needs { control.platform.C
             while n < 255u64 && text[n] != 0u8 { n += 1u64 }
             .Some(.Finished { number: a.to_u32(), answer: control.platform.answer_of(b), ms: c.to_u64(), app: control.platform.read_text(n, text) })
         }
-        2u32 => .Some(.Halted)
-        3u32 => .Some(.Reopened)
-        4u32 => .Some(.Apps)
-        5u32 => .Some(.Ear { ready: a == 1i32 })
-        6u32 => .Some(match a { 1i32 => .Talking, 0i32 => .LetGo, _ => .Dropped })
-        7u32 => {
-            let buf = Vec.filled<u8>(8192u64, 0u8)
-            let size = control.platform.Computer.heard(mut buf)
-            .Some(.Heard { text: control.platform.read_text(size, buf), how: match a { 1i32 => .Last, 2i32 => .Steady, _ => .Changing } })
-        }
-        8u32 => .Some(match a { 1i32 => .Mind { ready: true }, 2i32 => .Thought { there: true }, 3i32 => .Thought { there: false }, _ => .Mind { ready: false } })
-        9u32 => .Some(.NoSound { why: match a { 1i32 => .Blocked, 2i32 => .Unsupported, _ => .NoMicrophone } })
+        2u32 => .Some(.Apps)
+        3u32 => .Some(match a { 1i32 => .Mind { ready: true }, 2i32 => .Thought { there: true }, 3i32 => .Thought { there: false }, _ => .Mind { ready: false } })
+        4u32 => .Some(.Got { how: match a { 1i32 => .All, 2i32 => .Checking, _ => .Failed } })
         _ => .None
     }
 }
@@ -158,10 +123,4 @@ pub fn front() -> control.platform.Front needs { control.platform.Computer } {
     let size = control.platform.Computer.front(mut buf)
     let parts = control.platform.read_text(size, buf).split("\n")
     control.platform.Front { app: parts[0].clone(), title: if parts.len() > 1u64 { parts[1].clone() } else { "" } }
-}
-
-pub fn program_folder() -> str needs { control.platform.Computer } {
-    let buf: [u8; 1024] = [0u8; 1024]
-    let n = control.platform.Computer.program(mut buf)
-    control.platform.read_text(n, buf)
 }

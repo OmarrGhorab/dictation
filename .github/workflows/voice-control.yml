@@ -1,10 +1,11 @@
-# Builds voice control for Windows and tries it on a real desktop. A first version to try: it is not part of any release.
+# Tries voice control on a real Windows desktop, without the app around it: the commands it knows, the download of its language model,
+# and requests in free words.
 name: Voice control
 
 on:
   workflow_dispatch:
   pull_request:
-    paths: [control/**, app/kit/**, scripts/try-*.ps1, scripts/get-mind.sh, scripts/*tinyasr*, scripts/get-english.sh, .github/workflows/voice-control.yml]
+    paths: [control/**, tools/trycontrol/**, scripts/try-control.ps1, scripts/try-mind.ps1, packaging/windows/runtime.ps1, .github/workflows/voice-control.yml]
 
 permissions:
   contents: read
@@ -28,19 +29,17 @@ jobs:
       - name: Build
         shell: bash
         run: |
-          mkdir -p dist/voice-control/assets
-          blood build control.main --target windows-x64 -o dist/voice-control/voice-control.exe
-          cp -r app/assets/fonts dist/voice-control/assets/
-          scripts/get-english.sh dist/voice-control/assets/speech
-      - name: Add the parts of Microsoft's C++ runtime it needs
+          mkdir -p dist/trycontrol
+          blood build trycontrol.main --target windows-x64 -o dist/trycontrol/trycontrol.exe
+      - name: Add the parts of Microsoft's C++ runtime that are needed
         shell: pwsh
-        run: packaging/windows/runtime.ps1 -Program dist\voice-control\voice-control.exe -To dist\voice-control
+        run: packaging/windows/runtime.ps1 -Program dist\trycontrol\trycontrol.exe -To dist\trycontrol
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: Voice-control-windows
-          path: dist/voice-control
+          name: Trycontrol-windows
+          path: dist/trycontrol
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
   control:
     name: Try the commands
@@ -53,11 +52,11 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: Voice-control-windows
-          path: dist/voice-control
+          name: Trycontrol-windows
+          path: dist/trycontrol
       - name: Try it
         shell: pwsh
-        run: scripts/try-control.ps1 -Program dist\voice-control\voice-control.exe -Out dist\pictures
+        run: scripts/try-control.ps1 -Program dist\trycontrol\trycontrol.exe -Out dist\pictures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -76,16 +75,17 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: Voice-control-windows
-          path: dist/voice-control
+          name: Trycontrol-windows
+          path: dist/trycontrol
       - name: Get the language model
-        shell: bash
+        shell: pwsh
         run: |
-          scripts/get-mind.sh dist/mind
-          cp dist/voice-control/*140*.dll dist/mind/
+          dist\trycontrol\trycontrol.exe --get "$env:GITHUB_WORKSPACE\dist\mind"
+          if ($LASTEXITCODE) { throw "The language model didn't arrive" }
+          Get-ChildItem dist\mind | Format-Table Name, Length
       - name: Ask
         shell: pwsh
-        run: scripts/try-mind.ps1 -Program dist\voice-control\voice-control.exe -Mind dist\mind -Out dist\pictures
+        run: scripts/try-mind.ps1 -Program dist\trycontrol\trycontrol.exe -Mind dist\mind -Out dist\pictures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

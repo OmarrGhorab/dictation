@@ -1,6 +1,6 @@
 # Asks voice control for things in free words on a real Windows desktop, and checks what became of them: in Notepad, in Explorer,
 # in Windows' settings, and on pages of a shop, a chat and a video site. The pages are made here, so that they stay the same.
-# Usage: scripts/try-mind.ps1 -Program dist\voice-control\voice-control.exe -Mind dist\mind -Out dist\pictures
+# Usage: scripts/try-mind.ps1 -Program dist\trycontrol\trycontrol.exe -Mind dist\mind -Out dist\pictures
 param(
     [Parameter(Mandatory)][string]$Program,
     [Parameter(Mandatory)][string]$Mind,
@@ -44,7 +44,7 @@ function Picture($name) {
 # Asks for something and checks the outcome. A miss is counted and doesn't end the run: a model is never right every time.
 function Ask($name, [string[]]$words, $check) {
     Write-Host "== $name"
-    & $Program --do @words | Out-String -Stream | Where-Object { $_ } | ForEach-Object { Write-Host "   $_" }
+    & $Program @words | Out-String -Stream | Where-Object { $_ } | ForEach-Object { Write-Host "   $_" }
     Start-Sleep -Milliseconds 700
     $ok = [bool](& $check)
     $script:asked++

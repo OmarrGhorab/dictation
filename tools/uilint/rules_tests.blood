@@ -98,7 +98,7 @@ test "native code cannot draw controls" {
 }
 
 test "voice control follows the same rules" {
-    assert zone_of("control/main.blood") == .Entry
+    assert zone_of("control/main.blood") == .Screen
     assert zone_of("control/platform/platform.blood") == .Platform
     assert zone_of("control/words/words_tests.blood") == .Test
     assert messages("control/screens/screens.blood", "namespace control.screens\nfn f(mut v: ui.View<M>) { v.label(\"Hi\") }").len() == 1

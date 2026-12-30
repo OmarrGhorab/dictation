@@ -41,7 +41,9 @@ test "a request in free words is looked at, thought about and done" {
     assert s.does() == "nothing"
     assert !s.busy()
     assert s.list[0].stage == .Done
-    assert s.note() == "Mute and open memes"
+    assert s.note() == "Done"
+    assert s.news() == .Some((true, "Mute and open memes"))
+    assert s.news() == .None
 }
 
 test "what a command can do is done without the model" {
@@ -98,12 +100,23 @@ test "a no, a new request and Esc all leave it alone" {
         s.finish(.Done)
         let _ = s.does()
         assert s.asking()
-        if how == 0u64 { s.ask("no") } else if how == 1u64 { s.ask("what is on the news in my town today") } else { s.hear(.Halted) }
+        if how == 0u64 { s.ask("no") } else if how == 1u64 { s.ask("what is on the news in my town today") } else { s.stop("Stopped") }
         assert !s.asking()
         let next = s.does()
         assert !next.starts_with("Keys")
         assert s.list[0].stage != .Working
     }
+}
+
+test "a question nobody answers is let go" {
+    let s = control.state.thinking()
+    s.ask("get rid of the first message for me")
+    assert s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Delete it\"\nask \"Delete the first message\""))
+    assert s.does() == "nothing"
+    assert s.question() == "Delete the first message" && !s.tidy()
+    s.ms += control.state.PATIENCE_MS + 1u64
+    assert s.tidy() && !s.asking() && !s.busy()
 }
 
 test "after the model's own question it looks once more" {
@@ -139,15 +152,13 @@ test "a step that fails is told to the model, and it gives up after three" {
 
 test "the screen is read while the person still speaks" {
     let s = control.state.thinking()
-    s.hear(.Ear { ready: true })
-    s.hear(.Talking)
+    s.talk()
     assert s.does() == "Look 0"
     s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" })
     assert s.look_at
     s.see(control.state.CHAT)
     assert (s.ask_mind.take() ?? "").contains("\"n_predict\":0")
-    s.hear(.LetGo)
-    s.hear(.Heard { text: "Show me the memes, will you?", how: .Last })
+    s.listen("Show me the memes, will you?", .Last)
     // It doesn't look a second time.
     assert s.does() == "nothing"
     assert (s.ask_mind.take() ?? "").contains("Show me the memes")

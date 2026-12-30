@@ -1,4 +1,4 @@
-// Threads, locks, time and files, the same on every system. For hear.c and mind.c.
+// Threads, locks, time and files, the same on every system.
 #ifndef CONTROL_THREADS_H
 #define CONTROL_THREADS_H
 #include <stdint.h>
@@ -27,7 +27,6 @@ static inline double now(void) {
     QueryPerformanceCounter(&c);
     return (double)c.QuadPart / (double)f.QuadPart;
 }
-static inline uint32_t cores(void) { SYSTEM_INFO i; GetSystemInfo(&i); return i.dwNumberOfProcessors; }
 static inline FILE *open_file(const char *path) {
     wchar_t w[1024];
     return MultiByteToWideChar(CP_UTF8, 0, path, -1, w, 1024) ? _wfopen(w, L"rb") : NULL;
@@ -53,7 +52,6 @@ static inline double now(void) {
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (double)t.tv_sec + (double)t.tv_nsec * 1e-9;
 }
-static inline uint32_t cores(void) { long n = sysconf(_SC_NPROCESSORS_ONLN); return n > 0 ? (uint32_t)n : 1; }
 static inline FILE *open_file(const char *path) { return fopen(path, "rb"); }
 #endif
 #endif

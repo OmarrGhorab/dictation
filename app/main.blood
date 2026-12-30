@@ -45,6 +45,8 @@ struct Stage {
     bar: dictation.Visit = dictation.Visit {}
     /// No mouse button is down since a shortcut began to wait for its new keys.
     let_go: bool = false
+    /// The press that opened the menu is still down.
+    menu_new: bool = false
     /// What the bar shows, or showed last.
     bar_state: dictation.kit.BarState = .Resting
 }
@@ -73,7 +75,7 @@ fn bar_place(g: dictation.Stage) -> (f32, f32) {
 
 fn menu_place(g: dictation.Stage) -> (f32, f32) {
     let x = std.num.min(g.state.menu_x - 30.0, g.screen_w - dictation.screens.MENU_W)
-    let y = if g.state.menu_y > g.screen_h / 2.0 { std.num.min(g.state.menu_y, g.screen_h + 12.0) - dictation.screens.MENU_H } else { g.state.menu_y }
+    let y = if g.state.menu_y > g.screen_h / 2.0 { std.num.min(g.state.menu_y, g.screen_h + 12.0) - dictation.screens.menu_h(g.state) } else { g.state.menu_y }
     (if x < 0.0 { 0.0 } else { x }, y)
 }
 
@@ -93,7 +95,7 @@ fn shell(g: dictation.Stage, mut sh: ui.app.Shell<dictation.Win, dictation.state
     }
     if g.menu.there(s.ms) {
         let (x, y) = dictation.menu_place(g)
-        sh.window_with(.Menu, "Dictation menu", ui.app.WindowSpec { theme, kind: dictation.floating(g, dictation.screens.MENU_W, dictation.screens.MENU_H, x, y, false) })
+        sh.window_with(.Menu, "Dictation menu", ui.app.WindowSpec { theme, kind: dictation.floating(g, dictation.screens.MENU_W, dictation.screens.menu_h(g.state), x, y, false) })
     }
 }
 
@@ -166,6 +168,7 @@ fn dress(mut g: dictation.Stage, mut r: ui.app.Runner<dictation.Win, dictation.s
 fn focus_of(place: dictation.state.Place) -> ui.Id {
     match place {
         .Hello => ui.key("window").child("home").child("try").child("in").child("hello").child("words")
+        .Ask => ui.key("window").child("control").child("asked").child("in").child("sheet").child("type").child("ask").child("words")
         .Name => ui.key("window").child("dictionary").child("teach").child("in").child("row").child("name").child("words")
         .SnippetSay => ui.key("window").child("snippets").child("write").child("in").child("sheet").child("fields").child("say").child("field").child("words")
         .SnippetLine { line } => ui.key("window").child("snippets").child("write").child("in").child("sheet").child("fields").child("types").child("field").child("line-$line").child("line")
@@ -191,13 +194,22 @@ fn follow_pointer(mut g: dictation.Stage, bar: Option<(f32, f32, f32, f32)>) -> 
         g.state.menu = true
         g.state.menu_x = x
         g.state.menu_y = y
+        // Beside the bar it came from, not over it.
+        if bar is .Some((left, top, wide, tall)) {
+            let (bx, by) = dictation.bar_place(g)
+            g.state.menu_x = bx + left + (wide - dictation.screens.MENU_W) / 2.0 + 30.0
+            g.state.menu_y = if y > g.screen_h / 2.0 { std.num.min(y, by + top + 12.0) } else { std.num.max(y, by + top + tall - 12.0) }
+        }
+        g.menu_new = true
         return true
     }
+    // The press that asked for the menu is over once it is let go. The next one outside of it closes it.
+    if !pressed { g.menu_new = false }
     // The press that asked for new keys may not be over yet. The next one, wherever it is, ends the wait.
     if g.state.recording.is_none() { g.let_go = false } else if !pressed { g.let_go = true } else if g.let_go { g.state.stop_recording(); changed = true }
-    if pressed && g.state.menu {
+    if pressed && g.state.menu && !g.menu_new {
         let (mx, my) = dictation.menu_place(g)
-        if x < mx || y < my || x > mx + dictation.screens.MENU_W || y > my + dictation.screens.MENU_H { g.state.menu = false; changed = true }
+        if x < mx || y < my || x > mx + dictation.screens.MENU_W || y > my + dictation.screens.menu_h(g.state) { g.state.menu = false; changed = true }
     }
     if bar is .Some((left, top, wide, tall)) {
         dictation.platform.System.bar(left.to_i32(), top.to_i32(), wide.to_i32(), tall.to_i32())
@@ -225,15 +237,17 @@ fn pause(g: dictation.Stage) -> u64 {
     let s = g.state
     if s.get == .Unpacking { return 1u64 }
     if s.menu || s.phase == .Held || s.phase == .HandsFree || s.measuring || s.step == .Keys { return 40u64 }
+    if s.control.busy() { return 15u64 }
     if s.open { return 33u64 }
     if s.bar() is .Some(_) { 50u64 } else { 500u64 }
 }
 
-fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platform.System } {
+fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platform.System, control.platform.Computer } {
     let started = dictation.platform.System.start()
     if started == 1u32 { return 0u8 }
     if started != 0u32 { return 1u8 }
     defer dictation.platform.System.stop()
+    defer control.platform.Computer.quit()
     let r = ui.app.Runner.open<dictation.Win, dictation.state.Msg>()
     defer r.close()
     r.set_quit_policy(.Explicit)
@@ -253,6 +267,7 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
         let changed = g.state.pulse(dictation.platform.System.now(), ms)
         work.run(mut g.state)
         if work.listen(mut g.state) { changed = true }
+        if work.control(mut g.state) { changed = true }
         if g.state.get != .Idle && work.follow_download(mut g.state) { changed = true }
         if dictation.follow_pointer(mut g, dictation.kit.bar_place(mut r, .Bar)) { changed = true }
         for win in [dictation.Win.Main, .Bar, .Menu] { dictation.kit.show_cursor(mut r, win) }
@@ -274,7 +289,7 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
 }
 
 pub fn main() -> u8 {
-    provide { ui.WindowHost, std.sys.Host, dictation.platform.System } {
+    provide { ui.WindowHost, std.sys.Host, dictation.platform.System, control.platform.Computer } {
         let quiet = false
         for arg in std.os.args() { if arg == "--quiet" { quiet = true } }
         dictation.run(quiet)

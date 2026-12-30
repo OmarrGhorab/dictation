@@ -1,7 +1,6 @@
 // Runs the language model that works out what somebody wants. It is llama.cpp's own server, a program beside this one that only
 // this computer can reach and that needs a key made up at every start. Nothing leaves the computer.
 #include "control.h"
-#include "hear.h"
 #include "threads.h"
 #include <stdlib.h>
 #include <string.h>
@@ -190,7 +189,7 @@ THREAD_FN(think) {
         if (!ready) pause_ms(100);
         up = alive() && now() - from < START_S;
     }
-    tell_plain(CTL_EV_MIND, up ? CTL_MIND_READY : CTL_MIND_MISSING);
+    ctl_tell(CTL_EV_MIND, up ? CTL_MIND_READY : CTL_MIND_MISSING);
     while (up) {
         lock(&g_lock);
         while (!g_quit && !g_body) cond_wait(&g_wake, &g_lock);
@@ -215,8 +214,8 @@ THREAD_FN(think) {
         }
         unlock(&g_lock);
         free(answer);
-        if (wanted) tell_plain(CTL_EV_MIND, there ? CTL_MIND_THOUGHT : CTL_MIND_FAILED);
-        if (!alive()) { tell_plain(CTL_EV_MIND, CTL_MIND_MISSING); break; }
+        if (wanted) ctl_tell(CTL_EV_MIND, there ? CTL_MIND_THOUGHT : CTL_MIND_FAILED);
+        if (!alive()) { ctl_tell(CTL_EV_MIND, CTL_MIND_MISSING); break; }
     }
     end_server();
     return 0;
@@ -245,7 +244,7 @@ void ctl_mind(const uint8_t *server, size_t server_size, const uint8_t *model, s
     if (p) fclose(p);
     g_quit = false;
     g_running = there && THREAD_START(g_thread, think);
-    if (!g_running) tell_plain(CTL_EV_MIND, CTL_MIND_MISSING);
+    if (!g_running) ctl_tell(CTL_EV_MIND, CTL_MIND_MISSING);
 }
 
 void ctl_think(const uint8_t *body, size_t size) {

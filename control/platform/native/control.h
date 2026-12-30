@@ -1,4 +1,4 @@
-// What the program can do to the computer. Every function returns at once: the work happens on a thread of its own, one
+// What voice control can do to the computer. Every function returns at once: the work happens on a thread of its own, one
 // job at a time, and the answer arrives as an event.
 #ifndef CONTROL_H
 #define CONTROL_H
@@ -26,7 +26,7 @@ enum {
 // Answers.
 enum {
     CTL_OK = 0,
-    CTL_STOPPED,     // Esc
+    CTL_STOPPED,     // ctl_halt
     CTL_NOT_FOUND,   // no such program
     CTL_NO_WINDOW,   // nothing is open
     CTL_NOT_THERE,   // the app in front can't do that: it has no tabs or pages
@@ -40,52 +40,30 @@ enum {
 // Events.
 enum {
     CTL_EV_NONE = 0,
-    CTL_EV_DONE,  // a: the job's number, b: the answer, c: milliseconds it took, text: the app it was done to
-    CTL_EV_STOP,  // Esc was pressed while something was going on
-    CTL_EV_SHOW,  // the program was started again
-    CTL_EV_APPS,  // the list of installed programs is ready
-    CTL_EV_EAR,   // a: 1 when speech can be understood from now on, 0 when its files are missing or broken
-    CTL_EV_TALK,  // a: CTL_TALK, CTL_TALK_OVER or CTL_TALK_DROP
-    CTL_EV_WORDS, // something to read in ctl_heard. a: a CTL_WORDS_... number
-    CTL_EV_MIND,  // a: a CTL_MIND_... number
-    CTL_EV_MIC,   // the microphone can't be used. a: a CTL_MIC_... number
+    CTL_EV_DONE, // a: the job's number, b: the answer, c: milliseconds it took, text: the app it was done to
+    CTL_EV_APPS, // the list of installed programs is ready
+    CTL_EV_MIND, // a: a CTL_MIND_... number
+    CTL_EV_GOT,  // a: a CTL_GOT_... number
 };
-
-// The key to talk with: held, let go, or used for something else, which drops what was said.
-enum { CTL_TALK_OVER = 0, CTL_TALK, CTL_TALK_DROP };
-
-// The words of a turn: they changed, they are the last, or they have stood still long enough to act on.
-enum { CTL_WORDS_CHANGED = 0, CTL_WORDS_LAST, CTL_WORDS_STEADY };
 
 // The language model: it can be asked, it can't (its files are missing, or it stopped), an answer stands in ctl_thought, or
 // there won't be one.
 enum { CTL_MIND_MISSING = 0, CTL_MIND_READY, CTL_MIND_THOUGHT, CTL_MIND_FAILED };
 
-// Why there is no sound.
-enum { CTL_MIC_NONE = 0, CTL_MIC_BLOCKED, CTL_MIC_UNSUPPORTED };
+// Fetching the language model: it didn't work and can be tried again, everything is there, or it is all here and being checked.
+enum { CTL_GOT_FAILED = 0, CTL_GOT_ALL, CTL_GOT_CHECKING };
 
-enum { CTL_LEVELS = 14 };
-
-// What the program does to its own window.
-enum {
-    CTL_WIN_DRESS = 0, // the program draws its title bar, and the window stays above the others
-    CTL_WIN_MINIMIZE, CTL_WIN_MAXIMIZE, CTL_WIN_FRONT, CTL_WIN_DRAG,
-};
-
-uint32_t ctl_start(void); // 0 started, 1 already running, 2 failed
+uint32_t ctl_works(void); // 1 where jobs can be done, 0 on systems that have no code for them yet
+uint32_t ctl_start(void); // 0: started, or already running. 2: failed
 void ctl_quit(void);
 uint32_t ctl_event(int32_t *a, int32_t *b, int32_t *c, uint8_t *text, size_t cap); // `text` ends with a 0
 void ctl_do(uint32_t number, uint32_t job, int32_t n, const uint8_t *a, size_t a_len, const uint8_t *b, size_t b_len);
 void ctl_halt(void);      // stops the job that runs and forgets the ones that wait
-void ctl_busy(uint32_t on); // while on, Esc belongs to this program
 uint64_t ctl_apps(uint8_t *out, size_t cap);  // installed programs, one per line; returns the size it needs
 uint64_t ctl_front(uint8_t *out, size_t cap); // the window commands go to: its app, a line break, its title
 // What the last look saw. First line: the title of the window in front. Second line: the titles of all windows, with tabs
 // between them. Then one thing per line: kind, name, what is in it, how it is. All but "text" have a number, from 1.
 uint64_t ctl_sight(uint8_t *out, size_t cap);
-void ctl_window(uint64_t handle, uint32_t action);
-void ctl_screen(int32_t *w, int32_t *h);          // the part of the screen without the taskbar, in points
-uint64_t ctl_program(uint8_t *out, size_t cap);   // the folder the program is in
 
 // The language model, in llama.cpp's server. One question at a time: a new one calls off the one before.
 void ctl_mind(const uint8_t *server, size_t server_len, const uint8_t *model, size_t model_len); // starts it
@@ -93,10 +71,11 @@ void ctl_mind_quit(void);
 void ctl_think(const uint8_t *body, size_t len);  // what the server's /completion takes; empty only calls off
 uint64_t ctl_thought(uint8_t *out, size_t cap);   // what it gave back
 
-// Speech. Sound is only taken in while the key is held, and none of it is kept.
-void ctl_listen(const uint8_t *model, size_t model_len, const uint8_t *vad, size_t vad_len); // loads the speech model
-void ctl_talk(uint32_t on);                       // what the key does, for programs without a keyboard
-uint64_t ctl_heard(uint8_t *out, size_t cap);     // the words of this turn, so far or all of them
-void ctl_levels(float *out, size_t n);            // how loud the last moments were, from 0 to 1
-uint32_t ctl_sound(const uint8_t *path, size_t len); // a recording in the microphone's place; its length in ms, or 0
+// Fetches the language model and its server into a folder, or goes on with what is there of them.
+void ctl_get(const uint8_t *folder, size_t len);
+void ctl_get_stop(void);
+uint64_t ctl_got(const uint8_t *folder, size_t len); // how many bytes of the model are there
+
+// Between this folder's own files.
+void ctl_tell(uint32_t kind, int32_t a); // puts an event in the queue
 #endif

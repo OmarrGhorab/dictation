@@ -100,12 +100,12 @@ test "make that changes the last search on the same site" {
     assert again.a == "https://www.youtube.com/results?search_query=dogs"
 }
 
-test "Esc forgets everything that waits, and a late answer changes nothing" {
+test "stopping forgets everything that waits, and a late answer changes nothing" {
     let s = control.state.fresh()
     s.ask("open notepad then scroll down then pause")
     let _ = s.next(control.state.page())
     let number = s.now ?? 0u32
-    s.hear(.Halted)
+    s.stop("Stopped")
     assert !s.busy()
     assert s.halt
     s.hear(.Finished { number, answer: .Done, ms: 5u64, app: "" })
@@ -138,15 +138,6 @@ test "what it won't do never reaches the computer" {
     for e in s.list { assert e.stage == .Failed }
 }
 
-test "the field empties when a command is given" {
-    let s = control.state.fresh()
-    let c = ui.Cmds.new<control.state.Msg>()
-    control.state.on(mut s, .Draft { text: "scroll down" }, mut c)
-    control.state.on(mut s, .Enter, mut c)
-    assert s.draft == ""
-    assert s.list.len() == 1u64
-}
-
 test "a long text is cut in the list, and typed in full" {
     let s = control.state.fresh()
     let long = "ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé"
@@ -156,10 +147,10 @@ test "a long text is cut in the list, and typed in full" {
     assert (s.next(control.state.page()) ?? control.state.Task { number: 0u32, job: .None }).a == long
 }
 
-/// What a talk brings, one change at a time. The last of `texts` comes after the key was let go.
-fn State.talk(mut s: control.state.State, texts: [str]) {
-    s.hear(.Talking)
-    for i in 0..texts.len { let last = i + 1u64 == texts.len; if last { s.hear(.LetGo) }; s.hear(.Heard { text: texts[i].clone(), how: if last { .Last } else { .Steady } }) }
+/// What a talk brings, one change at a time. The last of `texts` comes after the person is done.
+fn State.says(mut s: control.state.State, texts: [str]) {
+    s.talk()
+    for i in 0..texts.len { s.listen(texts[i], if i + 1u64 == texts.len { .Last } else { .Steady }) }
 }
 
 fn State.wishes(s: control.state.State) -> str {
@@ -168,74 +159,63 @@ fn State.wishes(s: control.state.State) -> str {
     std.text.join(out, ", ")
 }
 
-fn ready() -> control.state.State {
+test "a certain command is carried out while the person still talks, and only once" {
     let s = control.state.fresh()
-    s.hear(.Ear { ready: true })
-    s
-}
-
-test "a certain command is carried out before the key is let go, and only once" {
-    let s = control.state.ready()
-    s.hear(.Talking)
-    assert s.ear == .Listening
-    s.hear(.Heard { text: "Scroll.", how: .Steady })
-    s.hear(.Heard { text: "Scroll up.", how: .Changing })
-    assert s.list.is_empty() && s.heard == "Scroll up."
-    s.hear(.Heard { text: "Scroll down.", how: .Steady })
+    s.talk()
+    s.listen("Scroll.", .Steady)
+    s.listen("Scroll up.", .Changing)
+    assert s.list.is_empty()
+    s.listen("Scroll down.", .Steady)
     assert s.wishes() == "Scroll down"
-    s.hear(.Heard { text: "Scroll down!", how: .Steady })
-    s.hear(.LetGo)
-    assert s.ear == .Finishing
-    s.hear(.Heard { text: "Scroll down.", how: .Last })
-    assert s.wishes() == "Scroll down" && s.ear == .Resting && s.heard.is_empty()
+    s.listen("Scroll down!", .Steady)
+    s.listen("Scroll down.", .Last)
+    assert s.wishes() == "Scroll down" && !s.talking
 }
 
 test "a search waits for its last word" {
-    let s = control.state.ready()
-    s.talk(["Open", "Open YouTube", "Open YouTube and search for mine", "Open YouTube and search for Minecraft.", "Open YouTube and search for Minecraft redstone."])
+    let s = control.state.fresh()
+    s.says(["Open", "Open YouTube", "Open YouTube and search for mine", "Open YouTube and search for Minecraft.", "Open YouTube and search for Minecraft redstone."])
     assert s.wishes() == "Open YouTube, Search for “minecraft redstone”"
 }
 
 test "what was carried out early is never done again under another name" {
-    let s = control.state.ready()
-    s.talk(["Volume up.", "Volume app and scroll down.", "Volume app and scroll down."])
+    let s = control.state.fresh()
+    s.says(["Volume up.", "Volume app and scroll down.", "Volume app and scroll down."])
     assert s.wishes() == "Volume up, Scroll down"
 }
 
-test "silence, a tap and a dropped talk do nothing" {
-    let s = control.state.ready()
-    s.hear(.Talking)
-    s.ms += 1000u64
-    s.hear(.LetGo)
-    s.hear(.Heard { text: "", how: .Last })
-    assert s.list.is_empty() && s.notice == .NothingHeard
-    s.ms += 6000u64
-    assert s.tidy() && s.notice == .None
-    s.talk([""])
-    assert s.notice == .TooShort
-    s.hear(.Talking)
-    s.hear(.Dropped)
-    s.hear(.Heard { text: "Scroll down", how: .Last })
-    assert s.list.is_empty() && s.ear == .Resting
+test "silence and a dropped talk do nothing" {
+    let s = control.state.fresh()
+    s.says([""])
+    s.talk()
+    s.drop()
+    s.listen("Scroll down", .Last)
+    assert s.list.is_empty() && !s.talking
 }
 
-test "Esc while talking stops the talk too" {
-    let s = control.state.ready()
-    s.hear(.Talking)
-    s.hear(.Heard { text: "Scroll down", how: .Steady })
-    s.hear(.Halted)
-    assert s.ear == .Resting && s.list[0].stage == .Failed
-    s.hear(.Heard { text: "Scroll down and scroll up", how: .Last })
+test "stopping while somebody talks stops the talk too" {
+    let s = control.state.fresh()
+    s.talk()
+    s.listen("Scroll down", .Steady)
+    s.stop("Stopped")
+    assert !s.talking && s.list[0].stage == .Failed
+    s.listen("Scroll down and scroll up", .Last)
     assert s.list.len() == 1u64
 }
 
-test "without a microphone or a model nothing is listened to" {
+test "the outcome is told once, when nothing is left to do" {
     let s = control.state.fresh()
-    s.hear(.Ear { ready: false })
-    s.talk(["Scroll down"])
-    assert s.list.is_empty() && s.ear == .Missing
-    let m = control.state.ready()
-    m.hear(.Talking)
-    m.hear(.NoSound { why: .NoMicrophone })
-    assert m.ear == .Resting && m.notice == .NoMicrophone
+    s.ask("scroll down then pause")
+    assert s.doing() == ""
+    let _ = s.next(control.state.page())
+    assert s.doing() == "Scroll down" && s.news() is .None
+    s.finish(.Done)
+    let _ = s.next(control.state.page())
+    s.finish(.Done)
+    assert s.news() == .Some((true, "Pause"))
+    assert s.news() is .None
+    s.ask("open discord then type hello")
+    let _ = s.next(control.state.page())
+    s.finish(.NotFound)
+    assert s.news() == .Some((false, "I can’t find Discord on this computer"))
 }

@@ -1,0 +1,102 @@
+/// Voice control inside the app: from the keys going down to what the bar says about it. What the words mean and what is done
+/// about them is in the `control` package.
+namespace dictation.state
+
+/// Words that stand still this long are taken for what was meant, when they are a whole command.
+const STEADY_MS: u64 = 320u64
+
+/// The language model that understands free requests: what it is called, where it comes from, and what has to arrive.
+pub const MIND_BYTES: u64 = 2740937888u64
+
+/// What there is to try.
+pub const TRIES: [str; 8] = ["Open YouTube and find me something about redstone", "Show me my downloads", "Write a shopping list in Notepad", "Where do I change the wallpaper?", "Turn the volume up", "Close this tab", "Scroll down", "Pause"]
+
+/// Whether voice control can be spoken to now.
+pub fn State.can_command(s: dictation.state.State) -> bool { s.controls && s.settings.control }
+
+/// "1.2 of 2.7 GB".
+pub fn State.mind_so_far(s: dictation.state.State) -> str {
+    "${dictation.state.tenths(s.mind_bytes)} of ${dictation.state.tenths(dictation.state.MIND_BYTES)} GB"
+}
+
+/// Whether the keys to talk and the bar are for voice control now.
+pub fn State.for_control(s: dictation.state.State) -> bool { s.settings.to_control && s.step == .Done && s.can_command() }
+
+/// Switches the keys to talk and the bar between dictation and voice control. What is being said now goes along: only the words that
+/// voice control has acted on already are gone.
+fn State.switch_to(mut s: dictation.state.State, control: bool) {
+    if !s.controls || s.phase == .Finishing { return }
+    if control && !s.settings.control { s.switch_control() }
+    if s.settings.to_control != control { s.settings.to_control = control; s.job(.SaveSettings) }
+    if s.phase == .Resting || s.commanding == control { return }
+    s.commanding = control
+    if control {
+        if !s.own { s.job(.DropAim) }
+        s.own = false
+        s.away = false
+        s.app = ""
+        s.said_last = ""
+        s.said_steady = false
+        s.control.talk()
+    } else {
+        s.control.drop()
+        s.own = s.writes_here()
+        if !s.own { s.job(.Aim) }
+    }
+}
+
+/// Bytes as gigabytes with one digit after the point.
+fn tenths(bytes: u64) -> str { let t = (bytes + 50000000u64) / 100000000u64; "${t / 10u64}.${t % 10u64}" }
+
+/// Switches voice control on or off.
+fn State.switch_control(mut s: dictation.state.State) {
+    if !s.controls { return }
+    s.settings.control = !s.settings.control
+    if !s.settings.control { s.control.stop("Voice control was switched off") }
+    s.job(.Control)
+    s.job(.Shortcuts)
+    s.job(.SaveSettings)
+}
+
+/// Fetches the language model, or goes on with what is here of it. Voice control is on from then on, because it knows the simple
+/// commands without the model.
+fn State.get_mind(mut s: dictation.state.State) {
+    if !s.controls || s.has_mind || s.mind == .Fetching || s.mind == .Unpacking { return }
+    s.mind = .Fetching
+    s.job(.FetchMind)
+    if !s.settings.control { s.switch_control() }
+}
+
+/// Hands voice control something in words, spoken or typed.
+fn State.command(mut s: dictation.state.State, text: str) {
+    s.notice = .Resting
+    s.control.ask(text)
+}
+
+/// Follows the words while the person still talks to voice control, so that a clear command doesn't wait for the end.
+pub fn State.follow_words(mut s: dictation.state.State) {
+    if !s.commanding || (s.phase != .Held && s.phase != .HandsFree) { return }
+    let text = "${s.settled} ${s.unsettled}".trim().clone()
+    if text != s.said_last { s.said_last = move text; s.said_at = s.ms; s.said_steady = false; return }
+    if s.said_steady || text.is_empty() || s.ms - s.said_at < dictation.state.STEADY_MS { return }
+    s.said_steady = true
+    s.control.listen(text, .Steady)
+}
+
+/// What became of fetching the language model.
+fn State.got_mind(mut s: dictation.state.State, how: control.platform.Got) {
+    s.mind = match how { .All => .Idle, .Checking => .Unpacking, .Failed => .Failed }
+    if how == .All { s.has_mind = true; if s.settings.control { s.job(.Control) } }
+}
+
+/// Something may have come of what voice control was asked. True when there is something new to say.
+pub fn State.follow_control(mut s: dictation.state.State) -> bool {
+    if s.phase == .Resting { s.cancel_key(s.control.busy()) }
+    if s.control.got.take() is .Some(how) { s.got_mind(how); return true }
+    if s.control.news() is .Some((well, words)) {
+        s.news = words.clone()
+        s.tell(if well { .Did } else { .DidNot })
+        return true
+    }
+    false
+}

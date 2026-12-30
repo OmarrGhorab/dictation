@@ -1,0 +1,105 @@
+/// Carries out commands without the app: `trycontrol "open youtube" "until: YouTube" "scroll down"`. The language model has its
+/// say too when `DICTATION_MIND` names its folder. `trycontrol --get <folder>` fetches the model into a folder.
+namespace trycontrol
+
+/// Waits until the title of the window in front has these words, for up to 20 seconds.
+fn until(words: str) -> bool needs { std.sys.Clock, control.platform.Computer } {
+    let from = std.sys.Clock.now()
+    while std.sys.Clock.now() - from < 20000000000u64 {
+        if control.platform.front().title.contains(words) { return true }
+        std.time.sleep(std.time.millis(50))
+    }
+    false
+}
+
+fn print(line: str) needs { std.sys.Stdio } {
+    let gone = try std.sys.Stdio.write_out("$line\n")
+    if gone is .Err(_) { std.sys.Stdio.eprintln("I can't write") }
+}
+
+/// What is in the list after `before`, and how many of those didn't work.
+fn report(s: control.state.State, before: u32, one: str) -> u64 needs { std.sys.Stdio } {
+    let bad = 0u64
+    for e in s.list {
+        if e.number <= before { continue }
+        if e.stage != .Done { bad += 1u64 }
+        trycontrol.print("${if e.stage == .Done { "done" } else { "FAIL" }} | $one | ${control.state.wish(e.goal)} | ${e.note} | ${e.ms} ms")
+    }
+    bad
+}
+
+/// 0 when everything that was asked for was done.
+fn say(words: [str]) -> u8 needs { std.sys.Host, control.platform.Computer } {
+    let started = control.platform.Computer.start()
+    if started != 0u32 { trycontrol.print("I can’t start"); return 2u8 }
+    defer { control.platform.Computer.mind_quit(); control.platform.Computer.quit() }
+    let s = control.state.State {}
+    s.book = control.words.book([])
+    let from = std.sys.Clock.now()
+    // The list of programs is there after a moment. Only Windows has one.
+    while !s.ready && std.sys.Clock.now() - from < 3000000000u64 { let _ = control.turn(mut s); std.time.sleep(std.time.millis(10)) }
+    let _ = control.wake_mind(mut s, std.sys.Env.var("DICTATION_MIND") ?? "")
+    let woke = std.sys.Clock.now()
+    while s.mind == .Loading { let _ = control.turn(mut s); std.time.sleep(std.time.millis(10)) }
+    if s.mind == .Ready { trycontrol.print("     | the language model was ready after ${(std.sys.Clock.now() - woke) / 1000000u64} ms") }
+    let bad = 0u64
+    for one in words {
+        if one.starts_with("until: ") {
+            let there = trycontrol.until(one[7u64..one.len()].clone())
+            if !there { bad += 1u64 }
+            trycontrol.print("${if there { "seen" } else { "FAIL" }} | $one | in front: ${control.platform.front().title}")
+            continue
+        }
+        let before = s.last_number
+        let answers = s.asking()
+        s.ms = (std.sys.Clock.now() - from) / 1000000u64
+        s.trail = []
+        s.ask(one)
+        // A question is answered by the next words in the list.
+        while s.busy() && !s.asking() {
+            s.ms = (std.sys.Clock.now() - from) / 1000000u64
+            let _ = control.turn(mut s)
+            std.time.sleep(std.time.millis(5))
+        }
+        for line in s.trail { trycontrol.print("     | $line") }
+        if s.asking() { trycontrol.print("asks | $one | ${s.list[s.list.len() - 1u64].note}"); continue }
+        bad += trycontrol.report(s, if answers && s.last_number == before { before - 1u32 } else { before }, one)
+    }
+    if bad == 0u64 { 0u8 } else { 1u8 }
+}
+
+/// Fetches the language model and waits for it. It stops once after five seconds and goes on, as a person may.
+fn fetch(folder: str) -> u8 needs { std.sys.Host, control.platform.Computer } {
+    if control.platform.Computer.start() != 0u32 { trycontrol.print("I can’t start"); return 2u8 }
+    defer { control.platform.Computer.quit() }
+    let to = std.bytes.of_str(folder)
+    let s = control.state.State {}
+    let from = std.sys.Clock.now()
+    control.platform.Computer.get(to)
+    let paused = false
+    while true {
+        let _ = control.turn(mut s)
+        if s.got.take() is .Some(how) {
+            trycontrol.print("$how after ${(std.sys.Clock.now() - from) / 1000000u64} ms, ${control.platform.Computer.got(to)} bytes")
+            if how != .Checking { return if how == .All { 0u8 } else { 1u8 } }
+        }
+        if !paused && std.sys.Clock.now() - from > 5000000000u64 {
+            paused = true
+            control.platform.Computer.get_stop()
+            let kept = control.platform.Computer.got(to)
+            std.time.sleep(std.time.millis(500))
+            if control.platform.Computer.got(to) != kept { trycontrol.print("It didn’t stop"); return 1u8 }
+            trycontrol.print("Stopped with $kept bytes")
+            control.platform.Computer.get(to)
+        }
+        std.time.sleep(std.time.millis(50))
+    }
+    1u8
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, control.platform.Computer } {
+        let words = std.os.args()
+        if words.len() == 2u64 && words[0] == "--get" { trycontrol.fetch(words[1]) } else { trycontrol.say(words) }
+    }
+}

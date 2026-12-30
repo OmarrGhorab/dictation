@@ -25,7 +25,7 @@ pub fn theme(s: dictation.state.State) -> dictation.kit.Theme { if s.settings.da
 
 pub fn room(s: dictation.state.State) -> dictation.kit.Room {
     match s.step {
-        .Done => match s.page { .Home => .Cobalt, .Dictionary => .Mist, .Snippets => .Sky, .Languages => .Pale, .Settings => .Ink }
+        .Done => match s.page { .Home | .Control => .Cobalt, .Dictionary => .Mist, .Snippets => .Sky, .Languages => .Pale, .Settings => .Ink }
         .Welcome | .Try => .Cobalt
         .Language | .Names => .Pale
         .Microphone => .Ink
@@ -41,7 +41,7 @@ fn title_bar(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
 /// What a page or a step is called. Its pieces are known by this name too, so another page's never pass for them.
 pub fn name(s: dictation.state.State) -> str {
     match s.step {
-        .Done => match s.page { .Home => "home", .Dictionary => "dictionary", .Snippets => "snippets", .Languages => "languages", .Settings => "settings" }
+        .Done => match s.page { .Home => "home", .Control => "control", .Dictionary => "dictionary", .Snippets => "snippets", .Languages => "languages", .Settings => "settings" }
         .Welcome => "welcome"
         .Language => "language"
         .Microphone => "microphone"
@@ -67,6 +67,7 @@ fn app(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictati
         v.scope(dictation.screens.name(s), { move m => m }) { mut v =>
             match s.page {
                 .Home => dictation.screens.home(mut v, s, p, dx, dy)
+                .Control => dictation.screens.control(mut v, s, p, dx, dy)
                 .Dictionary => dictation.screens.dictionary(mut v, s, p, dx, dy)
                 .Snippets => dictation.screens.snippets(mut v, s, p, dx, dy)
                 .Languages => dictation.screens.languages(mut v, s, p, dx, dy)
@@ -82,7 +83,7 @@ fn app(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictati
 fn side(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, dy: f32) {
     let t = dictation.screens.theme(s)
     let r = dictation.screens.room(s)
-    let pages: [(dictation.state.Page, dictation.kit.Icon, str); 5] = [(.Home, .House, "Home"), (.Dictionary, .Dictionary, "Dictionary"), (.Snippets, .Snippets, "Snippets"), (.Languages, .Languages, "Languages"), (.Settings, .Settings, "Settings")]
+    let pages: [(dictation.state.Page, dictation.kit.Icon, str); 6] = [(.Home, .House, "Home"), (.Control, .Mic, "Voice control"), (.Dictionary, .Dictionary, "Dictionary"), (.Snippets, .Snippets, "Snippets"), (.Languages, .Languages, "Languages"), (.Settings, .Settings, "Settings")]
     let here = 0u64
     for i in 0..pages.len { if pages[i].0 == s.page { here = i } }
     v.col("side", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: 16.0, top: 56.0 } }) { mut v =>
@@ -118,6 +119,7 @@ pub fn scene(s: dictation.state.State) -> str {
     match s.step {
         .Done => match s.page {
             .Home => if s.history.said.is_empty() { "homeempty" } else if s.fix.open { "homefix" } else { "home" }
+            .Control => if s.commanding { "trytalk" } else { "tryit" }
             .Dictionary => "dict"
             .Snippets => "snippets"
             .Languages => if s.settings.dark { "languages-dark" } else { "languages" }

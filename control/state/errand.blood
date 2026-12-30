@@ -10,6 +10,8 @@ const LOOKS: u64 = 9u64
 const SLIPS: u64 = 3u64
 /// How long a look stays good enough to start from. The person speaks meanwhile.
 const FRESH_MS: u64 = 12000u64
+/// How long a question waits for its answer.
+const PATIENCE_MS: u64 = 45000u64
 
 pub struct Errand {
     pub number: u32
@@ -28,6 +30,7 @@ pub struct Errand {
     allowed: bool = false
     /// What it asks before it goes on.
     pub ask: str = ""
+    asked: u64 = 0u64
     began: u64 = 0u64
 }
 
@@ -58,8 +61,11 @@ fn State.end(mut s: control.state.State, number: u32, well: bool, note: str) {
 /// Whether it waits for a yes or a no.
 pub fn State.asking(s: control.state.State) -> bool { if s.errand is .Some(e) { e.phase == .Asking } else { false } }
 
+/// What it asks before it goes on, such as "Delete the first message".
+pub fn State.question(s: control.state.State) -> str { if s.errand is .Some(e) { if e.phase == .Asking { return e.ask.clone() } }; "" }
+
 /// The answer to what it asked.
-fn State.agree(mut s: control.state.State, yes: bool) {
+pub fn State.agree(mut s: control.state.State, yes: bool) {
     if s.errand.take() is .Some(e) {
         let number = e.number
         if !yes { s.errand = .Some(move e); s.end(number, true, "Left alone"); return }
@@ -145,11 +151,18 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
                 e.phase = .Looking
                 .None
             }
-            .Done => { let note = if e.goal.is_empty() { "Done" } else { e.goal.clone() }; s.errand = .Some(move e); s.end(number, true, note); return .None }
+            .Done => {
+                let plan = e.goal.clone()
+                s.errand = .Some(move e)
+                s.end(number, true, "Done")
+                if s.entry(number) is .Some(i) { s.list[i].plan = move plan }
+                return .None
+            }
             .Say { text } => { s.errand = .Some(move e); s.end(number, true, text); return .None }
             .Ask { what } => {
                 e.ask = if what.is_empty() { e.goal.clone() } else { what }
                 e.phase = .Asking
+                e.asked = s.ms
                 if s.entry(number) is .Some(i) { s.list[i].note = "${e.ask}? Say yes or no" }
                 .None
             }

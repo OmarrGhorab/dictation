@@ -11,6 +11,8 @@ pub struct Entry {
     pub goal: control.words.Goal
     pub stage: control.state.Stage = .Waiting
     pub note: str = ""
+    /// The language model's own words for what a free request was after, once that is done.
+    pub plan: str = ""
     pub ms: u64 = 0u64
 }
 
@@ -24,37 +26,11 @@ pub struct Task {
     pub b: str = ""
 }
 
-/// What the ear is doing.
-@derive(Copy, Eq, Show)
-pub enum Ear { Loading, Missing, Resting, Listening, Finishing }
-
-/// Something to tell about listening. It goes away by itself.
-@derive(Copy, Eq, Show)
-pub enum Notice { None, NothingHeard, TooShort, NoMicrophone, Blocked, Unsupported }
-
-/// How long a notice stays, and how long a key has to be held to count.
-const NOTICE_MS: u64 = 5000u64
-const TAP_MS: u64 = 250u64
-
 /// The number of a look that belongs to no command.
 const PEEK: u32 = 4294967295u32
 
-@derive(Eq, Show)
-pub enum Msg {
-    None
-    Bar { act: dictation.kit.BarAct }
-    Draft { text: str }
-    Enter
-    Try { ix: u64 }
-    Minimize
-    Maximize
-    Close
-    Drag
-}
-
 pub struct State {
     pub book: control.words.Book = control.words.Book {}
-    pub draft: str = ""
     /// Oldest first.
     pub list: Vec<control.state.Entry> = []
     /// The command the computer is working on.
@@ -68,23 +44,17 @@ pub struct State {
     site: control.words.Site = .Here
     site_at: u64 = 0u64
     pub ms: u64 = 0u64
-    pub w: f32 = 0.0
-    pub h: f32 = 0.0
-    pub open: bool = true
-    pub quit: bool = false
     /// Esc, or a spoken "stop": the computer has to let go of what it does.
     pub halt: bool = false
-    pub moved: Option<control.platform.Move> = .None
-    pub ear: control.state.Ear = .Loading
-    pub notice: control.state.Notice = .None
-    notice_at: u64 = 0u64
-    /// The words since the key went down, and when that was.
-    pub heard: str = ""
-    pub talk_from: u64 = 0u64
+    /// Somebody is speaking to it.
+    pub talking: bool = false
+    /// The last command whose outcome was told.
+    told: u32 = 0u32
     /// What was carried out while the key was still held.
     early: Vec<control.words.Goal> = []
-    pub levels: [f32; 14] = [0.0; 14]
     pub mind: control.state.Mind = .Missing
+    /// News about fetching it.
+    pub got: Option<control.platform.Got> = .None
     /// The request the language model is working on.
     pub errand: Option<control.state.Errand> = .None
     /// What to ask the model next. Empty calls off what it was asked before.
@@ -98,11 +68,8 @@ pub struct State {
     /// What was thought and done for the last request, for tests to show.
     pub trail: Vec<str> = []
     /// The person began to speak, so a look at the screen will be needed soon.
-    peek: bool = false
+    pub peek: bool = false
 }
-
-/// What there is to try, shown until the first command.
-pub const TRIES: [str; 9] = ["Open YouTube", "Search for Minecraft redstone", "Scroll down", "Make that stop motion", "Pause", "New tab", "Volume up", "Open the calculator", "Go back"]
 
 fn State.entry(s: control.state.State, number: u32) -> Option<u64> {
     for i in 0..s.list.len() { if s.list[i].number == number { return .Some(i) } }
@@ -132,15 +99,22 @@ fn State.answered(mut s: control.state.State, text: str) -> bool {
     false
 }
 
-/// Takes in what was heard while the key is held, or all of it when the key was let go. While somebody still talks,
-/// only a command that stands still and that no further word can change is carried out. Nothing is ever taken back.
-fn State.listen(mut s: control.state.State, text: str, how: control.platform.Words) {
-    s.heard = text.clone()
-    if how == .Changing { return }
+/// Somebody begins to speak to it.
+pub fn State.talk(mut s: control.state.State) {
+    s.talking = true
+    s.early = []
+    s.peek = true
+}
+
+/// What was said is of no interest after all.
+pub fn State.drop(mut s: control.state.State) { s.talking = false; s.early = [] }
+
+/// Takes in what was heard so far, or all of it once the person is done. While somebody still talks, only a command that
+/// stands still and that no further word can change is carried out. Nothing is ever taken back.
+pub fn State.listen(mut s: control.state.State, text: str, how: control.platform.Words) {
+    if !s.talking || how == .Changing { return }
     let last = how == .Last
-    if s.asking() {
-        if last { if s.answered(text) { s.rest(); return } } else { return }
-    }
+    if s.asking() { if !last { return }; if s.answered(text) { s.drop(); return } }
     let read = s.book.read(text, last)
     let done = 0u64
     let from = 0u64
@@ -151,7 +125,7 @@ fn State.listen(mut s: control.state.State, text: str, how: control.platform.Wor
         let did: Vec<str> = []
         for goal in s.early { did.push(control.state.wish(goal)) }
         s.wish(text, did)
-        s.rest()
+        s.drop()
         return
     }
     for i in from..read.steps.len() {
@@ -159,28 +133,9 @@ fn State.listen(mut s: control.state.State, text: str, how: control.platform.Wor
         s.take(read.steps[i].goal.clone())
     }
     if !last { return }
-    if text.trim().is_empty() { s.tell(if s.ms - s.talk_from < control.state.TAP_MS { .TooShort } else { .NothingHeard }) }
-    else if !read.lost.is_empty() && s.early.is_empty() { s.add(.Refused { words: read.lost }, .Failed, "I don’t know that one yet") }
-    s.rest()
+    if !read.lost.is_empty() && s.early.is_empty() { s.add(.Refused { words: read.lost }, .Failed, "I don’t know that one yet") }
+    s.drop()
 }
-
-fn State.tell(mut s: control.state.State, notice: control.state.Notice) { s.notice = notice; s.notice_at = s.ms }
-
-fn State.rest(mut s: control.state.State) {
-    if s.ear == .Listening || s.ear == .Finishing { s.ear = .Resting }
-    s.heard = ""
-    s.early = []
-}
-
-/// Lets an old notice go. True when it did.
-pub fn State.tidy(mut s: control.state.State) -> bool {
-    if s.notice == .None || s.ms - s.notice_at < control.state.NOTICE_MS { return false }
-    s.notice = .None
-    true
-}
-
-/// Whether sound is being taken in or turned into words.
-pub fn State.hearing(s: control.state.State) -> bool { s.ear == .Listening || s.ear == .Finishing }
 
 fn State.take(mut s: control.state.State, move goal: control.words.Goal) {
     match goal {
@@ -218,6 +173,7 @@ pub fn State.stop(mut s: control.state.State, note: str) {
     if s.errand is .Some(e) { s.end(e.number, false, note) }
     s.now = .None
     s.halt = true
+    s.drop()
 }
 
 /// Whether anything is going on that Esc should stop.
@@ -225,6 +181,36 @@ pub fn State.busy(s: control.state.State) -> bool {
     if s.now is .Some(_) { return true }
     if s.errand is .Some(_) { return true }
     for e in s.list { if e.stage == .Waiting { return true } }
+    false
+}
+
+/// What came of the last thing that was asked for: whether it worked, and what to say about it. Only once, and only when nothing
+/// is left to do.
+pub fn State.news(mut s: control.state.State) -> Option<(bool, str)> {
+    if s.busy() || s.told == s.last_number { return .None }
+    let from = s.told
+    s.told = s.last_number
+    let says = ""
+    for e in s.list {
+        if e.number <= from { continue }
+        if e.stage == .Failed { return .Some((false, e.note.clone())) }
+        says = if !e.plan.is_empty() { e.plan.clone() } else if e.goal is .Wish { .. } { e.note.clone() } else { control.state.wish(e.goal) }
+    }
+    if says.is_empty() { .None } else { .Some((true, says)) }
+}
+
+/// What it is doing now: the model's own words for what the person wants, or the command. Empty while it thinks.
+pub fn State.doing(s: control.state.State) -> str {
+    if s.errand is .Some(e) { return e.goal.clone() }
+    if s.now is .Some(number) { if s.entry(number) is .Some(i) { return control.state.wish(s.list[i].goal) } }
+    ""
+}
+
+/// Lets a question go that nobody answers, so that a "yes" meant for somebody else never sends anything. True when it did.
+pub fn State.tidy(mut s: control.state.State) -> bool {
+    if s.errand is .Some(e) {
+        if e.phase == .Asking && s.ms - e.asked > control.state.PATIENCE_MS { let number = e.number; s.end(number, true, "Left alone, because nobody said yes"); return true }
+    }
     false
 }
 
@@ -353,17 +339,10 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
             // What comes next may rest on this one.
             if answer != .Done { for i in 0..s.list.len() { if s.list[i].stage == .Waiting { s.list[i].stage = .Failed; s.list[i].note = "Skipped, because the one before didn’t work" } } }
         }
-        .Halted => { s.stop("Stopped with Esc"); s.rest() }
-        .Ear { ready } => s.ear = if ready { .Resting } else { .Missing }
-        .Talking => { s.rest(); s.notice = .None; s.levels = [0.0; 14]; s.talk_from = s.ms; s.peek = true; if s.ear == .Resting { s.ear = .Listening } }
-        .LetGo => if s.ear == .Listening { s.ear = .Finishing }
-        .Dropped => s.rest()
-        .Heard { text, how } => if s.hearing() { s.listen(text, how) }
-        .NoSound { why } => { s.rest(); s.tell(match why { .NoMicrophone => .NoMicrophone, .Blocked => .Blocked, .Unsupported => .Unsupported }) }
-        .Reopened => s.moved = .Some(.Front)
         .Apps => s.ready = true
         .Mind { ready } => { s.mind = if ready { .Ready } else { .Missing }; if !ready { if s.errand is .Some(e) { s.end(e.number, false, "The language model stopped") } } }
         .Thought { .. } => {}
+        .Got { how } => s.got = .Some(how)
     }
 }
 
@@ -420,22 +399,5 @@ fn failed(goal: control.words.Goal, answer: control.platform.Answer, app: str) -
         .Failed => "That didn’t work"
         .Unsupported => "I can only do this on Windows for now"
         .Gone => "That isn’t there any more"
-    }
-}
-
-pub fn on(mut s: control.state.State, move msg: control.state.Msg, mut _c: ui.Cmds<control.state.Msg>) {
-    match msg {
-        .None => {}
-        .Draft { text } => s.draft = text
-        .Enter => { let text = s.draft.trim().clone(); s.draft = ""; if !text.is_empty() { s.ask(text) } }
-        .Try { ix } => if ix < control.state.TRIES.len() { s.ask(control.state.TRIES[ix]) }
-        .Bar { act } => match act {
-            .CheckMicrophone => { s.notice = .None; s.take(.App { name: "Microphone settings", run: "ms-settings:privacy-microphone" }) }
-            _ => {}
-        }
-        .Minimize => s.moved = .Some(.Minimize)
-        .Maximize => s.moved = .Some(.Maximize)
-        .Drag => s.moved = .Some(.Drag)
-        .Close => s.quit = true
     }
 }

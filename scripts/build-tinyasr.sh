@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the TinyASR speech library for this system into app/vendor and control/vendor, where the two programs link it.
+# Builds the TinyASR speech library for this system into app/vendor, where the app links it.
 # It gets one small addition, tinyasr-refresh.patch: a program may say how often it looks again. Until one does, nothing changes.
 # On a Mac the result holds both Apple Silicon and Intel code. Does nothing if it is already built.
 set -euo pipefail
@@ -7,7 +7,7 @@ set -euo pipefail
 commit=c2e03f26442ab2e4b9e14c3919a85eede2f86d84
 
 cd "$(dirname "$0")/.."
-vendors=(app/vendor control/vendor)
+vendor=app/vendor
 patch=$PWD/scripts/tinyasr-refresh.patch
 version="$commit $(git hash-object --no-filters "$patch")"
 case "$(uname -s)" in
@@ -17,12 +17,8 @@ case "$(uname -s)" in
   *) echo "TinyASR has no build here for $(uname -s)" >&2; exit 1 ;;
 esac
 
-built=yes
-for vendor in "${vendors[@]}"; do
-  out="$vendor/lib/$system"
-  [ -f "$out/$lib" ] && [ -f "$vendor/include/tinyasr.h" ] && [ "$(cat "$out/commit" 2>/dev/null)" = "$version" ] || built=no
-done
-if [ $built = yes ]; then
+out="$vendor/lib/$system"
+if [ -f "$out/$lib" ] && [ -f "$vendor/include/tinyasr.h" ] && [ "$(cat "$out/commit" 2>/dev/null)" = "$version" ]; then
   echo "TinyASR $commit is already built"
   exit 0
 fi
@@ -47,15 +43,12 @@ for target in "${targets[@]}"; do
   libs+=("$src/target/$target/release/$lib")
 done
 
-for vendor in "${vendors[@]}"; do
-  out="$vendor/lib/$system"
-  mkdir -p "$out" "$vendor/include"
-  if [ "$system" = macos ]; then
-    lipo -create "${libs[@]}" -output "$out/$lib"
-  else
-    cp "${libs[0]}" "$out/$lib"
-  fi
-  cp "$src/include/tinyasr.h" "$vendor/include/"
-  echo "$version" > "$out/commit"
-  echo "Built $out/$lib"
-done
+mkdir -p "$out" "$vendor/include"
+if [ "$system" = macos ]; then
+  lipo -create "${libs[@]}" -output "$out/$lib"
+else
+  cp "${libs[0]}" "$out/$lib"
+fi
+cp "$src/include/tinyasr.h" "$vendor/include/"
+echo "$version" > "$out/commit"
+echo "Built $out/$lib"
