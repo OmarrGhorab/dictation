@@ -6,8 +6,9 @@ namespace dictation.kit
 @derive(Copy, Eq, Show)
 pub struct Frame { pub x: f32 = 0.0, pub y: f32 = 0.0, pub w: f32 = 0.0, pub h: f32 = 0.0 }
 
-/// Something it points out: where, which number it has, and a few words. Without words it only has its number.
-pub struct Note { pub at: dictation.kit.Frame = dictation.kit.Frame {}, pub number: u64 = 0u64, pub words: str = "" }
+/// Something it points out: where, which number it has, and a few words. Without words it only has its number. `tight`: something else is right before it, so
+/// the number has no room there.
+pub struct Note { pub at: dictation.kit.Frame = dictation.kit.Frame {}, pub number: u64 = 0u64, pub words: str = "", pub tight: bool = false }
 
 /// Everything on the layer.
 pub struct Layer {
@@ -159,10 +160,11 @@ pub fn number<Msg>(mut v: ui.View<Msg>, key: str, one: dictation.kit.Note, wide:
     // They come one after the other, and all of them are there in less than half a second.
     let come = v.style(ui.Style { fade_enter: true, transition: .Curve(motion.Spring { duration: 0.16 + 0.28 * std.num.min(one.number.to_f32() / 60.0, 1.0), bounce: 0.0 }) })
     let room = std.num.max(v.measure_text("${one.number}", dictation.kit.Type.Label.font()) + 12.0, 22.0)
-    // Before a line of words, so that they can still be read, and on the upper left corner of anything taller.
-    let line = one.at.w > 1.0 && one.at.h < 34.0
-    let x = std.num.max(std.num.min(one.at.x - (if line { room + 2.0 } else { room * 0.45 }), wide - room - 2.0), 2.0)
-    let y = std.num.max(if line { one.at.y + one.at.h / 2.0 - 10.5 } else { one.at.y - 9.0 }, 2.0)
+    // Before a line of words, so that they can still be read, and on the upper left corner of anything taller. Where that would
+    // be on its neighbor, it sits on its own upper edge, so that nobody takes it for the neighbor's.
+    let line = one.at.w > 1.0 && one.at.h < 34.0 && !one.tight
+    let x = std.num.max(std.num.min(if one.tight { one.at.x + (one.at.w - room) / 2.0 } else { one.at.x - (if line { room + 2.0 } else { room * 0.45 }) }, wide - room - 2.0), 2.0)
+    let y = std.num.max(if line { one.at.y + one.at.h / 2.0 - 10.5 } else { one.at.y - (if one.tight { 15.0 } else { 9.0 }) }, 2.0)
     let tag = v.style(ui.Style { bg: .Some(dictation.kit.cobalt()), border_w: 1.5, border: .Some(dictation.kit.white()), radius: 8.0, shadow_blur: 6.0, shadow_dy: 1.0, shadow_alpha: 0.3 })
     v.row(key, ui.Box { style: come, w: .Hug, h: .Hug, pad: ui.Insets { left: x, top: y } }) { mut v =>
         v.row("tag", ui.Box { style: tag, w: dictation.kit.pt(room), h: dictation.kit.pt(21.0), align: .Center, justify: .Center }) { mut v => dictation.kit.caption(mut v, "is", "${one.number}", .Label, dictation.kit.white()) }

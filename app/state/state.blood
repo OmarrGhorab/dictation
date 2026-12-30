@@ -133,6 +133,7 @@ pub enum Msg {
     NameRemove
     // Snippets
     SnippetNew
+    SnippetStart { ix: u64 }
     SnippetEdit { ix: u64 }
     SnippetRemove { ix: u64 }
     SnippetSay { text: str }

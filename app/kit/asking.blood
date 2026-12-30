@@ -30,7 +30,7 @@ priv fn tile<Msg>(mut v: ui.View<Msg>, key: str, icon: dictation.kit.Icon, fill:
 }
 
 /// From this height on an idea has a picture.
-pub const PICTURED: f32 = 190.0
+pub const PICTURED: f32 = 138.0
 
 /// Something to ask for, on a card to press.
 /// Figma: Idea
@@ -38,7 +38,7 @@ pub fn idea<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, ix: u64, icon: dic
     let over = v.hover_within(v.id_at("idea", ix))
     let h = v.spring("tall-$ix", h, motion.REFLOW)
     let skin = v.style(ui.Style { radius: 14.0, animate: true, bg: .Some(if over { t.tint() } else { t.chip() }), transition: .Curve(dictation.kit.SMALL) })
-    let side: f32 = if h < 124.0 { 14.0 } else { 16.0 }
+    let side: f32 = if h < 190.0 { 12.0 } else { 16.0 }
     let up = v.spring("up-$ix", if over { 1.0 } else { 0.0 }, motion.SNAP)
     v.stack_at("idea", ix, ui.Box { style: skin, w: dictation.kit.pt(w), h: dictation.kit.pt(h) }) { mut v =>
         v.on_click(move msg)
@@ -46,7 +46,7 @@ pub fn idea<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, ix: u64, icon: dic
         // With enough room it shows what it does, and otherwise only a sign for it.
         let large = h >= dictation.kit.PICTURED
         v.col("in", ui.Box { w: .Fill, h: .Fill, pad: if large { ui.Insets { left: 8.0, right: 8.0, top: 8.0, bottom: side } } else { ui.Insets.all(side) } }) { mut v =>
-            if large { dictation.kit.sketch(mut v, t, "picture", picture, w - 16.0, h - 78.0, up) } else { dictation.kit.tile(mut v, "tile", icon, if over { dictation.kit.cobalt() } else { t.tint() }, if over { dictation.kit.white() } else { t.live_text() }, 36.0) }
+            if large { dictation.kit.sketch(mut v, t, "picture", picture, w - 16.0, h - 44.0 - side - (if h < 190.0 { 14.0 } else { 18.0 }), up) } else { dictation.kit.tile(mut v, "tile", icon, if over { dictation.kit.cobalt() } else { t.tint() }, if over { dictation.kit.white() } else { t.live_text() }, 36.0) }
             v.spacer("gap", dictation.kit.pt(1.0), .Fill)
             v.col("says", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets.xy(if large { 8.0 } else { 0.0 }, 0.0) }) { mut v =>
                 dictation.kit.caption(mut v, "words", words, .Line, t.primary())

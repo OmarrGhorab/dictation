@@ -267,6 +267,10 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         }
 
         .SnippetNew => { s.draft = dictation.state.Draft { open: true }; s.job(.Focus { place: .SnippetSay }) }
+        .SnippetStart { ix } => if ix < dictation.state.STARTERS.len {
+            s.draft = dictation.state.Draft { open: true, say: dictation.state.STARTERS[ix].ask.clone() }
+            s.job(.Focus { place: .SnippetLine { line: 0u64 } })
+        }
         .SnippetEdit { ix } => if ix < s.settings.snippets.len() {
             let one = s.settings.snippets[ix].clone()
             s.draft = dictation.state.Draft { open: true, ix: .Some(ix), say: one.say, lines: one.types.split("\n") }

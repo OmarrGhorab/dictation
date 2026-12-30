@@ -23,6 +23,8 @@ const ROUNDER: f32 = 24.0
 /// The room the face takes at the bar's left end, and what is kept free at the right one.
 const FACE_ROOM: f32 = 74.0
 const END: f32 = 13.0
+/// The middle of the face there.
+const FACE_MID: f32 = 41.0
 /// The widest a line gets before it ends in dots, and how wide and tall the words get while they are heard.
 const LINE_W: f32 = 400.0
 const HEARD_W: f32 = 440.0
@@ -131,12 +133,10 @@ fn assistant_shape<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state:
 
 /// The face: in the middle of the small bar, and at the left end of every larger one.
 /// Figma: Face
-fn bar_face<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state: dictation.kit.BarState, w: f32, h: f32, seen: f32) {
-    let small = v.spring("face-small", if state == .Resting { 1.0 } else { 0.0 }, dictation.kit.SHAPE)
+fn bar_face<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state: dictation.kit.BarState, mid: f32, small: f32, h: f32, seen: f32) {
     let k = 1.0 - 0.36 * small
     // A card has it at its upper end.
     let up = v.spring("face-up", if state == .Answer { 1.0 } else { 0.0 }, dictation.kit.SHAPE)
-    let mid = (w / 2.0) * small + 41.0 * (1.0 - small)
     let style = v.style(ui.Style { opacity: std.num.min(seen, 1.0) })
     let left = std.num.max(mid - dictation.kit.FACE_W * k / 2.0, 0.0)
     let top = std.num.max((h * (1.0 - up) + dictation.kit.CARD_TOP * up - dictation.kit.FACE_H * k) / 2.0, 0.0)
