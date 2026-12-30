@@ -3,7 +3,7 @@
 namespace dictation.kit
 
 @derive(Copy, Eq, Show)
-pub enum Sketch { Video, List, Game, Wallpaper, Volume, Tabs, Address, Reply, Link }
+pub enum Sketch { Video, List, Game, Wallpaper, Volume, Tabs, Address, Reply, Link, Name }
 
 /// How large the window in a picture is. The picture cuts off what is below its edge.
 const SKETCH_W: f32 = 236.0
@@ -53,6 +53,7 @@ fn sketch<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, which: dic
                     .Address => dictation.kit.sketch_written(mut v, t, k, on, 62.0, [88.0, 124.0, 104.0, 58.0], false)
                     .Reply => dictation.kit.sketch_written(mut v, t, k, on, 48.0, [56.0, 196.0, 176.0, 92.0], false)
                     .Link => dictation.kit.sketch_written(mut v, t, k, on, 78.0, [172.0, 0.0, 0.0, 0.0], true)
+                    .Name => dictation.kit.sketch_name(mut v, t, k, on)
                 }
             }
         }
@@ -179,4 +180,23 @@ fn sketch_tabs<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, k: f32, on: f32
     dictation.kit.shape(mut v, "head", 16.0 * k, 50.0 * k, 104.0 * k, 9.0 * k, 4.5 * k, t.pick(0x12151cu32, 0xeef1f6u32))
     for i in 0..3u64 { dictation.kit.shape(mut v, "line-$i", 16.0 * k, (70.0 + 15.0 * i.to_f32()) * k, (if i == 2u64 { 86.0 } else { 126.0 }) * k, 7.0 * k, 3.5 * k, t.line()) }
     dictation.kit.wash(mut v, "picture", 158.0 * k, 50.0 * k, 62.0 * k, 58.0 * k, 6.0 * k, dictation.kit.sky(), dictation.kit.cobalt())
+}
+
+/// A name in the middle of a text, first as it sounds and then as it is spelled.
+/// Figma: Idea
+fn sketch_name<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, k: f32, on: f32) {
+    let right = on > 0.5
+    dictation.kit.shape(mut v, "head", 16.0 * k, 16.0 * k, 70.0 * k, 8.0 * k, 4.0 * k, t.pick(0x12151cu32, 0xeef1f6u32))
+    dictation.kit.shape(mut v, "first", 16.0 * k, 38.0 * k, 196.0 * k, 7.0 * k, 3.5 * k, t.line())
+    dictation.kit.shape(mut v, "before", 16.0 * k, 64.0 * k, 40.0 * k, 7.0 * k, 3.5 * k, t.line())
+    // It turns blue and grows a little once it is right.
+    let more = 2.0 * std.f32.sin(on * motion.TAU / 2.0)
+    let fill = ui.Color.mix_srgb(t.pick(0xeef1f7u32, 0x2a3245u32), dictation.kit.cobalt(), on)
+    dictation.kit.shape(mut v, "name", (64.0 - more) * k, (54.0 - more) * k, (84.0 + 2.0 * more) * k, (26.0 + 2.0 * more) * k, 7.0 * k, fill)
+    v.row("word", ui.Box { w: dictation.kit.pt(148.0 * k), h: dictation.kit.pt(80.0 * k), align: .Center, justify: .Center, pad: ui.Insets { left: 64.0 * k, top: 54.0 * k } }) { mut v =>
+        dictation.kit.caption(mut v, "is", if right { "Siobhan" } else { "Shivaun" }, .Label, if right { dictation.kit.white() } else { t.secondary() })
+    }
+    dictation.kit.shape(mut v, "after", 156.0 * k, 64.0 * k, 58.0 * k, 7.0 * k, 3.5 * k, t.line())
+    dictation.kit.shape(mut v, "third", 16.0 * k, 90.0 * k, 168.0 * k, 7.0 * k, 3.5 * k, t.line())
+    dictation.kit.shape(mut v, "last", 16.0 * k, 110.0 * k, 104.0 * k, 7.0 * k, 3.5 * k, t.line())
 }

@@ -128,6 +128,7 @@ pub enum Msg {
     // Dictionary
     NameDraft { text: str }
     NameAdd
+    NameTeach
     NameChoose { ix: u64 }
     NameEdit
     NameRemove
