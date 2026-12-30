@@ -20,6 +20,7 @@ enum {
     ASK = DICT_RATE * 2 / 25,         // 80 ms
     ASK_AGAIN = DICT_RATE * 4 / 25,   // 160 ms
     // They stopped once it is quiet this long: sooner the surer the model is.
+    CERTAIN = DICT_RATE * 3 / 25,     // 120 ms
     SURE = DICT_RATE * 4 / 25,        // 160 ms
     LIKELY = DICT_RATE * 8 / 25,      // 320 ms
     OPEN = DICT_RATE * 7 / 10,        // 0.7 s
@@ -182,11 +183,11 @@ void ear_quick(Ear *e, bool command) {
 void ear_whole(Ear *e, uint32_t whole) { if (e->told) e->whole = whole; }
 
 bool ear_over(const Ear *e) {
-    if (e->whole == DICT_ENOUGH) return e->quiet >= SURE;
+    if (e->whole == DICT_ENOUGH) return e->quiet >= CERTAIN;
     if (e->whole == DICT_MORE) return e->quiet >= MORE || e->fed - e->changed >= NO_MORE;
     if (e->picked) return e->quiet >= FEW;
     if (e->words.n < 2) return e->quiet >= NOTHING;
-    size_t wait = e->ends < 0 ? UNKNOWN : e->ends > 0.5f ? SURE : e->ends > 0.35f ? LIKELY : OPEN;
+    size_t wait = e->ends < 0 ? UNKNOWN : e->ends > 0.8f ? CERTAIN : e->ends > 0.5f ? SURE : e->ends > 0.35f ? LIKELY : OPEN;
     return e->quiet >= wait || e->fed - e->changed >= NO_MORE;
 }
 
