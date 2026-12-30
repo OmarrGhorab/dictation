@@ -261,3 +261,105 @@ test "a question is never answered with a press" {
     for ask in ["How do I empty the basket?", "what's in the menu", "Show me how to check out", "tell me where the menu is", "ازاي افضي السلة"] { assert control.mind.is_question(ask) }
     for ask in ["open the basket", "Could you empty it?", "show me the memes, will you?", "whatever is new, open it", "island pictures", "افتح السلة"] { assert !control.mind.is_question(ask) }
 }
+
+const NOTE: str = "*Untitled - Notepad\nNotepad\nbutton\tClose tab\t\t\nedit\tText Editor\tShopping: milk, eggs\tcursor here\nbutton\tSettings\t\t\nselected\tShopping: milk, eggs"
+
+test "what was selected is written over at once, although the answer isn't complete yet" {
+    let s = control.state.with_chatgpt(true)
+    s.ask("begin a new shopping note")
+    assert s.looks(control.state.NOTE)
+    s.quick_said(control.state.sure("open \"Notepad\"", -0.05))
+    assert s.does().starts_with("App")
+    s.finish(.Done)
+    assert s.does() == "Look 1"
+    s.finish(.Done)
+    s.see(control.state.NOTE)
+    s.think_start("goal \"Write a shopping list\"\nopen \"Notepad\"\nthen fill \"Text Editor\" \"Shopping: tea\"\n")
+    assert s.does() == "Type 0 Shopping: tea"
+    s.think(control.state.says("goal \"Write a shopping list\"\nopen \"Notepad\"\nthen fill \"Text Editor\" \"Shopping: tea\"\ndone"))
+    s.finish(.Done)
+    assert s.does() == "nothing" && !s.busy() && s.note() == "Done"
+}
+
+const SETTINGS: str = "Settings\nSettings\nedit\tFind a setting\t\t\nlist item\tBluetooth & devices\t\t\nbutton\tDisplay Monitors, brightness, night light\t\t\nbutton\tSound\t\t"
+const DISPLAY: str = "Settings\nSettings\nedit\tFind a setting\t\t\nslider\tBrightness\t60\t\nbutton\tNight light\t\t\nbutton\tAdvanced display\t\t"
+
+/// It has opened the settings and the page about the display by itself, and knows what is on it.
+fn two_steps() -> control.state.State {
+    let s = control.state.at_shop("turn on night light")
+    s.quick_said(control.state.sure("open \"Settings\"", -0.05))
+    assert s.does().starts_with("App") && s.ask_quick is .None
+    s.finish(.Done)
+    assert s.does() == "Look 1"
+    s.finish(.Done)
+    s.see(control.state.SETTINGS)
+    let next = s.ask_quick.take() ?? ""
+    assert next.contains("Done so far for this:\\nopen “Settings”") && next.contains("Night light") == false && next.contains("night light") && next.contains("\\\"done\\\" | step")
+    s.quick_said(control.state.sure("click \"Display Monitors, brightness, night light\" 3", -0.05))
+    assert s.does() == "Press 3 Display Monitors, brightness, night light"
+    s.finish(.Done)
+    assert s.does() == "Look 1"
+    s.finish(.Done)
+    s.see(control.state.DISPLAY)
+    assert (s.ask_quick.take() ?? "").contains("click “Display Monitors")
+    s
+}
+
+test "one step follows the other while ChatGPT still thinks, and its answer goes on after them" {
+    let s = control.state.two_steps()
+    s.quick_said(control.state.sure("done", -0.05))
+    assert s.does() == "nothing" && s.busy()
+    // Nobody knows yet whether ChatGPT means the same second step.
+    s.think_start("goal \"Night light\"\nopen \"Settings\"\n")
+    assert s.does() == "nothing" && s.ask_mind is .None
+    s.think_start("goal \"Night light\"\nopen \"Settings\"\nthen click \"Display\"\nthen click \"Night light\"\n")
+    assert s.does() == "Press 3 Night light"
+    s.finish(.Done)
+    s.think(control.state.says("goal \"Night light\"\nopen \"Settings\"\nthen click \"Display\"\nthen click \"Night light\"\ndone"))
+    assert s.does() == "nothing" && !s.busy() && s.note() == "Done"
+}
+
+test "the third step may be known before ChatGPT says anything, and all of it is checked at the end" {
+    let s = control.state.two_steps()
+    s.quick_said(control.state.sure("click \"Night light\" 3", -0.05))
+    assert s.does() == "Press 3 Night light"
+    s.think(control.state.says("goal \"Night light\"\nopen \"Settings\"\nthen click \"Display\"\nthen click \"Night light\"\ndone"))
+    assert s.busy()
+    s.finish(.Done)
+    assert s.does() == "nothing" && !s.busy() && s.note() == "Done"
+}
+
+test "when ChatGPT knew only the first step, or meant another, it gets to see all that was done" {
+    for rest in ["look", "done", "then click \"Sound\"\ndone"] {
+        let s = control.state.two_steps()
+        s.quick_said(control.state.sure("think", -0.05))
+        s.think(control.state.says("goal \"Night light\"\nopen \"Settings\"\n$rest"))
+        assert s.does() == "nothing" && s.does() == "Look 1"
+        s.finish(.Done)
+        s.see(control.state.DISPLAY)
+        let asked = s.ask_mind.take() ?? ""
+        assert asked.contains("open “Settings”") && asked.contains("click “Display Monitors")
+    }
+}
+
+test "a step after the first has to be surer, and never undoes what was done" {
+    let answers: Vec<(str, f64)> = [("click \"Night light\" 3", -0.26), ("click \"Find a setting\" 1", -0.01), ("open \"Settings\"", -0.01), ("done", -0.01)]
+    for (line, chance) in answers {
+        let s = control.state.two_steps()
+        s.quick_said(control.state.sure(line, chance))
+        assert s.does() == "nothing" && s.busy()
+    }
+}
+
+test "when a step after the first doesn't work, the first one isn't done again" {
+    let s = control.state.two_steps()
+    s.quick_said(control.state.sure("click \"Advanced display\" 4", -0.05))
+    assert s.does().starts_with("Press 4")
+    s.finish(.Failed)
+    assert s.does() == "nothing" && s.busy() && s.ask_quick is .None
+    s.think(control.state.says("goal \"Night light\"\nopen \"Settings\"\nthen click \"Display\"\nthen click \"Night light\"\ndone"))
+    assert s.does() == "nothing" && s.does().starts_with("Look 1 Night light")
+    s.finish(.Done)
+    s.see(control.state.DISPLAY)
+    assert s.does() == "Press 3 Night light"
+}

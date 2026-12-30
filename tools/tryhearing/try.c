@@ -54,7 +54,7 @@ int main(int argc, char **argv) {
     tinyasr_models *m = tinyasr_load_file(argv[1], vad, err, sizeof err);
     FILE *list = fopen(argv[4], "r");
     if (!m || !list) { fprintf(stderr, "%s\n", m ? "no list" : err); return 2; }
-    const char *noise = getenv("NOISE"), *threads = getenv("THREADS");
+    const char *noise = getenv("NOISE"), *threads = getenv("THREADS"), *whole = getenv("WHOLE");
     float hiss = powf(10.0f, (noise ? strtof(noise, NULL) : -62.0f) / 20.0f) * 1.732f; // even noise, so loud in dB
     tinyasr_set_threads(m, threads ? (uint32_t)atoi(threads) : 1);
     static float pcm[BEFORE + MOST + AFTER];
@@ -98,6 +98,7 @@ int main(int argc, char **argv) {
                 g_behind = free_at > came ? free_at - came : 0;
                 g_from = real();
                 if (ear_push(&ear, pcm + from + ear.fed, EAR_QUICK_STEP)) {
+                    if (whole) ear_whole(&ear, DICT_ENOUGH);
                     steady = clock_now();
                     if (first < 0) { first = steady; snprintf(early, sizeof early, "%s %s", ear.settled.n ? ear.settled.p : "", ear.open.n ? ear.open.p : ""); }
                 }

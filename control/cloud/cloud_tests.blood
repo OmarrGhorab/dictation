@@ -392,6 +392,8 @@ test "an answer that is late is asked for once more, and the first to begin is t
     assert c.take_start() is .None
     c.hear(control.cloud.said("s", "goal and more"))
     assert control.cloud.told(mut c) == "Request goal and more"
+    // What it learns from that is how long an answer takes, and not how long this one took in all.
+    assert c.waits == [10000u64]
 }
 
 test "when the first answer still comes first, the second question is called off" {
