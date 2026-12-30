@@ -1,7 +1,7 @@
 # For one run only: speaks to the installed app with a recording, films it, and writes down when what happened.
 import ctypes, gzip, json, os, pathlib, subprocess, sys, tempfile, time, urllib.request, wave, array
 from ctypes import wintypes as w
-app, out = sys.argv[1], pathlib.Path(sys.argv[2]); out.mkdir(exist_ok=True)
+app, out = os.path.abspath(sys.argv[1]), pathlib.Path(sys.argv[2]); out.mkdir(exist_ok=True)
 here = pathlib.Path(__file__).resolve().parent
 SAY = [(9, 'Open Notepad.'), (7, 'Start a shopping note.'), (10, 'Show numbers.'), (7, 'Hide numbers.'), (6, 'Explain why the sky is blue.'), (13, 'Throw the old list away.'), (9, 'Yes.'), (8, 'Where is the file menu?'), (12, 'Press the purple elephant.'), (12, 'Play this game for me.')]
 ssml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US">' + ''.join(f'<break time="{n}s"/>{t}' for n, t in SAY) + '<break time="14s"/></speak>'
@@ -36,6 +36,14 @@ while time.time() < end and p.poll() is None:
     if b.value != seen: seen = b.value; print('%7.2f in front: %s' % (time.time() - t0, seen), flush=True)
     time.sleep(.02)
 print('the app is', 'still running' if p.poll() is None else 'gone: %s' % p.returncode)
+p.kill(); time.sleep(1.5)
+def move(x, y): user.SetCursorPos(x, y); time.sleep(.3)
+def click(x, y): move(x, y); user.mouse_event(2, 0, 0, 0, 0); time.sleep(.05); user.mouse_event(4, 0, 0, 0, 0); time.sleep(1.6)
+env['DICTATION_SOUND'] = str(out / 'nothing.wav')
+p = subprocess.Popen([app], env=env); time.sleep(5)
+r = w.RECT(); h = user.FindWindowW(None, 'Dictation'); user.GetWindowRect(h, ctypes.byref(r)); print('window', r.left, r.top, r.right, r.bottom, '%.1f' % (time.time() - t0))
+for y in (122, 168, 214, 260, 306): click(r.left + 97, r.top + y)
+click(r.left + 97, r.top + 122); move(r.left + 400, r.top + 500); time.sleep(1.5); move(r.left + 1000, r.top + 500); time.sleep(1.5)
 film.communicate(b'q', timeout=20)
 print(log.read_text(encoding='utf-8'))
 for n in ('learned.json', 'history.json'):
