@@ -2,7 +2,7 @@
 name: Try it once on Windows
 on:
   push:
-    paths: [.github/workflows/try-once.yml]
+    paths: [.github/workflows/try-once.yml, control/**]
 permissions:
   contents: read
 jobs:
