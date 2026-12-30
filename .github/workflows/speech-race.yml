@@ -4,7 +4,7 @@ name: Speech race
 on:
   workflow_dispatch:
   pull_request:
-    paths: [tools/speechrace/**, .github/workflows/speech-race.yml]
+    paths: [tools/speechrace/**, scripts/tinyasr-refresh.patch, .github/workflows/speech-race.yml]
 
 permissions:
   contents: read

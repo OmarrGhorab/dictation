@@ -39,7 +39,7 @@ if [ ! -d "$src" ]; then
   git -C "$src" sparse-checkout set --no-cone '/*' '!/models' '!/web'
   git -C "$src" fetch -q --depth 1 --filter=blob:none origin "$tiny"
   git -C "$src" -c advice.detachedHead=false checkout -q FETCH_HEAD
-  git -C "$src" apply --ignore-whitespace "$here/refresh.patch"
+  git -C "$src" apply --ignore-whitespace "$here/../../scripts/tinyasr-refresh.patch"
 fi
 (cd "$src" && cargo build --release --features c-api)
 

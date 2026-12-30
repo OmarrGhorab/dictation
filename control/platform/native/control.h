@@ -39,7 +39,19 @@ enum {
     CTL_EV_STOP,  // Esc was pressed while something was going on
     CTL_EV_SHOW,  // the program was started again
     CTL_EV_APPS,  // the list of installed programs is ready
+    CTL_EV_EAR,   // a: 1 when speech can be understood from now on, 0 when its files are missing or broken
+    CTL_EV_TALK,  // a: CTL_TALK, CTL_TALK_OVER or CTL_TALK_DROP
+    CTL_EV_WORDS, // what was heard changed (see ctl_heard). a: 1 when these are the last words of this turn
+    CTL_EV_MIC,   // the microphone can't be used. a: a CTL_MIC_... number
 };
+
+// The key to talk with: held, let go, or used for something else, which drops what was said.
+enum { CTL_TALK_OVER = 0, CTL_TALK, CTL_TALK_DROP };
+
+// Why there is no sound.
+enum { CTL_MIC_NONE = 0, CTL_MIC_BLOCKED, CTL_MIC_UNSUPPORTED };
+
+enum { CTL_LEVELS = 14 };
 
 // What the program does to its own window.
 enum {
@@ -58,4 +70,11 @@ uint64_t ctl_front(uint8_t *out, size_t cap); // the window commands go to: its 
 void ctl_window(uint64_t handle, uint32_t action);
 void ctl_screen(int32_t *w, int32_t *h);          // the part of the screen without the taskbar, in points
 uint64_t ctl_program(uint8_t *out, size_t cap);   // the folder the program is in
+
+// Speech. Sound is only taken in while the key is held, and none of it is kept.
+void ctl_listen(const uint8_t *model, size_t model_len, const uint8_t *vad, size_t vad_len); // loads the speech model
+void ctl_talk(uint32_t on);                       // what the key does, for programs without a keyboard
+uint64_t ctl_heard(uint8_t *out, size_t cap);     // the words of this turn, so far or all of them
+void ctl_levels(float *out, size_t n);            // how loud the last moments were, from 0 to 1
+uint32_t ctl_sound(const uint8_t *path, size_t len); // a recording in the microphone's place; its length in ms, or 0
 #endif

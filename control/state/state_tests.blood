@@ -135,3 +135,86 @@ test "a long text is cut in the list, and typed in full" {
     assert shown.ends_with("…”") && shown.len() < 100u64
     assert (s.next(control.state.page()) ?? control.state.Task { number: 0u32, job: .None }).a == long
 }
+
+/// What a talk brings, one change at a time. The last of `texts` comes after the key was let go.
+fn State.talk(mut s: control.state.State, texts: [str]) {
+    s.hear(.Talking)
+    for i in 0..texts.len { let last = i + 1u64 == texts.len; if last { s.hear(.LetGo) }; s.hear(.Heard { text: texts[i].clone(), last }) }
+}
+
+fn State.wishes(s: control.state.State) -> str {
+    let out: Vec<str> = []
+    for e in s.list { out.push(control.state.wish(e.goal)) }
+    std.text.join(out, ", ")
+}
+
+fn ready() -> control.state.State {
+    let s = control.state.fresh()
+    s.hear(.Ear { ready: true })
+    s
+}
+
+test "a certain command is carried out before the key is let go, and only once" {
+    let s = control.state.ready()
+    s.hear(.Talking)
+    assert s.ear == .Listening
+    s.hear(.Heard { text: "Scroll.", last: false })
+    assert s.list.is_empty()
+    s.hear(.Heard { text: "Scroll down.", last: false })
+    assert s.wishes() == "Scroll down"
+    s.hear(.Heard { text: "Scroll down!", last: false })
+    s.hear(.LetGo)
+    assert s.ear == .Finishing
+    s.hear(.Heard { text: "Scroll down.", last: true })
+    assert s.wishes() == "Scroll down" && s.ear == .Resting && s.heard.is_empty()
+}
+
+test "a search waits for its last word" {
+    let s = control.state.ready()
+    s.talk(["Open", "Open YouTube", "Open YouTube and search for mine", "Open YouTube and search for Minecraft.", "Open YouTube and search for Minecraft redstone."])
+    assert s.wishes() == "Open YouTube, Search for “minecraft redstone”"
+}
+
+test "what was carried out early is never done again under another name" {
+    let s = control.state.ready()
+    s.talk(["Volume up.", "Volume app and scroll down.", "Volume app and scroll down."])
+    assert s.wishes() == "Volume up, Scroll down"
+}
+
+test "silence, a tap and a dropped talk do nothing" {
+    let s = control.state.ready()
+    s.hear(.Talking)
+    s.ms += 1000u64
+    s.hear(.LetGo)
+    s.hear(.Heard { text: "", last: true })
+    assert s.list.is_empty() && s.notice == .NothingHeard
+    s.ms += 6000u64
+    assert s.tidy() && s.notice == .None
+    s.talk([""])
+    assert s.notice == .TooShort
+    s.hear(.Talking)
+    s.hear(.Dropped)
+    s.hear(.Heard { text: "Scroll down", last: true })
+    assert s.list.is_empty() && s.ear == .Resting
+}
+
+test "Esc while talking stops the talk too" {
+    let s = control.state.ready()
+    s.hear(.Talking)
+    s.hear(.Heard { text: "Scroll down", last: false })
+    s.hear(.Halted)
+    assert s.ear == .Resting && s.list[0].stage == .Failed
+    s.hear(.Heard { text: "Scroll down and scroll up", last: true })
+    assert s.list.len() == 1u64
+}
+
+test "without a microphone or a model nothing is listened to" {
+    let s = control.state.fresh()
+    s.hear(.Ear { ready: false })
+    s.talk(["Scroll down"])
+    assert s.list.is_empty() && s.ear == .Missing
+    let m = control.state.ready()
+    m.hear(.Talking)
+    m.hear(.NoSound { why: .NoMicrophone })
+    assert m.ear == .Resting && m.notice == .NoMicrophone
+}

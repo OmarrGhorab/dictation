@@ -30,8 +30,10 @@ runs:
     - name: Restore TinyASR
       uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
       with:
-        path: app/vendor
-        key: tinyasr-${{ runner.os }}-${{ hashFiles('scripts/build-tinyasr.sh') }}
+        path: |
+          app/vendor
+          control/vendor
+        key: tinyasr-${{ runner.os }}-${{ hashFiles('scripts/build-tinyasr.sh', 'scripts/tinyasr-refresh.patch') }}
 
     - name: Build TinyASR
       shell: bash

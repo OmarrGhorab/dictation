@@ -6,7 +6,7 @@ index 4d4f8cc..952d4c2 100644
      o
  }
  
-+/// For the speech race: how many samples may pass between two re-decodes of a live session (5120 at first).
++/// Added here: how many samples may pass between two re-decodes of a live session (5120 unless this is called).
 +#[unsafe(no_mangle)]
 +pub extern "C" fn tinyasr_set_refresh(samples: i64) {
 +    crate::session::REFRESH.store(samples, core::sync::atomic::Ordering::Relaxed);

@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-void tinyasr_set_refresh(int64_t samples); // added by refresh.patch
+void tinyasr_set_refresh(int64_t samples); // scripts/tinyasr-refresh.patch adds it
 
 static char g_settled[TEXT * 4], g_open[TEXT * 4], g_all[TEXT * 8];
 

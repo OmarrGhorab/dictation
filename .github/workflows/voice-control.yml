@@ -4,7 +4,7 @@ name: Voice control
 on:
   workflow_dispatch:
   pull_request:
-    paths: [control/**, app/kit/**, scripts/try-control.ps1, .github/workflows/voice-control.yml]
+    paths: [control/**, app/kit/**, scripts/try-control.ps1, scripts/*tinyasr*, scripts/get-english.sh, .github/workflows/voice-control.yml]
 
 permissions:
   contents: read
@@ -31,6 +31,7 @@ jobs:
           mkdir -p dist/voice-control/assets
           blood build control.main --target windows-x64 -o dist/voice-control/voice-control.exe
           cp -r app/assets/fonts dist/voice-control/assets/
+          scripts/get-english.sh dist/voice-control/assets/speech
       - name: Add the parts of Microsoft's C++ runtime it needs
         shell: pwsh
         run: packaging/windows/runtime.ps1 -Program dist\voice-control\voice-control.exe -To dist\voice-control

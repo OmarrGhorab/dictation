@@ -1,4 +1,4 @@
-/// Works the computer from words. For now they are typed; the same words will be spoken.
+/// Works the computer from words: typed, or spoken while right Ctrl is held.
 namespace control
 
 @derive(Copy, Eq, Show)
@@ -32,6 +32,12 @@ fn assets() -> str needs { control.platform.Computer, std.sys.Fs, std.sys.Env } 
     std.sys.Env.var("DICTATION_ASSETS") ?? "app/assets"
 }
 
+/// Loads the speech model from beside the program.
+fn listen() needs { control.platform.Computer, std.sys.Fs, std.sys.Env } {
+    let folder = "${control.assets()}/speech"
+    control.platform.Computer.listen(std.bytes.of_str("$folder/en.tzf"), std.bytes.of_str("$folder/silero_vad.onnx"))
+}
+
 /// Hands the computer the next command, and takes in what it says. True when there is something new to see.
 fn work(mut s: control.state.State) -> bool needs { control.platform.Computer } {
     let changed = false
@@ -47,15 +53,20 @@ fn work(mut s: control.state.State) -> bool needs { control.platform.Computer } 
             changed = true
         }
     }
-    control.platform.Computer.busy(if s.busy() { 1u32 } else { 0u32 })
+    if s.ear == .Listening { control.platform.Computer.levels(mut s.levels); changed = true }
+    if s.tidy() { changed = true }
+    control.platform.Computer.busy(if s.busy() || s.hearing() { 1u32 } else { 0u32 })
     changed
 }
 
-fn run() -> u8 needs { ui.WindowHost, std.sys.Host, control.platform.Computer } {
+/// `sound` is a recording that takes the microphone's place, for tests.
+fn run(sound: str) -> u8 needs { ui.WindowHost, std.sys.Host, control.platform.Computer } {
     let started = control.platform.Computer.start()
     if started == 1u32 { return 0u8 }
     if started != 0u32 { return 1u8 }
     defer control.platform.Computer.quit()
+    control.listen()
+    if !sound.is_empty() { let _ = control.platform.Computer.sound(std.bytes.of_str(sound)) }
     let r = ui.app.Runner.open<control.Win, control.state.Msg>()
     defer r.close()
     r.set_quit_policy(.Explicit)
@@ -79,7 +90,7 @@ fn run() -> u8 needs { ui.WindowHost, std.sys.Host, control.platform.Computer } 
         if g.state.moved.take() is .Some(move_to) { control.platform.Computer.window(handle, move_to.number()) }
         if control.work(mut g.state) { r.invalidate(.Main) }
         if g.state.quit { break }
-        r.set_idle_wait_ms(if g.state.busy() { 15u64 } else { 200u64 })
+        r.set_idle_wait_ms(if g.state.busy() || g.state.hearing() { 15u64 } else { 200u64 })
     }
     0u8
 }
@@ -87,6 +98,8 @@ fn run() -> u8 needs { ui.WindowHost, std.sys.Host, control.platform.Computer } 
 pub fn main() -> u8 {
     provide { ui.WindowHost, std.sys.Host, control.platform.Computer } {
         let args = std.os.args()
-        if args.len() > 1u64 && args[0u64] == "--do" { control.say(args[1u64..args.len()]) } else { control.run() }
+        let first = if args.is_empty() { "" } else { args[0u64].clone() }
+        if first == "--do" { return control.say(args[1u64..args.len()]) }
+        control.run(if first == "--sound" && args.len() > 1u64 { args[1u64].clone() } else { "" })
     }
 }

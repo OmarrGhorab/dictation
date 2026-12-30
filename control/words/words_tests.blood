@@ -45,6 +45,8 @@ test "searches and changes keep their own words" {
     assert b.reads("search google for pizza near me", "Google: pizza near me")
     assert b.reads("search for tom and jerry", "Here: tom and jerry")
     assert b.reads("Actually, make that redstone tutorials", "change: redstone tutorials")
+    assert b.reads("Actually, make the redstone tutorials", "change: redstone tutorials")
+    assert b.reads("Make the window green", "lost")
     assert b.reads("I mean Minecraft houses", "change: minecraft houses")
     assert b.reads("search for", "lost")
     assert b.reads("Search for relaxing. Piano music", "Here: relaxing piano music")

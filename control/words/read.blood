@@ -351,8 +351,11 @@ pub fn Book.read(b: control.words.Book, text: str, done: bool) -> control.words.
     for i in 0..all.len() {
         let piece = all[i]
         let last = i + 1u64 == all.len()
-        let s = control.words.without_first(control.words.plain(piece))
+        let all_words = control.words.plain(piece)
+        let s = control.words.without_first(all_words)
         if s.is_empty() { continue }
+        // "Actually, make that" is often heard as "actually, make the".
+        if s.len() < all_words.len() && control.words.after(s, "make the") is .Some(rest) { if !rest.is_empty() { s = "make that $rest" } }
         let step: Option<control.words.Step> = .None
         if b.exact(s) is .Some(goal) {
             if !done && last { if b.may_change(s, goal) { break } }

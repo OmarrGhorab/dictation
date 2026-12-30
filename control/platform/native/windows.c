@@ -12,6 +12,7 @@
 #include <propsys.h>
 #include <dwmapi.h>
 #include <mmdeviceapi.h>
+#include <audioclient.h>
 #include <endpointvolume.h>
 #include <uiautomation.h>
 #include <roapi.h>
@@ -21,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "control.h"
+#include "hear.h"
 
 // The Windows SDK names these but has no library that holds them for C.
 static const GUID APPS_FOLDER = { 0x1e87508d, 0x89c2, 0x42f0, { 0x8a, 0x7e, 0x64, 0x5a, 0x0f, 0x50, 0xca, 0x58 } }; // FOLDERID_AppsFolder
@@ -32,8 +34,11 @@ static const GUID IS_STORE = { 0x886d8eeb, 0x8cf2, 0x4446, { 0x8d, 0x02, 0xcd, 0
 static const GUID MAKE_DEVICES = { 0xbcde0395, 0xe52f, 0x467c, { 0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e } }; // CLSID_MMDeviceEnumerator
 static const GUID IS_DEVICES = { 0xa95664d2, 0x9614, 0x4f35, { 0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6 } }; // IID_IMMDeviceEnumerator
 static const GUID IS_VOLUME = { 0x5cdf2c82, 0x841e, 0x4546, { 0x97, 0x22, 0x0c, 0xf7, 0x40, 0x78, 0x22, 0x9a } }; // IID_IAudioEndpointVolume
+static const GUID IS_AUDIO = { 0x1cb9ad4c, 0xdbfa, 0x4c32, { 0xb1, 0x78, 0xc2, 0xf5, 0x68, 0xa7, 0x03, 0xb2 } }; // IID_IAudioClient
+static const GUID IS_CAPTURE = { 0xc8adbd64, 0xe71e, 0x48a0, { 0xa4, 0xde, 0x18, 0x5c, 0x39, 0x5c, 0xd3, 0x17 } }; // IID_IAudioCaptureClient
 static const GUID MAKE_AUTOMATION = { 0xff48dba4, 0x60ef, 0x4201, { 0xaa, 0x87, 0x54, 0x10, 0x3e, 0xef, 0x59, 0x4e } }; // CLSID_CUIAutomation
 static const GUID IS_AUTOMATION = { 0x30cbe57d, 0xd9d0, 0x452a, { 0xab, 0x13, 0x7a, 0xc5, 0xac, 0x48, 0x25, 0xee } }; // IID_IUIAutomation
+static const GUID IS_VALUE = { 0xa94cd8b1, 0x0844, 0x4cd6, { 0x9d, 0x2d, 0x64, 0x05, 0x37, 0xab, 0x39, 0xe9 } }; // IID_IUIAutomationValuePattern
 static const GUID IS_ASYNC = { 0x00000036, 0x0000, 0x0000, { 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 } }; // IID_IAsyncInfo
 static const GUID IS_MEDIA = { 0x2050c4ee, 0x11a0, 0x57de, { 0xae, 0xd7, 0xc9, 0x7c, 0x70, 0x33, 0x82, 0x45 } }; // IGlobalSystemMediaTransportControlsSessionManagerStatics
 static const PROPERTYKEY KEY_APP_ID = { { 0x9f4c2855, 0x9f79, 0x4b39, { 0xa8, 0xd0, 0xe1, 0xd4, 0x2d, 0xe1, 0xd5, 0xf3 } }, 5 }; // PKEY_AppUserModel_ID
@@ -50,7 +55,7 @@ typedef struct { uint32_t kind; int32_t a, b, c; char text[256]; } Event;
 typedef struct { wchar_t name[128], id[320], target[MAX_PATH]; } App;
 
 static CRITICAL_SECTION g_lock;
-static HANDLE g_work, g_ready, g_show, g_quit, g_once, g_threads[2];
+static HANDLE g_work, g_ready, g_show, g_quit, g_once, g_mic_on, g_mic_off, g_threads[3];
 static Event g_events[EVENTS];
 static uint32_t g_event_first, g_event_count;
 static Job g_jobs[JOBS];
@@ -99,6 +104,8 @@ uint32_t ctl_event(int32_t *a, int32_t *b, int32_t *c, uint8_t *text, size_t cap
     if (cap) snprintf((char *)text, cap, "%s", e.text);
     return e.kind;
 }
+
+void tell_plain(uint32_t kind, int32_t a) { tell(kind, a, 0, 0, NULL); }
 
 // ---- Windows ----
 
@@ -266,7 +273,7 @@ static bool bring_front(HWND w) {
 // ---- Keys and wheel ----
 
 static void key(INPUT *in, WORD vk, bool up) {
-    bool more = vk == VK_LEFT || vk == VK_RIGHT || vk == VK_DELETE || vk == VK_HOME || vk == VK_END || (vk >= VK_VOLUME_MUTE && vk <= VK_MEDIA_PLAY_PAUSE);
+    bool more = vk == VK_RCONTROL || vk == VK_LEFT || vk == VK_RIGHT || vk == VK_DELETE || vk == VK_HOME || vk == VK_END || (vk >= VK_VOLUME_MUTE && vk <= VK_MEDIA_PLAY_PAUSE);
     *in = (INPUT){ .type = INPUT_KEYBOARD, .ki = { .wVk = vk, .wScan = (WORD)MapVirtualKeyW(vk, MAPVK_VK_TO_VSC), .dwExtraInfo = OURS,
         .dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (more ? KEYEVENTF_EXTENDEDKEY : 0) } };
 }
@@ -492,16 +499,19 @@ static bool title_has(HWND w, const wchar_t *what) {
 }
 
 // Whether the text cursor is in the browser's own address bar and not in a page. Without this, Enter could send a message.
-static bool in_address_bar(void) {
+// Puts `address` there too, when it is given and the browser lets it: `*put` says whether it did.
+static bool in_address_bar(const wchar_t *address, bool *put) {
     IUIAutomation *ui = NULL;
-    IUIAutomationElement *at = NULL;
+    IUIAutomationElement *field = NULL, *at = NULL;
     IUIAutomationTreeWalker *walk = NULL;
     bool yes = false;
     if (SUCCEEDED(CoCreateInstance(&MAKE_AUTOMATION, NULL, CLSCTX_INPROC_SERVER, &IS_AUTOMATION, (void **)&ui)) &&
-        SUCCEEDED(IUIAutomation_get_ControlViewWalker(ui, &walk)) && SUCCEEDED(IUIAutomation_GetFocusedElement(ui, &at)) && at) {
+        SUCCEEDED(IUIAutomation_get_ControlViewWalker(ui, &walk)) && SUCCEEDED(IUIAutomation_GetFocusedElement(ui, &field)) && field) {
         CONTROLTYPEID type = 0;
-        IUIAutomationElement_get_CurrentControlType(at, &type);
+        IUIAutomationElement_get_CurrentControlType(field, &type);
         yes = type == UIA_EditControlTypeId || type == UIA_ComboBoxControlTypeId;
+        at = field;
+        IUIAutomationElement_AddRef(at);
         for (int i = 0; yes && at && i < 24; i++) {
             IUIAutomationElement *up = NULL;
             if (FAILED(IUIAutomationTreeWalker_GetParentElement(walk, at, &up))) up = NULL;
@@ -509,8 +519,19 @@ static bool in_address_bar(void) {
             at = up;
             if (at && SUCCEEDED(IUIAutomationElement_get_CurrentControlType(at, &type)) && type == UIA_DocumentControlTypeId) yes = false;
         }
+        IUnknown *some = NULL;
+        IUIAutomationValuePattern *value = NULL;
+        if (yes && address && SUCCEEDED(IUIAutomationElement_GetCurrentPattern(field, UIA_ValuePatternId, &some)) && some &&
+            SUCCEEDED(IUnknown_QueryInterface(some, &IS_VALUE, (void **)&value))) {
+            BSTR text = SysAllocString(address);
+            *put = SUCCEEDED(IUIAutomationValuePattern_SetValue(value, text));
+            SysFreeString(text);
+            IUIAutomationValuePattern_Release(value);
+        }
+        if (some) IUnknown_Release(some);
     }
     if (at) IUIAutomationElement_Release(at);
+    if (field) IUIAutomationElement_Release(field);
     if (walk) IUIAutomationTreeWalker_Release(walk);
     if (ui) IUIAutomation_Release(ui);
     return yes;
@@ -527,15 +548,21 @@ static uint32_t replace_page(const Job *j) {
     }
     if (!is_browser(w) || !title_has(w, j->b) || is_protected(w) || !bring_front(w) || !hands_off()) return stopped() ? CTL_STOPPED : open_page(j->a);
     press(VK_CONTROL, 'L', 0);
-    bool there = false;
+    bool there = false, put = false;
     for (int i = 0; i < 12 && !there; i++) {
         if (!rest(25)) return CTL_STOPPED;
-        there = in_address_bar();
+        there = in_address_bar(j->a, &put);
     }
     if (!there) return open_page(j->a);
-    if (!write_text(j->a)) return stopped() ? CTL_STOPPED : CTL_FAILED;
+    if (!put && !write_text(j->a)) return stopped() ? CTL_STOPPED : CTL_FAILED;
     press(VK_DELETE, 0, 0); // what the browser added from its history
-    return GetForegroundWindow() == w && press(VK_RETURN, 0, 0) ? CTL_OK : CTL_FAILED;
+    if (GetForegroundWindow() != w || !press(VK_RETURN, 0, 0)) return CTL_FAILED;
+    // The browser goes to the page once it has read all keys, and puts the text cursor there.
+    for (int i = 0; i < 60; i++) {
+        if (!rest(25)) return CTL_STOPPED;
+        if (!in_address_bar(NULL, NULL)) return CTL_OK;
+    }
+    return CTL_FAILED;
 }
 
 // ---- Music, videos and sound ----
@@ -684,7 +711,14 @@ static void run(const Job *j) {
     if (stopped()) answer = CTL_STOPPED;
     int32_t took = (int32_t)(GetTickCount64() - j->asked);
     // Somebody who typed the command wants to type the next one.
-    if (from && ours(from) && GetForegroundWindow() != from) { rest(30); bring_front(from); }
+    // Keys that a program hasn't read yet are lost when its window leaves the front, so it gets time to read them.
+    HWND to = GetForegroundWindow();
+    if (from && ours(from) && to != from) {
+        DWORD_PTR got;
+        rest(j->job == CTL_TYPE ? min(60 + 3 * (DWORD)wcslen(j->a), 1500) : 60);
+        SendMessageTimeoutW(to, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 500, &got);
+        bring_front(from);
+    }
     tell(CTL_EV_DONE, (int32_t)j->number, (int32_t)answer, took, name);
 }
 
@@ -794,15 +828,96 @@ uint64_t ctl_program(uint8_t *out, size_t cap) {
     return n;
 }
 
+// ---- Microphone ----
+
+void mic_open(void) { ResetEvent(g_mic_off); SetEvent(g_mic_on); }
+void mic_close(void) { SetEvent(g_mic_off); }
+
+// Takes in sound until the key is let go. The microphone is closed the rest of the time.
+static void listen(IMMDeviceEnumerator *devices, HANDLE filled) {
+    static const float quiet[HEAR_RATE / 10];
+    IMMDevice *mic = NULL;
+    IAudioClient *client = NULL;
+    IAudioCaptureClient *sound = NULL;
+    WAVEFORMATEX f = { .wFormatTag = WAVE_FORMAT_IEEE_FLOAT, .nChannels = 1, .nSamplesPerSec = HEAR_RATE, .wBitsPerSample = 32, .nBlockAlign = 4, .nAvgBytesPerSec = HEAR_RATE * 4 };
+    HRESULT hr = IMMDeviceEnumerator_GetDefaultAudioEndpoint(devices, eCapture, eConsole, &mic);
+    if (SUCCEEDED(hr)) hr = IMMDevice_Activate(mic, &IS_AUDIO, CLSCTX_ALL, NULL, (void **)&client);
+    if (SUCCEEDED(hr))
+        hr = IAudioClient_Initialize(client, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, 1000000, 0, &f, NULL);
+    if (SUCCEEDED(hr)) hr = IAudioClient_SetEventHandle(client, filled);
+    if (SUCCEEDED(hr)) hr = IAudioClient_GetService(client, &IS_CAPTURE, (void **)&sound);
+    if (SUCCEEDED(hr)) hr = IAudioClient_Start(client);
+    HANDLE wait[2] = { g_mic_off, filled };
+    ULONGLONG last = GetTickCount64();
+    while (SUCCEEDED(hr) && WaitForMultipleObjects(2, wait, FALSE, 500) != WAIT_OBJECT_0) {
+        UINT32 n = 0;
+        while (SUCCEEDED(hr = IAudioCaptureClient_GetNextPacketSize(sound, &n)) && n) {
+            BYTE *data;
+            DWORD flags;
+            if (FAILED(hr = IAudioCaptureClient_GetBuffer(sound, &data, &n, &flags, NULL, NULL))) break;
+            if (flags & AUDCLNT_BUFFERFLAGS_SILENT) for (UINT32 at = 0; at < n; at += HEAR_RATE / 10) hear_sound(quiet, min(n - at, HEAR_RATE / 10));
+            else hear_sound((const float *)data, n);
+            IAudioCaptureClient_ReleaseBuffer(sound, n);
+            last = GetTickCount64();
+        }
+        if (SUCCEEDED(hr) && GetTickCount64() - last > 2000) hr = AUDCLNT_E_DEVICE_INVALIDATED; // open, but no sound comes
+    }
+    if (FAILED(hr)) hear_lost(hr == E_ACCESSDENIED ? CTL_MIC_BLOCKED : CTL_MIC_NONE);
+    if (client) IAudioClient_Stop(client);
+    if (sound) IAudioCaptureClient_Release(sound);
+    if (client) IAudioClient_Release(client);
+    if (mic) IMMDevice_Release(mic);
+}
+
+static DWORD WINAPI mic_thread(void *arg) {
+    (void)arg;
+    CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+    IMMDeviceEnumerator *devices = NULL;
+    HRESULT hr = CoCreateInstance(&MAKE_DEVICES, NULL, CLSCTX_ALL, &IS_DEVICES, (void **)&devices);
+    HANDLE filled = CreateEventW(NULL, FALSE, FALSE, NULL), wake[2] = { g_quit, g_mic_on };
+    while (WaitForMultipleObjects(2, wake, FALSE, INFINITE) != WAIT_OBJECT_0) {
+        if (SUCCEEDED(hr)) listen(devices, filled); else hear_lost(CTL_MIC_NONE);
+    }
+    if (devices) IMMDeviceEnumerator_Release(devices);
+    CloseHandle(filled);
+    CoUninitialize();
+    return 0;
+}
+
 // ---- The thread that listens to the keyboard ----
+
+// Right Ctrl is the key to talk with. It never reaches other programs while it is held alone, so that it can't mix with
+// the keys pressed for a command. Together with another key it is an ordinary Ctrl again.
+static bool talk_key(const KBDLLHOOKSTRUCT *k, bool pressed) {
+    static enum { UP, TALKING, ORDINARY } state;
+    if (k->vkCode == VK_RCONTROL) {
+        if (pressed && state == UP) { state = TALKING; hear_talk(CTL_TALK); }
+        else if (!pressed && state == TALKING) { state = UP; hear_talk(CTL_TALK_OVER); }
+        else if (!pressed) { bool swallow = state == UP; state = UP; return swallow; }
+        return state != ORDINARY;
+    }
+    if (pressed && state == TALKING && k->vkCode != VK_ESCAPE) {
+        // The other key has to come after Ctrl, so both are sent again, in that order.
+        state = ORDINARY;
+        hear_talk(CTL_TALK_DROP);
+        INPUT in[2] = { 0 };
+        key(&in[0], VK_RCONTROL, false);
+        in[1] = (INPUT){ .type = INPUT_KEYBOARD, .ki = { .wVk = (WORD)k->vkCode, .wScan = (WORD)k->scanCode, .dwExtraInfo = OURS, .dwFlags = k->flags & LLKHF_EXTENDED ? KEYEVENTF_EXTENDEDKEY : 0 } };
+        return SendInput(2, in, sizeof *in) == 2;
+    }
+    return false;
+}
 
 static LRESULT CALLBACK on_key(int code, WPARAM wp, LPARAM lp) {
     static bool swallow;
     const KBDLLHOOKSTRUCT *k = (const KBDLLHOOKSTRUCT *)lp;
-    if (code != HC_ACTION || k->dwExtraInfo == OURS || k->vkCode != VK_ESCAPE) return CallNextHookEx(NULL, code, wp, lp);
+    if (code != HC_ACTION || k->dwExtraInfo == OURS) return CallNextHookEx(NULL, code, wp, lp);
     bool pressed = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
+    if (talk_key(k, pressed)) return 1;
+    if (k->vkCode != VK_ESCAPE) return CallNextHookEx(NULL, code, wp, lp);
     if (pressed && g_busy) {
-        if (!swallow) { ctl_halt(); tell(CTL_EV_STOP, 0, 0, 0, NULL); }
+        if (!swallow) { ctl_halt(); hear_talk(CTL_TALK_DROP); tell(CTL_EV_STOP, 0, 0, 0, NULL); }
         swallow = true;
         return 1;
     }
@@ -841,15 +956,21 @@ uint32_t ctl_start(void) {
     g_quit = CreateEventW(NULL, TRUE, FALSE, NULL);
     g_work = CreateEventW(NULL, FALSE, FALSE, NULL);
     g_ready = CreateEventW(NULL, TRUE, FALSE, NULL);
+    g_mic_on = CreateEventW(NULL, FALSE, FALSE, NULL);
+    g_mic_off = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (!hear_start()) return 2;
     g_threads[0] = CreateThread(NULL, 0, key_thread, NULL, 0, NULL);
     g_threads[1] = CreateThread(NULL, 0, work_thread, NULL, 0, NULL);
-    if (!g_threads[0] || !g_threads[1]) return 2;
+    g_threads[2] = CreateThread(NULL, 0, mic_thread, NULL, 0, NULL);
+    if (!g_threads[0] || !g_threads[1] || !g_threads[2]) return 2;
     WaitForSingleObject(g_ready, 3000);
     return 0;
 }
 
 void ctl_quit(void) {
     ctl_halt();
+    hear_talk(CTL_TALK_DROP);
     SetEvent(g_quit);
-    WaitForMultipleObjects(2, g_threads, TRUE, 2000);
+    WaitForMultipleObjects(3, g_threads, TRUE, 2000);
+    hear_quit();
 }

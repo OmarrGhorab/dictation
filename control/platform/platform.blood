@@ -13,6 +13,11 @@ pub extern service Computer {
     fn window(handle: u64, action: u32) = "ctl_window"
     fn screen(mut w: i32, mut h: i32) = "ctl_screen"
     fn program(mut out: [u8]) -> u64 = "ctl_program"
+    fn listen(model: [u8], vad: [u8]) = "ctl_listen"
+    fn talk(on: u32) = "ctl_talk"
+    fn heard(mut out: [u8]) -> u64 = "ctl_heard"
+    fn levels(mut out: [f32]) = "ctl_levels"
+    fn sound(path: [u8]) -> u32 = "ctl_sound"
 }
 
 /// Something the computer can be asked to do, numbered as in `control.h`.
@@ -46,7 +51,23 @@ pub enum Event {
     Reopened
     /// The list of installed programs is there.
     Apps
+    /// The speech model is loaded, or can't be.
+    Ear { ready: bool }
+    /// The key to talk with is held.
+    Talking
+    /// It was let go. The last words are still to come.
+    LetGo
+    /// It was used for something else, so nothing was said.
+    Dropped
+    /// What was heard since the key went down, so far or in full.
+    Heard { text: str, last: bool }
+    /// There is no sound to listen to.
+    NoSound { why: control.platform.Silence }
 }
+
+/// Why there is no sound, numbered as in `control.h`.
+@derive(Copy, Eq, Show)
+pub enum Silence { NoMicrophone, Blocked, Unsupported }
 
 /// What the window's own buttons do, numbered as in `control.h`.
 @derive(Copy, Eq, Show)
@@ -75,6 +96,14 @@ pub fn next_event() -> Option<control.platform.Event> needs { control.platform.C
         2u32 => .Some(.Halted)
         3u32 => .Some(.Reopened)
         4u32 => .Some(.Apps)
+        5u32 => .Some(.Ear { ready: a == 1i32 })
+        6u32 => .Some(match a { 1i32 => .Talking, 0i32 => .LetGo, _ => .Dropped })
+        7u32 => {
+            let buf = Vec.filled<u8>(8192u64, 0u8)
+            let size = control.platform.Computer.heard(mut buf)
+            .Some(.Heard { text: control.platform.read_text(size, buf), last: a == 1i32 })
+        }
+        8u32 => .Some(.NoSound { why: match a { 1i32 => .Blocked, 2i32 => .Unsupported, _ => .NoMicrophone } })
         _ => .None
     }
 }

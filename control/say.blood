@@ -1,4 +1,5 @@
-/// Carries out commands without a window: `control --do "open youtube" "until: YouTube" "scroll down"`. Tests use it.
+/// Carries out commands without a window: `control --do "open youtube" "until: YouTube" "scroll down"`. `"hear: a.wav"`
+/// listens to a recording as if somebody spoke it with the key held. Tests use it.
 namespace control
 
 /// Waits until the title of the window in front has these words, for up to 20 seconds.
@@ -16,6 +17,40 @@ fn print(line: str) needs { std.sys.Stdio } {
     if gone is .Err(_) { std.sys.Stdio.eprintln("I can't write") }
 }
 
+/// What is in the list after `before`, and how many of those didn't work.
+fn report(s: control.state.State, before: u32, one: str) -> u64 needs { std.sys.Stdio } {
+    let bad = 0u64
+    for e in s.list {
+        if e.number <= before { continue }
+        if e.stage != .Done { bad += 1u64 }
+        control.print("${if e.stage == .Done { "done" } else { "FAIL" }} | $one | ${control.state.wish(e.goal)} | ${e.note} | ${e.ms} ms")
+    }
+    bad
+}
+
+/// Plays a recording into the ear. Prints when each command was understood, counted from the moment the key was let go.
+fn hear(mut s: control.state.State, from: u64, path: str) -> u64 needs { std.sys.Clock, std.sys.Stdio, control.platform.Computer } {
+    let long = control.platform.Computer.sound(std.bytes.of_str(path)).to_u64()
+    if long == 0u64 { control.print("FAIL | hear: $path | I can’t read it"); return 1u64 }
+    let before = s.last_number
+    let seen = before
+    let began = std.sys.Clock.now()
+    let up = false
+    let told = ""
+    control.platform.Computer.talk(1u32)
+    while !up || s.busy() || s.hearing() {
+        s.ms = (std.sys.Clock.now() - from) / 1000000u64
+        let at = (std.sys.Clock.now() - began) / 1000000u64
+        if !up && at >= long { up = true; control.platform.Computer.talk(0u32) }
+        let _ = control.work(mut s)
+        if s.heard != told && !s.heard.is_empty() { told = s.heard.clone(); control.print("     | ${at.to_i64() - long.to_i64()} ms | $told") }
+        for e in s.list { if e.number > seen { seen = e.number; control.print("     | ${at.to_i64() - long.to_i64()} ms | understood: ${control.state.wish(e.goal)}") } }
+        std.time.sleep(std.time.millis(5))
+    }
+    if s.last_number == before { control.print("FAIL | hear: $path | nothing understood") ; return 1u64 }
+    control.report(s, before, "hear: $path")
+}
+
 /// 0 when everything that was asked for was done.
 fn say(words: [str]) -> u8 needs { std.sys.Host, control.platform.Computer } {
     let started = control.platform.Computer.start()
@@ -25,6 +60,13 @@ fn say(words: [str]) -> u8 needs { std.sys.Host, control.platform.Computer } {
     s.book = control.words.book([])
     let from = std.sys.Clock.now()
     // The list of programs is there after a moment. Only Windows has one.
+    let speaks = false
+    for one in words { if one.starts_with("hear: ") { speaks = true } }
+    if speaks {
+        control.listen()
+        while s.ear == .Loading { let _ = control.work(mut s); std.time.sleep(std.time.millis(10)) }
+        if s.ear == .Missing { control.print("The speech model isn’t there"); return 2u8 }
+    }
     while !s.ready && std.sys.Clock.now() - from < 3000000000u64 { let _ = control.work(mut s); std.time.sleep(std.time.millis(10)) }
     let bad = 0u64
     for one in words {
@@ -34,6 +76,7 @@ fn say(words: [str]) -> u8 needs { std.sys.Host, control.platform.Computer } {
             control.print("${if there { "seen" } else { "FAIL" }} | $one | in front: ${control.platform.front().title}")
             continue
         }
+        if one.starts_with("hear: ") { bad += control.hear(mut s, from, one[6u64..one.len()].clone()); continue }
         let before = s.last_number
         s.ask(one)
         while s.busy() {
@@ -41,11 +84,7 @@ fn say(words: [str]) -> u8 needs { std.sys.Host, control.platform.Computer } {
             let _ = control.work(mut s)
             std.time.sleep(std.time.millis(5))
         }
-        for e in s.list {
-            if e.number <= before { continue }
-            if e.stage != .Done { bad += 1u64 }
-            control.print("${if e.stage == .Done { "done" } else { "FAIL" }} | $one | ${control.state.wish(e.goal)} | ${e.note} | ${e.ms} ms")
-        }
+        bad += control.report(s, before, one)
     }
     if bad == 0u64 { 0u8 } else { 1u8 }
 }

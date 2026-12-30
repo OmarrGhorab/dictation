@@ -24,9 +24,22 @@ pub struct Task {
     pub b: str = ""
 }
 
+/// What the ear is doing.
+@derive(Copy, Eq, Show)
+pub enum Ear { Loading, Missing, Resting, Listening, Finishing }
+
+/// Something to tell about listening. It goes away by itself.
+@derive(Copy, Eq, Show)
+pub enum Notice { None, NothingHeard, TooShort, NoMicrophone, Blocked, Unsupported }
+
+/// How long a notice stays, and how long a key has to be held to count.
+const NOTICE_MS: u64 = 5000u64
+const TAP_MS: u64 = 250u64
+
 @derive(Eq, Show)
 pub enum Msg {
     None
+    Bar { act: dictation.kit.BarAct }
     Draft { text: str }
     Enter
     Try { ix: u64 }
@@ -59,6 +72,15 @@ pub struct State {
     /// Esc, or a spoken "stop": the computer has to let go of what it does.
     pub halt: bool = false
     pub moved: Option<control.platform.Move> = .None
+    pub ear: control.state.Ear = .Loading
+    pub notice: control.state.Notice = .None
+    notice_at: u64 = 0u64
+    /// The words since the key went down, and when that was.
+    pub heard: str = ""
+    pub talk_from: u64 = 0u64
+    /// What was carried out while the key was still held.
+    early: Vec<control.words.Goal> = []
+    pub levels: [f32; 14] = [0.0; 14]
 }
 
 /// What there is to try, shown until the first command.
@@ -82,6 +104,44 @@ pub fn State.ask(mut s: control.state.State, text: str) {
     for step in read.steps { s.take(step.goal.clone()) }
     if !read.lost.is_empty() { s.add(.Refused { words: read.lost }, .Failed, "I don’t know that one yet") }
 }
+
+/// Takes in what was heard while the key is held, or all of it when the key was let go. While somebody still talks,
+/// only a command that no further word can change is carried out, and nothing is ever taken back.
+fn State.listen(mut s: control.state.State, text: str, last: bool) {
+    s.heard = text.clone()
+    let read = s.book.read(text, last)
+    let done = 0u64
+    let from = 0u64
+    for i in 0..read.steps.len() { if done < s.early.len() && read.steps[i].goal == s.early[done] { done += 1u64; from = i + 1u64 } }
+    // The words of a command that was carried out may have changed since. What stands in its place isn't a new one.
+    if done < s.early.len() { from = std.num.max(from, s.early.len()) }
+    for i in from..read.steps.len() {
+        if !last { s.early.push(read.steps[i].goal.clone()) }
+        s.take(read.steps[i].goal.clone())
+    }
+    if !last { return }
+    if text.trim().is_empty() { s.tell(if s.ms - s.talk_from < control.state.TAP_MS { .TooShort } else { .NothingHeard }) }
+    else if !read.lost.is_empty() && s.early.is_empty() { s.add(.Refused { words: read.lost }, .Failed, "I don’t know that one yet") }
+    s.rest()
+}
+
+fn State.tell(mut s: control.state.State, notice: control.state.Notice) { s.notice = notice; s.notice_at = s.ms }
+
+fn State.rest(mut s: control.state.State) {
+    if s.ear == .Listening || s.ear == .Finishing { s.ear = .Resting }
+    s.heard = ""
+    s.early = []
+}
+
+/// Lets an old notice go. True when it did.
+pub fn State.tidy(mut s: control.state.State) -> bool {
+    if s.notice == .None || s.ms - s.notice_at < control.state.NOTICE_MS { return false }
+    s.notice = .None
+    true
+}
+
+/// Whether sound is being taken in or turned into words.
+pub fn State.hearing(s: control.state.State) -> bool { s.ear == .Listening || s.ear == .Finishing }
 
 fn State.take(mut s: control.state.State, move goal: control.words.Goal) {
     match goal {
@@ -246,7 +306,13 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
             // What comes next may rest on this one.
             if answer != .Done { for i in 0..s.list.len() { if s.list[i].stage == .Waiting { s.list[i].stage = .Failed; s.list[i].note = "Skipped, because the one before didn’t work" } } }
         }
-        .Halted => s.stop("Stopped with Esc")
+        .Halted => { s.stop("Stopped with Esc"); s.rest() }
+        .Ear { ready } => s.ear = if ready { .Resting } else { .Missing }
+        .Talking => { s.rest(); s.notice = .None; s.levels = [0.0; 14]; s.talk_from = s.ms; if s.ear == .Resting { s.ear = .Listening } }
+        .LetGo => if s.ear == .Listening { s.ear = .Finishing }
+        .Dropped => s.rest()
+        .Heard { text, last } => if s.hearing() { s.listen(text, last) }
+        .NoSound { why } => { s.rest(); s.tell(match why { .NoMicrophone => .NoMicrophone, .Blocked => .Blocked, .Unsupported => .Unsupported }) }
         .Reopened => s.moved = .Some(.Front)
         .Apps => s.ready = true
     }
@@ -310,6 +376,10 @@ pub fn on(mut s: control.state.State, move msg: control.state.Msg, mut _c: ui.Cm
         .Draft { text } => s.draft = text
         .Enter => { let text = s.draft.trim().clone(); s.draft = ""; if !text.is_empty() { s.ask(text) } }
         .Try { ix } => if ix < control.state.TRIES.len() { s.ask(control.state.TRIES[ix]) }
+        .Bar { act } => match act {
+            .CheckMicrophone => { s.notice = .None; s.take(.App { name: "Microphone settings", run: "ms-settings:privacy-microphone" }) }
+            _ => {}
+        }
         .Minimize => s.moved = .Some(.Minimize)
         .Maximize => s.moved = .Some(.Maximize)
         .Drag => s.moved = .Some(.Drag)

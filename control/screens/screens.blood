@@ -11,19 +11,39 @@ pub fn main_window(mut v: ui.View<control.state.Msg>, s: control.state.State) {
         v.col("page", ui.Box { w: .Fill, h: .Fill, gap: 0.0, pad: ui.Insets { left: 24.0, right: 24.0, top: 60.0, bottom: 24.0 } }) { mut v =>
             dictation.kit.text(mut v, t, "title", "What shall I do?", .Display { size: 44.0 }, .On { room })
             v.spacer("a", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 18.0 })
-            dictation.kit.big_field(mut v, t, "ask", "Type a command", s.draft, control.screens.W - 48.0, 60.0, { move text => .Draft { text } }, .Enter)
-            v.spacer("b", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 12.0 })
-            v.row("stop", ui.Box { w: .Hug, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
-                dictation.kit.keycap(mut v, t, "key", "Esc")
-                dictation.kit.text(mut v, t, "text", "stops everything", .Body, .SoftOn { room })
-            }
-            v.spacer("c", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 18.0 })
-            dictation.kit.sheet(mut v, t, "sheet", control.screens.W - 48.0, control.screens.H - 60.0 - 24.0 - 175.0, ui.Insets { left: 20.0, right: 20.0, top: 18.0 }) { mut v =>
+            dictation.kit.big_field(mut v, t, "ask", if s.hearing() { "Listening" } else { "Type a command" }, if s.hearing() { s.heard.clone() } else { s.draft.clone() }, control.screens.W - 48.0, 60.0, { move text => .Draft { text } }, .Enter)
+            v.spacer("b", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 8.0 })
+            v.row("talk", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 44.0 }, gap: 8.0, align: .Center }) { mut v => control.screens.talk(mut v, t, room, s) }
+            v.spacer("c", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 8.0 })
+            dictation.kit.sheet(mut v, t, "sheet", control.screens.W - 48.0, control.screens.H - 60.0 - 24.0 - 178.0, ui.Insets { left: 20.0, right: 20.0, top: 18.0 }) { mut v =>
                 if s.list.is_empty() { control.screens.tries(mut v, t) } else { control.screens.list(mut v, t, s) }
             }
         }
         dictation.kit.title_bar(mut v, t, room, "Voice control", true, .Drag, .Minimize, .Maximize, .Close)
     }
+}
+
+/// How to talk, or what is heard at the moment.
+fn talk(mut v: ui.View<control.state.Msg>, t: dictation.kit.Theme, room: dictation.kit.Room, s: control.state.State) {
+    let shown: Option<dictation.kit.BarState> = match s.ear {
+        .Listening => .Some(.Held)
+        .Finishing => .Some(.Finishing)
+        _ => match s.notice { .NothingHeard | .Blocked => .Some(.NothingHeard), .NoMicrophone => .Some(.MicMissing), _ => .None }
+    }
+    if shown is .Some(state) {
+        dictation.kit.bar(mut v, "bar", dictation.kit.BarInfo { state, levels: s.levels, seconds: (s.ms - s.talk_from) / 1000u64, language: "EN" }) { act => .Bar { act } }
+        return
+    }
+    if s.notice == .Unsupported { dictation.kit.text(mut v, t, "note", "I can only listen on Windows for now", .Body, .SoftOn { room }); return }
+    if s.ear == .Loading { dictation.kit.text(mut v, t, "note", "Getting ready to listen", .Body, .SoftOn { room }) }
+    else if s.ear == .Missing { dictation.kit.text(mut v, t, "note", "The speech files are missing", .Body, .SoftOn { room }) }
+    else {
+        dictation.kit.keycap(mut v, t, "talk", "Right Ctrl")
+        dictation.kit.text(mut v, t, "hold", if s.notice == .TooShort { "hold it while you talk" } else { "hold and talk" }, .Body, .SoftOn { room })
+    }
+    v.spacer("gap", ui.Sizing.Fixed { pt: 8.0 }, ui.Sizing.Fixed { pt: 1.0 })
+    dictation.kit.keycap(mut v, t, "key", "Esc")
+    dictation.kit.text(mut v, t, "text", "stops everything", .Body, .SoftOn { room })
 }
 
 fn tries(mut v: ui.View<control.state.Msg>, t: dictation.kit.Theme) {
