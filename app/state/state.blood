@@ -121,6 +121,10 @@ pub enum Msg {
     AskDraft { text: str }
     Ask
     AskThis { ix: u64 }
+    /// Asks for something in the list once more.
+    AskAgain { ix: u64 }
+    /// Opens or closes the panel that says how voice control works.
+    HowItWorks { on: bool }
     // Dictionary
     NameDraft { text: str }
     NameAdd
@@ -278,6 +282,7 @@ pub struct State {
     pub controls: bool = false
     pub control: control.state.State = control.state.State {}
     pub pointer: dictation.state.Pointer = dictation.state.Pointer {}
+    pub live: dictation.state.Live = dictation.state.Live {}
     /// The words being said are for voice control, and how long they have stood still.
     pub commanding: bool = false
     /// The microphone waits for somebody to speak, without a key.
@@ -296,6 +301,8 @@ pub struct State {
     pub ask: str = ""
     /// The models in the ChatGPT account are shown, to choose one.
     pub choosing_model: bool = false
+    /// The panel that says how voice control works is open.
+    pub how_it_works: bool = false
     /// Fetching its language model: what happens now, and how much is here.
     pub mind: dictation.state.Get = .Idle
     pub has_mind: bool = false
@@ -393,6 +400,7 @@ pub fn State.bar(s: dictation.state.State) -> Option<dictation.kit.BarState> {
         .Finishing => .Some(.Finishing)
         .Resting => {
             if s.control.asking() { return .Some(.Asking) }
+            if s.live.answer is .Some(_) { return .Some(.Answer) }
             if s.control.busy() { return .Some(.Working) }
             if s.notice != .Resting { return .Some(s.notice) }
             if s.hidden { return .None }
@@ -415,7 +423,10 @@ pub fn State.bar_info(s: dictation.state.State, state: dictation.kit.BarState) -
         keys: s.spoken(.Hold)
         press: s.settings.press
         always: s.ear || s.by_ear
-        command: s.commanding || (s.phase == .Resting && (s.for_control() || s.ear))
+        command: s.shows_face()
+        look: s.look(state)
+        does: s.live.says.clone()
+        answer: s.live.last_answer.clone()
         modes: s.can_command() && s.step == .Done
         note: dictation.words.beginning(match state { .Asking => s.control.question(), .Working => s.control.doing(), _ => s.news.clone() }, 72u64)
         target: if s.away { dictation.words.beginning(s.app, 18u64) } else { "" }

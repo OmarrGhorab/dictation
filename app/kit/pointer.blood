@@ -5,10 +5,6 @@ namespace dictation.kit
 @derive(Copy, Eq, Show)
 pub enum PointerState { Thinking, OnItsWay, Pressing, Typing }
 
-/// How large the pointer's window is. The arrow's tip is always in its middle, so that the label fits on any side of it.
-pub const POINTER_W: f32 = 640.0
-pub const POINTER_H: f32 = 170.0
-
 /// How far the label is from the tip, and how tall it is.
 const LABEL_X: f32 = 22.0
 const LABEL_Y: f32 = 25.0
@@ -18,31 +14,43 @@ const LABEL_H: f32 = 30.0
 const ARROW: [(f32, f32); 4] = [(0.0, 0.0), (8.3, 26.0), (13.0, 15.1), (24.2, 10.9)]
 const ARROW_PAD: f32 = 30.0
 
-fn arrow_corner(i: u64, k: f32, down: f32) -> ui.canvas.Pt {
+fn arrow_corner(i: u64, k: f32, tip: ui.canvas.Pt, down: f32) -> ui.canvas.Pt {
     let (x, y) = dictation.kit.ARROW[i % 4u64]
-    ui.canvas.Pt.new(dictation.kit.ARROW_PAD + x * k, dictation.kit.ARROW_PAD + y * k + down)
+    ui.canvas.Pt.new(tip.x + x * k, tip.y + y * k + down)
 }
 
-/// The arrow in one color, `thick` around its edge and `down` from its place.
-fn arrow_layer(mut c: ui.canvas.Ctx, ink: ui.Color, k: f32, thick: f32, down: f32) {
+/// The arrow in one color with its tip at `tip`, `thick` around its edge and `down` from its place.
+fn arrow_layer(mut c: ui.canvas.Ctx, ink: ui.Color, k: f32, tip: ui.canvas.Pt, thick: f32, down: f32) {
     let pen = ui.canvas.StrokeStyle { width: thick, ink, caps: ui.CAP_ROUND }
-    for i in 0..4u64 { c.line(dictation.kit.arrow_corner(i, k, down), dictation.kit.arrow_corner(i + 1u64, k, down), pen) }
-    for i in 1..3u64 { c.tri(dictation.kit.arrow_corner(0u64, k, down), dictation.kit.arrow_corner(i, k, down), dictation.kit.arrow_corner(i + 1u64, k, down), ink, ink, ink, 0u32) }
+    for i in 0..4u64 { c.line(dictation.kit.arrow_corner(i, k, tip, down), dictation.kit.arrow_corner(i + 1u64, k, tip, down), pen) }
+    for i in 1..3u64 { c.tri(dictation.kit.arrow_corner(0u64, k, tip, down), dictation.kit.arrow_corner(i, k, tip, down), dictation.kit.arrow_corner(i + 1u64, k, tip, down), ink, ink, ink, 0u32) }
 }
 
-/// The arrow, `k` times its size. `ring` is how far the ring that a press sends out has come, from 0 to 1.
-priv fn arrow<Msg>(mut v: ui.View<Msg>, k: f32, ring: f32) {
+/// The arrow, `k` times its size and with its tip at `tip`. `ring` is how far the ring that a press sends out has come, from 0 to 1.
+priv fn arrow<Msg>(mut v: ui.View<Msg>, k: f32, tip: ui.canvas.Pt, ring: f32) {
     let side = 2.0 * dictation.kit.ARROW_PAD
     let size = ui.Size.new(side, side)
     if ring > 0.0 && ring < 1.0 {
         v.canvas_static("ring", size) { mut c =>
             let pen = ui.canvas.StrokeStyle { width: 3.0, ink: dictation.kit.cobalt().with_alpha(0.75 * (1.0 - ring)), caps: ui.CAP_ROUND }
-            c.arc(ui.canvas.Pt.new(dictation.kit.ARROW_PAD, dictation.kit.ARROW_PAD), 6.0 + 20.0 * ring, 0.0, motion.TAU, pen)
+            c.arc(tip, 6.0 + 20.0 * ring, 0.0, motion.TAU, pen)
         }
     }
-    v.canvas_static("shade", size) { mut c => dictation.kit.arrow_layer(mut c, dictation.kit.ink().with_alpha(0.14), k, 7.0, 2.0) }
-    v.canvas_static("edge", size) { mut c => dictation.kit.arrow_layer(mut c, dictation.kit.white(), k, 5.5, 0.0) }
-    v.canvas_static("arrow", size) { mut c => dictation.kit.arrow_layer(mut c, dictation.kit.cobalt(), k, 1.0, 0.0) }
+    v.canvas_static("shade", size) { mut c => dictation.kit.arrow_layer(mut c, dictation.kit.ink().with_alpha(0.14), k, tip, 7.0, 2.0) }
+    v.canvas_static("edge", size) { mut c => dictation.kit.arrow_layer(mut c, dictation.kit.white(), k, tip, 5.5, 0.0) }
+    v.canvas_static("arrow", size) { mut c => dictation.kit.arrow_layer(mut c, dictation.kit.cobalt(), k, tip, 1.0, 0.0) }
+}
+
+/// Three dots that light up one after the other.
+/// Figma: Working pointer
+fn thinking_dots<Msg>(mut v: ui.View<Msg>, color: ui.Color, beat: f32) {
+    v.row("dots", ui.Box { w: .Hug, h: .Hug, gap: 4.0, align: .Center }) { mut v =>
+        for i in 0..3u64 {
+            let part = 0.5 + 0.5 * std.f32.sin((beat - i.to_f32() * 0.16) * motion.TAU)
+            let dot = v.style(ui.Style { radius: 2.5, bg: .Some(color.with_alpha(0.35 + 0.65 * part)) })
+            v.stack_ix(i, ui.Box { style: dot, w: dictation.kit.pt(5.0), h: dictation.kit.pt(5.0) }) { mut _v => () }
+        }
+    }
 }
 
 /// What the arrow does, beside it: `words`, or three dots while there is nothing to say yet.
@@ -53,11 +61,7 @@ priv fn pointer_label<Msg>(mut v: ui.View<Msg>, state: dictation.kit.PointerStat
     })
     v.row("label", ui.Box { style: skin, w: .Hug, h: dictation.kit.pt(dictation.kit.LABEL_H), gap: 4.0, align: .Center }) { mut v =>
         if state == .Thinking || words.is_empty() {
-            for i in 0..3u64 {
-                let part = 0.5 + 0.5 * std.f32.sin((beat - i.to_f32() * 0.16) * motion.TAU)
-                let dot = v.style(ui.Style { radius: 2.5, bg: .Some(dictation.kit.white().with_alpha(0.35 + 0.65 * part)) })
-                v.stack_ix(i, ui.Box { style: dot, w: dictation.kit.pt(5.0), h: dictation.kit.pt(5.0) }) { mut _v => () }
-            }
+            dictation.kit.thinking_dots(mut v, dictation.kit.white(), beat)
             return
         }
         dictation.kit.caption(mut v, "words", words, .Label, dictation.kit.white())
@@ -68,21 +72,21 @@ priv fn pointer_label<Msg>(mut v: ui.View<Msg>, state: dictation.kit.PointerStat
     }
 }
 
-/// The pointer in its window. `left` and `above` say on which side of the tip there is room for the label, `beat` goes from 0
-/// to 1 again and again while it thinks, and once while it presses. `there` is false in its first moment and its last.
+/// The pointer with its tip at `x`, `y`. `left` and `above` say on which side of the tip there is room for the label, `beat` goes
+/// from 0 to 1 again and again while it thinks, and once while it presses. `there` is false in its first moment and its last.
 /// Figma: Working pointer
-pub fn working_pointer<Msg>(mut v: ui.View<Msg>, state: dictation.kit.PointerState, words: str, left: bool, above: bool, beat: f32, there: bool) {
+pub fn working_pointer<Msg>(mut v: ui.View<Msg>, state: dictation.kit.PointerState, words: str, x: f32, y: f32, left: bool, above: bool, beat: f32, there: bool) {
     let seen = v.spring("seen", if there { 1.0 } else { 0.0 }, motion.SNAP)
-    let k = v.spring("press", if state == .Pressing && beat < 0.5 { 0.86 } else { 1.0 }, motion.SNAP)
-    let fade = v.style(ui.Style { opacity: seen, group_opacity: true })
-    let tip_x = dictation.kit.POINTER_W / 2.0
-    let tip_y = dictation.kit.POINTER_H / 2.0
-    let y = if above { tip_y - dictation.kit.LABEL_H - 8.0 } else { tip_y + dictation.kit.LABEL_Y }
-    v.stack("pointer", ui.Box { style: fade, w: .Fill, h: .Fill }) { mut v =>
-        v.stack("place", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: tip_x - dictation.kit.ARROW_PAD, top: tip_y - dictation.kit.ARROW_PAD } }) { mut v =>
-            v.stack("in", ui.Box { w: .Hug, h: .Hug }) { mut v => dictation.kit.arrow(mut v, k, if state == .Pressing { beat } else { 0.0 }) }
-        }
-        let side = if left { ui.Box { w: dictation.kit.pt(tip_x - 6.0), h: .Hug, justify: .End, pad: ui.Insets { top: y } } } else { ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: tip_x + dictation.kit.LABEL_X, top: y } } }
-        v.row("side", side) { mut v => dictation.kit.pointer_label(mut v, state, words, beat) }
+    let k = v.spring("press", if state == .Pressing && beat < 0.5 { 0.82 } else { 1.0 }, motion.SNAP)
+    if seen <= 0.01 { return }
+    let fade = v.style(ui.Style { opacity: std.num.min(seen, 1.0) })
+    let pad = dictation.kit.ARROW_PAD
+    // It can be at the very edge of the screen, where there is less room than the arrow wants around it.
+    v.col("pointer", ui.Box { style: fade, w: .Fill, h: .Fill, pad: ui.Insets { left: std.num.max(x - pad, 0.0), top: std.num.max(y - pad, 0.0) } }) { mut v =>
+        v.stack("in", ui.Box { w: .Hug, h: .Hug }) { mut v => dictation.kit.arrow(mut v, k, ui.canvas.Pt.new(std.num.min(x, pad), std.num.min(y, pad)), if state == .Pressing { beat } else { 0.0 }) }
     }
+    let label = v.style(ui.Style { opacity: std.num.min(seen, 1.0) })
+    let top = std.num.max(if above { y - dictation.kit.LABEL_H - 8.0 } else { y + dictation.kit.LABEL_Y }, 0.0)
+    let side = if left { ui.Box { style: label, w: dictation.kit.pt(std.num.max(x - 6.0, 1.0)), h: .Hug, justify: .End, pad: ui.Insets { top } } } else { ui.Box { style: label, w: .Fill, h: .Hug, pad: ui.Insets { left: x + dictation.kit.LABEL_X, top } } }
+    v.row("side", side) { mut v => dictation.kit.pointer_label(mut v, state, words, beat) }
 }

@@ -1,0 +1,161 @@
+/// Small pictures of what a request does, for the idea cards on a large window. Each one plays a little when its card is
+/// pointed at. They are made of plain shapes, so they stay sharp at any size and follow the theme.
+namespace dictation.kit
+
+@derive(Copy, Eq, Show)
+pub enum Sketch { Video, List, Folder, Wallpaper, Volume, Tabs }
+
+/// How large the window in a picture is. The picture cuts off what is below its edge.
+const SKETCH_W: f32 = 236.0
+const SKETCH_H: f32 = 150.0
+
+/// One shape of a picture, `x` and `y` from the corner of what it is in.
+/// Figma: Idea
+fn shape<Msg>(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, r: f32, fill: ui.Color) {
+    if w <= 0.2 || h <= 0.2 { return }
+    let skin = v.style(ui.Style { radius: std.num.min(r, std.num.min(w, h) / 2.0), bg: .Some(fill) })
+    v.col(key, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: x, top: y } }) { mut v => v.stack("is", ui.Box { style: skin, w: dictation.kit.pt(w), h: dictation.kit.pt(h) }) { mut _v => () } }
+}
+
+/// The same with a color that turns into another one from top to bottom.
+/// Figma: Idea
+fn wash<Msg>(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, r: f32, from: ui.Color, to: ui.Color) {
+    let skin = v.style(ui.Style { radius: r, bg: .Some(from), gradient: .Some(ui.Gradient { from, to, vertical: true, rim_alpha: 0.0 }) })
+    v.col(key, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: x, top: y } }) { mut v => v.stack("is", ui.Box { style: skin, w: dictation.kit.pt(w), h: dictation.kit.pt(h) }) { mut _v => () } }
+}
+
+/// An icon at a place in a picture.
+/// Figma: Idea
+fn sign<Msg>(mut v: ui.View<Msg>, key: str, icon: dictation.kit.Icon, x: f32, y: f32, size: f32, tint: ui.Color) {
+    v.col(key, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: x, top: y } }) { mut v => dictation.kit.icon(mut v, "is", icon, tint, size) }
+}
+
+fn between(a: f32, b: f32, part: f32) -> f32 { a + (b - a) * part }
+
+/// A picture, `w` by `h`. `on`: from 0, at rest, to 1, when it has played.
+/// Figma: Idea
+fn sketch<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, which: dictation.kit.Sketch, w: f32, h: f32, on: f32) {
+    let back = v.style(ui.Style { radius: 10.0, bg: .Some(t.pick(0xdfe7ffu32, 0x263463u32)), gradient: .Some(ui.Gradient { from: t.pick(0xe6ecffu32, 0x2a3a70u32), to: t.pick(0xcddaffu32, 0x1f2b55u32), vertical: true, rim_alpha: 0.0 }), clip_children: true })
+    let k = std.num.max(std.num.min(std.num.min(w / 300.0, h / 134.0), 1.45), 0.6)
+    let (ww, wh) = (dictation.kit.SKETCH_W * k, dictation.kit.SKETCH_H * k)
+    v.stack(key, ui.Box { style: back, w: dictation.kit.pt(w), h: dictation.kit.pt(h) }) { mut v =>
+        // The window comes up a little when the card is pointed at.
+        v.col("place", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: (w - ww) / 2.0, top: std.num.max(h - wh * 0.86, 12.0) - 6.0 * on } }) { mut v =>
+            let page = v.style(ui.Style { radius: 11.0 * k, bg: .Some(t.pick(0xffffffu32, 0x151a26u32)), shadow_blur: 22.0, shadow_dy: 8.0, shadow_alpha: t.pick_f(0.14, 0.34), clip_children: true })
+            v.stack("window", ui.Box { style: page, w: dictation.kit.pt(ww), h: dictation.kit.pt(wh) }) { mut v =>
+                match which {
+                    .Video => dictation.kit.sketch_video(mut v, t, k, on)
+                    .List => dictation.kit.sketch_list(mut v, t, k, on)
+                    .Folder => dictation.kit.sketch_folder(mut v, t, k, on)
+                    .Wallpaper => dictation.kit.sketch_wallpaper(mut v, t, k, on)
+                    .Volume => dictation.kit.sketch_volume(mut v, t, k, on)
+                    .Tabs => dictation.kit.sketch_tabs(mut v, t, k, on)
+                }
+            }
+        }
+    }
+}
+
+fn Theme.pick_f(t: dictation.kit.Theme, light: f32, dark: f32) -> f32 { match t { .Light => light, .Dark => dark } }
+/// A line of words that nobody has to read.
+fn Theme.line(t: dictation.kit.Theme) -> ui.Color { t.pick(0xdde3eeu32, 0x323b51u32) }
+
+/// A video that begins to play.
+/// Figma: Idea
+fn sketch_video<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, k: f32, on: f32) {
+    dictation.kit.wash(mut v, "film", 10.0 * k, 10.0 * k, 216.0 * k, 92.0 * k, 7.0 * k, ui.Color.from_rgb(0x8fa9ffu32, 1.0), ui.Color.from_rgb(0x3b66f5u32, 1.0))
+    let round = (34.0 + 6.0 * on) * k
+    dictation.kit.shape(mut v, "play", 118.0 * k - round / 2.0, 56.0 * k - round / 2.0, round, round, round, dictation.kit.white())
+    dictation.kit.sign(mut v, "sign", .Play, 118.0 * k - round * 0.23, 56.0 * k - round * 0.25, round * 0.5, dictation.kit.cobalt())
+    dictation.kit.shape(mut v, "track", 18.0 * k, 91.0 * k, 200.0 * k, 4.0 * k, 2.0 * k, dictation.kit.white().with_alpha(0.4))
+    dictation.kit.shape(mut v, "played", 18.0 * k, 91.0 * k, dictation.kit.between(26.0, 148.0, on) * k, 4.0 * k, 2.0 * k, dictation.kit.white())
+    dictation.kit.shape(mut v, "face", 10.0 * k, 111.0 * k, 20.0 * k, 20.0 * k, 10.0 * k, t.line())
+    dictation.kit.shape(mut v, "title", 37.0 * k, 112.0 * k, 128.0 * k, 7.0 * k, 3.5 * k, t.line())
+    dictation.kit.shape(mut v, "under", 37.0 * k, 124.0 * k, 74.0 * k, 6.0 * k, 3.0 * k, t.line())
+}
+
+/// A list that gets one line after the other.
+/// Figma: Idea
+fn sketch_list<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, k: f32, on: f32) {
+    dictation.kit.shape(mut v, "head", 16.0 * k, 17.0 * k, 88.0 * k, 9.0 * k, 4.5 * k, t.pick(0x12151cu32, 0xeef1f6u32))
+    let lines: [f32; 4] = [122.0, 96.0, 138.0, 84.0]
+    for i in 0..4u64 {
+        // Two are written, and the others follow one after the other.
+        let part = if i < 2u64 { 1.0 } else { std.num.max(std.num.min(on * 2.0 - (i - 2u64).to_f32(), 1.0), 0.0) }
+        let y = (42.0 + 24.0 * i.to_f32()) * k
+        let fill = ui.Color.mix_srgb(t.line(), dictation.kit.cobalt(), part)
+        dictation.kit.shape(mut v, "box-$i", 16.0 * k, y, 14.0 * k, 14.0 * k, 4.0 * k, fill)
+        if part > 0.5 { dictation.kit.sign(mut v, "done-$i", .Check, 17.5 * k, y + 1.5 * k, 11.0 * k, dictation.kit.white()) }
+        dictation.kit.shape(mut v, "line-$i", 40.0 * k, y + 3.5 * k, lines[i] * part * k, 7.0 * k, 3.5 * k, t.line())
+    }
+}
+
+/// A folder that opens.
+/// Figma: Idea
+fn sketch_folder<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, k: f32, on: f32) {
+    dictation.kit.shape(mut v, "side", 0.0, 0.0, 58.0 * k, 150.0 * k, 0.0, t.pick(0xf4f6fbu32, 0x1b2130u32))
+    for i in 0..4u64 { dictation.kit.shape(mut v, "place-$i", 12.0 * k, (18.0 + 18.0 * i.to_f32()) * k, (if i == 1u64 { 36.0 } else { 28.0 }) * k, 7.0 * k, 3.5 * k, if i == 1u64 { dictation.kit.cobalt() } else { t.line() }) }
+    let fills: [u32; 6] = [0x3b66f5u32, 0x8fa9ffu32, 0xb9c9ffu32, 0x8fa9ffu32, 0xb9c9ffu32, 0x3b66f5u32]
+    for i in 0..6u64 {
+        let (col, row) = ((i % 3u64).to_f32(), (i / 3u64).to_f32())
+        // They come up one after the other.
+        let part = std.num.max(std.num.min(on * 2.4 - i.to_f32() * 0.26, 1.0), 0.0)
+        let rise = 5.0 * std.f32.sin(part * motion.TAU / 2.0)
+        let (x, y) = ((70.0 + 54.0 * col) * k, (16.0 + 60.0 * row - rise) * k)
+        dictation.kit.shape(mut v, "file-$i", x, y, 44.0 * k, 34.0 * k, 6.0 * k, ui.Color.from_rgb(fills[i], 1.0))
+        dictation.kit.shape(mut v, "name-$i", x, y + 40.0 * k, (if i % 2u64 == 0u64 { 34.0 } else { 40.0 }) * k, 6.0 * k, 3.0 * k, t.line())
+    }
+}
+
+/// Settings with three wallpapers. The next one is chosen.
+/// Figma: Idea
+fn sketch_wallpaper<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, k: f32, on: f32) {
+    let day = ui.Color.from_rgb(0x9db8ffu32, 1.0)
+    let night = ui.Color.from_rgb(0x1b2f86u32, 1.0)
+    let above = ui.Color.mix_srgb(day, night, on)
+    let below = ui.Color.mix_srgb(ui.Color.from_rgb(0xe6edffu32, 1.0), ui.Color.from_rgb(0x6f8dffu32, 1.0), on)
+    dictation.kit.wash(mut v, "sky", 10.0 * k, 10.0 * k, 216.0 * k, 78.0 * k, 7.0 * k, above, below)
+    dictation.kit.shape(mut v, "sun", 160.0 * k, dictation.kit.between(26.0, 20.0, on) * k, 24.0 * k, 24.0 * k, 12.0 * k, dictation.kit.white())
+    for i in 0..3u64 {
+        let x = (10.0 + 74.0 * i.to_f32()) * k
+        let (from, to): (u32, u32) = match i { 0u64 => (0x9db8ffu32, 0xe6edffu32), 1u64 => (0x1b2f86u32, 0x6f8dffu32), _ => (0x12151cu32, 0x3a4252u32) }
+        dictation.kit.wash(mut v, "small-$i", x, 98.0 * k, 68.0 * k, 34.0 * k, 5.0 * k, ui.Color.from_rgb(from, 1.0), ui.Color.from_rgb(to, 1.0))
+    }
+    let mark = 17.0 * k
+    let x = dictation.kit.between(10.0, 84.0, on) * k + 68.0 * k - mark - 4.0 * k
+    dictation.kit.shape(mut v, "mark", x, 102.0 * k, mark, mark, mark, dictation.kit.white())
+    dictation.kit.sign(mut v, "is", .Check, x + 3.0 * k, 105.0 * k, 11.0 * k, dictation.kit.cobalt())
+    let _ = t
+}
+
+/// Sound that gets louder.
+/// Figma: Idea
+fn sketch_volume<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, k: f32, on: f32) {
+    let tall: [f32; 13] = [16.0, 30.0, 46.0, 34.0, 58.0, 72.0, 50.0, 66.0, 44.0, 56.0, 32.0, 22.0, 14.0]
+    let loud = dictation.kit.between(0.5, 1.0, on)
+    for i in 0..13u64 {
+        let h = std.num.max(tall[i] * loud, 7.0) * k
+        dictation.kit.shape(mut v, "bar-$i", (22.0 + 15.2 * i.to_f32()) * k, 52.0 * k - h / 2.0, 7.0 * k, h, 3.5 * k, if i % 3u64 == 2u64 { dictation.kit.sky() } else { dictation.kit.cobalt() })
+    }
+    dictation.kit.sign(mut v, "sign", .Volume, 18.0 * k, 103.0 * k, 19.0 * k, t.live_text())
+    dictation.kit.shape(mut v, "track", 46.0 * k, 110.0 * k, 168.0 * k, 5.0 * k, 2.5 * k, t.line())
+    let to = dictation.kit.between(74.0, 134.0, on) * k
+    dictation.kit.shape(mut v, "is", 46.0 * k, 110.0 * k, to, 5.0 * k, 2.5 * k, dictation.kit.cobalt())
+    dictation.kit.shape(mut v, "knob", 46.0 * k + to - 7.0 * k, 105.5 * k, 14.0 * k, 14.0 * k, 7.0 * k, dictation.kit.cobalt())
+}
+
+/// A browser from which one tab goes.
+/// Figma: Idea
+fn sketch_tabs<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, k: f32, on: f32) {
+    let page = t.pick(0xffffffu32, 0x151a26u32)
+    dictation.kit.shape(mut v, "strip", 0.0, 0.0, 236.0 * k, 34.0 * k, 0.0, t.pick(0xe4eaf7u32, 0x222a3cu32))
+    let gone = 70.0 * (1.0 - on)
+    dictation.kit.shape(mut v, "first", 10.0 * k, 9.0 * k, 64.0 * k, 18.0 * k, 5.0 * k, t.line())
+    dictation.kit.shape(mut v, "second", 80.0 * k, 9.0 * k, gone * k, 18.0 * k, 5.0 * k, dictation.kit.cobalt())
+    if on < 0.4 { dictation.kit.sign(mut v, "x", .X, (80.0 + gone - 16.0) * k, 13.0 * k, 10.0 * k, dictation.kit.white()) }
+    dictation.kit.shape(mut v, "third", (80.0 + gone + 6.0 * (1.0 - on)) * k, 9.0 * k, 64.0 * k, 18.0 * k, 5.0 * k, t.line())
+    dictation.kit.shape(mut v, "page", 0.0, 34.0 * k, 236.0 * k, 116.0 * k, 0.0, page)
+    dictation.kit.shape(mut v, "head", 16.0 * k, 50.0 * k, 104.0 * k, 9.0 * k, 4.5 * k, t.pick(0x12151cu32, 0xeef1f6u32))
+    for i in 0..3u64 { dictation.kit.shape(mut v, "line-$i", 16.0 * k, (70.0 + 15.0 * i.to_f32()) * k, (if i == 2u64 { 86.0 } else { 126.0 }) * k, 7.0 * k, 3.5 * k, t.line()) }
+    dictation.kit.wash(mut v, "picture", 158.0 * k, 50.0 * k, 62.0 * k, 58.0 * k, 6.0 * k, dictation.kit.sky(), dictation.kit.cobalt())
+}
