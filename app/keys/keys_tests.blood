@@ -47,6 +47,7 @@ test "modifiers alone can be a shortcut" {
     assert dictation.keys.warning(.Hold, dictation.keys.chord(meta, 0u32), .Mac) == "Cmd + C still works if you’re quick"
     assert dictation.keys.warning(.Open, dictation.keys.chord(meta, 0u32), .Windows) == "Win won’t open Start any more"
     assert dictation.keys.warning(.Open, dictation.keys.chord(ctrl, 0u32), .Windows) == ""
+    assert dictation.keys.warning(.Open, dictation.keys.chord(ctrl, 0u32), .Mac) == "Twice may open Apple’s own dictation"
     assert dictation.keys.warning(.Hold, dictation.keys.chord(ctrl | alt, 0u32), .Windows) == ""
     assert dictation.keys.warning(.Hold, dictation.keys.chord(0u32, dictation.keys.RIGHT_CTRL), .Windows) == ""
 }

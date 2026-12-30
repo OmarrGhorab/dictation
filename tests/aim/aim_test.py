@@ -236,16 +236,19 @@ def check_moved_on(app, b):
 
 
 def check_address_bar(app, b):
-    """The person is in the same tab, but typing an address. That is where they go on typing."""
-    tab = b.open("input")
-    app.aim()
-    tap(desk.MAIN, "l")
-    app.away()
-    equal(app.insert()[0], "typed", "from the address bar")
-    b.expect(tab, input=WORDS)
-    tap("z")
-    b.expect(tab, input=WORDS)
-    b.close(tab)
+    """The person is in the same tab, but typing an address. That is where they go on typing, from the first key."""
+    for _ in range(3):
+        tab = b.open("input")
+        app.aim()
+        tap(desk.MAIN, "l")
+        app.away()
+        how, took = app.insert()
+        tap("z")
+        print(f"    address bar: {how} in {took:.2f} s")
+        equal(how, "typed", "from the address bar")
+        time.sleep(0.3)
+        b.expect(tab, input=WORDS)
+        b.close(tab)
 
 
 def check_folded(app, b):
@@ -394,6 +397,7 @@ def check_tapped_modifier(app, b):
         app.events.clear()
         tap(name)
         equal(app.event(KEY_DOWN), (LANGUAGE, 0), name)
+        time.sleep(1) # Control twice in a row makes a Mac ask about its own dictation, and that takes the keys
         key(name), time.sleep(0.6), key(name, up=True)
         time.sleep(0.2)
         equal(app.events, [], name + " held longer")

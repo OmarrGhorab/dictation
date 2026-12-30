@@ -408,6 +408,19 @@ static void fix_caret(Aim *a) {
     DROP_REF(IUIAutomationTextRange, was);
 }
 
+// Gives the focus back to the person's box, and waits until it is there. A busy browser takes its time, and the
+// person's next key goes to whatever has the focus by then.
+static void focus_back(Element *box) {
+    ULONGLONG end = GetTickCount64() + 500;
+    BOOL there_now = FALSE;
+    IUIAutomationElement_SetFocus(box);
+    while (!there_now && GetTickCount64() < end) {
+        Element *now = focused();
+        if (now) { IUIAutomation2_CompareElements(g_ui, now, box, &there_now); IUIAutomationElement_Release(now); }
+        if (!there_now) Sleep(8);
+    }
+}
+
 // Goes to the box, writes, and brings the person back to where they were.
 static int visit(Aim *a, const uint8_t *text, size_t len) {
     HWND was = GetForegroundWindow();
@@ -434,7 +447,7 @@ static int visit(Aim *a, const uint8_t *text, size_t len) {
         if (typed) wait_landed(a, text, len);
     }
     if (was_tab) choose(was_tab);
-    if (was_box && (typed || was_tab || moved)) IUIAutomationElement_SetFocus(was_box);
+    if (was_box && (typed || was_tab || moved)) focus_back(was_box);
     if (folded) ShowWindow(a->root, SW_SHOWMINNOACTIVE);
     if (was && was != a->root) bring_front(was);
     keep_keys_back(false);
