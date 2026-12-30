@@ -1,0 +1,110 @@
+namespace uilint
+
+priv fn messages(path: str, source: str) -> Vec<str> {
+    [f.message.clone() for f in check(path, source, ["Button", "Nav item"])]
+}
+
+test "a screen built from components and layout passes" {
+    let source = """
+namespace dictation.screens
+pub fn home<Msg>(mut v: ui.View<Msg>) {
+    v.col("home", ui.Box { pad: ui.Insets.all(28.0) }) { mut v =>
+        dictation.kit.button(mut v, "go", "Start")
+        v.space()
+    }
+}
+"""
+    assert messages("app/screens/home.blood", source).is_empty()
+}
+
+test "a screen cannot draw for itself" {
+    for line in [
+        "v.text(\"t\", \"Hi\", s)", "v.button(\"b\", \"Go\", .Go)", "v.rect(\"r\", b)", "v.field(\"f\", \"l\", x, y, z)",
+        "ui.kit.button(mut v)", "ui.desktop.alert()", "let c = ui.Color.white()", "ui.View.text(mut v, \"t\")",
+        "v.col(\"c\", ui.Box { style: s })", "v.platform_field(\"f\")",
+    ] {
+        let found = messages("app/screens/home.blood", "namespace dictation.screens\nfn f(mut v: ui.View<Msg>) { $line }")
+        assert found.len() == 1
+    }
+}
+
+test "renaming the view does not hide a call" {
+    let typed = "namespace dictation.screens\nfn f(mut canvas: ui.View<Msg>) { canvas.label(\"Hi\") }"
+    let block = "namespace dictation.screens\nfn f(mut v: ui.View<Msg>) { v.vstack(1.0) { mut inner => inner.label(\"Hi\") } }"
+    assert messages("app/screens/a.blood", typed).len() == 1
+    assert messages("app/screens/b.blood", block).len() == 1
+}
+
+test "only the entry file opens windows" {
+    let source = "namespace dictation\npub fn main() -> u8 { provide { ui.WindowHost } { ui.run(a) } }"
+    assert messages("app/main.blood", source).is_empty()
+    assert messages("app/other.blood", source).len() == 2
+}
+
+test "words in comments and text are not code" {
+    let source = "namespace dictation.screens\n// v.text(\"x\")\n/// ui.kit.button\nfn f() -> str { \"ui.kit v.text(\" }"
+    assert messages("app/screens/home.blood", source).is_empty()
+}
+
+test "a component names its design component" {
+    let head = "namespace dictation.kit\n"
+    let body = "pub fn button<Msg>(mut v: ui.View<Msg>) { v.text(\"t\", \"Go\", s) }"
+    assert messages("app/kit/button.blood", "$head/// Figma: Button\n$body").is_empty()
+    assert messages("app/kit/button.blood", "$head$body").len() == 1
+    assert messages("app/kit/button.blood", "$head/// Figma: Carousel\n$body").len() == 1
+    assert messages("app/kit/button.blood", "${head}priv fn part<Msg>(mut v: ui.View<Msg>) {}").is_empty()
+    assert messages("app/kit/button.blood", "${head}pub fn gap() -> f32 { 8.0 }").is_empty()
+}
+
+test "one design name does not cover the next component" {
+    let source = "namespace dictation.kit\n/// Figma: Button\npub fn a(mut v: ui.View<M>) {}\npub fn b(mut v: ui.View<M>) {}"
+    assert messages("app/kit/button.blood", source).len() == 1
+}
+
+test "a component is not a wrapper around a stock control" {
+    let source = "namespace dictation.kit\n/// Figma: Button\npub fn b(mut v: ui.View<M>) { ui.kit.button(mut v) }"
+    assert messages("app/kit/button.blood", source).len() == 1
+}
+
+test "a screen cannot pose as the component library" {
+    assert messages("app/screens/home.blood", "namespace dictation.kit").len() == 1
+    assert messages("app/kit/button.blood", "namespace dictation.screens").len() == 1
+}
+
+test "system calls stay in app/platform and draw nothing" {
+    let hotkey = "namespace dictation.platform\nextern service Keys { fn on() = \"RegisterHotKey\" }"
+    let dialog = "namespace dictation.platform\nextern service Box { fn show() = \"MessageBoxW\" }"
+    assert messages("app/platform/keys.blood", hotkey).is_empty()
+    assert messages("app/platform/keys.blood", dialog).len() == 1
+    assert messages("app/screens/home.blood", hotkey.replace("platform", "screens")).len() == 1
+}
+
+test "native code cannot draw controls" {
+    assert messages("app/platform/win/tray.c", "void f(void) { TrackPopupMenuEx(m, 0, 0, 0, w, 0); }").len() == 1
+    assert messages("app/platform/win/tray.c", "/* no MessageBox here */ Shell_NotifyIconW(NIM_ADD, &d);").is_empty()
+    assert messages("app/platform/mac/tray.m", "NSAlert *a = [NSAlert new];").len() == 2
+}
+
+test "findings point at the right line" {
+    let found = check("app/screens/a.blood", "namespace dictation.screens\n\nfn f(mut v: ui.View<M>) {\n    v.label(\"Hi\")\n}", [])
+    assert found.len() == 1
+    assert found[0].line == 4
+}
+
+test "the design list skips comments and blank lines" {
+    assert component_names("# Page\nButton\n\n  Nav item  \n") == ["Button", "Nav item"]
+}
+
+test "the whole repo is read from disk" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("design")?
+        std.sys.Fs.make_dir_all("app/screens")?
+        std.sys.Fs.make_dir_all("app/kit")?
+        std.sys.write_text("design/components.txt", "Button\n")?
+        std.sys.write_text("app/screens/home.blood", "namespace dictation.screens\nfn f(mut v: ui.View<M>) { v.label(\"Hi\") }\n")?
+        std.sys.write_text("app/kit/button.blood", "namespace dictation.kit\n")?
+        let found = check_repo()?
+        assert found.len() == 1
+        assert found[0].path == "app/screens/home.blood"
+    }
+}

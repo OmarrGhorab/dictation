@@ -1,0 +1,58 @@
+/// Run from the repo root: `blood run uilint.main`.
+namespace uilint
+
+const ROOT: str = "app"
+/// Built libraries and their headers, which are not ours.
+const VENDOR: str = "app/vendor"
+const COMPONENTS: str = "design/components.txt"
+
+/// The names in `design/components.txt`: one a line, with `#` comments.
+pub fn component_names(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for line in text.lines() {
+        let name = line.trim()
+        if !name.is_empty() && !name.starts_with("#") { out.push(name) }
+    }
+    move out
+}
+
+priv fn files_under(dir: str, mut out: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for entry in std.sys.Fs.list(dir)? {
+        let path = "$dir/${entry.name}"
+        if path == VENDOR { continue }
+        if entry.kind == .Dir {
+            files_under(path, mut out)?
+        } else {
+            out.push(move path)
+        }
+    }
+}
+
+/// Checks every file the app is built from.
+pub fn check_repo() -> Vec<Finding> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let components = component_names(std.sys.Fs.read_text(COMPONENTS)?)
+    let paths: Vec<str> = []
+    files_under(ROOT, mut paths)?
+    paths.sort()
+    let out: Vec<Finding> = []
+    for path in paths {
+        if zone_of(path) == .Other { continue }
+        for f in check(path, std.sys.Fs.read_text(path)?, components) {
+            out.push(Finding { path: f.path.clone(), line: f.line, message: f.message.clone() })
+        }
+    }
+    move out
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let findings = check_repo()?
+    for f in findings {
+        std.sys.Stdio.write_out("${f.path}:${f.line}: ${f.message}\n")?
+    }
+    if findings.is_empty() {
+        std.sys.Stdio.write_out("uilint: every screen uses only the app's own components\n")?
+        return 0
+    }
+    std.sys.Stdio.write_out("uilint: ${findings.len()} problems. See docs/ui-rules.md.\n")?
+    1
+}

@@ -1,0 +1,7 @@
+/// `uilint`: fails when the app draws anything that is not one of its own components.
+Package {
+    name: "uilint"
+    version: "0.1.0"
+    entry: "uilint.main"
+    caps: [.Env, .Fs, .Stdio]
+}

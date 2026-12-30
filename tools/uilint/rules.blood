@@ -1,0 +1,207 @@
+/// The rules. `docs/ui-rules.md` explains them to people.
+namespace uilint
+
+@derive(Eq, Show)
+pub struct Finding {
+    pub path: str
+    pub line: u64
+    pub message: str
+}
+
+/// What a file is allowed to do, decided by where it is.
+@derive(Copy, Eq, Show) pub enum Zone { Kit, Platform, Entry, Screen, Test, Native, Other }
+
+/// The parts of `ui` that arrange things without drawing anything.
+const LAYOUT_NAMES: [str; 14] = [
+    "View", "Box", "Cmds", "Insets", "Id", "key", "Sizing", "GridTrack", "KeyIn", "Mods", "Size",
+    "ListAt", "Align", "Justify",
+]
+
+/// What only `app/main.blood` needs, to open windows.
+const WINDOW_NAMES: [str; 7] = ["WindowHost", "Window", "SurfaceMode", "run", "app", "tokens", "Effect"]
+
+/// `View` calls that arrange, measure or listen without drawing anything.
+const LAYOUT_CALLS: [str; 37] = [
+    "col", "col_at", "col_ix", "col_ctx", "col_ix_ctx", "col_rev",
+    "row", "row_at", "row_ix", "row_ctx", "row_ix_ctx", "row_rev",
+    "stack", "stack_at", "stack_ix", "stack_ctx", "stack_ix_ctx",
+    "vstack", "vstack_box", "hstack", "hstack_box", "zstack", "zstack_box",
+    "scroll", "scroll_ctx", "grid", "grid_ctx", "list", "scope", "space", "spacer",
+    "key", "width", "height", "vp", "rtl", "scope_id",
+]
+
+/// Ready-made or system-drawn controls that not even a component may be built from.
+const STOCK_UI_NAMES: [str; 2] = ["kit", "desktop"]
+const STOCK_UI_CALLS: [str; 4] = ["platform_field", "platform_field_with_hint", "system_symbol", "system_symbol_styled"]
+
+/// The start of names that make Windows, macOS or GTK draw a control, menu or dialog.
+const NATIVE_WIDGETS: [str; 32] = [
+    "MessageBox", "TaskDialog", "CreatePopupMenu", "CreateMenu", "TrackPopupMenu", "AppendMenu", "InsertMenu",
+    "GetOpenFileName", "GetSaveFileName", "ChooseColor", "ChooseFont", "IFileDialog", "IFileOpenDialog",
+    "IFileSaveDialog", "InitCommonControls", "DialogBox", "CreateDialog",
+    "NSAlert", "NSMenu", "NSButton", "NSTextField", "NSTextView", "NSSwitch", "NSPopUpButton", "NSComboBox",
+    "NSSlider", "NSOpenPanel", "NSSavePanel", "NSPopover", "SwiftUI",
+    "gtk_", "Gtk",
+]
+
+priv fn has(names: [str], name: str) -> bool {
+    for n in names { if n == name { return true } }
+    false
+}
+
+/// `path` is relative to the repo root and uses `/`.
+pub fn zone_of(path: str) -> Zone {
+    for ext in [".c", ".h", ".m", ".mm", ".cpp", ".swift", ".rs"] {
+        if path.ends_with(ext) { return .Native }
+    }
+    if !path.ends_with(".blood") || path.ends_with("package.blood") || !path.starts_with("app/") { return .Other }
+    if path.ends_with("_tests.blood") { return .Test }
+    if path.starts_with("app/kit/") { return .Kit }
+    if path.starts_with("app/platform/") { return .Platform }
+    if path == "app/main.blood" { return .Entry }
+    .Screen
+}
+
+/// The names in this file that hold a `ui.View`: typed parameters, and `{ mut v =>` block parameters.
+priv fn view_names(tokens: [Token]) -> Vec<str> {
+    let out: Vec<str> = ["v"]
+    for i in 0..tokens.len() {
+        if tokens[i].kind != .Name { continue }
+        let typed = text_at(tokens, i + 1) == ":" && text_at(tokens, i + 2) == "ui"
+            && text_at(tokens, i + 3) == "." && text_at(tokens, i + 4) == "View"
+        let block = i > 0 && tokens[i - 1].text == "mut"
+            && (text_at(tokens, i + 1) == "," || (text_at(tokens, i + 1) == "=" && text_at(tokens, i + 2) == ">"))
+        if (typed || block) && !out.contains(tokens[i].text) { out.push(tokens[i].text.clone()) }
+    }
+    move out
+}
+
+priv fn text_at(tokens: [Token], i: u64) -> str {
+    if i < tokens.len() { tokens[i].text.clone() } else { "" }
+}
+
+/// Checks one file. `components` holds the names in the design file.
+pub fn check(path: str, source: str, components: [str]) -> Vec<Finding> {
+    let out: Vec<Finding> = []
+    let zone = zone_of(path)
+    if zone == .Other { return move out }
+    let tokens = lex(source)
+    check_native(path, zone, tokens, mut out)
+    if zone == .Native { return move out }
+    check_stock(path, tokens, mut out)
+    if zone == .Test { return move out }
+    check_place(path, zone, tokens, mut out)
+    match zone {
+        .Kit => check_kit(path, tokens, components, mut out)
+        .Screen | .Entry | .Platform => check_screen(path, zone, tokens, mut out)
+        .Test | .Native | .Other => {}
+    }
+    move out
+}
+
+priv fn report(mut out: Vec<Finding>, path: str, line: u64, move message: str) {
+    out.push(Finding { path: path.clone(), line, message: move message })
+}
+
+priv fn check_native(path: str, zone: Zone, tokens: [Token], mut out: Vec<Finding>) {
+    for t in tokens {
+        if t.kind == .Doc { continue }
+        let name = if t.kind == .Text { t.text.replace("\"", "") } else { t.text.clone() }
+        for w in NATIVE_WIDGETS {
+            if name.starts_with(w) {
+                report(mut out, path, t.line, "`${name}` is drawn by the operating system. Build it as a component in app/kit.")
+                break
+            }
+        }
+        if t.kind == .Name && t.text == "extern" && zone != .Platform && zone != .Native {
+            report(mut out, path, t.line, "System calls belong in app/platform.")
+        }
+    }
+}
+
+priv fn check_stock(path: str, tokens: [Token], mut out: Vec<Finding>) {
+    for i in 0..tokens.len() {
+        if tokens[i].text != "." || tokens[i].kind != .Mark || i == 0 { continue }
+        let name = text_at(tokens, i + 1)
+        let line = tokens[i].line
+        let from_ui = tokens[i - 1].text == "ui" && (i < 2 || tokens[i - 2].text != ".")
+        if from_ui && has(STOCK_UI_NAMES, name) {
+            report(mut out, path, line, "`ui.${name}` is a stock control. Use or add a component in app/kit.")
+        }
+        if has(STOCK_UI_CALLS, name) {
+            report(mut out, path, line, "`${name}` is drawn by the operating system. Use or add a component in app/kit.")
+        }
+    }
+}
+
+/// Files in app/kit, and only those, may call themselves `dictation.kit`.
+priv fn check_place(path: str, zone: Zone, tokens: [Token], mut out: Vec<Finding>) {
+    for i in 0..tokens.len() {
+        if tokens[i].kind != .Name || tokens[i].text != "namespace" { continue }
+        let kit = text_at(tokens, i + 1) == "dictation" && text_at(tokens, i + 3) == "kit"
+        if kit != (zone == .Kit) {
+            report(mut out, path, tokens[i].line, "The namespace `dictation.kit` and the folder app/kit must go together.")
+        }
+    }
+}
+
+/// Each public function that draws names the design component it copies.
+priv fn check_kit(path: str, tokens: [Token], components: [str], mut out: Vec<Finding>) {
+    let figma = ""
+    for i in 0..tokens.len() {
+        let t = tokens[i].text
+        if tokens[i].kind == .Doc {
+            if t.starts_with("Figma:") {
+                figma = t.replace("Figma:", "").trim()
+                if !has(components, figma) {
+                    report(mut out, path, tokens[i].line, "`${figma}` is not in design/components.txt.")
+                }
+            }
+            continue
+        }
+        if tokens[i].kind != .Name || t != "fn" { continue }
+        let hidden = i > 0 && tokens[i - 1].text == "priv"
+        if !hidden && takes_view(tokens, i) && figma == "" {
+            let name = text_at(tokens, i + 1)
+            report(mut out, path, tokens[i].line, "`${name}` draws but names no design component. Add `/// Figma: <name>` above it, or make it `priv`.")
+        }
+        figma = ""
+    }
+}
+
+/// Whether the function whose `fn` is at `at` has a `ui.View` parameter.
+priv fn takes_view(tokens: [Token], at: u64) -> bool {
+    let i = at + 1
+    while i + 2 < tokens.len() {
+        let t = tokens[i].text
+        if t == "{" { return false }
+        if t == "ui" && tokens[i + 1].text == "." && tokens[i + 2].text == "View" { return true }
+        i += 1
+    }
+    false
+}
+
+priv fn check_screen(path: str, zone: Zone, tokens: [Token], mut out: Vec<Finding>) {
+    let views = view_names(tokens)
+    for i in 0..tokens.len() {
+        let t = tokens[i].text
+        let line = tokens[i].line
+        if tokens[i].kind != .Name { continue }
+        if t == "style" && text_at(tokens, i + 1) == ":" {
+            report(mut out, path, line, "Only components set a style. Move this look into app/kit.")
+        }
+        if text_at(tokens, i + 1) != "." { continue }
+        let first = i == 0 || tokens[i - 1].text != "."
+        let name = text_at(tokens, i + 2)
+        if first && t == "ui" {
+            let window = zone == .Entry && has(WINDOW_NAMES, name)
+            if !has(LAYOUT_NAMES, name) && !window && !has(STOCK_UI_NAMES, name) {
+                report(mut out, path, line, "`ui.${name}` is not a component. Use one from dictation.kit.")
+            }
+        }
+        let on_view = (first && views.contains(t)) || (t == "View" && i > 1 && tokens[i - 2].text == "ui")
+        if on_view && !has(LAYOUT_CALLS, name) && !has(STOCK_UI_CALLS, name) {
+            report(mut out, path, line, "`${t}.${name}` is not a component. Use one from dictation.kit.")
+        }
+    }
+}
