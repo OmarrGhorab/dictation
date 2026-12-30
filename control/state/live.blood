@@ -140,6 +140,12 @@ fn State.mode(s: control.state.State) -> control.state.Mode {
 fn State.target(s: control.state.State, e: control.state.Errand) -> Option<control.state.Target> {
     if e.phase != .Acting && e.phase != .Asking { return .None }
     let from = if s.now is .Some(_) { if e.at > 0u64 { e.at - 1u64 } else { 0u64 } } else { e.at }
+    if from < e.steps.len() { if e.steps[from].clone() is .Grip { how, at, to, what, .. } {
+        let deed: control.state.Deed = match how { .Right | .Middle => .RightPress, .Double => .DoublePress, .Hover => .Look, .Drag => .Drag, .Wheel => .Scroll, .Hold => .Press }
+        let (x, y) = s.middle(to) ?? (0i32, 0i32)
+        if s.sight.thing(at) is .Some(t) { return .Some(control.state.Target { place: t.place, to_x: x, to_y: y, name: t.name.clone(), deed }) }
+        return if s.spot is .Some((from_x, from_y)) { .Some(control.state.Target { place: control.mind.Place { x: from_x, y: from_y }, to_x: x, to_y: y, name: what.clone(), deed }) } else { .None }
+    } }
     if from < e.steps.len() { if e.steps[from].clone() is .Touch { what, .. } { return if s.spot is .Some((x, y)) { .Some(control.state.Target { place: control.mind.Place { x, y }, name: what.clone(), deed: .Press }) } else { .None } } }
     for i in from..e.steps.len() {
         let (n, deed): (i32, control.state.Deed) = match e.steps[i] { .Press { n } => (n, .Press), .Fill { n, .. } => (n, .Write), .Look | .See | .Then { .. } => return .None, _ => (0i32, .Press) }
@@ -149,12 +155,16 @@ fn State.target(s: control.state.State, e: control.state.Errand) -> Option<contr
     .None
 }
 
+/// The middle of something in the list.
+fn State.middle(s: control.state.State, n: i32) -> Option<(i32, i32)> { if s.sight.thing(n) is .Some(t) { .Some((t.place.x + t.place.w / 2i32, t.place.y + t.place.h / 2i32)) } else { .None } }
+
 /// A step as somebody would say it. Empty for what isn't worth a line.
 fn in_words(step: control.mind.Step, s: control.mind.Sight) -> str {
     match step {
         .Press { n } => if s.thing(n) is .Some(t) { "Press ${control.state.short(t.name)}" } else { "Press it" }
         .Point { what } => "Find ${control.state.short(what)}"
         .Touch { what, .. } => "Press ${control.state.short(what)}"
+        .Grip { how, what, .. } => "${match how { .Right => "Right click", .Double => "Double click", .Middle => "Middle click", .Hover => "Point at", .Hold => "Hold", .Drag => "Drag", .Wheel => "Scroll" }} ${control.state.short(what)}"
         .Fill { text, .. } | .Write { text } => "Write “${control.state.short(text.replace("\n", " "))}”"
         .Keys { keys } => control.state.on_keyboard(keys)
         .Open { name } => "Open ${control.state.short(name)}"

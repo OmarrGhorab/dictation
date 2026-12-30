@@ -409,7 +409,7 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
         e.at += 1u64
         if !(step is .Look || step is .See || step is .Then { .. }) { e.look = control.mind.look_after(step, s.sight) }
         // What is only in the picture will be so on the next screen too.
-        let touches = step is .Touch { .. }
+        let touches = match step { .Touch { .. } => true, .Grip { at, to, .. } => at < 0i32 || to < 0i32, _ => false }
         if touches { e.wants = s.far }
         let task: Option<control.state.Task> = match step {
             .Press { n } => .Some(control.state.Task { number, job: .Press, n, a: if s.sight.thing(n) is .Some(t) { t.name } else { "" } })
@@ -421,6 +421,7 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
                 return .None
             }
             .Touch { spot, what, sure } => .Some(control.state.Task { number, job: if sure { .Touch } else { .At }, n: spot, a: what })
+            .Grip { how, at, to, much, what, sure } => .Some(if !sure { control.state.Task { number, job: .At, n: -1i32 - at, a: what } } else { control.state.Task { number, job: .Grip, a: if at > 0i32 { if s.sight.thing(at) is .Some(t) { t.name } else { "" } } else { what }, b: control.mind.grip_job(how, at, to, much) } })
             .Fill { n, text } => .Some(control.state.Task { number, job: .Fill, n, a: text })
             .Write { text } => .Some(control.state.Task { number, job: .Type, a: text })
             .Keys { keys } => .Some(control.state.Task { number, job: .Keys, a: keys })
@@ -512,7 +513,7 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
             if !ok { s.end(number, false, control.state.failed(.Wish { words: "" }, answer, app)) } else { s.look_at = true }
             return
         }
-        if e.at > 0u64 && answer == .Done { if e.steps[e.at - 1u64] is .Touch { sure, .. } { if !sure { e.sure(app); s.errand = .Some(move e); return } } }
+        if e.at > 0u64 && answer == .Done { if e.steps[e.at - 1u64] is .Touch { sure, .. } | .Grip { sure, .. } { if !sure { e.sure(app); s.errand = .Some(move e); return } } }
         if answer == .Protected || answer == .Unsupported || answer == .Stopped { s.errand = .Some(move e); s.end(number, false, control.state.failed(.Wish { words: "" }, answer, app)); return }
         if e.at > 0u64 && e.at <= e.steps.len() {
             let did = control.mind.told(e.steps[e.at - 1u64], s.sight)

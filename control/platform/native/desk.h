@@ -34,6 +34,15 @@ uint32_t see_touch(int32_t spot, const wchar_t *name); // clicks it, and learns 
 bool see_caret(POINT *at);            // where the keyboard writes now
 void see_quit(void);
 
+uint32_t see_grip(const wchar_t *name, const wchar_t *what); // `what` as with CTL_GRIP
+
+// hands.c: the mouse. 0 is the left button, 1 the right and 2 the middle one.
+bool hands_move(POINT at);
+bool hands_turn(int dx, int dy);      // moves it on from where it is, for games that turn with it
+bool hands_button(int which, bool down);
+bool hands_wheel(int notches);        // up is above zero
+uint32_t hands_grip(int32_t how, POINT at, POINT to, int32_t much); // a CTL_GRIP_... number
+
 // picture.c: pictures of a window. They stay in this program's memory, and only the model that the person chose gets them.
 uint32_t picture_take(HWND w, bool may_keep, bool whole); // `whole`: of the screen it is on. CTL_OK, CTL_FAILED, or CTL_SAME when the last one still shows it
 HWND picture_of(bool *whole);         // the window in the last one, and whether that shows the whole screen

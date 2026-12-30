@@ -1,0 +1,75 @@
+/// What a hand does with the mouse beside a plain click.
+namespace control.mind
+
+/// Numbered as in `control.h`. A wheel turns over a place, up when the number is above zero.
+@derive(Copy, Eq, Show)
+pub enum Grip { Right, Double, Middle, Hover, Hold, Drag, Wheel }
+
+pub fn Grip.number(g: control.mind.Grip) -> i32 { match g { .Right => 0i32, .Double => 1i32, .Middle => 2i32, .Hover => 3i32, .Hold => 4i32, .Drag => 5i32, .Wheel => 6i32 } }
+
+const GRIPS: [(str, control.mind.Grip); 7] = [("right", .Right), ("double", .Double), ("middle", .Middle), ("hover", .Hover), ("hold", .Hold), ("drag", .Drag), ("wheel", .Wheel)]
+
+fn grip_named(verb: str) -> Option<control.mind.Grip> { for (say, g) in control.mind.GRIPS { if say == verb { return .Some(g) } }; .None }
+fn grip_name(g: control.mind.Grip) -> str { for (say, one) in control.mind.GRIPS { if one == g { return say.clone() } }; "" }
+
+/// What a model is told about it.
+pub const HANDS: str = "More actions, for when a plain click isn't it. After the name comes the control's number, or X Y as with point when there is a picture:\nright \"name\" N - right click\ndouble \"name\" N - double click, for icons on the desktop and files in a folder\nhover \"name\" N - only put the mouse there\nhold \"name\" N for 1500 - keep the button down for so many milliseconds\nwheel down \"name\" N - turn the wheel over it, also up\ndrag \"name\" N to \"name\" N - drag one thing to another, or draw a line from one place to the other\nkey w 1500 - hold a key for so many milliseconds\nExample: drag \"the blue card\" 412 300 to \"the empty pile\" 890 300\nSeveral of these with X Y from the same picture can follow each other. After anything that moves the picture, look first."
+
+/// How long a button is held when nobody says, and how far the wheel turns.
+const HOLD_MS: i32 = 800i32
+const TURNS: i32 = 5i32
+
+/// Where one end is: the number of a thing in the list, or, below zero, a place in the picture (-1 - place). 0 when it is neither.
+fn Sight.end_of(s: control.mind.Sight, name: str, numbers: str) -> i32 {
+    if s.spot(numbers) is .Some(spot) { return -1i32 - spot }
+    let n = s.meant(name, control.mind.number(numbers))
+    if s.thing(n) is .Some(_) { n } else { 0i32 }
+}
+
+/// Splits `"name" 14 more` or `"name" 200 300 more` after its one or two numbers.
+fn numbers_of(text: str) -> (str, str) {
+    let numbers = ""
+    let words = text.trim().split(" ")
+    let i = 0u64
+    while i < words.len() && i < 2u64 {
+        let one = words[i].replace(",", "")
+        if (std.num.parse_i64(one) ?? -1i64) < 0i64 { break }
+        numbers = if numbers.is_empty() { one } else { "$numbers $one" }
+        i += 1u64
+    }
+    let rest = ""
+    for k in i..words.len() { if !rest.is_empty() { rest.push(" ") }; rest.push(words[k]) }
+    (numbers, rest)
+}
+
+/// `right "beach.jpg" 5`, `drag "the ace" 300 400 to "the pile" 700 200`, `wheel down "the map" 640 360`.
+fn Sight.grip(s: control.mind.Sight, how: control.mind.Grip, rest: str) -> Option<control.mind.Step> {
+    let (what, more) = control.mind.quoted(rest)?
+    let (numbers, after) = control.mind.numbers_of(more)
+    let at = s.end_of(what, numbers)
+    if at == 0i32 { return .Some(.Look) }
+    let to = 0i32
+    let much = 0i32
+    if how == .Drag {
+        let (there, last) = control.mind.quoted(after)?
+        let (place, _) = control.mind.numbers_of(last)
+        to = s.end_of(there, place)
+        if to == 0i32 { return .Some(.Look) }
+    }
+    if how == .Hold {
+        much = control.mind.HOLD_MS
+        let words = after.split(" ")
+        if words.len() > 1u64 && words[0] == "for" { let n = control.mind.number(words[1]); if n > 0i32 { much = n } }
+    }
+    if how == .Wheel { much = if rest.starts_with("up") { control.mind.TURNS } else { 0i32 - control.mind.TURNS } }
+    .Some(.Grip { how, at, to, much, what, sure: at > 0i32 || !(how == .Double || how == .Hold) })
+}
+
+/// What the computer is handed for it.
+pub fn grip_job(how: control.mind.Grip, at: i32, to: i32, much: i32) -> str { "${how.number()} $at $to $much" }
+
+/// Whether everything so far was done to places in the picture.
+fn only_places(steps: Vec<control.mind.Step>) -> bool {
+    for step in steps { match step { .Touch { .. } => {}, .Grip { at, .. } => if at > 0i32 { return false }, _ => return false } }
+    true
+}

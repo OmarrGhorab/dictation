@@ -686,10 +686,10 @@ uint32_t see_at(int32_t spot, wchar_t *name, int cap) {
     return CTL_OK;
 }
 
-uint32_t see_touch(int32_t spot, const wchar_t *name) {
+// The window a spot in the last picture belongs to, once it is in front. An answer other than CTL_OK when it can't be.
+static uint32_t reach(POINT at, HWND *in_window) {
     bool whole;
     HWND w = picture_of(&whole);
-    POINT at = picture_spot(spot);
     if (whole) { // it may be in any window, or on the taskbar
         HWND under = GetAncestor(WindowFromPoint(at), GA_ROOT);
         DWORD pid = 0;
@@ -701,15 +701,49 @@ uint32_t see_touch(int32_t spot, const wchar_t *name) {
     }
     if (!w || !IsWindow(w)) return CTL_GONE;
     if (desk_protected(w)) return CTL_PROTECTED;
-    if (whole && !desk_is_place(w)) { // the taskbar, the desktop or a menu: it has no window to bring to the front
-        desk_spot(at.x, at.y, CTL_SPOT_PRESS);
-        return click_spot(at, w) ? CTL_OK : CTL_FAILED;
-    }
-    if (!on_desktop(w) && !desk_front(w)) return CTL_FAILED;
+    *in_window = w;
+    if (whole && !desk_is_place(w)) return CTL_OK; // the taskbar, the desktop or a menu: it has no window to bring to the front
+    return on_desktop(w) || desk_front(w) ? CTL_OK : CTL_FAILED;
+}
+
+uint32_t see_touch(int32_t spot, const wchar_t *name) {
+    POINT at = picture_spot(spot);
+    HWND w = NULL;
+    uint32_t ok = reach(at, &w);
+    if (ok != CTL_OK) return ok;
     desk_spot(at.x, at.y, CTL_SPOT_PRESS);
     wchar_t app[64] = L"";
     Shot s;
     desk_program(w, app);
-    if (picture_shot(w, &s)) { icons_learn(&s, app, at, name); picture_drop(&s); }
+    if (desk_is_place(w) && picture_shot(w, &s)) { icons_learn(&s, app, at, name); picture_drop(&s); }
     return click_spot(at, w) ? CTL_OK : CTL_FAILED;
+}
+
+// Where one end of a grip is: something from the last look, or a spot in the last picture.
+static uint32_t end_of(int32_t n, const wchar_t *name, POINT *at, HWND *in_window) {
+    if (n < 0) { *at = picture_spot(-1 - n); return reach(*at, in_window); }
+    Seen *s = still(n, name);
+    if (!s) return CTL_GONE;
+    RECT r = place_of(s);
+    *at = (POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 };
+    *in_window = s->in ? s->in : g_seen_in;
+    if (s->in || on_desktop(g_seen_in)) return CTL_OK;
+    if (desk_protected(g_seen_in)) return CTL_PROTECTED;
+    return desk_front(g_seen_in) ? CTL_OK : CTL_FAILED;
+}
+
+uint32_t see_grip(const wchar_t *name, const wchar_t *what) {
+    int32_t n[4] = { 0 };
+    POINT at = { 0 }, to = { 0 };
+    HWND w = NULL, other = NULL;
+    wchar_t *next = (wchar_t *)what;
+    for (int i = 0; i < 4; i++) n[i] = (int32_t)wcstol(next, &next, 10);
+    uint32_t ok = end_of(n[1], name, &at, &w);
+    if (ok == CTL_OK && n[0] == CTL_GRIP_DRAG) { ok = end_of(n[2], NULL, &to, &other); if (ok == CTL_OK && other != w && n[1] > 0) ok = end_of(n[1], name, &at, &w); }
+    if (ok != CTL_OK) return ok;
+    HWND under = GetAncestor(WindowFromPoint(at), GA_ROOT);
+    if (!under || GetWindowThreadProcessId(under, NULL) != GetWindowThreadProcessId(w, NULL)) return CTL_GONE; // something lies over it
+    if (!desk_hands_off()) return CTL_FAILED;
+    desk_spot(at.x, at.y, CTL_SPOT_PRESS);
+    return hands_grip(n[0], at, to, n[3]);
 }

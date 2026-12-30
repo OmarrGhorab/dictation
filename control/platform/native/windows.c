@@ -348,10 +348,20 @@ static uint32_t press_named(const wchar_t *keys) {
     wchar_t text[64], *next = NULL;
     wcsncpy_s(text, 64, keys, _TRUNCATE);
     CharLowerW(text);
+    wchar_t *space = wcschr(text, L' ');
+    int hold_ms = space ? min(_wtoi(space + 1), 10000) : 0;
+    if (space) *space = 0;
     for (wchar_t *one = wcstok_s(text, L"+", &next); one; one = wcstok_s(NULL, L"+", &next)) {
         WORD k = key_named(one);
         if (!k || n == 4) return CTL_NOT_FOUND;
         vk[n++] = k;
+    }
+    if (n && hold_ms > 0) {
+        INPUT in[4];
+        for (UINT i = 0; i < n; i++) key(&in[i], vk[i], false);
+        bool ok = SendInput(n, in, sizeof *in) == n && rest((DWORD)hold_ms);
+        for (UINT i = 0; i < n; i++) key(&in[i], vk[n - 1 - i], true); // also when it was stopped
+        return SendInput(n, in, sizeof *in) == n && ok ? CTL_OK : CTL_FAILED;
     }
     return n && desk_press(vk, n) ? CTL_OK : CTL_FAILED;
 }
@@ -926,6 +936,7 @@ static void run(const Job *j) {
         case CTL_PICTURE: answer = see_picture(j->n); break;
         case CTL_AT: answer = see_at(j->n, name, 128); break;
         case CTL_TOUCH: answer = see_touch(j->n, j->a); break;
+        case CTL_GRIP: answer = see_grip(j->a, j->b); break;
         case CTL_LEARN: answer = CTL_OK; if (j->n == CTL_LEARN_FILE) icons_file(j->a); else icons_proved(j->n); break;
         default:
             if (w) app_name(w, name);

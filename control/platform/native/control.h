@@ -21,12 +21,14 @@ enum {
                      // 2 only when it isn't known yet, 3 after any other step, once nothing changes, 4 after Enter: a page has a new title
     CTL_PRESS,       // n: a number from the last look, a: its name then
     CTL_FILL,        // n: a number from the last look, a: the text that replaces what is there
-    CTL_KEYS,        // a: keys pressed together, such as "ctrl+shift+t"
+    CTL_KEYS,        // a: keys pressed together, such as "ctrl+shift+t". "w 500" holds one for so many milliseconds
     CTL_PICTURE,     // takes a picture of the window in front, for ctl_point. n: 1 when it may answer CTL_SAME and keep the last one,
                      // 2 of the whole screen
     CTL_AT,          // n: a spot in that picture, x * 1024 + y in thousandths. The answer's text is the name of what is there
     CTL_TOUCH,       // n: a spot like that, to click
     CTL_LEARN,       // remembers what was found in pictures, or forgets it. n: a CTL_LEARN_... number, a: the file
+    CTL_GRIP,        // anything a hand does with the mouse beside a click. a: the name of what it is done to, b: five numbers: a CTL_GRIP_... number, where
+                     // as a number from the last look or below zero as a spot in the last picture (-1 - spot), where to in the same way, and how much
     CTL_COME_BACK = 256, // added to any of them: afterwards this program's own window is in front again, when it was before
 };
 
@@ -44,6 +46,9 @@ enum {
     CTL_GONE,        // what had this number isn't there any more
     CTL_SAME,        // the window looks as it did in the last picture
 };
+
+// What a hand does. `how much` is how long to hold in milliseconds, or how far to turn the wheel.
+enum { CTL_GRIP_RIGHT = 0, CTL_GRIP_DOUBLE, CTL_GRIP_MIDDLE, CTL_GRIP_HOVER, CTL_GRIP_HOLD, CTL_GRIP_DRAG, CTL_GRIP_WHEEL };
 
 // Events.
 // For CTL_LEARN: a new request begins, what was found for the last one was right, it was wrong, or here is the file to keep it in.

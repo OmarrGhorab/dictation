@@ -30,6 +30,8 @@ pub enum Step {
     Point { what: str }
     /// The place in the picture where that is, as the computer counts it. `sure` once it is known what is there.
     Touch { spot: i32, what: str, sure: bool }
+    /// Something else a hand does there (`grip.blood`). `at` and `to` are numbers from the list, or places in the picture below zero.
+    Grip { how: control.mind.Grip, at: i32, to: i32, much: i32, what: str, sure: bool }
     Fill { n: i32, text: str }
     Write { text: str }
     Keys { keys: str }
@@ -305,6 +307,7 @@ fn step(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
             let after = if control.mind.quoted(rest) is .Some((_, more)) { more } else { "" }
             .Some(if s.spot(after) is .Some(spot) { .Touch { spot, what: text, sure: false } } else { .Point { what: text } })
         }
+        "right" | "double" | "middle" | "hover" | "hold" | "drag" | "wheel" => if control.mind.grip_named(verb) is .Some(how) { s.grip(how, rest) } else { .None }
         "fill" => { let (n, more) = s.named(rest); let words = if control.mind.quoted(more) is .Some((t, _)) { t } else { "" }; .Some(.Fill { n, text: words }) }
         "write" => .Some(.Write { text })
         "key" => .Some(.Keys { keys: rest })
@@ -443,6 +446,8 @@ fn risky(step: control.mind.Step, s: control.mind.Sight, talks: bool) -> bool {
     match step {
         .Press { n } => if s.thing(n) is .Some(t) { control.mind.is_button(t.kind) && t.name.len() < 60u64 && control.mind.says(t.name, control.mind.RISKY) } else { false }
         .Point { what } | .Touch { what, .. } => control.mind.says(what, control.mind.RISKY)
+        // A right click only opens a menu. What is dragged somewhere may be lost there.
+        .Grip { how, to, what, .. } => (how == .Double || how == .Hold || how == .Drag) && (control.mind.says(what, control.mind.RISKY) || (if s.thing(to) is .Some(t) { control.mind.says(t.name, ["recycle bin", "trash", "bin"]) } else { false }))
         .Keys { keys } => keys == "delete" || keys == "del" || keys.ends_with("+delete") || (talks && (keys == "enter" || keys == "return")) || keys == "ctrl+enter"
         _ => false
     }
@@ -528,7 +533,9 @@ pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind
             // The picture is of the screen as it is now, and not as it will be after another step.
             // The example is not an answer.
             .Point { what } => if !out.is_empty() || (what == "the red car on the left" && !t.goal.contains("car")) { out.push(.Look); break }
-            .Touch { .. } => if !out.is_empty() { out.push(.Look); break }
+            // Places in one picture can follow each other, as when it draws or plays.
+            .Touch { .. } => if !control.mind.only_places(out) { out.push(.Look); break }
+            .Grip { at, to, .. } => if (at < 0i32 || to < 0i32) && !control.mind.only_places(out) { out.push(.Look); break }
             .Write { .. } => if pressed { out.push(.Look); break }
             .Search { site, words } => if out.is_empty() { if s.own_search(site) is .Some(n) { out.push(.Fill { n, text: words.clone() }); out.push(.Keys { keys: "enter" }); continue } }
             _ => pressed = false
@@ -572,6 +579,7 @@ pub fn told(step: control.mind.Step, s: control.mind.Sight) -> str {
     match step {
         .Press { n } => if s.thing(n) is .Some(t) { "click “${t.name}”" } else { "click" }
         .Point { what } | .Touch { what, .. } => "point “$what”"
+        .Grip { how, what, .. } => "${control.mind.grip_name(how)} “$what”"
         .Fill { n, text } => if s.thing(n) is .Some(t) { "fill “${t.name}” with “$text”" } else { "fill in “$text”" }
         .Write { text } => "write “$text”"
         .Keys { keys } => "key $keys"
