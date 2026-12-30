@@ -136,6 +136,7 @@ pub fn on_screen(text: str, s: control.mind.Sight) -> Option<control.mind.Though
     if s.thing(s.only(said, "", false)) is .Some(t) { if control.mind.is_button(t.kind) || t.kind == "tab" || t.kind == "checkbox" { return .Some(control.mind.Thought { goal: "Press “${t.name}”", steps: [.Press { n: t.number }, .Done] }) } }
     if what.is_empty() { return .None }
     if presses is .Some(_) { if control.mind.keys_named(control.mind.past(what, ["the"]) ?? what) is .Some(keys) { return .Some(control.mind.Thought { goal: "Press $keys", steps: [.Keys { keys }, .Done] }) } }
+    if control.mind.place_named(what) is .Some(place) { if s.video(place) is .Some(n) { if s.thing(n) is .Some(t) { return .Some(control.mind.Thought { goal: "Play “${t.name}”", steps: [.Press { n }, .Done] }) } } }
     for name in [what.clone(), control.mind.past(what, ["the", "my", "on the", "on"]) ?? what.clone()] {
         // "Click the first one" is about an order, and not about a name with "first" in it.
         let part = opens is .None && (presses is .Some(_) || name.split(" ").len() > 1u64)
