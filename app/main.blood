@@ -366,6 +366,7 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
         work.run(mut g.state)
         if work.listen(mut g.state) { changed = true }
         if work.control(mut g.state) { changed = true }
+        dictation.try_once(mut g.state)
         let leads = dictation.lead_pointer(mut g)
         if g.state.get != .Idle && work.follow_download(mut g.state) { changed = true }
         if dictation.follow_pointer(mut g, dictation.kit.bar_place(mut r, .Bar), passed) { changed = true }
@@ -392,6 +393,23 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
         r.set_idle_wait_ms(dictation.pause(g))
     }
     0u8
+}
+
+fn try_once(mut s: dictation.state.State) needs { std.sys.Fs, std.sys.Env } {
+    let .Some(dir) = std.sys.Env.var("TRY_DIR") else { return }
+    let all = std.sys.Fs.read_text("$dir/do.txt") ?? ""
+    if true {
+        if all.ends_with("\n") {
+            let _ = try std.sys.Fs.remove("$dir/do.txt")
+            let line = all.trim().clone()
+            if line == "talk" { s.control.talk() } else if line == "close" { s.control.close_reply() } else if line == "type" { s.control.type_reply() } else { s.control.listen(line, .Last) }
+        }
+    }
+    let marks: Vec<str> = []
+    for m in s.control.marks { marks.push("${m.place.x},${m.place.y},${m.place.w},${m.place.h} ${m.words}") }
+    let last = if s.control.list.is_empty() { "" } else { s.control.list[s.control.list.len() - 1u64].note.clone() }
+    let now = "far=${s.control.far} cloud=${s.control.cloud.stage} busy=${s.control.busy()} sees=${s.control.sight.title} | reply=${s.control.reply} | last=$last | marks=${std.text.join(marks, "; ")}"
+    if now != (std.sys.Fs.read_text("$dir/state.txt") ?? "") { let _ = try std.sys.Fs.write_atomic("$dir/state.txt", std.bytes.of_str(now)) }
 }
 
 pub fn main() -> u8 {
