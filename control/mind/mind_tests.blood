@@ -285,6 +285,7 @@ test "what is only to be read can't touch anything, and several fields are fille
     let s = control.mind.sight("Quiz\nQuiz\nedit\tAnswer 1\t\t\nedit\tAnswer 2\t\t")
     for only in ["translate this mail to Arabic", "please summarize this", "what does this mean", "ترجم الرسالة دي"] { assert !s.answer_shape(only).contains("{0,6}") && !s.answer_shape(only).contains("} last") }
     for more in ["translate this and send it", "write a summary here", "what is the weather", "explain it in the chat", "what does she want"] { assert s.answer_shape(more).contains("{0,6} last") }
+    assert control.mind.wants_words("what should I answer her") && !control.mind.wants_words("what should I press") && !control.mind.wants_words("answer her")
     assert !s.answer_shape("answer all the questions").contains("insert") && s.answer_shape("answer the first one").contains("insert")
 }
 
@@ -325,6 +326,7 @@ test "text at the end of an answer is only the text" {
     assert control.mind.text_of("answer\n## Tea\n* **green**\n* black") == "Tea\n- green\n- black"
     assert control.mind.text_of("insert\n```python\ndef f(**k):\n    pass\n```") == "def f(**k):\n    pass"
     assert control.mind.text_of("insert\nThe key point\nkey points are three\nkey enter\ndone") == "The key point\nkey points are three"
+    assert control.mind.text_of("answer\nI would love to.\ninsert\nI would love to.") == "I would love to."
     let two = control.mind.tail("goal \"Answer both\"\ninsert\nCanberra\ninsert\nNile\nkey enter\nclick \"Submit\" 6\ndone")
     assert (if two is .Some(t) { t.text == "Canberra\nNile" && !t.types } else { false })
     assert control.mind.text_of("goal \"answer it\"\nfill \"Answer 1\" 5 \"Lima\"\ndone") == "(none)"
