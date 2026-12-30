@@ -459,13 +459,19 @@ static void go_on(Game *g, const Move *all, int count, int *at, uint32_t *next, 
     }
 }
 
+// The same for a thing that moves. What fills most of the box is what is behind it.
+static bool thing(const View *v, const Tint *t, int near_x, int near_y, int *x, int *y) {
+    int n = thick(v, t, false, near_x, near_y, x, y);
+    return n >= 4 && n < v->w * v->h / 2;
+}
+
 static void steer(Game *g, Rule *r, const Frame *f, const Hands *h) {
     View mine, theirs;
     int x, y;
     if (!view(f, r->home, &mine) || !view(f, r->in, &theirs)) return;
-    if (thick(&mine, &r->mine, false, r->seen ? r->mx : -1, r->my, &x, &y) >= 4) r->mx = x, r->my = y;
+    if (thing(&mine, &r->mine, r->seen ? r->mx : -1, r->my, &x, &y)) r->mx = x, r->my = y;
     else if (!r->seen) return;
-    if (thick(&theirs, &r->tint, false, r->seen ? r->x : -1, r->y, &x, &y) < 4) { lean(g, r, 0, h); return; }
+    if (!thing(&theirs, &r->tint, r->seen ? r->x : -1, r->y, &x, &y)) { lean(g, r, 0, h); return; }
     r->x = x, r->y = y, r->seen = true;
     int away = r->upright ? r->y - r->my : r->x - r->mx, slack = r->leans ? 4 : 10; // so that it doesn't tremble
     lean(g, r, away < -slack ? -1 : away > slack ? 1 : 0, h);
@@ -481,7 +487,7 @@ void game_step(Game *g, const Frame *f, uint32_t now, const Hands *h) {
         if (r->when == W_STEER) { steer(g, r, f, h); continue; }
         if (r->when == W_FOLLOW) {
             int x, y;
-            if (!view(f, r->in, &v) || thick(&v, &r->tint, false, r->seen ? r->x : -1, r->y, &x, &y) < 4) continue;
+            if (!view(f, r->in, &v) || !thing(&v, &r->tint, r->seen ? r->x : -1, r->y, &x, &y)) continue;
             if (!g->last_x && !g->last_y) g->last_x = g->wide / 2, g->last_y = g->high * 9 / 10;
             if (!r->seen || abs(x - r->x) + abs(y - r->y) > 1) go(g, r->across ? x : g->last_x, r->along ? y : g->last_y, h), r->fired++;
             r->x = x, r->y = y, r->seen = true;
