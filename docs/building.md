@@ -33,6 +33,7 @@ On a Windows PC or a Mac, `scripts/test-aim.sh` compiles that system's code and 
 | | A test opened a second browser and took for granted that it was in front. Windows had left it behind another window. It passed as long as each browser had a machine to itself. | Bring the window to the front and wait until it is there. Try a check the way CI runs it. |
 | | A check pressed Control twice in a row on a Mac. That opens Apple's question about its own dictation, which then took the keys. Two checks failed in one browser, and only sometimes. | When a check with a real browser fails, look at its picture first: CI uploads it as "What went wrong on macOS". Leave a second between two presses of one modifier. |
 | | The app gave the focus back to the address bar and went on at once. A busy browser did it later, so the person's next key went into the page. | Asking for the focus is not having it. Wait until the system says that it is there. |
+| | A check on Linux read where the bar was before it had been shown. A window is hidden and somewhere else until its first picture is drawn, which took more than a second on a busy machine. | Ask for windows that can be seen: `xdotool search --onlyvisible`. |
 
 ## When a build breaks anyway
 
