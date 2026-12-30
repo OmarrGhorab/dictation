@@ -145,7 +145,8 @@ fn Work.one(mut w: dictation.work.Work, mut s: dictation.state.State, job: dicta
             dictation.platform.System.finish()
         }
         .Cancel => dictation.platform.System.cancel()
-        .Aim => dictation.platform.System.aim()
+        // There is one box to keep, and what is dictated now needs it.
+        .Aim => { s.control.lose_aim(); dictation.platform.System.aim() }
         .DropAim => dictation.platform.System.aim_drop()
         .Insert { text } => dictation.platform.System.insert(std.bytes.of_str(text))
         .Copy { text } => dictation.platform.System.copy(std.bytes.of_str(text))
@@ -192,11 +193,13 @@ fn Work.switch_control(w: dictation.work.Work, mut s: dictation.state.State) nee
 }
 
 /// Moves voice control on. True when there is something new to show.
-pub fn Work.control(w: dictation.work.Work, mut s: dictation.state.State) -> bool needs { control.platform.Computer, std.sys.Fs, std.sys.Env } {
+pub fn Work.control(w: dictation.work.Work, mut s: dictation.state.State) -> bool needs { dictation.platform.System, control.platform.Computer, std.sys.Fs, std.sys.Env } {
     if !s.controls { return false }
     s.control.ms = s.ms
     s.follow_chatgpt()
+    s.control.can_put = true
     let changed = control.turn(mut s.control, w.data)
+    w.write_answer(mut s)
     if s.control.learned_new {
         s.control.learned_new = false
         s.control.learned = dictation.store.fresh(s.control.learned, s.now)
@@ -209,6 +212,18 @@ pub fn Work.control(w: dictation.work.Work, mut s: dictation.state.State) -> boo
         if here != s.mind_bytes { s.mind_came(here); changed = true }
     }
     changed
+}
+
+/// Keeps the box where somebody began to talk to voice control, and writes there what it wrote for them.
+fn Work.write_answer(w: dictation.work.Work, mut s: dictation.state.State) needs { dictation.platform.System } {
+    // While somebody dictates, the box is theirs.
+    let free = s.phase == .Resting || s.commanding
+    if s.control.aims.take() is .Some(on) { if !free { s.control.lose_aim() } else if on { dictation.platform.System.aim() } else { dictation.platform.System.aim_drop() } }
+    if s.control.puts.take() is .Some(text) {
+        if free { dictation.platform.System.insert(std.bytes.of_str(text)) } else { s.control.copies = .Some(text); s.control.put_done(.NoBox, "") }
+    }
+    if s.control.copies.take() is .Some(text) { dictation.platform.System.copy(std.bytes.of_str(text)) }
+    let _ = w
 }
 
 fn Work.part_path(w: dictation.work.Work, language: u64) -> str { "${w.pack_path(language)}.gz.part" }
@@ -266,7 +281,11 @@ pub fn Work.listen(mut w: dictation.work.Work, mut s: dictation.state.State) -> 
     let changed = false
     while dictation.platform.next_event() is .Some(event) {
         changed = true
-        if event is .Typed { .. } { s.app = dictation.platform.aim_app() }
+        if event is .Typed { how } {
+            s.app = dictation.platform.aim_app()
+            // It was voice control's text, and not something dictated.
+            if s.control.is_putting() && !s.typing { let app = s.app.clone(); s.control.put_done(match how { .Done => .Done, .NoBox => .NoBox, .BoxGone => .Gone }, app); continue }
+        }
         match event {
             .Text => s.heard(dictation.platform.words(2u32))
             .Steady => s.heard_so_far("${dictation.platform.words(0u32)} ${dictation.platform.words(1u32)}")

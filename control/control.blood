@@ -106,6 +106,7 @@ pub fn turn(mut s: control.state.State, folder: str) -> bool needs { control.pla
             changed = true
         }
     }
+    s.keep_answer()
     s.read_ahead()
     let watch = s.watch()
     if watch != s.watching { s.watching = watch; control.platform.Computer.watch(watch.number()) }

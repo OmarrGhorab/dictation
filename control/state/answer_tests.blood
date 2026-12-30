@@ -1,0 +1,182 @@
+namespace control.state
+
+const LETTER: str = "Reply to Mia - Mail\nReply to Mia - Mail\ntext\tCan you come on Friday?\t\t\nedit\tBody\t\tcursor here\nbutton\tSend\t\t\nplaces\t10 20 300 80\t10 120 60 24"
+
+/// An app that can write into the box where somebody began to talk, and somebody who asked for something by voice.
+fn asked_aloud(words: str) -> control.state.State {
+    let s = control.state.thinking()
+    s.can_put = true
+    s.talk()
+    s.keep_answer()
+    s.listen(words, .Last)
+    s.keep_answer()
+    s
+}
+
+fn State.went_to(s: control.state.State) -> control.state.Goes { if s.reply is .Some(r) { r.goes } else { .Card } }
+
+test "a question gets an answer to read, which stays until it's closed" {
+    let s = control.state.thinking()
+    s.ask("what does she want from me")
+    assert s.looks(control.state.LETTER)
+    s.think(control.state.says("goal \"Tell what she wants\"\nnote \"-\"\nanswer\nShe asks if you can come on \"Friday\".\n\n- **Say yes** or no"))
+    assert s.does() == "nothing" && !s.busy()
+    if s.reply is .Some(r) {
+        assert r.text == "She asks if you can come on \"Friday\".\n\n- Say yes or no"
+        assert r.goes == .Card && !r.writing && r.words == "what does she want from me"
+    } else { assert false }
+    assert s.note() == "She asks if you can come on \"Friday\"."
+    s.ms += 60000u64
+    s.keep_answer()
+    assert s.reply is .Some(_)
+    s.ask("got it")
+    assert s.reply is .None && s.list.len() == 1u64
+}
+
+test "the next question knows the last answer" {
+    let s = control.state.thinking()
+    s.ask("when did the titanic sink")
+    assert s.looks(control.state.LETTER)
+    s.think(control.state.says("goal \"Tell it\"\nnote \"-\"\nanswer\nOn 15 April 1912."))
+    let _ = s.does()
+    s.ask("and how many people were on it")
+    let next = s.does()
+    assert next == "Look 2"
+    s.finish(.Done)
+    s.see(control.state.LETTER)
+    assert (s.ask_mind.take() ?? "").contains("you answered: On 15 April 1912.")
+    assert s.reply is .None
+}
+
+test "an answer can be read while it's written, and half of one is never kept" {
+    let s = control.state.thinking()
+    s.ask("tell me about this letter")
+    assert s.looks(control.state.LETTER)
+    s.answer_grows("goal \"Tell about it\"\nans")
+    assert s.reply is .None
+    s.answer_grows("goal \"Tell about it\"\nanswer\nShe wa")
+    assert s.reply == .Some(control.state.Reply { words: "tell me about this letter", text: "She wa", writing: true, goes: .Card })
+    s.stop("Stopped")
+    s.keep_answer()
+    assert s.reply is .None
+}
+
+test "text goes into the box where the person began to talk" {
+    let s = control.state.asked_aloud("write her that I would love to come")
+    assert s.aims.take() == .Some(true)
+    assert s.looks(control.state.LETTER)
+    s.think(control.state.says("goal \"Write a reply\"\nnote \"-\"\ninsert\nHi Mia,\n\nI'd love to come!"))
+    assert s.does() == "nothing" && s.busy() && s.is_putting()
+    // Nothing was done before, so it's still the box from the first word.
+    assert s.aims.take() == .None
+    assert s.puts.take() == .Some("Hi Mia,\n\nI'd love to come!")
+    s.put_done(.Done, "Mail")
+    assert !s.busy() && s.note() == "Written in Mail"
+    assert s.went_to() == .Typed
+    s.keep_answer()
+    assert s.aims.take() == .None
+}
+
+test "when that box is gone the text is on the clipboard, and it says so" {
+    let s = control.state.asked_aloud("write her that I would love to come")
+    assert s.looks(control.state.LETTER)
+    s.think(control.state.says("goal \"Write a reply\"\nnote \"-\"\ninsert\nI'd love to!"))
+    let _ = s.does()
+    s.put_done(.Gone, "")
+    assert s.note() == "The box is gone, so I copied the text"
+    assert s.went_to() == .Copied
+}
+
+test "text never goes into the box of a dictation that began meanwhile" {
+    let s = control.state.asked_aloud("write her that I would love to come")
+    assert s.looks(control.state.LETTER)
+    s.lose_aim()
+    s.think(control.state.says("goal \"Write a reply\"\nnote \"-\"\ninsert\nI'd love to!"))
+    let _ = s.does()
+    assert s.puts is .None && s.copies == .Some("I'd love to!") && !s.busy()
+    assert s.aims is .None
+}
+
+test "a box that was clicked for the text gets it, and sending it still asks" {
+    let s = control.state.asked_aloud("send her a nice reply that I would love to come")
+    let _ = s.aims.take()
+    assert s.looks(control.state.LETTER)
+    s.think(control.state.says("goal \"Send Mia a reply\"\nnote \"-\"\nclick \"Body\" 1\ninsert\nI'd love to!"))
+    assert s.does() == "Press 1 Body"
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    assert s.aims.take() == .Some(true) && s.puts.take() is .Some(_)
+    s.put_done(.Done, "Mail")
+    assert s.busy() && s.does() == "nothing"
+    assert s.looks(control.state.LETTER)
+    s.think(control.state.says("goal \"Send Mia a reply\"\nnote \"-\"\nclick \"Send\" 2\ndone"))
+    assert s.does() == "nothing" && s.asking()
+}
+
+test "without the app's help it types like any other words" {
+    let s = control.state.thinking()
+    s.ask("write her that I would love to come")
+    assert s.looks(control.state.LETTER)
+    s.think(control.state.says("goal \"Write a reply\"\nnote \"-\"\ninsert\nI'd love to!"))
+    assert s.does() == "Type 0 I'd love to!"
+}
+
+test "an answer on the screen can be typed or copied afterwards" {
+    let s = control.state.thinking()
+    s.can_put = true
+    s.ask("what should I reply to her")
+    assert s.looks(control.state.LETTER)
+    s.think(control.state.says("goal \"Suggest a reply\"\nnote \"-\"\nanswer\nI'd love to!"))
+    let _ = s.does()
+    s.talk()
+    s.listen("Type it here, please.", .Last)
+    assert s.aims.take() == .Some(true) && s.puts.take() == .Some("I'd love to!")
+    s.put_done(.Done, "Mail")
+    assert s.went_to() == .Typed
+    s.ask("copy the answer")
+    assert s.copies.take() == .Some("I'd love to!")
+    // With no answer there, the same words are a request.
+    s.close_reply()
+    let before = s.list.len()
+    s.ask("type it here")
+    assert s.list.len() > before
+}
+
+test "nothing is kept of a box when nobody asked for anything" {
+    let s = control.state.thinking()
+    s.can_put = true
+    s.overhear()
+    s.keep_answer()
+    assert s.aims.take() == .Some(true)
+    s.drop()
+    s.keep_answer()
+    assert s.aims.take() == .Some(false)
+    s.keep_answer()
+    assert s.aims.take() == .None
+}
+
+test "it shows where something is, presses nothing, and the frame follows it" {
+    let s = control.state.thinking()
+    s.ask("where do I send this")
+    assert s.looks(control.state.LETTER)
+    s.think(control.state.says("goal \"Show where to send\"\nnote \"-\"\nshow \"Send\" 2 \"Press this\"\nshow \"Attach\" 9 \"Not there\"\nanswer\nPress Send."))
+    assert s.does() == "nothing" && !s.busy()
+    assert s.marks == [control.state.Mark { place: control.mind.Place { x: 10i32, y: 120i32, w: 60i32, h: 24i32 }, words: "Press this" }]
+    // The window moved.
+    s.see(control.state.LETTER.replace("10 120 60 24", "50 160 60 24"))
+    assert s.marks[0].place.x == 50i32 && s.marks[0].words == "Press this"
+    // Something else is in front.
+    s.see(control.state.CHAT)
+    assert s.marks.is_empty() && s.reply is .Some(_)
+}
+
+test "with a picture it can show a place that has no name" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("where is the red one")
+    s.room = control.mind.Place { x: 100i32, y: 0i32, w: 1000i32, h: 500i32 }
+    s.read_sight.wide = 1000u32
+    s.read_sight.high = 500u32
+    assert control.mind.read("show \"the red one\" 200 100 \"Here\"\ndone", s.read_sight).steps[0] == .Show { n: 0i32, spot: 200i32 * 1024i32 + 200i32, name: "the red one", words: "Here" }
+    assert s.show_mark(0i32, 200i32 * 1024i32 + 200i32, "Here")
+    assert s.marks[0].place == control.mind.Place { x: 300i32, y: 100i32 }
+}

@@ -167,6 +167,8 @@ fn in_words(step: control.mind.Step, s: control.mind.Sight) -> str {
                 if plain.starts_with("fill") { if control.mind.quoted(more) is .Some((text, _)) { "Write “${control.state.short(text.replace("\n", " "))}”" } else { "" } } else { "Press ${control.state.short(name)}" }
             } else { "" }
         }
-        .Look | .See | .Done | .Ask { .. } | .Say { .. } => ""
+        .Look | .See | .Done | .Ask { .. } | .Say { .. } | .Answer { .. } => ""
+        .Show { name, .. } => "Show ${control.state.short(name)}"
+        .Insert { text } => "Write “${control.state.short(text.replace("\n", " "))}”"
     }
 }

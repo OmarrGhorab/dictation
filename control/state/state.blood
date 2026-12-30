@@ -146,6 +146,24 @@ pub struct State {
     spot: Option<(i32, i32)> = .None
     pub react_ms: Option<u64> = .None
     pub marks: Vec<control.state.Mark> = []
+    /// The answer to the last question (`control/state/answer.blood`).
+    pub reply: Option<control.state.Reply> = .None
+    /// For the app, which can write into the box where somebody began to talk: keep the box that has the cursor now or let go of
+    /// it, write this there, copy this. `can_put`: there is an app that does so.
+    pub can_put: bool = false
+    pub aims: Option<bool> = .None
+    pub puts: Option<str> = .None
+    pub copies: Option<str> = .None
+    aimed: bool = false
+    talked: bool = false
+    /// The request whose text is on its way, and since when. 0 when there is none.
+    putting: u32 = 0u32
+    /// The answer before this request, for one that goes on from it.
+    before: str = ""
+    put_at: u64 = 0u64
+    /// What the frames in `marks` are around, by number, and the part of the screen that the last picture shows.
+    shown: Vec<i32> = []
+    pub room: control.mind.Place = control.mind.Place {}
 }
 
 /// How closely the screen is followed: not at all, only noting that something changed, or looking again after every change.
@@ -244,7 +262,7 @@ pub fn State.ask(mut s: control.state.State, text: str) {
     s.typed = true
     s.used_at = .Some(s.ms)
     s.spoke(0u64)
-    if s.answered(text) { return }
+    if s.answered(text) || s.about_reply(text) { return }
     let read = s.book.read(text, true)
     if !s.certain(read, text) && s.can_try(text) { s.wish(text, []); return }
     for step in read.steps { s.take(step.goal.clone()) }
@@ -296,6 +314,7 @@ pub fn State.listen(mut s: control.state.State, text: str, how: control.platform
     if !s.talking || how == .Changing { return }
     let last = how == .Last
     if s.asking() { if !last { return }; if s.answered(text) { s.drop(); return } }
+    if last && s.early.is_empty() && s.about_reply(text) { s.drop(); return }
     let read = s.book.read(text, last)
     if !last && s.open && s.worth(text) && !s.certain(s.book.read(text, true), text) {
         s.judge(text)
