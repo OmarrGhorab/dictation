@@ -1,0 +1,30 @@
+# For one run only, to time a change on a real Windows desktop. Taken out again right after.
+name: Time it once on Windows
+on:
+  push:
+    paths: [.github/workflows/try-once.yml]
+permissions:
+  contents: read
+jobs:
+  time:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      BLOOD_CPU: x86-64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Build it as it was and as it is
+        shell: bash
+        run: |
+          mkdir -p dist/before dist/after
+          blood build trycontrol.main --target windows-x64 -o dist/after/trycontrol.exe
+          git checkout 6d94ce1 -- control tools/trycontrol
+          blood build trycontrol.main --target windows-x64 -o dist/before/trycontrol.exe
+      - name: Time it
+        shell: pwsh
+        timeout-minutes: 8
+        run: scripts/try-once.ps1 -Before dist\before\trycontrol.exe -After dist\after\trycontrol.exe
