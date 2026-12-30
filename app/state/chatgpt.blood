@@ -57,7 +57,9 @@ pub fn State.account_note(s: dictation.state.State) -> (str, str, bool) {
         .Lost => ("Codex doesn’t start", "It may need an update. I’ll try again by myself.", true)
         .Ready => {
             let plan = c.plan_name()
-            let with = if plan.is_empty() { "Using your account in Codex" } else { "Using your ChatGPT $plan plan" }
+            let of = if plan.is_empty() { "your account in Codex" } else { "your ChatGPT $plan plan" }
+            // OpenAI counts 2 or 2.5 times as much, by model.
+            let with = if c.chosen().fast.is_empty() { "Using $of" } else if !c.fast { "Using $of. Fast uses at least twice as much of it." } else if c.chosen().slow { "Using $of, which doesn’t have Fast" } else { "Fast uses at least twice as much of $of" }
             let (say, bad) = match c.trouble {
                 .Limit => ("Your plan is used up for now", true)
                 .Model => ("Your plan doesn’t have this model", true)

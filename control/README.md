@@ -39,6 +39,7 @@ The person can choose "ChatGPT" on the page. Then the third and fourth step go t
 - **What it doesn't get:** without a key, the model on this computer still decides whom words were meant for, if it was downloaded. Without it, every sentence that is heard goes to OpenAI as text, and the page says that too.
 - **What Codex gets to do:** nothing. Each request is a thread of its own without tools, without the person's settings, and without a record.
 - **Why it is quick enough:** the model is asked to answer without thinking first, and only thinks when a step didn't work or it can't do without. The steps of one request stay in one thread, so the connection is there already and only the new screen is sent. Two threads are kept ready while somebody talks. An answer may also say what to press on the screens that come after (`then click "Play"`); that is done without asking again when exactly that is there, and still asks for a yes where one is needed.
+- **Fast or standard:** where Codex offers a fast speed for the model (`serviceTiers`), the person can choose it. It uses 2 or 2.5 times as much of the plan, so it is off until they do. A plan that refuses it gets the normal speed.
 - Codex is ended after half an hour without a request.
 - When the plan is used up or OpenAI can't be reached, the model on this computer takes over if it runs. Otherwise the list says why nothing was done.
 - What needs a yes is still decided in code here, whatever model it was.

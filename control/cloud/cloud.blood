@@ -25,8 +25,9 @@ pub enum Trouble { None, Limit, SignIn, Model, Away, Other }
 
 /// One model the account can use.
 @derive(Eq, Show)
-/// `effort` is the least it offers to everybody. `quick` as long as it hasn't refused to answer without thinking first.
-pub struct Model { pub id: str, pub name: str, pub effort: str = "low", pub sees: bool = true, pub quick: bool = true }
+/// `effort` is the least it offers to everybody. `quick` as long as it hasn't refused to answer without thinking first. `fast` is
+/// what Codex calls its fast speed, which uses more of the plan. Empty when it has none. `slow` once the account was refused it.
+pub struct Model { pub id: str, pub name: str, pub effort: str = "low", pub sees: bool = true, pub quick: bool = true, pub fast: str = "", pub slow: bool = false }
 
 /// The questions have lines of their own, as with the model on this computer: a request, whom some words were meant for, and
 /// where something is in a picture.
@@ -52,6 +53,8 @@ struct Talk {
     deep: bool = false
     goes_on: bool = false
     quick: bool = false
+    /// It was asked with the fast speed.
+    fast: bool = false
     /// The thread of the last question, and whether it is done with that. The next step of the same request goes into it: the
     /// connection to OpenAI is open there, and it knows what it said before.
     kept: str = ""
@@ -74,6 +77,8 @@ pub struct Cloud {
     /// The model that is asked, and the one the person chose.
     pub model: str = ""
     pub choice: str = ""
+    /// The person wants the fast speed where there is one.
+    pub fast: bool = false
     /// Lines for Codex.
     pub out: Vec<str> = []
     /// A page to open in the browser.
@@ -315,12 +320,15 @@ fn Cloud.take_models(mut c: control.cloud.Cloud, result: std.json.Value) {
                 .Some(all) => for k in 0u64..all.len() { if (try all.at(k)) is .Ok(one) { if one.as_str() == .Some("image") { m.sees = true } } }
                 .None => { m.sees = true }
             }
+            if control.cloud.inside(j, ["serviceTiers"]) is .Some(all) {
+                for k in 0u64..all.len() { if (try all.at(k)) is .Ok(tier) { if control.cloud.word(tier, ["name"]) == "Fast" { m.fast = control.cloud.word(tier, ["id"]) } } }
+            }
             if control.cloud.inside(j, ["isDefault"]) is .Some(is) { if is.as_bool() == .Some(true) { first = m.id.clone() } }
             models.push(m)
         }
     }
     if models.is_empty() { c.stage = .Lost; return }
-    for m in mut models { for old in c.models { if old.id == m.id { m.quick = old.quick } } }
+    for m in mut models { for old in c.models { if old.id == m.id { m.quick = old.quick; m.slow = old.slow } } }
     c.models = models
     // Terra is what OpenAI makes for working a computer, and it is quick. Without it the account's usual model does it.
     c.model = first
@@ -340,6 +348,12 @@ fn Cloud.catch_up(mut c: control.cloud.Cloud) {
 pub fn Cloud.choose(mut c: control.cloud.Cloud, id: str) {
     c.choice = id.clone()
     for m in c.models { if m.id == id && c.model != id { c.model = m.id.clone(); for line in control.cloud.LINES { c.talks[line.at()].spare = []; c.talks[line.at()].kept = "" } } }
+}
+
+/// Asks for the fast speed from now on, or no longer. A refusal from before may be over.
+pub fn Cloud.hurry(mut c: control.cloud.Cloud, fast: bool) {
+    c.fast = fast
+    for m in mut c.models { m.slow = false }
 }
 
 /// The model that is asked.
@@ -443,7 +457,10 @@ fn Cloud.begin_turn(mut c: control.cloud.Cloud, line: control.cloud.Line, thread
     let m = c.chosen()
     c.talks[i].quick = m.quick && !c.talks[i].deep
     let effort = if c.talks[i].quick { control.cloud.AT_ONCE.clone() } else { m.effort.clone() }
-    let params = "{\"threadId\":${control.cloud.quote(thread)},\"model\":${control.cloud.quote(c.model)},\"input\":[$picture{\"type\":\"text\",\"text\":${control.cloud.quote(c.talks[i].text)}}],\"effort\":${control.cloud.quote(effort)},\"summary\":\"none\"}"
+    // Some models are fast by default and use more of the plan that way, so the normal speed is asked for by name too.
+    c.talks[i].fast = c.fast && !m.fast.is_empty() && !m.slow
+    let speed = if m.fast.is_empty() { "" } else { ",\"serviceTier\":${control.cloud.quote(if c.talks[i].fast { m.fast.clone() } else { "default" })}" }
+    let params = "{\"threadId\":${control.cloud.quote(thread)},\"model\":${control.cloud.quote(c.model)},\"input\":[$picture{\"type\":\"text\",\"text\":${control.cloud.quote(c.talks[i].text)}}],\"effort\":${control.cloud.quote(effort)}$speed,\"summary\":\"none\"}"
     c.request(.Turn { line, number: c.talks[i].number, thread: thread.clone() }, "turn/start", params)
 }
 
@@ -458,13 +475,15 @@ fn Cloud.finish(mut c: control.cloud.Cloud, line: control.cloud.Line, move text:
     c.leave(line)
 }
 
-/// A question went wrong. When that may be because it was asked not to think, it is asked once more and may think.
+/// A question went wrong. When that may be because it was asked not to think, it is asked once more and may think. When that wasn't
+/// it, it may be the fast speed, which not every plan has.
 fn Cloud.went_wrong(mut c: control.cloud.Cloud, line: control.cloud.Line, error: std.json.Value) {
     let i = line.at()
     let why = control.cloud.trouble_of(error)
-    if !c.talks[i].busy || !c.talks[i].quick || !(why == .Other || why == .Model) { c.fail(line, why); return }
+    if !c.talks[i].busy || !(c.talks[i].quick || c.talks[i].fast) || !(why == .Other || why == .Model) { c.fail(line, why); return }
     let id = c.model.clone()
-    for m in mut c.models { if m.id == id { m.quick = false } }
+    let thought = !c.talks[i].quick
+    for m in mut c.models { if m.id == id { m.quick = thought; if thought { m.slow = true } } }
     c.leave(line)
     c.talks[i].goes_on = false
     c.begin(line)

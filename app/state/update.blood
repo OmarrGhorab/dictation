@@ -228,6 +228,7 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .SeeUsage => { s.control.cloud.open = .Some(dictation.state.USAGE_PAGE.clone()) }
         .ChooseModel => { s.choosing_model = !s.choosing_model }
         .UseModel { ix } => s.choose_model(ix)
+        .Hurry { fast } => { s.settings.chatgpt_fast = fast; s.control.cloud.hurry(fast); s.job(.SaveSettings) }
         .AskDraft { text } => { s.ask = move text }
         .Ask => {
             let words = s.ask.trim().clone()

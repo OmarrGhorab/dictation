@@ -3,7 +3,7 @@ namespace control.cloud
 
 const ME: str = "{\"id\":2,\"result\":{\"account\":{\"type\":\"chatgpt\",\"email\":\"x@example.com\",\"planType\":\"plus\"},\"requiresOpenaiAuth\":true}}"
 const NOBODY: str = "{\"id\":2,\"result\":{\"account\":null,\"userId\":null,\"requiresOpenaiAuth\":true}}"
-const MODELS: str = "\"result\":{\"data\":[{\"id\":\"gpt-6.3-astra\",\"displayName\":\"GPT-6.3-Astra\",\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"low\"},{\"reasoningEffort\":\"high\"}],\"defaultReasoningEffort\":\"medium\",\"isDefault\":true,\"inputModalities\":[\"text\",\"image\"]},{\"id\":\"gpt-6.1-terra\",\"displayName\":\"GPT-6.1 Terra\",\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"low\"}],\"defaultReasoningEffort\":\"medium\",\"isDefault\":false},{\"id\":\"words\",\"displayName\":\"Words\",\"supportedReasoningEfforts\":[],\"defaultReasoningEffort\":\"medium\",\"isDefault\":false,\"inputModalities\":[\"text\"]}]}"
+const MODELS: str = "\"result\":{\"data\":[{\"id\":\"gpt-6.3-astra\",\"displayName\":\"GPT-6.3-Astra\",\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"low\"},{\"reasoningEffort\":\"high\"}],\"defaultReasoningEffort\":\"medium\",\"isDefault\":true,\"inputModalities\":[\"text\",\"image\"]},{\"id\":\"gpt-6.1-terra\",\"displayName\":\"GPT-6.1 Terra\",\"serviceTiers\":[{\"id\":\"priority\",\"name\":\"Fast\",\"description\":\"1.5x speed\"}],\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"low\"}],\"defaultReasoningEffort\":\"medium\",\"isDefault\":false},{\"id\":\"words\",\"displayName\":\"Words\",\"supportedReasoningEfforts\":[],\"defaultReasoningEffort\":\"medium\",\"isDefault\":false,\"inputModalities\":[\"text\"]}]}"
 
 /// Codex was started and greeted.
 fn begun() -> control.cloud.Cloud {
@@ -311,4 +311,37 @@ test "Codex gets no leave to do anything" {
     c.hear("not json")
     c.hear("{\"id\":999,\"result\":{}}")
     assert c.stage == .Ready
+}
+
+test "the fast speed is asked for only when the person wants it, and by name when they don't" {
+    let c = control.cloud.asked()
+    c.reply("{\"turn\":{\"id\":\"u\"}}")
+    c.hear(control.cloud.said("t", "done"))
+    let _ = c.take_answers()
+    assert c.chosen().fast == "priority" && c.models[0].fast == ""
+    c.hurry(true)
+    c.ask(.Whom, "hello", false, false)
+    c.reply("{\"thread\":{\"id\":\"w\"}}")
+    assert control.cloud.sent(mut c).contains("\"serviceTier\":\"priority\"")
+    c.hurry(false)
+    c.ask(.Whom, "hello again", false, false)
+    c.reply("{\"thread\":{\"id\":\"w2\"}}")
+    assert control.cloud.sent(mut c).contains("\"serviceTier\":\"default\"")
+}
+
+test "a plan without the fast speed gets the normal one, and still no long think" {
+    let c = control.cloud.signed_in()
+    c.hurry(true)
+    c.ask(.Request, "open it", false, false)
+    let sent: Vec<str> = []
+    for thread in ["a", "b", "d"] {
+        c.reply("{\"thread\":{\"id\":\"$thread\"}}")
+        sent.push(control.cloud.sent(mut c))
+        if thread != "d" { c.hear("{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"$thread\",\"turn\":{\"status\":\"failed\",\"error\":{\"message\":\"No\",\"codexErrorInfo\":\"other\"}}}}") }
+    }
+    assert sent[0].contains("\"effort\":\"none\",\"serviceTier\":\"priority\"")
+    assert sent[1].contains("\"effort\":\"low\",\"serviceTier\":\"priority\"")
+    assert sent[2].contains("\"effort\":\"none\",\"serviceTier\":\"default\"")
+    c.hear(control.cloud.said("d", "done"))
+    assert control.cloud.told(mut c) == "Request done" && c.chosen().slow && c.trouble == .None
 }

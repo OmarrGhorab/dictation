@@ -66,6 +66,7 @@ pub fn wake(mut w: dictation.work.Work, mut s: dictation.state.State) needs { di
     if s.controls {
         s.control.book = control.words.book([])
         s.control.cloud.choice = s.settings.chatgpt_model.clone()
+        s.control.cloud.hurry(s.settings.chatgpt_fast)
         s.follow_chatgpt()
         s.has_mind = dictation.work.there("${w.mind_folder()}/model.gguf") && dictation.work.there("${w.mind_folder()}/eyes.gguf")
         s.mind_bytes = control.platform.Computer.got(std.bytes.of_str(w.mind_folder()))

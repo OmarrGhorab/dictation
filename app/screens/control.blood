@@ -76,6 +76,7 @@ fn account(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dic
                 .SigningIn => dictation.kit.button(mut v, t, "stop", "Cancel", .Secondary, .StopSignIn)
                 .Ready => {
                     if s.control.cloud.trouble == .Limit { dictation.kit.button(mut v, t, "usage", "Manage usage", .Secondary, .SeeUsage) }
+                    if !s.control.cloud.chosen().fast.is_empty() { dictation.kit.segments(mut v, t, "speed", ["Standard", "Fast"], if s.settings.chatgpt_fast { 1u64 } else { 0u64 }) { ix => .Hurry { fast: ix == 1u64 } } }
                     dictation.kit.button(mut v, t, "models", if s.choosing_model { "Close" } else { "Change model" }, .Secondary, .ChooseModel)
                 }
                 _ => {}

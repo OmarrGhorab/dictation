@@ -54,6 +54,14 @@ test "another model can be chosen, and what is wrong is said" {
     assert s.choosing_model
     dictation.state.send(mut s, .UseModel { ix: 1u64 })
     assert !s.choosing_model && s.settings.chatgpt_model == "b" && s.account_note() == ("B", "Using your ChatGPT Plus plan", false)
+    s.control.cloud.models[1].fast = "priority"
+    let (_, before, _) = s.account_note()
+    assert before == "Using your ChatGPT Plus plan. Fast uses at least twice as much of it."
+    dictation.state.send(mut s, .Hurry { fast: true })
+    assert s.settings.chatgpt_fast && s.control.cloud.fast && s.jobs.contains(.SaveSettings)
+    let (_, after, _) = s.account_note()
+    assert after == "Fast uses at least twice as much of your ChatGPT Plus plan"
+    s.control.cloud.models[1].fast = ""
     dictation.state.send(mut s, .UseModel { ix: 9u64 })
     s.control.cloud.trouble = .Limit
     assert s.account_note() == ("B", "Your plan is used up for now", true)

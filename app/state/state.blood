@@ -116,6 +116,8 @@ pub enum Msg {
     SeeUsage
     ChooseModel
     UseModel { ix: u64 }
+    /// Whether ChatGPT answers at its fast speed.
+    Hurry { fast: bool }
     AskDraft { text: str }
     Ask
     AskThis { ix: u64 }
