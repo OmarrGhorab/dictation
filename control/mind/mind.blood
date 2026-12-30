@@ -411,10 +411,27 @@ pub fn moved(t: control.mind.Thought, old: control.mind.Sight, now: control.mind
         match step {
             .Press { n } => if now.where_now(n, old) is .Some(to) { steps.push(.Press { n: to }) } else { return .None }
             .Fill { n, text } => if now.where_now(n, old) is .Some(to) { steps.push(.Fill { n: to, text: text.clone() }) } else { return .None }
+            .Grip { how, at, to, much, what, sure } => {
+                // Numbers from 1000 on are those that stand on the screen itself.
+                let from = if at >= 1000i32 { at } else { now.where_now(at, old)? }
+                let into = if to >= 1000i32 { to } else { now.where_now(to, old)? }
+                steps.push(.Grip { how, at: from, to: into, much, what: what.clone(), sure })
+            }
             _ => steps.push(step.clone())
         }
     }
     .Some(control.mind.Thought { goal: t.goal.clone(), steps })
+}
+
+/// The same steps on the screen that came after the first of them. What isn't there yet is waited for by its name.
+pub fn carried(steps: [control.mind.Step], old: control.mind.Sight, now: control.mind.Sight) -> Vec<control.mind.Step> {
+    let out: Vec<control.mind.Step> = []
+    for step in steps {
+        if control.mind.moved(control.mind.Thought { goal: "", steps: [step.clone()] }, old, now) is .Some(t) { out.push(t.steps[0u64].clone()); continue }
+        let name = match step { .Press { n } | .Fill { n, .. } => if old.thing(n) is .Some(t) { t.name.replace("\"", "'") } else { "" }, _ => "" }
+        out.push(if name.is_empty() { .Look } else { .Then { line: if step is .Fill { text, .. } { "fill \"$name\" \"${text.replace("\"", "'").replace("\n", "\\n")}\"" } else { "click \"$name\"" } } })
+    }
+    out
 }
 
 /// The number that a control of an earlier look has now. When several are called the same, nothing around it may have moved.

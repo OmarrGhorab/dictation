@@ -40,8 +40,11 @@ test "the model on this computer does the first thing while ChatGPT thinks about
     s.quick_said(control.state.sure("click \"Open basket\" 4", -0.05))
     assert s.does() == "Press 4 Open basket"
     s.finish(.Done)
-    // Nobody knows yet whether that was all.
-    assert s.does() == "nothing" && s.busy()
+    // Nobody knows yet whether that was all, but what it did can be looked at.
+    assert s.goes_on() && s.does() == "Look 1"
+    s.finish(.Done)
+    s.see(control.state.SHOP)
+    assert s.does() == "nothing" && s.busy() && !s.goes_on() && s.ask_mind is .None
     s.think_start("goal \"Open the basket, then the menu\"\nclick \"Open basket\" 4\nclick \"Menu\" 5\n")
     assert s.does() == "Press 5 Menu"
     s.finish(.Done)
@@ -68,6 +71,52 @@ test "ChatGPT gets to see what was done when it had something else in mind" {
     s.think_start("goal \"Green tea\"\nclick \"Green tea\" 2\n")
     let asked = s.asked_again()
     assert asked.contains("click “Menu”") && s.ask_quick is .None
+}
+
+test "when the two don't agree while it looks, that look is enough" {
+    let s = control.state.at_shop("get me the usual")
+    s.quick_said(control.state.sure("click \"Menu\" 5", -0.05))
+    assert s.does() == "Press 5 Menu"
+    s.finish(.Done)
+    assert s.does() == "Look 1"
+    s.think_start("goal \"Green tea\"\nclick \"Green tea\" 2\n")
+    s.finish(.Done)
+    s.see(control.state.SHOP)
+    assert (s.ask_mind.take() ?? "").contains("click “Menu”")
+}
+
+const BASKET: str = "Basket - Browser\nBrowser\nbutton\tMenu\t\t\nlink\tGreen tea\t\t\nbutton\tEmpty basket\t\t"
+
+test "what comes next is done on the screen that the first step led to" {
+    for later in ["click \"Menu\" 5\n", "then click \"Menu\"\n"] {
+        let s = control.state.at_shop("show me what I'm about to buy, then the menu")
+        s.quick_said(control.state.sure("click \"Open basket\" 4", -0.05))
+        assert s.does() == "Press 4 Open basket"
+        s.finish(.Done)
+        assert s.does() == "Look 1"
+        s.finish(.Done)
+        s.see(control.state.BASKET)
+        s.think_start("goal \"The basket, then the menu\"\nclick \"Open basket\" 4\n")
+        assert s.does() == "nothing"
+        s.think_start("goal \"The basket, then the menu\"\nclick \"Open basket\" 4\n$later")
+        // Its number was another one before.
+        assert s.does() == "Press 1 Menu"
+        s.finish(.Done)
+        s.think(control.state.says("goal \"The basket, then the menu\"\nclick \"Open basket\" 4\n${later}done"))
+        assert s.does() == "nothing" && s.note() == "Done"
+    }
+}
+
+test "what isn't there yet after the first step is waited for by its name" {
+    let s = control.state.at_shop("show me what I'm about to buy, then the menu")
+    s.quick_said(control.state.sure("click \"Open basket\" 4", -0.05))
+    assert s.does() == "Press 4 Open basket"
+    s.finish(.Done)
+    assert s.does() == "Look 1"
+    s.finish(.Done)
+    s.see("Loading - Browser\nBrowser\nbutton\tBack\t\t")
+    s.think_start("goal \"The basket, then the menu\"\nclick \"Open basket\" 4\nclick \"Menu\" 5\n")
+    assert s.does() == "nothing" && s.does() == "Look 1 Menu"
 }
 
 test "it is known what was being done when the two didn't agree" {
@@ -198,6 +247,9 @@ test "without ChatGPT the model here is asked for the first step, and then for a
     s.breaks_off()
     assert !s.waits_for_first(all)
     s.finish(.Done)
+    assert s.does() == "Look 1"
+    s.finish(.Done)
+    s.see(control.state.SHOP)
     s.think_start("goal \"Basket, then menu\"\nnote \"x\"\nclick \"Open basket\" 4\nclick \"Menu\" 5\n")
     assert s.does() == "Press 5 Menu"
     s.finish(.Done)
