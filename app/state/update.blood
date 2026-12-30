@@ -157,6 +157,13 @@ fn State.press_bar(mut s: dictation.state.State, act: dictation.kit.BarAct) {
         .CheckMicrophone => { s.notice = .Resting; s.go(.Settings); s.show(); s.watch_microphone() }
         .NextMicrophone => { if !s.microphones.is_empty() { let name = s.microphones[0u64].clone(); s.use_microphone(name) } }
         .OpenApp => { s.notice = .Resting; if s.step == .Done { s.go(.Languages) }; s.show() }
+        .Take => { s.taken = !s.carried; s.dragged = true }
+        .LetGo => {
+            let clicked = !s.dragged && (s.bar() == .Some(.Resting) || s.bar() == .Some(.PointerOver))
+            s.put_down()
+            if clicked { s.press_bar(.Start) }
+        }
+        .PutDown => s.put_down()
     }
 }
 
@@ -295,6 +302,7 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         }
         .NextLanguage => s.next_language()
         .HideBar => { s.hidden = !s.hidden; s.menu = false }
+        .TurnBar => { s.settings.bar_stands = !s.settings.bar_stands; s.menu = false; s.setting() }
         .Pause => {
             s.paused = if s.now < s.paused { 0i64 } else { s.now + 3600i64 }
             s.menu = false

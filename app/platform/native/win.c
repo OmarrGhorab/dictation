@@ -44,7 +44,35 @@ uint64_t narrow(const wchar_t *s, uint8_t *out, size_t cap) {
     return (uint64_t)(n - 1);
 }
 
-static float screen_scale(void) { return (float)GetDpiForSystem() / 96.0f; }
+// ---- Screens ----
+// Blood counts a screen's points from that screen's own corner, which stays where it is in pixels.
+
+typedef HRESULT(WINAPI *GetDpi)(HMONITOR, int, UINT *, UINT *);
+typedef struct { MONITORINFO m; float k; } Screen;
+
+static bool screen_of(HMONITOR at, Screen *s) {
+    static GetDpi get;
+    static bool looked;
+    UINT dpi = 0, same = 0;
+    s->m = (MONITORINFO){ .cbSize = sizeof s->m };
+    if (!looked) {
+        HMODULE lib = LoadLibraryExW(L"shcore.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (lib) get = (GetDpi)(void *)GetProcAddress(lib, "GetDpiForMonitor");
+        looked = true;
+    }
+    if (!get || get(at, 0, &dpi, &same) != S_OK || !dpi) dpi = GetDpiForSystem();
+    s->k = (float)dpi / 96.0f;
+    return GetMonitorInfoW(at, &s->m);
+}
+
+static void to_points(POINT p, int32_t *x, int32_t *y) {
+    Screen s;
+    *x = p.x;
+    *y = p.y;
+    if (!screen_of(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), &s)) return;
+    *x = s.m.rcMonitor.left + (int32_t)((float)(p.x - s.m.rcMonitor.left) / s.k);
+    *y = s.m.rcMonitor.top + (int32_t)((float)(p.y - s.m.rcMonitor.top) / s.k);
+}
 
 // ---- Keys ----
 
@@ -216,12 +244,13 @@ static bool take_mod(int m, DWORD vk, bool press) {
     }
     bool quiet = g_quiet & bit;
     g_quiet &= ~bit;
-    int tap = within(g_tap_since, TAP_MS) ? g_tap : -1;
+    int tap = g_tap;
     g_tap = -1;
     watch_mouse(false);
     if (g_talk >= 0 && chord_ends(g_talk, mods_of(g_quiet) | (quiet ? mods_seen() : mods_seen() & ~mod), vk)) let_talk_go(false);
     if (tap < 0) return quiet;
-    dict_post(DICT_EV_KEY_DOWN, tap, 0);
+    if (within(g_tap_since, TAP_MS)) dict_post(DICT_EV_KEY_DOWN, tap, 0);
+    // Held longer it does nothing, and doesn't open Start or a menu either: the key belongs to this app now.
     if (quiet || !(chord_mods(tap) & (DICT_ALT | DICT_META))) return quiet;
     keep_start_closed();
     send_key((WORD)vk, KEYEVENTF_KEYUP);
@@ -308,7 +337,9 @@ static LRESULT CALLBACK on_hidden(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     if (m == WM_TRAY && (LOWORD(lp) == WM_LBUTTONUP || LOWORD(lp) == WM_RBUTTONUP)) {
         POINT p;
         GetCursorPos(&p);
-        dict_post(DICT_EV_TRAY, (int32_t)((float)p.x / screen_scale()), (int32_t)((float)p.y / screen_scale()));
+        int32_t x, y;
+        to_points(p, &x, &y);
+        dict_post(DICT_EV_TRAY, x, y);
         return 0;
     }
     if (m == WM_REOPEN) { dict_post(DICT_EV_OPEN, 0, 0); return 0; }
@@ -581,28 +612,51 @@ void dict_bar(int32_t x, int32_t y, int32_t w, int32_t h) {
     HWND bar = NULL;
     RECT r;
     POINT p;
+    if (dict_pressed()) return; // a press ends where it began: the bar is being carried, or something else goes over it
     EnumThreadWindows(GetCurrentThreadId(), pick_bar, (LPARAM)&bar);
     if (!bar || !GetWindowRect(bar, &r) || !GetCursorPos(&p)) return;
-    float k = screen_scale(), px = (float)(p.x - r.left) / k, py = (float)(p.y - r.top) / k;
+    float k = (float)GetDpiForWindow(bar) / 96.0f, px = (float)(p.x - r.left) / k, py = (float)(p.y - r.top) / k;
     bool on = px >= (float)x && px < (float)(x + w) && py >= (float)y && py < (float)(y + h);
     LONG_PTR was = GetWindowLongPtrW(bar, GWL_EXSTYLE);
     LONG_PTR now = on ? was & ~(LONG_PTR)WS_EX_TRANSPARENT : was | WS_EX_TRANSPARENT;
     if (now != was) SetWindowLongPtrW(bar, GWL_EXSTYLE, now);
 }
 
-void dict_screen(int32_t *w, int32_t *h) {
-    RECT r = { 0 };
-    SystemParametersInfoW(SPI_GETWORKAREA, 0, &r, 0);
-    *w = (int32_t)((float)r.right / screen_scale());
-    *h = (int32_t)((float)r.bottom / screen_scale());
+typedef struct { int32_t x, y; int64_t off; RECT found; } Nearest;
+
+static BOOL CALLBACK pick_screen(HMONITOR at, HDC dc, RECT *r, LPARAM out) {
+    (void)dc; (void)r;
+    Nearest *n = (Nearest *)out;
+    Screen s;
+    if (!screen_of(at, &s)) return TRUE;
+    RECT all = s.m.rcMonitor, use = s.m.rcWork;
+#define POINTS(v, from) ((from) + (LONG)((float)((v) - (from)) / s.k))
+    LONG right = POINTS(all.right, all.left), bottom = POINTS(all.bottom, all.top);
+    int64_t dx = n->x < all.left ? all.left - n->x : n->x >= right ? n->x - right + 1 : 0;
+    int64_t dy = n->y < all.top ? all.top - n->y : n->y >= bottom ? n->y - bottom + 1 : 0;
+    if (dx * dx + dy * dy >= n->off) return TRUE;
+    n->off = dx * dx + dy * dy;
+    n->found = (RECT){ POINTS(use.left, all.left), POINTS(use.top, all.top), POINTS(use.right, all.left), POINTS(use.bottom, all.top) };
+#undef POINTS
+    return TRUE;
+}
+
+void dict_screen(int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
+    Nearest n = { .x = *x, .y = *y, .off = INT64_MAX };
+    EnumDisplayMonitors(NULL, NULL, pick_screen, (LPARAM)&n);
+    *x = n.found.left;
+    *y = n.found.top;
+    *w = n.found.right - n.found.left;
+    *h = n.found.bottom - n.found.top;
 }
 
 void dict_pointer(int32_t *x, int32_t *y) {
     POINT p = { 0 };
     GetCursorPos(&p);
-    *x = (int32_t)((float)p.x / screen_scale());
-    *y = (int32_t)((float)p.y / screen_scale());
+    to_points(p, x, y);
 }
+
+int32_t dict_origin(int32_t y, int32_t h) { (void)h; return y; }
 
 uint32_t dict_pressed(void) { return down(VK_LBUTTON) || down(VK_RBUTTON); }
 

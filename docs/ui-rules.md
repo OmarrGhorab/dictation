@@ -28,6 +28,15 @@ Nothing appears, moves or disappears from one frame to the next. That goes for p
 
 Opening takes less than two thirds of a second and leaving about a tenth, so nobody waits for either. When the system is set to reduce motion, things still fade but don't slide.
 
+## The dictation bar
+
+People put the bar anywhere on any screen, lying or standing. `app/state/place.blood` decides where it is, and `edges` in `app/kit/bar.blood` which way it grows from there.
+
+- The small bar is always in the middle of its window. A new shape only needs its size in `bar_shape`, and grows away from the nearest edge by itself.
+- What the bar holds is laid out at its final size, and the moving edges uncover it (`still`). Never let a line of text get its width from an edge that moves: it breaks into two lines and jumps on the way.
+- Look at a new shape in the middle, at each edge and in a corner, lying and standing. A test in `app/main_tests.blood` checks that it fits and stays on the screen.
+- `tests/bar/bar_test.py PROGRAM` drags the bar of the finished app around, on every system. CI runs it.
+
 ## Mouse pointer
 
 Everything a click does something to shows the hand, and every text field shows the text cursor. `app/kit/cursor.blood` decides that for all windows at once: something you can press gets the hand by itself. Don't set a cursor anywhere else. If a click does something but the thing isn't a button to the eye, such as the dimmed area behind a sheet, name it in `is_backdrop`.

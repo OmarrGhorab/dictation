@@ -1,10 +1,13 @@
 """Checks on a real desktop, with a real browser, that words land in the box where dictation started,
 and that the keys to talk don't bother other apps. Usage: python aim_test.py <program> edge|chrome [check ...]
-The program is windows.c or macos.m, compiled. What each system does its own way is in on_windows.py and on_macos.py."""
-import html, json, pathlib, queue, subprocess, sys, tempfile, threading, time, urllib.request
+The program is windows.c or macos.m, compiled. What each system does its own way is in on_windows.py and on_macos.py.
+When a check fails, a picture of the screen goes into the folder that the environment names in PICTURES."""
+import html, json, os, pathlib, queue, subprocess, sys, tempfile, threading, time, urllib.request
 
 if sys.platform == "win32": import on_windows as desk
 else: import on_macos as desk
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from screen import picture
 
 PAGE = (pathlib.Path(__file__).resolve().parent / "box.html").as_uri()
 WORDS = "Hello from far away, this is a test."
@@ -443,6 +446,7 @@ def main():
         except Exception as e:
             failed += 1
             print(f"FAILED  {name}: {type(e).__name__} {e}", flush=True)
+            picture(os.environ.get("PICTURES"), f"{sys.argv[2]} {name}")
             for k in ("ctrl", "meta", "alt", "shift", "rctrl", "ralt"): key(k, up=True)
             app.do("record 0")
             print("       ", app.lock)

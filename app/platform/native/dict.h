@@ -80,8 +80,11 @@ void dict_window(uint32_t action);
 // Where the bar is in its window, in points from the window's corner. The window is larger, so that the bar can change
 // its size without moving it, and presses beside the bar go to whatever is under it. Called again and again.
 void dict_bar(int32_t x, int32_t y, int32_t w, int32_t h);
-void dict_screen(int32_t *w, int32_t *h); // the usable part of the main screen, in points
+// Places are in points from the main screen's upper left corner. x and y go in as a place on the desktop, and all four
+// come back as the usable part of the screen nearest to it.
+void dict_screen(int32_t *x, int32_t *y, int32_t *w, int32_t *h);
 void dict_pointer(int32_t *x, int32_t *y);
+int32_t dict_origin(int32_t y, int32_t h); // what Blood calls the place of a small window `h` tall whose upper edge is at y
 uint32_t dict_pressed(void); // a mouse button is down, in any app
 void dict_autostart(uint32_t on);
 void dict_open_settings(uint32_t which); // 0: microphone access, 1: access to type and see keys

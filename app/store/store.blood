@@ -43,6 +43,13 @@ pub struct Settings {
     pub control: bool = false
     /// The keys to talk and the bar are for voice control now, and not for dictation. Voice control's own keys always are.
     pub to_control: bool = false
+    /// Where the bar is: how far to the right and down on its screen, from 0 to 1, and that screen's upper left corner.
+    pub bar_x: f32 = 0.5
+    pub bar_y: f32 = 1.0
+    pub bar_screen_x: f32 = 0.0
+    pub bar_screen_y: f32 = 0.0
+    /// The bar stands upright instead of lying flat.
+    pub bar_stands: bool = false
     /// Only the shortcuts that were changed.
     pub shortcuts: Vec<dictation.store.Shortcut> = []
     pub names: Vec<dictation.store.Name> = []

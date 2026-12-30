@@ -1,0 +1,108 @@
+namespace dictation.state
+
+/// A screen of 1000 by 800 with the bar at home on it.
+fn placed() -> dictation.state.State {
+    let s = dictation.state.ready()
+    s.area = dictation.state.Area { x: 0.0, y: 0.0, w: 1000.0, h: 800.0 }
+    let _ = s.move_bar(0.0, 0.0, 16u64)
+    s
+}
+
+/// Takes the bar in its middle, goes there and lets go. Then the bar gets the time to come to rest.
+fn carried(mut s: dictation.state.State, x: f32, y: f32) {
+    s.press_bar(.Take)
+    assert s.taken
+    s.taken = false
+    s.carry(s.bar_x, s.bar_y)
+    let from_x = s.bar_x
+    let from_y = s.bar_y
+    for i in 1u64..21u64 {
+        let part = i.to_f32() / 20.0
+        assert s.move_bar(from_x + (x - from_x) * part, from_y + (y - from_y) * part, 16u64)
+    }
+    s.press_bar(.LetGo)
+    for _ in 0..200u64 { let _ = s.move_bar(0.0, 0.0, 16u64) }
+}
+
+test "the bar starts in the middle of the lower edge" {
+    let s = dictation.state.placed()
+    assert s.bar_x == 500.0 && s.bar_y == 772.0
+    assert !s.move_bar(3.0, 3.0, 16u64)
+}
+
+test "the bar stays where it was carried, and is still there next time" {
+    let s = dictation.state.placed()
+    dictation.state.carried(mut s, 300.0, 200.0)
+    assert !s.carried && !s.settings.bar_stands
+    assert std.f32.abs(s.bar_x - 300.0) < 0.1 && std.f32.abs(s.bar_y - 200.0) < 0.1
+    assert dictation.state.asked(mut s, .SaveSettings)
+    let next = dictation.state.placed()
+    next.settings = s.settings.clone()
+    next.bar_placed = false
+    let _ = next.move_bar(0.0, 0.0, 16u64)
+    assert std.f32.abs(next.bar_x - 300.0) < 0.1 && std.f32.abs(next.bar_y - 200.0) < 0.1
+}
+
+test "the bar stands at the side of the screen, and lies down away from it" {
+    let s = dictation.state.placed()
+    dictation.state.carried(mut s, 2000.0, 400.0)
+    assert s.settings.bar_stands
+    assert s.bar_x == 972.0
+    dictation.state.carried(mut s, 500.0, 400.0)
+    assert !s.settings.bar_stands
+    // Turned by hand it stands anywhere.
+    dictation.state.send(mut s, .TurnBar)
+    assert s.settings.bar_stands
+    dictation.state.carried(mut s, 400.0, 300.0)
+    assert s.settings.bar_stands
+}
+
+test "on a smaller screen the bar is still in sight" {
+    let s = dictation.state.placed()
+    dictation.state.carried(mut s, 900.0, 780.0)
+    s.area = dictation.state.Area { x: 0.0, y: 0.0, w: 640.0, h: 480.0 }
+    assert s.move_bar(0.0, 0.0, 16u64)
+    for _ in 0..200u64 { let _ = s.move_bar(0.0, 0.0, 16u64) }
+    assert s.bar_x < 640.0 - 44.0 && s.bar_x > 500.0 && s.bar_y == 452.0
+}
+
+test "a click on the bar starts it, and carrying it doesn't" {
+    let s = dictation.state.placed()
+    dictation.state.carried(mut s, 300.0, 200.0)
+    assert s.phase == .Resting
+    s.press_bar(.LetGo)
+    assert s.phase == .HandsFree
+    // While it listens, a click on it does nothing.
+    s.press_bar(.LetGo)
+    assert s.phase == .HandsFree
+}
+
+test "the bar opens when the pointer stays, not when it passes" {
+    let s = dictation.state.placed()
+    s.ms = 10000u64
+    assert !s.point(true, false)
+    s.ms = 10050u64
+    assert !s.point(false, false)
+    s.ms = 10060u64
+    assert !s.point(true, false)
+    s.ms = 10200u64
+    assert s.point(true, false) && s.over
+    s.ms = 10300u64
+    assert !s.point(false, false)
+    s.ms = 10600u64
+    assert s.point(false, false) && !s.over
+}
+
+test "put down, the bar stays small until the pointer comes back" {
+    let s = dictation.state.placed()
+    dictation.state.carried(mut s, 300.0, 200.0)
+    s.ms = 10000u64
+    let _ = s.point(true, false)
+    s.ms = 11000u64
+    assert !s.point(true, false) && !s.over
+    let _ = s.point(false, false)
+    s.ms = 12000u64
+    let _ = s.point(true, false)
+    s.ms = 13000u64
+    assert s.point(true, false) && s.over
+}

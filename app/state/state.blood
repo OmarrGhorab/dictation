@@ -145,6 +145,7 @@ pub enum Msg {
     NextMicrophone
     NextLanguage
     HideBar
+    TurnBar
     Pause
     // When something is wrong
     OpenMicSettings
@@ -180,6 +181,9 @@ pub struct State {
     pub menu_asked: bool = false
     pub menu_x: f32 = 0.0
     pub menu_y: f32 = 0.0
+    /// What the menu says about the bar. It keeps saying that while it closes.
+    pub menu_hidden: bool = false
+    pub menu_stands: bool = false
 
     pub page: dictation.state.Page = .Home
     pub step: dictation.state.Step = .Done
@@ -200,6 +204,26 @@ pub struct State {
     pub notice_end: u64 = 0u64
     pub over: bool = false
     pub hidden: bool = false
+    /// The last state in which the bar showed someone speaking. It is still seen for a moment while it goes.
+    pub spoke: dictation.kit.BarState = .Held
+    /// The screen the bar is on, and where the small bar's middle is now.
+    pub area: dictation.state.Area = dictation.state.Area {}
+    pub bar_x: f32 = 0.0
+    pub bar_y: f32 = 0.0
+    pub bar_placed: bool = false
+    /// The person has just taken the bar. The loop, which knows where the pointer is, lets them carry it.
+    pub taken: bool = false
+    /// The press on the bar moved it, so its end isn't a click.
+    pub dragged: bool = false
+    /// The person carries the bar: how far it still is from the pointer, and whether it is at the side of the screen.
+    pub carried: bool = false
+    pub grip_x: f32 = 0.0
+    pub grip_y: f32 = 0.0
+    pub at_side: bool = false
+    pub just_put: bool = false
+    /// The pointer is on the bar, or not, and since when.
+    pub near: bool = false
+    pub near_since: u64 = 0u64
     /// Until when the keys do nothing, on the `now` clock.
     pub paused: i64 = 0i64
     pub levels: [f32; 14] = [0.0; 14]
@@ -353,6 +377,9 @@ fn State.shows_words(s: dictation.state.State) -> bool { s.settings.live && !(s.
 pub fn State.bar_info(s: dictation.state.State, state: dictation.kit.BarState) -> dictation.kit.BarInfo {
     dictation.kit.BarInfo {
         state
+        spoke: s.spoke
+        stands: s.settings.bar_stands
+        room: s.bar_room()
         levels: s.levels
         seconds: s.heard_ms / 1000u64
         keys: s.spoken(.Hold)

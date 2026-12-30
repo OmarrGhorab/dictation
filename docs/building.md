@@ -22,6 +22,7 @@ On a Windows PC or a Mac, `scripts/test-aim.sh` compiles that system's code and 
 | ✔ | `<uiautomation.h>` didn't know the word `interface`, because `WIN32_LEAN_AND_MEAN` leaves out `<ole2.h>`. | Include `win.h` first in every Windows file. Only `win.h` includes `<windows.h>` and `<ole2.h>`. |
 | ✔ | Two files included `<uiautomation.h>`. Microsoft's version defines its numbers as variables, so in C every one of them was there twice and the program didn't link. MinGW's version only names them. | Include `control/platform/native/uia.h` instead. |
 | ✔ | The Mac app built, and crashed when it opened: it made its menu bar icon before AppKit had started. | Call `[NSApplication sharedApplication]` before anything of AppKit's. |
+| ✔ | Two variables of the Mac's code were both called `g_tap`. Nothing but a Mac compiles that code, so nobody noticed before the push. | Look through the file for a name before you give it to something new. |
 | ✔ | A function or a file was there for one system only. | Declare it in `dict.h`, write it for Linux, macOS and Windows, and list new files in `app/package.blood`. |
 | | The Windows app needs Microsoft's C++ runtime. The build machines have it and people's PCs may not. | `packaging/windows/package.ps1` ships it. If the app needs another DLL, ship that too. |
 | | Libraries were listed after `--` in a call of `clang`, which took them for files. | Put `--` nowhere before `-l` or `-o`. Write `./*.c` if a file's name could look like an option. |
