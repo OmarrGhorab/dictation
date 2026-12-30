@@ -41,6 +41,10 @@ typedef struct {
     int32_t well, badly; // what to tell about an answer
 } Line;
 
+// This model can't go back to an earlier word, only to a mark. By default the last mark is 512 words before the end, and all of that
+// is read again for every question. With a mark at the end of the screen only the question is read. Each mark takes 50 MB.
+#define READS_ONCE L" --checkpoint-min-step 0 --ctx-checkpoints 4 --cache-ram 0"
+
 static Lock g_lock;
 static Cond g_wake;
 static bool g_made, g_quit, g_up, g_eyes;
@@ -74,7 +78,7 @@ static bool begin_server(void) {
     MultiByteToWideChar(CP_UTF8, 0, g_key, -1, key, 33);
     SetEnvironmentVariableW(L"LLAMA_API_KEY", key);
     SetEnvironmentVariableW(L"LLAMA_MEDIA_MARKER", L"" CTL_PICTURE_MARK);
-    int n = swprintf_s(line, 5120, L"\"%s\" -m \"%s\" --host 127.0.0.1 --port %u -c %d -np %d -ngl 99 --no-webui", server, model, g_port, (g_eyes ? 3 : 2) * ROOM, g_eyes ? 3 : 2);
+    int n = swprintf_s(line, 5120, L"\"%s\" -m \"%s\" --host 127.0.0.1 --port %u -c %d -np %d -ngl 99 --no-webui" READS_ONCE, server, model, g_port, (g_eyes ? 3 : 2) * ROOM, g_eyes ? 3 : 2);
     if (g_eyes) swprintf_s(line + n, 5120 - (size_t)n, L" --mmproj \"%s\"", eyes);
     STARTUPINFOW s = { .cb = sizeof s };
     PROCESS_INFORMATION p = { 0 };
@@ -105,7 +109,7 @@ static bool begin_server(void) {
     char port[8], room[8];
     snprintf(port, sizeof port, "%u", g_port);
     snprintf(room, sizeof room, "%d", (g_eyes ? 3 : 2) * ROOM);
-    char *args[] = { g_server, "-m", g_model, "--host", "127.0.0.1", "--port", port, "-c", room, "-np", g_eyes ? "3" : "2", "-ngl", "99", "--no-webui", g_eyes ? "--mmproj" : NULL, g_eye_file, NULL };
+    char *args[] = { g_server, "-m", g_model, "--host", "127.0.0.1", "--port", port, "-c", room, "-np", g_eyes ? "3" : "2", "-ngl", "99", "--no-webui", "--checkpoint-min-step", "0", "--ctx-checkpoints", "4", "--cache-ram", "0", g_eyes ? "--mmproj" : NULL, g_eye_file, NULL };
     posix_spawn_file_actions_t quiet;
     posix_spawn_file_actions_init(&quiet);
     posix_spawn_file_actions_addopen(&quiet, 1, "/dev/null", O_WRONLY, 0);
