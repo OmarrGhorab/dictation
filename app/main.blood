@@ -168,11 +168,11 @@ fn follow_pointer(mut g: dictation.Stage) -> bool needs { dictation.platform.Sys
 
 /// Takes in what can change while the app runs: the screen, the microphones and what the system allows.
 fn look_around(mut g: dictation.Stage) needs { dictation.platform.System } {
-    let w: i32 = 0i32
-    let h: i32 = 0i32
-    dictation.platform.System.screen(mut w, mut h)
-    g.screen_w = if w > 0i32 { w.to_f32() } else { 1280.0 }
-    g.screen_h = if h > 0i32 { h.to_f32() } else { 800.0 }
+    let wide: i32 = 0i32
+    let tall: i32 = 0i32
+    dictation.platform.System.screen(mut wide, mut tall)
+    g.screen_w = if wide > 0i32 { wide.to_f32() } else { 1280.0 }
+    g.screen_h = if tall > 0i32 { tall.to_f32() } else { 800.0 }
     g.state.trusted = dictation.platform.System.trusted() == 1u32
     if g.state.step != .Done || g.state.page == .Settings { g.state.microphones = dictation.platform.microphones() }
 }
@@ -217,7 +217,7 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
         work.run(mut g.state)
         if work.focus.take() is .Some(place) {
             let id = dictation.focus_of(place)
-            let _ = r.send(mut g, .Main, .None) { mut _g, move _m, mut c => c.focus(id) }
+            let _ = r.send(mut g, .Main, .None) { (mut _g: dictation.Stage, move _m: dictation.state.Msg, mut c: ui.Cmds<dictation.state.Msg>) -> () => c.focus(id) }
         }
         if changed { r.invalidate_all() }
         if work.quit { break }
