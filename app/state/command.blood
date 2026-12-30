@@ -49,7 +49,7 @@ pub fn State.mind_came(mut s: dictation.state.State, here: u64) {
 pub fn State.mind_part(s: dictation.state.State) -> f32 { let part = s.mind_bytes.to_f32() / dictation.state.MIND_BYTES.to_f32(); if part > 1.0 { 1.0 } else { part } }
 
 /// The same in percent. It only says 100 when all of it is here.
-pub fn State.mind_percent(s: dictation.state.State) -> str { "${s.mind_bytes * 100u64 / dictation.state.MIND_BYTES}%" }
+pub fn State.mind_percent(s: dictation.state.State) -> str { let part = s.mind_bytes * 100u64 / dictation.state.MIND_BYTES; "${if part > 100u64 { 100u64 } else { part }}%" }
 
 /// How long the rest will take, or nothing while that isn't known.
 pub fn State.mind_left(s: dictation.state.State) -> str {
