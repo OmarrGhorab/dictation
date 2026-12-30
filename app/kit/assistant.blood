@@ -54,16 +54,21 @@ fn fitted<Msg>(mut v: ui.View<Msg>, words: str, font: ui.Font, most: f32) -> str
     "$kept…"
 }
 
+/// What it says in this state.
+fn BarInfo.about(info: dictation.kit.BarInfo, state: dictation.kit.BarState) -> dictation.kit.Does {
+    match state { .Asking => info.asks.clone(), .Did | .DidNot => info.ends.clone(), _ => info.does.clone() }
+}
+
 /// The words of the bar's two lines, cut to what fits, and how wide they are together.
 priv fn two_lines<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state: dictation.kit.BarState) -> (str, str, f32) {
     let title = match state {
         .PointerOver => if info.always { "Just ask. I’m listening." } else { "${if info.press { "Press" } else { "Hold" }} ${info.keys} and ask" }
-        _ => info.does.title.clone()
+        _ => info.about(state).title.clone()
     }
     let under = match state {
         .PointerOver | .Did => ""
         .Asking => "Say yes or no"
-        _ => info.does.under.clone()
+        _ => info.about(state).under.clone()
     }
     let a = dictation.kit.fitted(mut v, title, dictation.kit.Type.Line.font(), dictation.kit.LINE_W)
     let b = dictation.kit.fitted(mut v, under, dictation.kit.Type.Under.font(), dictation.kit.LINE_W)
@@ -114,8 +119,8 @@ fn assistant_shape<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state:
     let all = dictation.kit.FACE_ROOM + wide
     match state {
         .PointerOver => (all + gap + 31.0 + v.measure_text(info.mode(), dictation.kit.Type.Small.font()) + 16.0, 48.0)
-        .Asking => (all + 2.0 * gap + dictation.kit.button_w(mut v, "No") + 8.0 + dictation.kit.button_w(mut v, info.does.yes) + dictation.kit.END + 3.0, 68.0)
-        .Did => (all + (if info.does.took.is_empty() { 0.0 } else { gap + v.measure_text(info.does.took, dictation.kit.Type.Mono.font()) }) + 22.0, 48.0)
+        .Asking => (all + 2.0 * gap + dictation.kit.button_w(mut v, "No") + 8.0 + dictation.kit.button_w(mut v, info.asks.yes) + dictation.kit.END + 3.0, 68.0)
+        .Did => (all + (if info.ends.took.is_empty() { 0.0 } else { gap + v.measure_text(info.ends.took, dictation.kit.Type.Mono.font()) }) + 22.0, 48.0)
         .Working | .Finishing => {
             let pips = info.does.pips_w()
             (all + 2.0 * gap + (if pips > 0.0 { pips + gap } else { 0.0 }) + dictation.kit.ROUND + dictation.kit.END, 60.0)
@@ -208,7 +213,7 @@ fn assistant<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state: dicta
         }
         match state {
             .PointerOver => dictation.kit.mode_tag(mut v, "mode", info, info.mode(), act(.Switch))
-            .Did => if !info.does.took.is_empty() { dictation.kit.caption(mut v, "took", info.does.took, .Mono, dictation.kit.sky()) }
+            .Did => if !info.ends.took.is_empty() { dictation.kit.caption(mut v, "took", info.ends.took, .Mono, dictation.kit.sky()) }
             .Working | .Finishing => {
                 v.spacer("gap", .Fill, dictation.kit.pt(1.0))
                 if info.does.pips_w() > 0.0 { dictation.kit.pips(mut v, "steps", info.does, info.look.beat) }
@@ -218,7 +223,7 @@ fn assistant<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state: dicta
                 v.spacer("gap", .Fill, dictation.kit.pt(1.0))
                 v.row("answers", ui.Box { w: .Hug, h: .Hug, gap: 8.0 }) { mut v =>
                     dictation.kit.answer(mut v, "no", "No", dictation.kit.bar_raised(), dictation.kit.bar_border(), act(.No))
-                    dictation.kit.answer(mut v, "yes", info.does.yes, dictation.kit.cobalt(), ui.Color.from_rgb(0x2f58e0u32, 1.0), act(.Yes))
+                    dictation.kit.answer(mut v, "yes", info.asks.yes, dictation.kit.cobalt(), ui.Color.from_rgb(0x2f58e0u32, 1.0), act(.Yes))
                 }
             }
             _ => ()
