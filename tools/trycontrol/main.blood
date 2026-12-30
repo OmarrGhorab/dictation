@@ -105,7 +105,7 @@ fn fetch(folder: str) -> u8 needs { std.sys.Host, control.platform.Computer } {
         let _ = control.turn(mut s)
         if s.got.take() is .Some(how) {
             trycontrol.print("$how after ${(std.sys.Clock.now() - from) / 1000000u64} ms, ${control.platform.Computer.got(to)} bytes")
-            if how != .Checking { return if how == .All { 0u8 } else { 1u8 } }
+            if how == .All || how == .Failed { return if how == .All { 0u8 } else { 1u8 } }
         }
         if !paused && std.sys.Clock.now() - from > 5000000000u64 {
             paused = true
