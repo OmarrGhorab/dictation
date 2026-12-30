@@ -95,3 +95,26 @@ fn State.request(mut s: control.state.State, text: str, did: Vec<str>) {
     }
     s.wish(text, did)
 }
+
+/// So long the start of a sentence has to stay the same before it is acted on.
+const BEGIN_MS: u64 = 240u64
+
+/// "Open Notepad and …": what is to be opened is opened while the rest is still being said. YouTube and Google aren't, because a
+/// search there opens its own page.
+pub fn State.begin(mut s: control.state.State, words: str) {
+    if !s.talking || s.busy() || s.asking() || !s.early.is_empty() { return }
+    let first: Option<control.words.Goal> = .None
+    if control.words.first_part(words) is .Some(part) {
+        let read = s.book.read(part, true)
+        if read.steps.len() == 1u64 && read.steps[0u64].exact {
+            match read.steps[0u64].goal {
+                .App { .. } => first = .Some(read.steps[0u64].goal.clone())
+                .Page { name, .. } => if name != "YouTube" && name != "Google" { first = .Some(read.steps[0u64].goal.clone()) }
+                _ => {}
+            }
+        }
+    }
+    if first != s.first { s.first = first; s.first_at = s.ms; return }
+    if s.ms - s.first_at < control.state.BEGIN_MS { return }
+    if s.first.take() is .Some(goal) { s.early.push(goal.clone()); s.take(goal) }
+}

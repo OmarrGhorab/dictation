@@ -77,3 +77,10 @@ pub fn objects(text: str) -> bool {
 
 /// Whether `text` starts with the same words as `first`.
 pub fn begins(text: str, first: str) -> bool { control.words.after(control.words.letters(text), control.words.letters(first)) is .Some(_) }
+
+/// What comes before the first "and" or "then", when there is one: "open Notepad" of "open Notepad and write".
+pub fn first_part(text: str) -> Option<str> {
+    let s = "${control.words.plain(text)} "
+    let at = std.num.min(s.find(" and ") ?? s.len(), s.find(" then ") ?? s.len())
+    if at == s.len() || at == 0u64 { .None } else { .Some(s[0u64..at].clone()) }
+}

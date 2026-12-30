@@ -60,6 +60,8 @@ pub struct State {
     waits: str = ""
     /// The same as it was said the last time, when that is only the second half of it.
     half_two: str = ""
+    /// What of it was done while it was still being said.
+    waits_did: Vec<str> = []
     /// "And then …": begun once this is done.
     later: str = ""
     /// What was said last without a key when more may belong to it, when that was, and whether what is said now came right after.
@@ -68,6 +70,9 @@ pub struct State {
     follows: bool = false
     /// "No …", "wait …": nothing new is begun until it is known what they mean.
     flinched: bool = false
+    /// What a sentence that goes on begins with, and since when it does.
+    first: Option<control.words.Goal> = .None
+    first_at: u64 = 0u64
     /// The words the model was asked about: whether they are for the computer. And what it said.
     judged: str = ""
     heard: str = ""
@@ -312,6 +317,7 @@ pub fn State.talk(mut s: control.state.State) {
     s.open = false
     s.flinched = false
     s.follows = false
+    s.first = .None
 }
 
 /// Somebody begins to speak, and nobody pressed a key. Nothing is looked at until there are words.
@@ -352,10 +358,12 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     }
     if !last { s.think_ahead(text) }
     if last && s.open && !s.certain(read, text) {
-        if !s.worth(text) || !s.early.is_empty() { s.drop(); return }
+        if !s.worth(text) { s.drop(); return }
         // It waits for the model to say whom it was meant for.
         s.judge(text)
         s.waits = text.clone()
+        s.waits_did = []
+        for goal in s.early { s.waits_did.push(control.state.wish(goal)) }
         s.half_two = if whole.is_empty() { "" } else { said.clone() }
         s.drop()
         return
@@ -457,7 +465,9 @@ pub fn State.take_up(mut s: control.state.State) -> bool {
     s.half_two = ""
     if s.puts_off(words) { return false }
     // Both halves in one, or what the second one says to the first, when that is already being done.
-    if !two.is_empty() && !s.take_back() { s.request(two, []) } else { s.request(words, []) }
+    let did = move s.waits_did
+    s.waits_did = []
+    if !two.is_empty() && !s.take_back() { s.request(two, []) } else { s.request(words, did) }
     true
 }
 

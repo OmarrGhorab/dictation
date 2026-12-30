@@ -10,3 +10,9 @@ test "what is said about something that is being done" {
     assert control.words.objects("No, the other one") && !control.words.objects("no")
     assert control.words.begins("open the red one", "Open the") && !control.words.begins("open these", "open the")
 }
+
+test "the first part of a sentence that goes on" {
+    assert control.words.first_part("Open Notepad and then write") == .Some("open notepad")
+    assert control.words.first_part("open notepad, then") == .Some("open notepad")
+    assert control.words.first_part("open notepad") is .None && control.words.first_part("and open") is .None
+}
