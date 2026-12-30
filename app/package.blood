@@ -5,11 +5,36 @@ Package {
     entry: "dictation.main"
     deps: [
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "motion", source: .Blood }
+        Dep { name: "image", source: .Blood }
     ]
     windows: Windows { icon: "icon.ico", product: "Dictation", description: "Dictation" }
     ffi: .Some { value: Ffi {
-        symbols: []
-        // Without this, Windows opens a console behind the app.
-        windows: Link { ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
+        symbols: ["dict_*"]
+        // `scripts/build-tinyasr.sh` fills `vendor`.
+        common: Link { c_sources: ["platform/native/engine.c"], include_dirs: ["vendor/include"] }
+        linux: Link {
+            c_sources: ["platform/native/unix.c", "platform/native/linux.c"]
+            c_flags: ["-std=c23", "-D_GNU_SOURCE"]
+            lib_dirs: ["vendor/lib/linux"]
+            libs: ["tinyasr", "m", "pthread", "dl"]
+        }
+        macos: Link {
+            c_sources: ["platform/native/unix.c", "platform/native/mac.m"]
+            c_flags: ["-std=c23", "-fobjc-arc"]
+            lib_dirs: ["vendor/lib/macos"]
+            libs: ["tinyasr"]
+            frameworks: ["AVFoundation", "AppKit", "ApplicationServices", "AudioToolbox", "Carbon", "CoreAudio"]
+        }
+        windows: Link {
+            c_sources: ["platform/native/win.c"]
+            c_flags: ["-std=c23"]
+            lib_dirs: ["vendor/lib/windows"]
+            libs: ["tinyasr", "ole32", "oleaut32", "user32", "shell32", "advapi32", "version", "winmm", "uiautomationcore", "ntdll", "userenv", "ws2_32"]
+            // Without this, Windows opens a console behind the app.
+            ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
+        }
     } }
 }

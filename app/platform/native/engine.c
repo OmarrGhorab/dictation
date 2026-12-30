@@ -1,0 +1,520 @@
+// Turns the microphone's sound into words on its own thread, so the interface never waits for the speech model.
+#include "dict.h"
+#include "tinyasr.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#ifdef _WIN32
+#include <windows.h>
+typedef CRITICAL_SECTION Lock;
+typedef CONDITION_VARIABLE Cond;
+typedef HANDLE Thread;
+static void lock(Lock *l) { EnterCriticalSection(l); }
+static void unlock(Lock *l) { LeaveCriticalSection(l); }
+static void cond_wait(Cond *c, Lock *l) { SleepConditionVariableCS(c, l, INFINITE); }
+static void cond_signal(Cond *c) { WakeConditionVariable(c); }
+#define THREAD_FN(name) static DWORD WINAPI name(void *arg)
+#define THREAD_START(t, fn) ((t = CreateThread(NULL, 0, fn, NULL, 0, NULL)) != NULL)
+#define THREAD_JOIN(t) (WaitForSingleObject(t, 5000), CloseHandle(t))
+static void locks_init(Lock *a, Cond *b) { InitializeCriticalSection(a); InitializeConditionVariable(b); }
+static double now(void) {
+    LARGE_INTEGER f, c;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&c);
+    return (double)c.QuadPart / (double)f.QuadPart;
+}
+static uint32_t cores(void) { SYSTEM_INFO i; GetSystemInfo(&i); return i.dwNumberOfProcessors; }
+static FILE *open_utf8(const char *path, const wchar_t *mode) {
+    wchar_t w[1024];
+    return MultiByteToWideChar(CP_UTF8, 0, path, -1, w, 1024) ? _wfopen(w, mode) : NULL;
+}
+#define OPEN_WRITE(p) open_utf8(p, L"wb")
+#else
+#include <pthread.h>
+#include <unistd.h>
+#include "unix.h"
+typedef pthread_mutex_t Lock;
+typedef pthread_cond_t Cond;
+typedef pthread_t Thread;
+static void lock(Lock *l) { pthread_mutex_lock(l); }
+static void unlock(Lock *l) { pthread_mutex_unlock(l); }
+static void cond_wait(Cond *c, Lock *l) { pthread_cond_wait(c, l); }
+static void cond_signal(Cond *c) { pthread_cond_signal(c); }
+#define THREAD_FN(name) static void *name(void *arg)
+#define THREAD_START(t, fn) (pthread_create(&t, NULL, fn, NULL) == 0)
+#define THREAD_JOIN(t) pthread_join(t, NULL)
+static void locks_init(Lock *a, Cond *b) { pthread_mutex_init(a, NULL); pthread_cond_init(b, NULL); }
+static double now(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (double)t.tv_sec + (double)t.tv_nsec * 1e-9;
+}
+static uint32_t cores(void) { long n = sysconf(_SC_NPROCESSORS_ONLN); return n > 0 ? (uint32_t)n : 1; }
+#define OPEN_WRITE(p) fopen(p, "wb")
+#endif
+
+enum { MAX_SECONDS = 600, EVENTS = 64, STEP = DICT_RATE / 10, LEVEL_STEP = DICT_RATE / 16 };
+
+typedef struct { char *p; size_t n, cap; } Text;
+
+static Lock g_lock;
+static Cond g_cond;
+static Thread g_thread;
+static bool g_running, g_stop;
+
+// Everything below is shared and guarded by g_lock.
+static struct { uint32_t kind; int32_t a, b; } g_events[EVENTS];
+static uint32_t g_ev_from, g_ev_count;
+static float *g_pcm;          // everything said since dict_listen
+static size_t g_pcm_n, g_pcm_cap;
+static float g_level[DICT_LEVELS], g_loudest, g_sum;
+static uint32_t g_sum_n;
+static double g_began;
+static uint64_t g_heard_ms;
+static char g_mic[256];
+static char *g_want_model, *g_want_folder, *g_want_lang, *g_names;
+static bool g_want_load;
+static uint32_t g_take;       // counts listens, so work for an old one is dropped
+static enum { IDLE, MEASURING, LISTENING, FINISHING } g_mode;
+static Text g_settled, g_open, g_final;
+
+struct dict_chord g_chords[DICT_KEYS];
+volatile uint32_t g_keys_on = 1;
+
+static char *dup_n(const uint8_t *s, size_t n) {
+    char *p = malloc(n + 1);
+    if (!p) return NULL;
+    memcpy(p, s, n);
+    p[n] = 0;
+    return p;
+}
+
+static void text_clear(Text *t) { t->n = 0; if (t->p) t->p[0] = 0; }
+
+static void text_add(Text *t, const char *s, size_t n) {
+    if (t->n + n + 1 > t->cap) {
+        size_t cap = (t->n + n + 1) * 2;
+        char *p = realloc(t->p, cap);
+        if (!p) return;
+        t->p = p;
+        t->cap = cap;
+    }
+    memcpy(t->p + t->n, s, n);
+    t->n += n;
+    t->p[t->n] = 0;
+}
+
+void dict_post(uint32_t kind, int32_t a, int32_t b) {
+    lock(&g_lock);
+    if (g_ev_count < EVENTS) {
+        uint32_t at = (g_ev_from + g_ev_count++) % EVENTS;
+        g_events[at].kind = kind;
+        g_events[at].a = a;
+        g_events[at].b = b;
+    }
+    unlock(&g_lock);
+    sys_wake();
+}
+
+uint32_t dict_event(int32_t *a, int32_t *b) {
+    uint32_t kind = DICT_EV_NONE;
+#ifndef _WIN32
+    unix_drained();
+#endif
+    lock(&g_lock);
+    if (g_ev_count) {
+        kind = g_events[g_ev_from].kind;
+        *a = g_events[g_ev_from].a;
+        *b = g_events[g_ev_from].b;
+        g_ev_from = (g_ev_from + 1) % EVENTS;
+        g_ev_count--;
+    }
+    unlock(&g_lock);
+    return kind;
+}
+
+// ---- Sound ----
+
+void dict_audio(const float *pcm, size_t n) {
+    lock(&g_lock);
+    if (g_mode == MEASURING || g_mode == LISTENING) {
+        for (size_t i = 0; i < n; i++) {
+            g_sum += pcm[i] * pcm[i];
+            if (++g_sum_n == LEVEL_STEP) {
+                // Speech spans about 45 dB; show that range from nothing to full height.
+                float db = 10.0f * log10f(g_sum / LEVEL_STEP + 1e-9f);
+                float v = (db + 55.0f) / 40.0f;
+                v = v < 0 ? 0 : v > 1 ? 1 : v;
+                memmove(g_level, g_level + 1, sizeof g_level - sizeof g_level[0]);
+                g_level[DICT_LEVELS - 1] = v;
+                if (v > g_loudest) g_loudest = v;
+                g_sum = 0;
+                g_sum_n = 0;
+            }
+        }
+        g_heard_ms = (uint64_t)((now() - g_began) * 1000.0);
+    }
+    if (g_mode == LISTENING && g_pcm_n + n <= (size_t)MAX_SECONDS * DICT_RATE) {
+        if (g_pcm_n + n > g_pcm_cap) {
+            size_t cap = (g_pcm_n + n) * 2 < DICT_RATE * 30 ? DICT_RATE * 30 : (g_pcm_n + n) * 2;
+            float *p = realloc(g_pcm, cap * sizeof *p);
+            if (p) { g_pcm = p; g_pcm_cap = cap; }
+        }
+        if (g_pcm_n + n <= g_pcm_cap) {
+            memcpy(g_pcm + g_pcm_n, pcm, n * sizeof *pcm);
+            g_pcm_n += n;
+        }
+        cond_signal(&g_cond);
+    }
+    unlock(&g_lock);
+}
+
+void dict_levels(float *out, size_t n) {
+    lock(&g_lock);
+    for (size_t i = 0; i < n; i++) out[i] = i < DICT_LEVELS ? g_level[i] : 0;
+    unlock(&g_lock);
+}
+
+float dict_loudest(void) { lock(&g_lock); float v = g_loudest; unlock(&g_lock); return v; }
+uint64_t dict_ms(void) { lock(&g_lock); uint64_t v = g_heard_ms; unlock(&g_lock); return v; }
+
+void dict_mic_choose(const uint8_t *name, size_t len) {
+    if (len >= sizeof g_mic) len = 0;
+    memcpy(g_mic, name, len);
+    g_mic[len] = 0;
+}
+
+void dict_listen(uint32_t recognize) {
+    sys_mic_close();
+    lock(&g_lock);
+    g_take++;
+    g_mode = recognize ? LISTENING : MEASURING;
+    g_pcm_n = 0;
+    memset(g_level, 0, sizeof g_level);
+    g_loudest = g_sum = 0;
+    g_sum_n = 0;
+    g_began = now();
+    g_heard_ms = 0;
+    text_clear(&g_settled);
+    text_clear(&g_open);
+    text_clear(&g_final);
+    cond_signal(&g_cond);
+    unlock(&g_lock);
+    if (!sys_mic_open(g_mic)) dict_cancel();
+}
+
+void dict_finish(void) {
+    sys_mic_close();
+    lock(&g_lock);
+    g_mode = g_mode == LISTENING ? FINISHING : IDLE;
+    cond_signal(&g_cond);
+    unlock(&g_lock);
+}
+
+void dict_cancel(void) {
+    sys_mic_close();
+    lock(&g_lock);
+    g_mode = IDLE;
+    g_take++;
+    memset(g_level, 0, sizeof g_level);
+    cond_signal(&g_cond);
+    unlock(&g_lock);
+}
+
+uint64_t dict_text(uint32_t part, uint8_t *out, size_t cap) {
+    lock(&g_lock);
+    Text *t = part == 0 ? &g_settled : part == 1 ? &g_open : &g_final;
+    size_t n = t->n;
+    if (n <= cap && n) memcpy(out, t->p, n);
+    unlock(&g_lock);
+    return n;
+}
+
+static void put32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i)); }
+
+uint32_t dict_save_audio(const uint8_t *path, size_t len) {
+    char *name = dup_n(path, len);
+    FILE *f = name ? OPEN_WRITE(name) : NULL;
+    free(name);
+    if (!f) return 0;
+    lock(&g_lock);
+    size_t n = g_pcm_n;
+    int16_t *s = malloc(n * 2 + 2);
+    for (size_t i = 0; s && i < n; i++) {
+        float v = g_pcm[i] < -1 ? -1 : g_pcm[i] > 1 ? 1 : g_pcm[i];
+        s[i] = (int16_t)lrintf(v * 32767.0f);
+    }
+    unlock(&g_lock);
+    uint8_t h[44] = "RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\0\0\0\0\0\0\0\0\x02\0\x10\0data";
+    put32(h + 4, (uint32_t)(36 + n * 2));
+    put32(h + 24, DICT_RATE);
+    put32(h + 28, DICT_RATE * 2);
+    put32(h + 40, (uint32_t)(n * 2));
+    bool ok = s && fwrite(h, 1, 44, f) == 44 && fwrite(s, 2, n, f) == n;
+    ok = fclose(f) == 0 && ok;
+    free(s);
+    return ok;
+}
+
+// ---- Words ----
+
+// The model answers in JSON of a fixed shape: [{"type":"commit","words":[{"text":"Hi","start":0,"end":1,"join":true}]}].
+typedef struct { const char *p; } Json;
+
+static size_t json_string(Json *j, char *out, size_t cap) {
+    size_t n = 0;
+    if (*j->p != '"') return 0;
+    for (j->p++; *j->p && *j->p != '"'; j->p++) {
+        char c = *j->p;
+        if (c == '\\') {
+            c = *++j->p;
+            if (c == 'n') c = '\n';
+            else if (c == 'u') {
+                char hex[5] = { 0 };
+                for (int i = 0; i < 4 && j->p[1]; i++) hex[i] = *++j->p;
+                c = (char)strtol(hex, NULL, 16); // only control characters are written this way
+            }
+            if (!c) break;
+        }
+        if (n + 1 < cap) out[n++] = c;
+    }
+    if (*j->p == '"') j->p++;
+    out[n] = 0;
+    return n;
+}
+
+static bool json_key(Json *j, char *key, size_t cap) {
+    while (*j->p && *j->p != '"' && *j->p != '}') j->p++;
+    if (*j->p != '"') return false;
+    json_string(j, key, cap);
+    if (*j->p == ':') j->p++;
+    return true;
+}
+
+static void json_words(Json *j, Text *to) {
+    char key[16], word[512];
+    if (*j->p == '[') j->p++;
+    while (*j->p && *j->p != ']') {
+        if (*j->p != '{') { j->p++; continue; }
+        size_t n = 0;
+        bool join = false;
+        while (json_key(j, key, sizeof key)) {
+            if (!strcmp(key, "text")) n = json_string(j, word, sizeof word);
+            else if (!strcmp(key, "join")) join = *j->p == 't';
+            while (*j->p && *j->p != ',' && *j->p != '}') j->p++;
+        }
+        if (*j->p == '}') j->p++;
+        if (n) {
+            if (to->n && !join && to->p[to->n - 1] != '\n') text_add(to, " ", 1);
+            text_add(to, word, n);
+        }
+    }
+    if (*j->p == ']') j->p++;
+}
+
+static void take_events(const char *json, Text *settled, Text *open) {
+    Json j = { json ? json : "" };
+    char key[16], type[16] = "";
+    while (*j.p) {
+        if (*j.p != '{') { j.p++; continue; }
+        while (json_key(&j, key, sizeof key)) {
+            if (!strcmp(key, "type")) {
+                json_string(&j, type, sizeof type);
+                if (!strcmp(type, "replace")) text_clear(settled);
+                if (strcmp(type, "eou")) text_clear(open);
+            } else if (*j.p == '[') json_words(&j, strcmp(type, "partial") ? settled : open);
+            while (*j.p && *j.p != ',' && *j.p != '}') j.p++;
+        }
+    }
+}
+
+static void publish(uint32_t take, Text *settled, Text *open) {
+    lock(&g_lock);
+    if (take == g_take) {
+        text_clear(&g_settled);
+        text_clear(&g_open);
+        if (settled->n) text_add(&g_settled, settled->p, settled->n);
+        if (open->n) text_add(&g_open, open->p, open->n);
+    }
+    unlock(&g_lock);
+}
+
+static tinyasr_models *load_models(const char *model, const char *folder) {
+    char err[512] = "", vad[1200], para[1200];
+    snprintf(vad, sizeof vad, "%s/silero_vad.onnx", folder);
+    snprintf(para, sizeof para, "%s/tinypar.tpar", folder);
+    tinyasr_models *m = tinyasr_load_file(model, vad, err, sizeof err);
+    if (!m) { fprintf(stderr, "speech model: %s\n", err); return NULL; }
+    if (!tinyasr_set_para_file(m, para, err, sizeof err)) fprintf(stderr, "paragraphs: %s\n", err);
+    uint32_t n = cores() / 2;
+    tinyasr_set_threads(m, n < 1 ? 1 : n > 4 ? 4 : n);
+    return m;
+}
+
+THREAD_FN(work) {
+    (void)arg;
+    tinyasr_models *models = NULL;
+    tinyasr_session *session = NULL;
+    char *lang = NULL;
+    uint32_t take = 0;
+    size_t fed = 0;
+    float *chunk = malloc(STEP * sizeof *chunk);
+    Text settled = { 0 }, open = { 0 };
+    lock(&g_lock);
+    while (!g_stop && chunk) {
+        if (g_want_load && g_mode != LISTENING && g_mode != FINISHING) {
+            char *model = g_want_model, *folder = g_want_folder;
+            free(lang);
+            lang = g_want_lang;
+            g_want_model = g_want_folder = g_want_lang = NULL;
+            g_want_load = false;
+            unlock(&g_lock);
+            tinyasr_session_free(session);
+            session = NULL;
+            tinyasr_free(models);
+            models = load_models(model, folder);
+            free(model);
+            free(folder);
+            dict_post(models ? DICT_EV_READY : DICT_EV_LOAD_FAILED, 0, 0);
+            lock(&g_lock);
+            continue;
+        }
+        bool active = g_mode == LISTENING || g_mode == FINISHING;
+        if (session && (!active || take != g_take)) { // cancelled, or a new listen began
+            tinyasr_session_free(session);
+            session = NULL;
+        }
+        if (active && take != g_take) {
+            take = g_take;
+            fed = 0;
+            text_clear(&settled);
+            text_clear(&open);
+            char *names = g_names ? strdup(g_names) : NULL;
+            unlock(&g_lock);
+            char err[512] = "";
+            if (models) {
+                session = tinyasr_session_new(models, lang, now, 0, 0, err, sizeof err);
+                if (!session) fprintf(stderr, "speech: %s\n", err);
+                else if (names && *names) tinyasr_session_set_context(session, names, NULL, NULL, 0);
+            }
+            free(names);
+            lock(&g_lock);
+            continue;
+        }
+        size_t ready = active ? g_pcm_n - fed : 0;
+        bool finishing = g_mode == FINISHING;
+        if (ready >= STEP || (finishing && ready)) {
+            size_t n = ready < STEP ? ready : STEP;
+            memcpy(chunk, g_pcm + fed, n * sizeof *chunk);
+            fed += n;
+            unlock(&g_lock);
+            if (session) {
+                take_events(tinyasr_session_push(session, chunk, n), &settled, &open);
+                publish(take, &settled, &open);
+            }
+            lock(&g_lock);
+            continue;
+        }
+        if (finishing) {
+            unlock(&g_lock);
+            if (session) {
+                Text last = { 0 };
+                take_events(tinyasr_session_finish(session), &settled, &last);
+                if (last.n && !settled.n) text_add(&settled, last.p, last.n);
+                free(last.p);
+                tinyasr_session_free(session);
+                session = NULL;
+            }
+            while (settled.n && strchr(" \n", settled.p[settled.n - 1])) settled.p[--settled.n] = 0;
+            lock(&g_lock);
+            bool wanted = take == g_take;
+            if (wanted) {
+                g_mode = IDLE;
+                text_clear(&g_final);
+                text_clear(&g_open);
+                if (settled.n) text_add(&g_final, settled.p, settled.n);
+            }
+            unlock(&g_lock);
+            if (wanted) dict_post(DICT_EV_TEXT, 0, 0);
+            lock(&g_lock);
+            continue;
+        }
+        cond_wait(&g_cond, &g_lock);
+    }
+    unlock(&g_lock);
+    tinyasr_session_free(session);
+    tinyasr_free(models);
+    free(lang);
+    free(chunk);
+    free(settled.p);
+    free(open.p);
+    return 0;
+}
+
+void dict_load(const uint8_t *model, size_t model_len, const uint8_t *folder, size_t folder_len, const uint8_t *lang, size_t lang_len) {
+    lock(&g_lock);
+    free(g_want_model);
+    free(g_want_folder);
+    free(g_want_lang);
+    g_want_model = dup_n(model, model_len);
+    g_want_folder = dup_n(folder, folder_len);
+    g_want_lang = dup_n(lang, lang_len);
+    g_want_load = g_want_model && g_want_folder && g_want_lang;
+    cond_signal(&g_cond);
+    unlock(&g_lock);
+}
+
+void dict_names(const uint8_t *names, size_t len) {
+    lock(&g_lock);
+    free(g_names);
+    g_names = dup_n(names, len);
+    unlock(&g_lock);
+}
+
+void dict_shortcut(uint32_t which, uint32_t mods, uint32_t key) {
+    if (which >= DICT_KEYS) return;
+    g_chords[which].mods = mods;
+    g_chords[which].key = key;
+    sys_shortcuts();
+}
+
+int64_t dict_now(void) { return (int64_t)time(NULL); }
+
+int64_t dict_utc_offset(int64_t at) {
+    time_t t = (time_t)at;
+    struct tm l = { 0 };
+#ifdef _WIN32
+    localtime_s(&l, &t);
+    return _mkgmtime(&l) - at;
+#else
+    localtime_r(&t, &l);
+    return timegm(&l) - at;
+#endif
+}
+
+void dict_keys_enabled(uint32_t on) { g_keys_on = on; }
+
+uint32_t dict_start(void) {
+    if (g_running) return 0;
+    locks_init(&g_lock, &g_cond);
+    g_stop = false;
+    if (!THREAD_START(g_thread, work)) return 2;
+    g_running = true;
+    return sys_start() ? 0 : 1;
+}
+
+void dict_stop(void) {
+    if (!g_running) return;
+    dict_cancel();
+    dict_fetch_stop();
+    sys_stop();
+    lock(&g_lock);
+    g_stop = true;
+    cond_signal(&g_cond);
+    unlock(&g_lock);
+    THREAD_JOIN(g_thread);
+    g_running = false;
+}

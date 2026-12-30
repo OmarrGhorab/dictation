@@ -1,8 +1,94 @@
-/// The first screen people see.
 namespace dictation.screens
 
-pub fn home<Msg>(mut v: ui.View<Msg>) {
-    v.col("home", ui.Box { h: .Fill, pad: ui.Insets.all(28.0) }) { mut v =>
-        dictation.kit.title(mut v, "title", "Dictation")
+fn home(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, dx: f32, dy: f32) {
+    let t = dictation.screens.theme(s)
+    let keys = s.hold_keys()
+    let down = s.phase == .Held
+    if s.history.said.is_empty() {
+        dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "Say hello.", "", 104.0) }
+        dictation.screens.at(mut v, "ask", 236.0, 184.0) { mut v => dictation.kit.text(mut v, t, "text", "Click in the box, hold both keys, and talk.", .Lead, .On { room: .Cobalt }) }
+        dictation.screens.at(mut v, "try", 236.0, 236.0) { mut v =>
+            dictation.kit.big_field(mut v, t, "hello", "Your words land here", s.hello, 490.0, 68.0, { move text => .Hello { text } }, .None)
+        }
+        dictation.screens.keys(mut v, s, keys, 236.0, 332.0, down)
+        dictation.screens.at(mut v, "empty", 224.0, 600.0 + dy) { mut v =>
+            dictation.kit.sheet(mut v, t, "sheet", 920.0 + dx, 144.0, ui.Insets { left: 28.0, top: 40.0, right: 28.0 }) { mut v =>
+                v.row("row", ui.Box { w: .Fill, gap: 16.0 }) { mut v =>
+                    v.col("lock", ui.Box { w: .Hug, pad: ui.Insets { top: 18.0 } }) { mut v => dictation.kit.symbol(mut v, t, "icon", .Lock, .Secondary, 24.0) }
+                    v.col("words", ui.Box { gap: 6.0 }) { mut v =>
+                        dictation.kit.text(mut v, t, "a", "Everything you say will be listed here.", .Title, .Primary)
+                        dictation.kit.text(mut v, t, "b", "It stays on this ${s.computer()}. Nothing is sent anywhere.", .Words, .Secondary)
+                    }
+                }
+            }
+        }
+        dictation.screens.actor(mut v, p, 672.0 + dx, 347.0 + dy)
+        dictation.screens.at(mut v, "hi", 1000.0 + dx, 300.0 + dy) { mut v => dictation.kit.bubble(mut v, "bubble", "Hi!", .Right) }
+        return
+    }
+    dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "What shall", "we write?", 72.0) }
+    dictation.screens.keys(mut v, s, keys, 232.0, 226.0, down)
+    dictation.screens.at(mut v, "said", 224.0, 328.0) { mut v =>
+        dictation.kit.sheet(mut v, t, "sheet", 920.0 + dx, 416.0 + dy, ui.Insets { top: 21.0 }) { mut v =>
+            v.row("top", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 57.0 }, gap: 31.0, pad: ui.Insets { left: 28.0 } }) { mut v =>
+                v.col("name", ui.Box { w: .Hug, pad: ui.Insets { top: 3.0 } }) { mut v => dictation.kit.text(mut v, t, "text", "What you said", .Title, .Primary) }
+                dictation.kit.search(mut v, t, "search", "Search what you said", s.search, 250.0) { move text => .Search { text } }
+            }
+            v.scroll("list", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 28.0, right: 28.0, bottom: 20.0 } }) { mut v =>
+                let shown = 0u64
+                for i in 0..s.history.said.len() {
+                    let one = s.history.said[i]
+                    if !dictation.words.matches(one.words, s.search) && !dictation.words.matches(one.app, s.search) { continue }
+                    shown += 1u64
+                    let fixing = s.fix.open && s.fix.at == one.at
+                    dictation.kit.history_row(mut v, t, i, s.when(one.at), one.words, one.app, s.chosen == one.at, fixing, if fixing { s.fix.ix } else { .None }, one.sound, 864.0 + dx,
+                        .Choose { at: one.at }, .Play { at: one.at }, .Fix { at: one.at }, .CopySaid { at: one.at }) { ix => .FixWord { ix } }
+                    if fixing {
+                        v.col("fix", ui.Box { w: .Fill, pad: ui.Insets { left: 64.0, bottom: 14.0 } }) { mut v =>
+                            if s.fix.ix is .Some(_) {
+                                dictation.kit.fix_word(mut v, "note", s.fix.draft, s.fix.remember, { move text => .FixDraft { text } }, .FixRemember, .FixDone)
+                            } else { dictation.kit.text(mut v, t, "hint", "Press the word I got wrong.", .Label, .Live) }
+                        }
+                    }
+                }
+                if shown == 0u64 { v.col("none", ui.Box { pad: ui.Insets.all(16.0) }) { mut v => dictation.kit.text(mut v, t, "text", "Nothing you said has that in it.", .Words, .Secondary) } }
+            }
+        }
+    }
+    let ask = if s.fix.open { if s.fix.ix is .Some(ix) { dictation.screens.asked(s, ix) } else { "Which word?" } } else { "" }
+    let words = s.words_today()
+    let says = if !ask.is_empty() { ask } else if words == 0u64 { "Hello again." } else if words == 1u64 { "1 word today!" } else { "${dictation.words.number(words)} words today!" }
+    if s.fix.open {
+        dictation.screens.actor(mut v, p, 657.0 + dx, 135.0)
+        dictation.screens.at(mut v, "bubble-ask", 592.0 + dx, 68.0) { mut v => dictation.kit.bubble(mut v, "bubble", says, .Right) }
+    } else {
+        dictation.screens.actor(mut v, p, 713.0 + dx, 134.0)
+        dictation.screens.at(mut v, "bubble", 602.0 + dx, 70.0) { mut v => dictation.kit.bubble(mut v, "bubble", says, .Right) }
+    }
+}
+
+/// "Pre anchor? Who’s that?"
+fn asked(s: dictation.state.State, ix: u64) -> str {
+    for one in s.history.said {
+        if one.at != s.fix.at { continue }
+        let i = 0u64
+        for word in one.words.split(" ") {
+            if i == ix { return "${dictation.words.bare(word)}? What’s that?" }
+            i += 1u64
+        }
+    }
+    "Which word?"
+}
+
+/// The two keys to hold, moving with the real ones.
+fn keys(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, names: [str; 2], x: f32, y: f32, down: bool) {
+    dictation.screens.at(mut v, "keys", x, y) { mut v =>
+        v.row("row", ui.Box { w: .Hug, h: .Hug, gap: 8.0 }) { mut v =>
+            dictation.kit.big_key(mut v, "first", names[0u64], down)
+            dictation.kit.big_key(mut v, "second", names[1u64], down)
+            v.col("hint", ui.Box { w: .Hug, pad: ui.Insets { left: 12.0, top: 14.0 } }) { mut v =>
+                dictation.kit.text(mut v, dictation.screens.theme(s), "text", "Hold, talk, let go.", .Lead, .On { room: dictation.screens.room(s) })
+            }
+        }
     }
 }

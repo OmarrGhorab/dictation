@@ -1,0 +1,294 @@
+/// Everything the app knows while it runs. Messages change it, and it asks for work by adding to `jobs`.
+/// Nothing in this folder touches the system, so all of it can be tested.
+namespace dictation.state
+
+@derive(Copy, Eq, Show)
+pub enum Page { Home, Dictionary, Snippets, Languages, Settings }
+
+/// The steps of the first run, and the moments when something goes wrong.
+@derive(Copy, Eq, Show)
+pub enum Step { Done, Welcome, Language, Microphone, Keys, Try, Names, Ready }
+
+pub fn Step.number(s: dictation.state.Step) -> u64 {
+    match s { .Done => 0u64, .Welcome => 1u64, .Language => 2u64, .Microphone => 3u64, .Keys => 4u64, .Try => 5u64, .Names => 6u64, .Ready => 7u64 }
+}
+
+const STEPS: [dictation.state.Step; 8] = [.Done, .Welcome, .Language, .Microphone, .Keys, .Try, .Names, .Ready]
+
+/// Where dictation stands.
+@derive(Copy, Eq, Show)
+pub enum Phase { Resting, Held, HandsFree, Finishing }
+
+/// Whether the speech model for the chosen language can be used.
+@derive(Copy, Eq, Show)
+pub enum Speech { Missing, Loading, Ready, Failed }
+
+/// Fetching a language: what it does now.
+@derive(Copy, Eq, Show)
+pub enum Get { Idle, Fetching, Unpacking, Failed }
+
+/// Work for the system, done after the message that asked for it.
+@derive(Eq, Show)
+pub enum Job {
+    Listen { recognize: bool }
+    Finish
+    Cancel
+    Insert { text: str }
+    Copy { text: str }
+    KeepSound { at: i64 }
+    PlaySound { at: i64 }
+    DropSound { at: i64 }
+    Names
+    LoadSpeech
+    Fetch { language: u64 }
+    StopFetch
+    SaveSettings
+    SaveHistory
+    Microphone
+    CancelKey { on: bool }
+    KeysOff { off: bool }
+    Autostart
+    Window { action: u32 }
+    OpenSettings { which: u32 }
+    Chime { done: bool }
+    Focus { place: dictation.state.Place }
+    Quit
+}
+
+/// The fields a cursor can be put in.
+@derive(Copy, Eq, Show)
+pub enum Place { Hello, Name, SnippetSay, SnippetLine { line: u64 }, Fix, Search }
+
+@derive(Eq, Show)
+pub enum Msg {
+    None
+    // Windows
+    Close
+    Minimize
+    Maximize
+    Drag
+    Open
+    Resized { w: f32, h: f32, focused: bool }
+    MenuClosed
+    Quit
+    // Places
+    Go { page: dictation.state.Page }
+    Next
+    Back
+    // The bar
+    Bar { act: dictation.kit.BarAct }
+    // Home
+    Search { text: str }
+    Hello { text: str }
+    Choose { at: i64 }
+    Play { at: i64 }
+    CopySaid { at: i64 }
+    Fix { at: i64 }
+    FixWord { ix: u64 }
+    FixDraft { text: str }
+    FixRemember
+    FixDone
+    FixClose
+    // Dictionary
+    NameDraft { text: str }
+    NameAdd
+    NameChoose { ix: u64 }
+    NameEdit
+    NameRemove
+    // Snippets
+    SnippetNew
+    SnippetEdit { ix: u64 }
+    SnippetRemove { ix: u64 }
+    SnippetSay { text: str }
+    SnippetLine { line: u64, text: str }
+    SnippetBreak { line: u64 }
+    SnippetSave
+    SnippetClose
+    // Languages
+    Speak { language: u64 }
+    AllLanguages { on: bool }
+    LanguageSearch { text: str }
+    // Settings
+    Autostart
+    Live
+    Keep
+    Sounds
+    Dark
+    Microphone { ix: u64 }
+    // The tray menu
+    PasteLast
+    NextMicrophone
+    NextLanguage
+    HideBar
+    Pause
+    // When something is wrong
+    OpenMicSettings
+    OpenTypingSettings
+    Listen
+    ToMicrophone
+    Retry
+}
+
+/// The word being put right in something that was said.
+pub struct Fix { pub open: bool = false, pub at: i64 = 0i64, pub ix: Option<u64> = .None, pub draft: str = "", pub remember: bool = true }
+
+/// The snippet being written. `ix` is the one it replaces.
+pub struct Draft { pub open: bool = false, pub ix: Option<u64> = .None, pub say: str = "", pub lines: Vec<str> = [""] }
+
+pub struct State {
+    pub settings: dictation.store.Settings = dictation.store.Settings {}
+    pub history: dictation.store.History = dictation.store.History {}
+    pub os: dictation.platform.Os = .Windows
+    /// Seconds since 1970, and milliseconds on a clock that never goes back.
+    pub now: i64 = 0i64
+    pub ms: u64 = 0u64
+    /// The local day that `now` is in, and how far local time is from UTC, in seconds.
+    pub utc_offset: i64 = 0i64
+    pub jobs: Vec<dictation.state.Job> = []
+
+    pub open: bool = true
+    pub focused: bool = false
+    pub w: f32 = 1160.0
+    pub h: f32 = 760.0
+    pub menu: bool = false
+    /// The menu was asked for on the bar, and opens where the pointer is.
+    pub menu_asked: bool = false
+    pub menu_x: f32 = 0.0
+    pub menu_y: f32 = 0.0
+
+    pub page: dictation.state.Page = .Home
+    pub step: dictation.state.Step = .Done
+    pub search: str = ""
+    pub hello: str = ""
+    pub chosen: i64 = 0i64
+    pub fix: dictation.state.Fix = dictation.state.Fix {}
+    pub name_draft: str = ""
+    pub name: u64 = 0u64
+    pub draft: dictation.state.Draft = dictation.state.Draft {}
+    pub all_languages: bool = false
+    pub language_search: str = ""
+
+    pub phase: dictation.state.Phase = .Resting
+    pub speech: dictation.state.Speech = .Missing
+    /// A message on the bar, until `notice_end` on the `ms` clock.
+    pub notice: dictation.kit.BarState = .Resting
+    pub notice_end: u64 = 0u64
+    pub over: bool = false
+    pub hidden: bool = false
+    /// Until when the keys do nothing, on the `now` clock.
+    pub paused: i64 = 0i64
+    pub levels: [f32; 14] = [0.0; 14]
+    pub heard_ms: u64 = 0u64
+    pub settled: str = ""
+    pub unsettled: str = ""
+    pub app: str = ""
+    pub microphones: Vec<str> = []
+    pub mic_blocked: bool = false
+    pub mic_lost: str = ""
+    /// The microphone is on only to show how loud it is.
+    pub measuring: bool = false
+    pub loudest: f32 = 0.0
+    /// The keys held right now, as DICT_CTRL and so on.
+    pub keys: u32 = 0u32
+    /// The system lets the app see keys and type into other apps.
+    pub trusted: bool = true
+    /// How long the character's scene has been playing.
+    pub scene_ms: u64 = 0u64
+
+    pub get: dictation.state.Get = .Idle
+    pub get_language: u64 = 0u64
+    pub get_part: f32 = 0.0
+
+    /// Onboarding: how long both keys have been held, whether that worked, and what was answered.
+    pub held_since: u64 = 0u64
+    pub keys_done: bool = false
+    pub answer: str = ""
+    pub answer_ms: u64 = 0u64
+    pub quiet: bool = false
+}
+
+fn State.job(mut s: dictation.state.State, move job: dictation.state.Job) { s.jobs.push(move job) }
+
+// ---- What screens ask ----
+
+/// The language spoken now, as a place in `dictation.speech.LANGUAGES`.
+pub fn State.language(s: dictation.state.State) -> u64 {
+    for i in 0..dictation.speech.LANGUAGES.len { if dictation.speech.LANGUAGES[i].code == s.settings.language { return i } }
+    0u64
+}
+
+pub fn State.has_language(s: dictation.state.State, i: u64) -> bool { s.settings.languages.contains(dictation.speech.LANGUAGES[i].code) }
+
+/// The app's window is in front, so words belong in its own field.
+pub fn State.writes_here(s: dictation.state.State) -> bool { s.open && s.focused }
+
+/// The keys' names, the way this system's keyboards print them.
+pub fn State.hold_keys(s: dictation.state.State) -> [str; 2] {
+    match s.os { .Mac => ["Control", "Option"], .Windows => ["Ctrl", "Win"], .Linux => ["Ctrl", "Super"] }
+}
+pub fn State.hold_mods(s: dictation.state.State) -> u32 {
+    dictation.platform.CTRL | (if s.os == .Mac { dictation.platform.ALT } else { dictation.platform.META })
+}
+pub fn State.alt_key(s: dictation.state.State) -> str { if s.os == .Mac { "Option" } else { "Alt" } }
+
+/// What people call the machine this runs on.
+pub fn State.computer(s: dictation.state.State) -> str { if s.os == .Mac { "Mac" } else if s.os == .Windows { "PC" } else { "computer" } }
+
+/// The words that were said in the last day of the person's own calendar.
+pub fn State.words_today(s: dictation.state.State) -> u64 {
+    let day: i64 = 86400i64
+    let today = (s.now + s.utc_offset) / day
+    let n = 0u64
+    for one in s.history.said { if (one.at + s.utc_offset) / day == today { n += dictation.words.count(one.words) } }
+    n
+}
+
+/// "10:42" today, "Yesterday" or "12 Mar" before that.
+pub fn State.when(s: dictation.state.State, at: i64) -> str {
+    let day: i64 = 86400i64
+    let local = at + s.utc_offset
+    let today = (s.now + s.utc_offset) / day
+    if local / day == today {
+        let m = local % day / 60i64
+        let pad = if m % 60i64 < 10i64 { "0" } else { "" }
+        return "${m / 60i64}:$pad${m % 60i64}"
+    }
+    let ago = today - local / day
+    if ago == 1i64 { "1 day" } else { "$ago days" }
+}
+
+/// What the bar shows, or `.None` when it is hidden.
+pub fn State.bar(s: dictation.state.State) -> Option<dictation.kit.BarState> {
+    if s.step != .Done && s.step != .Try && s.step != .Ready { return .None }
+    match s.phase {
+        .Held => .Some(if s.shows_words() { .LiveWords } else { .Held })
+        .HandsFree => .Some(if s.shows_words() { .LiveWords } else { .HandsFree })
+        .Finishing => .Some(.Finishing)
+        .Resting => {
+            if s.notice != .Resting { return .Some(s.notice) }
+            if s.hidden { return .None }
+            .Some(if s.over { .PointerOver } else { .Resting })
+        }
+    }
+}
+
+fn State.shows_words(s: dictation.state.State) -> bool { s.settings.live && !(s.settled.is_empty() && s.unsettled.is_empty()) }
+
+/// Everything the bar needs to draw itself.
+pub fn State.bar_info(s: dictation.state.State, state: dictation.kit.BarState) -> dictation.kit.BarInfo {
+    let keys = s.hold_keys()
+    let code = dictation.speech.LANGUAGES[s.language()].code
+    let short = (if code.len() > 3u64 { code[0u64..2u64] } else { code }).clone()
+    dictation.kit.BarInfo {
+        state
+        levels: s.levels
+        seconds: s.heard_ms / 1000u64
+        keys: "${keys[0u64]} + ${keys[1u64]}"
+        language: std.text.ascii_upper_str(short)
+        settled: s.settled.clone()
+        open: s.unsettled.clone()
+        app: s.app.clone()
+        microphone: s.mic_lost.clone()
+        other_microphone: if s.mic_blocked || s.microphones.is_empty() { "" } else { s.microphones[0u64].clone() }
+    }
+}

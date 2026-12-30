@@ -1,0 +1,201 @@
+/// Dictation itself: from the keys going down to the words going in.
+namespace dictation.state
+
+/// Keys let go sooner than this were pressed by accident.
+const TAP_MS: u64 = 300u64
+/// How long both keys are held in onboarding before it counts.
+pub const PRACTICE_MS: u64 = 1200u64
+
+fn State.tell(mut s: dictation.state.State, what: dictation.kit.BarState) {
+    let ms = match what { .Inserted => 3000u64, .NoTextBox => 4000u64, _ => 6000u64 }
+    s.notice = what
+    s.notice_end = s.ms + ms
+}
+
+fn State.begin(mut s: dictation.state.State, phase: dictation.state.Phase) {
+    if s.step != .Done && s.step != .Try && s.step != .Ready { return }
+    if s.now < s.paused { return }
+    if s.phase != .Resting { return }
+    if s.speech != .Ready { s.tell(.NotReady); return }
+    s.phase = phase
+    s.notice = .Resting
+    s.settled = ""
+    s.unsettled = ""
+    s.heard_ms = 0u64
+    s.levels = [0.0; 14]
+    s.quiet = false
+    s.measuring = false
+    s.job(.Listen { recognize: true })
+    s.job(.CancelKey { on: true })
+    if s.settings.sounds { s.job(.Chime { done: false }) }
+}
+
+fn State.finish(mut s: dictation.state.State) {
+    if s.phase != .Held && s.phase != .HandsFree { return }
+    s.phase = .Finishing
+    s.job(.Finish)
+    s.job(.CancelKey { on: false })
+}
+
+fn State.stop(mut s: dictation.state.State) {
+    if s.phase == .Resting { return }
+    s.phase = .Resting
+    s.settled = ""
+    s.unsettled = ""
+    s.job(.Cancel)
+    s.job(.CancelKey { on: false })
+}
+
+/// Something happened outside the app's windows.
+pub fn State.hear(mut s: dictation.state.State, event: dictation.platform.Event) {
+    match event {
+        .KeyDown { key } => match key {
+            .Hold => {
+                if s.step == .Keys && !s.keys_done { s.held_since = s.ms }
+                if s.phase == .HandsFree { s.finish() } else { s.begin(.Held) }
+            }
+            .HandsFree => match s.phase {
+                .Held => { s.phase = .HandsFree }
+                .HandsFree => s.finish()
+                .Resting => s.begin(.HandsFree)
+                .Finishing => ()
+            }
+            .PasteLast => s.paste_last()
+            .Language => s.next_language()
+            .Cancel => s.stop()
+            .Open => s.show()
+        }
+        .KeyUp { stolen } => {
+            s.held_since = 0u64
+            if s.phase != .Held { return }
+            if stolen || s.heard_ms < dictation.state.TAP_MS { s.stop() } else { s.finish() }
+        }
+        .Tray { x, y } => {
+            s.menu = !s.menu
+            s.menu_x = x.to_f32()
+            s.menu_y = y.to_f32()
+        }
+        .Reopened => s.show()
+        .SpeechReady => { s.speech = .Ready }
+        .SpeechFailed => { s.speech = .Failed }
+        .Text => ()
+        .MicLost => {
+            s.measuring = false
+            s.mic_lost = s.settings.microphone.clone()
+            s.stop()
+            s.tell(.MicMissing)
+        }
+        .MicBlocked => {
+            s.measuring = false
+            s.mic_blocked = true
+            s.mic_lost = ""
+            s.stop()
+            if s.step == .Done { s.tell(.MicMissing) }
+        }
+    }
+}
+
+pub fn State.show(mut s: dictation.state.State) {
+    s.open = true
+    s.menu = false
+    s.job(.Window { action: 2u32 })
+}
+
+/// The words are final. They get the person's names and snippets, then go where the cursor is.
+pub fn State.heard(mut s: dictation.state.State, words: str) {
+    if s.phase != .Finishing { return }
+    s.phase = .Resting
+    s.settled = ""
+    s.unsettled = ""
+    let text = s.polish(words)
+    if text.is_empty() {
+        s.quiet = true
+        if s.step == .Done || s.step == .Ready { s.tell(.NothingHeard) }
+        return
+    }
+    if s.settings.sounds { s.job(.Chime { done: true }) }
+    if s.step == .Try {
+        s.answer = text
+        s.answer_ms = s.heard_ms
+        return
+    }
+    let at = s.now
+    if !s.history.said.is_empty() && s.history.said[0u64].at >= at { at = s.history.said[0u64].at + 1i64 }
+    let app = if s.writes_here() { "Dictation" } else { s.app.clone() }
+    let sound = s.settings.keep
+    let all: Vec<dictation.store.Said> = [dictation.store.Said { at, app, words: text.clone(), sound }]
+    for one in s.history.said { all.push(one.clone()) }
+    s.history.said = move all
+    if s.settings.keep {
+        s.job(.KeepSound { at })
+        s.job(.SaveHistory)
+    }
+    if s.writes_here() { s.write_here(text) } else { s.job(.Insert { text }) }
+}
+
+fn State.polish(s: dictation.state.State, words: str) -> str {
+    let text = words.trim()
+    for name in s.settings.names { for wrong in name.heard { text = dictation.words.replace_phrase(text, wrong, name.word) } }
+    for one in s.settings.snippets { text = dictation.words.expand(text, one.say, one.types) }
+    text
+}
+
+fn after(old: str, text: str) -> str { if old.is_empty() || old.ends_with(" ") { "$old$text" } else { "$old $text" } }
+
+/// Words said while the app's own window is in front go into its own field.
+fn State.write_here(mut s: dictation.state.State, text: str) {
+    if s.fix.open && s.fix.ix is .Some(_) { s.fix.draft = dictation.words.bare(text); return }
+    if s.draft.open {
+        let last = s.draft.lines.len() - 1u64
+        s.draft.lines[last] = dictation.state.after(s.draft.lines[last], text)
+        return
+    }
+    match s.page {
+        .Dictionary => { s.name_draft = dictation.words.bare(text) }
+        .Home => { s.hello = dictation.state.after(s.hello, text) }
+        _ => {
+            s.job(.Copy { text: text.clone() })
+            s.tell(.NoTextBox)
+        }
+    }
+}
+
+/// The words were typed into another app, or put on the clipboard because no text box was selected.
+pub fn State.inserted(mut s: dictation.state.State, typed: bool) { s.tell(if typed { .Inserted } else { .NoTextBox }) }
+
+pub fn State.paste_last(mut s: dictation.state.State) {
+    s.menu = false
+    if s.phase != .Resting || s.history.said.is_empty() { return }
+    s.job(.Insert { text: s.history.said[0u64].words.clone() })
+}
+
+/// Goes round the languages that are on this computer.
+pub fn State.next_language(mut s: dictation.state.State) {
+    let mine = s.settings.languages.clone()
+    if mine.len() < 2u64 { return }
+    let at = 0u64
+    for i in 0..mine.len() { if mine[i] == s.settings.language { at = i } }
+    s.speak(mine[(at + 1u64) % mine.len()])
+}
+
+fn State.speak(mut s: dictation.state.State, code: str) {
+    if s.phase != .Resting || (code == s.settings.language && s.speech == .Ready) { return }
+    s.settings.language = code.clone()
+    s.speech = .Loading
+    s.job(.LoadSpeech)
+    s.job(.SaveSettings)
+}
+
+/// Time passed. True when something on the bar changed by itself.
+pub fn State.pulse(mut s: dictation.state.State, now: i64, ms: u64) -> bool {
+    s.now = now
+    s.ms = ms
+    let changed = false
+    if s.paused != 0i64 && now >= s.paused { s.paused = 0i64; s.job(.KeysOff { off: false }) }
+    if s.notice != .Resting && ms >= s.notice_end { s.notice = .Resting; changed = true }
+    if s.step == .Keys && !s.keys_done && s.held_since != 0u64 && ms - s.held_since >= dictation.state.PRACTICE_MS {
+        s.keys_done = true
+        changed = true
+    }
+    changed
+}

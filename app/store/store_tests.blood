@@ -1,0 +1,36 @@
+namespace dictation.store
+
+test "settings come back as they were saved" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/d")?
+        let s = dictation.store.Settings { language: "fr", dark: true, names: [dictation.store.Name { word: "Zoë", heard: ["so a"] }] }
+        assert dictation.store.save("/d", s)
+        assert dictation.store.load("/d") == s
+    }
+}
+
+test "a damaged settings file is set aside and the app starts fresh" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/d")?
+        std.sys.write_text("/d/settings.json", "{\"dark\":")?
+        assert dictation.store.load("/d") == dictation.store.Settings {}
+        assert std.sys.Fs.read_text("/d/settings.json.damaged")? == "{\"dark\":"
+    }
+}
+
+test "settings from an older version keep what they have" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/d")?
+        std.sys.write_text("/d/settings.json", "{\"language\":\"de\",\"gone\":1}")?
+        let s = dictation.store.load("/d")
+        assert s.language == "de"
+        assert s.live
+    }
+}
+
+test "what was said is kept for thirty days" {
+    let h = dictation.store.History { said: [dictation.store.Said { at: 3000000i64, words: "new" }, dictation.store.Said { at: 100i64, words: "old" }] }
+    let old = dictation.store.expire(mut h, 3000100i64)
+    assert old.len() == 1u64 && old[0u64].words == "old"
+    assert h.said.len() == 1u64 && h.said[0u64].words == "new"
+}

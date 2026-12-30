@@ -1,0 +1,96 @@
+/// The character's moving scenes. `tools/assets/clips.py` makes the files and says how they are laid out.
+namespace dictation.clips
+
+pub struct Clip {
+    bytes: Vec<u8> = []
+    pub frames: u64 = 0u64
+    /// How long one frame shows, in hundredths of a millisecond.
+    pub step: u64 = 1u64
+    /// The size to draw it at, in points.
+    pub w: f32 = 0.0
+    pub h: f32 = 0.0
+}
+
+fn u16_at(b: [u8], i: u64) -> u64 { b[i].to_u64() + b[i + 1u64].to_u64() * 256u64 }
+fn u32_at(b: [u8], i: u64) -> u64 { dictation.clips.u16_at(b, i) + dictation.clips.u16_at(b, i + 2u64) * 65536u64 }
+fn f32_at(b: [u8], i: u64) -> f32 { std.f32.from_bits(dictation.clips.u32_at(b, i).to_u32()) }
+
+/// Reads a scene. A file that isn't one gives a clip without frames.
+pub fn open(move bytes: Vec<u8>) -> dictation.clips.Clip {
+    if bytes.len() < 24u64 || bytes[0u64] != 'C' || bytes[3u64] != '1' { return dictation.clips.Clip {} }
+    let frames = dictation.clips.u16_at(bytes, 4u64)
+    let step = dictation.clips.u16_at(bytes, 6u64)
+    let head = 24u64 + 4u64 * (frames + 1u64)
+    if frames == 0u64 || step == 0u64 || bytes.len() < head { return dictation.clips.Clip {} }
+    let w = dictation.clips.f32_at(bytes, 12u64)
+    let h = dictation.clips.f32_at(bytes, 16u64)
+    dictation.clips.Clip { frames, step, w, h, bytes: move bytes }
+}
+
+/// Which frame shows after so many milliseconds. Scenes loop.
+pub fn Clip.at(c: dictation.clips.Clip, ms: u64) -> u64 {
+    if c.frames == 0u64 { return 0u64 }
+    ms * 100u64 / c.step % c.frames
+}
+
+/// One frame's pixels.
+pub fn Clip.picture(c: dictation.clips.Clip, i: u64) -> Option<image.Image> {
+    if i >= c.frames { return .None }
+    let a = dictation.clips.u32_at(c.bytes, 20u64 + 4u64 * i)
+    let b = dictation.clips.u32_at(c.bytes, 24u64 + 4u64 * i)
+    if a > b || b > c.bytes.len() { return .None }
+    match try image.decode(c.bytes.view_of()[a..b], image.Caps {}) { .Ok(img) => .Some(img), .Err(_) => .None }
+}
+
+/// The cloth of the flag the character holds, kept apart from the scene so it can show any language's flag.
+/// `tools/assets/scenes.py` makes it: one small picture per frame that says where on the flag each pixel lies.
+pub struct Cloth {
+    bytes: Vec<u8> = []
+    flag: image.Image = image.Image { w: 0u32, h: 0u32, pixels: [] }
+}
+
+/// Reads a cloth and the flag to print on it. Something else gives a cloth that draws nothing.
+pub fn cloth(move bytes: Vec<u8>, flag: [u8]) -> dictation.clips.Cloth {
+    if bytes.len() < 12u64 || bytes[0u64] != 'C' || bytes[2u64] != 'T' { return dictation.clips.Cloth {} }
+    let .Ok(picture) = try image.decode(flag, image.Caps {}) else { return dictation.clips.Cloth {} }
+    dictation.clips.Cloth { bytes: move bytes, flag: move picture }
+}
+
+/// Draws the flag into one frame of its scene.
+pub fn Cloth.hang(c: dictation.clips.Cloth, i: u64, mut on: image.Image) {
+    if c.flag.w == 0u32 || i >= dictation.clips.u16_at(c.bytes, 4u64) { return }
+    let at = 8u64 + 12u64 * i
+    let left = dictation.clips.u16_at(c.bytes, at)
+    let top = dictation.clips.u16_at(c.bytes, at + 2u64)
+    let a = dictation.clips.u32_at(c.bytes, at + 8u64)
+    // The last frame is followed by the end alone, the others by the next frame's place and size.
+    let b = dictation.clips.u32_at(c.bytes, if i + 1u64 == dictation.clips.u16_at(c.bytes, 4u64) { at + 12u64 } else { at + 20u64 })
+    if a > b || b > c.bytes.len() { return }
+    let .Ok(part) = try image.decode(c.bytes.view_of()[a..b], image.Caps {}) else { return }
+    let w = part.w.to_u64()
+    let h = part.h.to_u64()
+    let wide = on.w.to_u64()
+    if left + w > wide || top + h > on.h.to_u64() { return }
+    let fw = c.flag.w.to_u64()
+    let fh = c.flag.h.to_u64()
+    for y in 0..h {
+        for x in 0..w {
+            let p = (y * w + x) * 4u64
+            let cover = part.pixels[p + 3u64].to_u64()
+            if cover != 0u64 {
+                let fx = part.pixels[p].to_u64() * (fw - 1u64) / 255u64
+                let fy = (255u64 - part.pixels[p + 1u64].to_u64()) * (fh - 1u64) / 255u64
+                let from = (fy * fw + fx) * 4u64
+                let light = part.pixels[p + 2u64].to_u64()
+                let to = ((top + y) * wide + left + x) * 4u64
+                let under = on.pixels[to + 3u64].to_u64() * (255u64 - cover) / 255u64
+                let all = cover + under
+                for k in 0u64..3u64 {
+                    let print = c.flag.pixels[from + k].to_u64() * light / 255u64
+                    on.pixels[to + k] = ((print * cover + on.pixels[to + k].to_u64() * under) / all).to_u8()
+                }
+                on.pixels[to + 3u64] = all.to_u8()
+            }
+        }
+    }
+}

@@ -1,0 +1,86 @@
+namespace dictation.screens
+
+fn languages(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, dx: f32, dy: f32) {
+    let t = dictation.screens.theme(s)
+    let pc = s.computer()
+    dictation.screens.actor(mut v, p, 219.0, 378.0 + dy)
+    let name = dictation.speech.LANGUAGES[s.language()].name
+    dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "I speak", "$name.", 72.0) }
+    dictation.screens.at(mut v, "note", 236.0, 222.0) { mut v =>
+        v.col("wide", ui.Box { w: ui.Sizing.Fixed { pt: 370.0 } }) { mut v =>
+            dictation.kit.paragraph(mut v, t, "text", dictation.screens.language_note(s, "Everything stays on this $pc, even with the internet off."), .Lead, .SoftOn { room: .Pale })
+        }
+    }
+    dictation.screens.at(mut v, "list", 704.0 + dx, 56.0) { mut v =>
+        dictation.kit.sheet(mut v, t, "sheet", 440.0, 688.0 + dy, ui.Insets { left: 12.0, right: 12.0, top: 24.0, bottom: 16.0 }) { mut v =>
+            v.scroll("rows", ui.Box { w: .Fill, h: .Fill, gap: 5.0 }) { mut v =>
+                v.row("mine", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 35.0 }, pad: ui.Insets { left: 16.0 } }) { mut v => dictation.kit.text(mut v, t, "text", "On this $pc", .Title, .Primary) }
+                for i in 0..dictation.speech.LANGUAGES.len {
+                    if s.has_language(i) { dictation.screens.language(mut v, s, p, i, if i == s.language() { .SpeakingNow } else { .Switch }, 52.0) }
+                }
+                v.col("line", ui.Box { w: .Fill, pad: ui.Insets.xy(16.0, 4.0) }) { mut v => dictation.kit.divider(mut v, t, "line", 9.0) }
+                v.row("more", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 35.0 }, pad: ui.Insets { left: 16.0 } }) { mut v => dictation.kit.text(mut v, t, "text", "Get more", .Title, .Primary) }
+                for i in 0..10u64 {
+                    let coming = s.get != .Idle && s.get != .Failed && s.get_language == i
+                    if !s.has_language(i) { dictation.screens.language(mut v, s, p, i, if coming { .Coming { part: s.get_part } } else { .Get }, 50.0) }
+                }
+            }
+            v.row("foot", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 16.0, top: 10.0, bottom: 4.0 } }) { mut v =>
+                dictation.kit.link(mut v, t, "all", "See all ${dictation.speech.LANGUAGES.len} languages", .Label, .Primary, true, .AllLanguages { on: true })
+            }
+        }
+    }
+}
+
+fn language(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, i: u64, offer: dictation.kit.Offer, h: f32) {
+    dictation.kit.language_row(mut v, dictation.screens.theme(s), i, p.flag(i), dictation.speech.LANGUAGES[i].name, dictation.state.size_of(i), offer, h, .Speak { language: i })
+}
+
+/// How a download is going, or `otherwise`.
+fn language_note(s: dictation.state.State, otherwise: str) -> str {
+    let name = dictation.speech.LANGUAGES[s.get_language].name
+    let size = dictation.state.size_of(s.get_language)
+    match s.get {
+        .Idle => otherwise.clone()
+        .Fetching => "Learning $name, ${dictation.state.got_so_far(s)} of $size"
+        .Unpacking => "Learning $name, almost there"
+        .Failed => "The connection dropped. I kept the first ${dictation.state.got_so_far(s)} of $size of $name. Pick it again to go on."
+    }
+}
+
+fn all_languages(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, x: f32, y: f32) {
+    let t = dictation.screens.theme(s)
+    dictation.kit.dimmed(mut v, t, "dimmed", .AllLanguages { on: false })
+    dictation.screens.at(mut v, "all", x, y) { mut v =>
+        dictation.kit.sheet(mut v, t, "sheet", 820.0, 560.0, ui.Insets { left: 24.0, top: 24.0, right: 24.0 }) { mut v =>
+            v.row("top", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 64.0 }, gap: 12.0 }) { mut v =>
+                v.col("name", ui.Box { w: .Fill, pad: ui.Insets { top: 6.0 } }) { mut v => dictation.kit.text(mut v, t, "text", "All languages", .Title, .Primary) }
+                dictation.kit.search(mut v, t, "search", "Search", s.language_search, 260.0) { move text => .LanguageSearch { text } }
+                dictation.kit.button(mut v, t, "close", "Close", .Secondary, .AllLanguages { on: false })
+            }
+            let found: Vec<u64> = []
+            for i in dictation.screens.by_name() { if dictation.words.matches(dictation.speech.LANGUAGES[i].name, s.language_search) { found.push(i) } }
+            v.scroll("rows", ui.Box { w: .Fill, h: .Fill, gap: 4.0, pad: ui.Insets { bottom: 20.0 } }) { mut v =>
+                let i = 0u64
+                while i < found.len() {
+                    v.row_ix(i, ui.Box { w: .Fill, h: .Hug, gap: 5.0 }) { mut v =>
+                        for k in i..std.num.min(i + 3u64, found.len()) {
+                            let one = found[k]
+                            let note = if s.has_language(one) { "" } else { dictation.state.size_of(one) }
+                            dictation.kit.language_cell(mut v, t, one, p.flag(one), dictation.speech.LANGUAGES[one].name, note, one == s.language() && s.has_language(one), .Speak { language: one })
+                        }
+                    }
+                    i += 3u64
+                }
+            }
+        }
+    }
+}
+
+/// Every language in the order of the alphabet.
+fn by_name() -> Vec<u64> {
+    let all: Vec<u64> = []
+    for i in 0..dictation.speech.LANGUAGES.len { all.push(i) }
+    all.sort_by { a, b => dictation.speech.LANGUAGES[a].name.cmp(dictation.speech.LANGUAGES[b].name) }
+    all
+}

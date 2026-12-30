@@ -1,0 +1,114 @@
+/// Arabic, Persian, Urdu and Hebrew for the screen. Blood draws text from left to right and doesn't join letters on
+/// every system, so this joins them, puts them in reading order and names the glyphs the app's fonts keep for them.
+/// Only what is drawn passes through here. What is stored, copied and typed is the plain text.
+namespace dictation.kit.script
+
+/// Whether a text reads from right to left: its first letter decides.
+pub fn right_to_left(text: str) -> bool {
+    for c in text.chars() {
+        let kind = ui.tokens.bidi_class(c)
+        if kind == ui.tokens.BIDI_L { return false }
+        if kind == ui.tokens.BIDI_R || kind == ui.tokens.BIDI_AL { return true }
+    }
+    false
+}
+
+/// Whether a text needs `line` to be drawn well.
+pub fn needed(text: str) -> bool {
+    for c in text.chars() {
+        let n = c
+        if n >= 0x590u32 && n < 0x700u32 { return true }
+    }
+    false
+}
+
+fn letter(code: u32) -> Option<dictation.kit.script.Letter> {
+    let lo = 0u64
+    let hi = dictation.kit.script.LETTERS.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2u64
+        let at = dictation.kit.script.LETTERS[mid]
+        if at.code == code { return .Some(at) }
+        if at.code < code { lo = mid + 1u64 } else { hi = mid }
+    }
+    .None
+}
+
+/// Vowel signs, which the fonts have no places for, and characters that only steer other software's layout.
+fn unseen(n: u32) -> bool {
+    n >= 0x591u32 && n <= 0x5BDu32 || n == 0x5BFu32 || n == 0x5C1u32 || n == 0x5C2u32 || n == 0x5C4u32 || n == 0x5C5u32 || n == 0x5C7u32
+        || n >= 0x610u32 && n <= 0x61Au32 || n >= 0x64Bu32 && n <= 0x65Fu32 || n == 0x670u32 || n >= 0x6D6u32 && n <= 0x6DCu32
+        || n >= 0x6DFu32 && n <= 0x6E8u32 && n != 0x6E5u32 && n != 0x6E6u32 || n >= 0x6EAu32 && n <= 0x6EDu32
+        || n == 0x61Cu32 || n == 0x200Du32 || n == 0x200Eu32 || n == 0x200Fu32 || n >= 0x202Au32 && n <= 0x202Eu32 || n >= 0x2066u32 && n <= 0x2069u32
+}
+
+fn mirrored(n: u32) -> u32 {
+    match n {
+        0x28u32 => 0x29u32
+        0x29u32 => 0x28u32
+        0x5Bu32 => 0x5Du32
+        0x5Du32 => 0x5Bu32
+        0x7Bu32 => 0x7Du32
+        0x7Du32 => 0x7Bu32
+        0x3Cu32 => 0x3Eu32
+        0x3Eu32 => 0x3Cu32
+        0xABu32 => 0xBBu32
+        0xBBu32 => 0xABu32
+        _ => n
+    }
+}
+
+/// One line as it is drawn, from left to right. `rtl` is the way its whole paragraph reads.
+pub fn line(text: str, rtl: bool) -> str {
+    for hello in dictation.kit.script.GREETINGS {
+        if text == hello.text { return dictation.kit.script.text_of([hello.code]) }
+    }
+    if !dictation.kit.script.needed(text) { return text.clone() }
+    let codes: Vec<u32> = []
+    for c in text.chars() {
+        let n = c
+        if dictation.kit.script.unseen(n) { continue }
+        // Lam and alef are written as one letter.
+        if codes.len() > 0u64 && codes[codes.len() - 1u64] == 0x644u32 {
+            let pair = match n { 0x622u32 => 0xF000u32, 0x623u32 => 0xF001u32, 0x625u32 => 0xF002u32, 0x627u32 => 0xF003u32, _ => 0u32 }
+            if pair != 0u32 { codes[codes.len() - 1u64] = pair; continue }
+        }
+        codes.push(n | 0u32)
+    }
+    let shown: Vec<u32> = []
+    let levels: Vec<u8> = []
+    let joins = false
+    for i in 0..codes.len() {
+        let n = codes[i]
+        let kind = if n >= 0xF000u32 && n <= 0xF003u32 { ui.tokens.BIDI_AL } else { ui.tokens.bidi_class(n) }
+        levels.push(ui.tokens.bidi_pack_class(kind, false))
+        let draw = n
+        let on = false
+        if dictation.kit.script.letter(n) is .Some(l) {
+            let next = if i + 1u64 < codes.len() { dictation.kit.script.letter(codes[i + 1u64]) } else { std.Option<dictation.kit.script.Letter>.None }
+            let after = l.start != 0u32 && (match next { .Some(m) => m.end != 0u32, .None => false })
+            draw = if joins && l.end != 0u32 { if after { l.middle } else { l.end } } else if after { l.start } else { l.alone }
+            on = after
+        }
+        joins = on
+        shown.push(draw)
+    }
+    ui.tokens.bidi_resolve_implicit_in_place(mut levels, rtl)
+    let runs: Vec<ui.tokens.BidiRun> = []
+    ui.tokens.bidi_coalesce_and_reorder(levels.view_of(), mut runs)
+    let out: Vec<u32> = []
+    for run in runs {
+        for k in 0..run.len {
+            let n = if run.is_rtl() { dictation.kit.script.mirrored(shown[run.start + run.len - 1u64 - k]) } else { shown[run.start + k] }
+            // A zero-width break between letters has done its work.
+            if n != 0x200Cu32 { out.push(n) }
+        }
+    }
+    dictation.kit.script.text_of(out)
+}
+
+fn text_of(codes: [u32]) -> str {
+    let out = ""
+    for n in codes { let _ = out.push_scalar(n) }
+    out
+}

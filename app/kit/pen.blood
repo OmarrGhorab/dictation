@@ -1,0 +1,30 @@
+/// Draws icons as strokes, so they take any color and stay sharp at any size.
+namespace dictation.kit
+
+@derive(Copy)
+struct Pen {
+    stroke: ui.canvas.StrokeStyle
+    scale: f32
+}
+
+fn Pen.at(p: dictation.kit.Pen, x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x * p.scale, y * p.scale) }
+
+fn line(mut c: ui.canvas.Ctx, p: dictation.kit.Pen, x0: f32, y0: f32, x1: f32, y1: f32) {
+    c.line(p.at(x0, y0), p.at(x1, y1), p.stroke)
+}
+
+/// Icon corners are small enough that one parabola matches the design's cubic.
+fn curve(mut c: ui.canvas.Ctx, p: dictation.kit.Pen, x0: f32, y0: f32, x1: f32, y1: f32, x2: f32, y2: f32, x3: f32, y3: f32) {
+    let ctrl = p.at((3.0 * (x1 + x2) - x0 - x3) / 4.0, (3.0 * (y1 + y2) - y0 - y3) / 4.0)
+    c.quad_bezier(p.at(x0, y0), ctrl, p.at(x3, y3), p.stroke)
+}
+
+/// Any of the design's icons, in any color.
+/// Figma: Icon
+pub fn icon<Msg>(mut v: ui.View<Msg>, key: str, which: dictation.kit.Icon, tint: ui.Color, size: f32 = 18.0) {
+    let pen = dictation.kit.Pen {
+        stroke: ui.canvas.StrokeStyle { width: size / 9.0, ink: tint, caps: ui.CAP_ROUND }
+        scale: size / 18.0
+    }
+    v.canvas_static(key, ui.Size.new(size, size)) { mut c => dictation.kit.trace(mut c, pen, which) }
+}

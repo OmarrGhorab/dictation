@@ -1,0 +1,32 @@
+namespace dictation.words
+
+test "a name is written the way it was taught, as a whole word" {
+    assert dictation.words.replace_phrase("Invite pre anchor, and Pre Anchor too", "pre anchor", "Priyanka") == "Invite Priyanka, and Priyanka too"
+    assert dictation.words.replace_phrase("The preanchored one", "pre", "X") == "The preanchored one"
+}
+
+test "a snippet replaces its phrase, and the full stop when nothing else was said" {
+    assert dictation.words.expand("My calendar link.", "my calendar link", "cal.example.com") == "cal.example.com"
+    assert dictation.words.expand("Here is my calendar link, bye.", "my calendar link", "cal.example.com") == "Here is cal.example.com, bye."
+    assert dictation.words.expand("Nothing here", "", "x") == "Nothing here"
+}
+
+test "fixing one word keeps the punctuation around it" {
+    assert dictation.words.fix("Ask brianca, please.", 1u64, "Priyanka") == "Ask Priyanka, please."
+    assert dictation.words.fix("Ask Zoë.", 1u64, "Zoe") == "Ask Zoe."
+}
+
+test "counting words and writing numbers" {
+    assert dictation.words.count("One two\n\nthree  four") == 4u64
+    assert dictation.words.count("") == 0u64
+    assert dictation.words.number(7u64) == "7"
+    assert dictation.words.number(1284u64) == "1,284"
+    assert dictation.words.number(1002003u64) == "1,002,003"
+}
+
+test "long text is cut at whole words and whole letters" {
+    assert dictation.words.ending("it went well, can we talk on thursday", 20u64) == "we talk on thursday"
+    assert dictation.words.beginning("Microphone (Yeti Nano)", 12u64) == "Microphone (…"
+    assert dictation.words.beginning("Zoë", 3u64) == "Zo…"
+    assert dictation.words.beginning("USB", 12u64) == "USB"
+}

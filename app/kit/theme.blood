@@ -1,0 +1,166 @@
+/// The design's colors and type. Values come from the design file's Color and Room variables.
+namespace dictation.kit
+
+/// Light or dark, as chosen in Settings.
+@derive(Copy, Eq, Show)
+pub enum Theme { Light, Dark }
+
+/// One color with its light and dark value.
+fn Theme.pick(t: dictation.kit.Theme, light: u32, dark: u32) -> ui.Color {
+    match t {
+        .Light => ui.Color.from_rgb(light, 1.0)
+        .Dark => ui.Color.from_rgb(dark, 1.0)
+    }
+}
+
+fn Theme.surface(t: dictation.kit.Theme) -> ui.Color { t.pick(0xffffffu32, 0x14171eu32) }
+fn Theme.raised(t: dictation.kit.Theme) -> ui.Color { t.pick(0xffffffu32, 0x1e232du32) }
+fn Theme.sunken(t: dictation.kit.Theme) -> ui.Color { t.pick(0xf4f6f9u32, 0x101319u32) }
+fn Theme.hover(t: dictation.kit.Theme) -> ui.Color { t.pick(0xf4f6f9u32, 0x222834u32) }
+fn Theme.primary(t: dictation.kit.Theme) -> ui.Color { t.pick(0x12151cu32, 0xeef1f6u32) }
+fn Theme.secondary(t: dictation.kit.Theme) -> ui.Color { t.pick(0x4c5361u32, 0xa9b1c0u32) }
+fn Theme.tertiary(t: dictation.kit.Theme) -> ui.Color { t.pick(0x5c6474u32, 0x8a93a5u32) }
+fn Theme.border(t: dictation.kit.Theme) -> ui.Color { t.pick(0xdde1e8u32, 0x2a303cu32) }
+fn Theme.border_strong(t: dictation.kit.Theme) -> ui.Color { t.pick(0xc3c9d4u32, 0x434b5bu32) }
+fn Theme.brand(t: dictation.kit.Theme) -> ui.Color { t.pick(0x12151cu32, 0xf5f7fbu32) }
+fn Theme.on_brand(t: dictation.kit.Theme) -> ui.Color { t.pick(0xffffffu32, 0x12151cu32) }
+fn Theme.live_text(t: dictation.kit.Theme) -> ui.Color { t.pick(0x1f47ccu32, 0x9db4ffu32) }
+fn Theme.danger(t: dictation.kit.Theme) -> ui.Color { t.pick(0xa93226u32, 0xf29a8fu32) }
+fn Theme.sheet(t: dictation.kit.Theme) -> ui.Color { t.pick(0xffffffu32, 0x242a37u32) }
+fn Theme.chip(t: dictation.kit.Theme) -> ui.Color { t.pick(0xf4f6f9u32, 0x343c4du32) }
+fn Theme.chosen(t: dictation.kit.Theme) -> ui.Color { t.pick(0xdde1e8u32, 0x38435cu32) }
+
+fn white() -> ui.Color { ui.Color.from_rgb(0xffffffu32, 1.0) }
+fn ink() -> ui.Color { ui.Color.from_rgb(0x12151cu32, 1.0) }
+fn cobalt() -> ui.Color { ui.Color.from_rgb(0x3b66f5u32, 1.0) }
+fn sky() -> ui.Color { ui.Color.from_rgb(0x8fa9ffu32, 1.0) }
+fn bar_raised() -> ui.Color { ui.Color.from_rgb(0x262c38u32, 1.0) }
+fn bar_border() -> ui.Color { ui.Color.from_rgb(0x3a4252u32, 1.0) }
+fn bar_text() -> ui.Color { ui.Color.from_rgb(0xf5f7fbu32, 1.0) }
+fn bar_muted() -> ui.Color { ui.Color.from_rgb(0xa6afbfu32, 1.0) }
+fn bar_danger() -> ui.Color { ui.Color.from_rgb(0xff9c8fu32, 1.0) }
+
+/// The color a whole window takes. The app has five rooms, and onboarding uses the same ones.
+@derive(Copy, Eq, Show)
+pub enum Room { Cobalt, Mist, Sky, Pale, Ink }
+
+fn Room.fill(r: dictation.kit.Room, t: dictation.kit.Theme) -> ui.Color {
+    match r {
+        .Cobalt => t.pick(0x3b66f5u32, 0x1b2f86u32)
+        .Mist => t.pick(0xdde1e8u32, 0x1b202bu32)
+        .Sky => t.pick(0x8fa9ffu32, 0x24325fu32)
+        .Pale => t.pick(0xeef0f4u32, 0x10131au32)
+        .Ink => t.pick(0x12151cu32, 0x0b0d12u32)
+    }
+}
+
+/// Headlines and labels on a room's color.
+fn Room.text(r: dictation.kit.Room, t: dictation.kit.Theme) -> ui.Color {
+    match r {
+        .Cobalt | .Ink => dictation.kit.white()
+        .Mist | .Sky | .Pale => t.primary()
+    }
+}
+
+/// Quieter text on a room's color.
+fn Room.soft(r: dictation.kit.Room, t: dictation.kit.Theme) -> ui.Color {
+    match r {
+        .Cobalt => t.pick(0xffffffu32, 0xc9d4ffu32)
+        .Sky => t.pick(0x232b40u32, 0xc3cdebu32)
+        .Ink => t.pick(0xa6afbfu32, 0xa6afbfu32)
+        .Mist | .Pale => t.secondary()
+    }
+}
+
+fn pill(t: dictation.kit.Theme) -> ui.Color { t.pick(0xffffffu32, 0x3b66f5u32) }
+fn on_pill(t: dictation.kit.Theme) -> ui.Color { t.pick(0x12151cu32, 0xffffffu32) }
+
+/// Font slots registered by `fonts()`. The tight cuts carry the design's letter spacing.
+const REGULAR: u8 = 16u8
+const MEDIUM: u8 = 17u8
+const SEMIBOLD: u8 = 18u8
+const MONO: u8 = 19u8
+const DISPLAY: u8 = 20u8
+const TITLE: u8 = 21u8
+
+/// The app's fonts, read from the assets folder.
+pub fn fonts(assets: str) -> ui.app.FontSet {
+    let set = ui.app.FontSet.new()
+    set.add(dictation.kit.REGULAR, "$assets/fonts/Geist-Regular.ttf")
+    set.add(dictation.kit.MEDIUM, "$assets/fonts/Geist-Medium.ttf")
+    set.add(dictation.kit.SEMIBOLD, "$assets/fonts/Geist-SemiBold.ttf")
+    set.add(dictation.kit.MONO, "$assets/fonts/GeistMono-Medium.ttf")
+    set.add(dictation.kit.DISPLAY, "$assets/fonts/DictationDisplay.ttf")
+    set.add(dictation.kit.TITLE, "$assets/fonts/DictationTitle.ttf")
+    set
+}
+
+fn font(face: u8, size_pt: f32, line_height: f32) -> ui.Font {
+    ui.Font { face, size_pt, line_height, explicit_face: true, trim_line_height: false }
+}
+
+/// The design's text styles.
+@derive(Copy, Eq, Show)
+pub enum Type {
+    Body
+    Label
+    Small
+    Words
+    WordsLarge
+    Lead
+    Chat
+    Title
+    Heading
+    Name
+    Button
+    Bubble
+    Mono
+    MonoSmall
+    /// A headline of this size.
+    Display { size: f32 }
+}
+
+fn Type.font(k: dictation.kit.Type) -> ui.Font {
+    match k {
+        .Body => dictation.kit.font(dictation.kit.REGULAR, 14.0, 20.0)
+        .Label => dictation.kit.font(dictation.kit.SEMIBOLD, 14.0, 20.0)
+        .Small => dictation.kit.font(dictation.kit.REGULAR, 12.0, 16.0)
+        .Words => dictation.kit.font(dictation.kit.REGULAR, 16.0, 24.0)
+        .WordsLarge => dictation.kit.font(dictation.kit.MEDIUM, 20.0, 28.0)
+        .Lead => dictation.kit.font(dictation.kit.MEDIUM, 20.0, 28.0)
+        .Chat => dictation.kit.font(dictation.kit.MEDIUM, 18.0, 28.0)
+        .Title => dictation.kit.font(dictation.kit.TITLE, 23.0, 28.0)
+        .Heading => dictation.kit.font(dictation.kit.TITLE, 19.0, 24.0)
+        .Name => dictation.kit.font(dictation.kit.TITLE, 21.0, 26.0)
+        .Button => dictation.kit.font(dictation.kit.SEMIBOLD, 16.0, 24.0)
+        .Bubble => dictation.kit.font(dictation.kit.SEMIBOLD, 22.0, 30.0)
+        .Mono => dictation.kit.font(dictation.kit.MONO, 13.0, 20.0)
+        .MonoSmall => dictation.kit.font(dictation.kit.MONO, 12.0, 16.0)
+        .Display { size } => dictation.kit.font(dictation.kit.DISPLAY, size, size * 0.96)
+    }
+}
+
+/// How strongly text reads on the surface behind it.
+@derive(Copy, Eq, Show)
+pub enum Ink {
+    Primary
+    Secondary
+    Tertiary
+    Live
+    Danger
+    /// Text on a room's color, and quieter text there.
+    On { room: dictation.kit.Room }
+    SoftOn { room: dictation.kit.Room }
+}
+
+fn Ink.color(i: dictation.kit.Ink, t: dictation.kit.Theme) -> ui.Color {
+    match i {
+        .Primary => t.primary()
+        .Secondary => t.secondary()
+        .Tertiary => t.tertiary()
+        .Live => t.live_text()
+        .Danger => t.danger()
+        .On { room } => room.text(t)
+        .SoftOn { room } => room.soft(t)
+    }
+}

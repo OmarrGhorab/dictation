@@ -8,7 +8,7 @@ wgpu_sha256=cf614af80f23c6364a13f6569e7ae4ca7367ebf6062e3d3d6e80e205264636b4
 sudo apt-get update -qq
 sudo apt-get install -y -qq clang-19 lld-19 \
   libwayland-dev libxcb1-dev libxcb-randr0-dev libxkbcommon-dev \
-  libfreetype-dev libharfbuzz-dev libfontconfig-dev libdbus-1-dev \
+  libfreetype-dev libharfbuzz-dev libfontconfig-dev libdbus-1-dev libpulse-dev libx11-dev \
   libvulkan1 mesa-vulkan-drivers xvfb unzip
 
 if [ ! -f /usr/local/lib/libwgpu_native.so ]; then

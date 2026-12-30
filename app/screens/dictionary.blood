@@ -1,0 +1,49 @@
+namespace dictation.screens
+
+fn dictionary(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, dx: f32, dy: f32) {
+    let t = dictation.screens.theme(s)
+    let names = s.settings.names
+    dictation.screens.actor(mut v, p, 554.0 + dx, dy / 2.0)
+    dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "Names", "I know.", 72.0) }
+    dictation.screens.at(mut v, "teach", 232.0, 226.0) { mut v =>
+        v.row("row", ui.Box { w: .Hug, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
+            dictation.kit.big_field(mut v, t, "name", "Teach me a name", s.name_draft, 320.0, 56.0, { move text => .NameDraft { text } }, .NameAdd)
+            dictation.kit.big_button(mut v, "add", "Add", .Ink, .NameAdd)
+        }
+    }
+    dictation.screens.at(mut v, "known", 224.0, 312.0) { mut v =>
+        dictation.kit.sheet(mut v, t, "sheet", 480.0, 432.0 + dy, ui.Insets { left: 28.0, right: 28.0, top: 24.0, bottom: 18.0 }) { mut v =>
+            if names.is_empty() {
+                dictation.kit.text(mut v, t, "none", "No names yet", .Title, .Primary)
+                v.spacer("space", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 6.0 })
+                dictation.kit.paragraph(mut v, t, "why", "Names are hard. Teach me the ones you say a lot, and I’ll spell them right.", .Words, .Secondary)
+            } else {
+                let one = names[if s.name < names.len() { s.name } else { 0u64 }]
+                v.row("top", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 34.0 } }) { mut v =>
+                    dictation.kit.text(mut v, t, "name", one.word, .Title, .Primary)
+                    v.spacer("gap", .Fill, ui.Sizing.Fixed { pt: 1.0 })
+                    dictation.kit.icon_button(mut v, t, "edit", "Spell it differently", .Pencil, .NameEdit)
+                    dictation.kit.icon_button(mut v, t, "remove", "Forget it", .Trash, .NameRemove)
+                }
+                dictation.kit.paragraph(mut v, t, "heard", dictation.screens.heard(one), .Words, .Secondary)
+                dictation.kit.divider(mut v, t, "line", 18.0)
+                v.scroll("names", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                    let words: Vec<str> = []
+                    for each in names { words.push(each.word.clone()) }
+                    dictation.kit.word_chips(mut v, t, "chips", words, s.name, 424.0) { ix => .NameChoose { ix } }
+                }
+                v.spacer("space", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 10.0 })
+                dictation.kit.text(mut v, t, "count", "${names.len()} of ${dictation.store.MAX_NAMES} names", .Small, .Secondary)
+            }
+        }
+    }
+}
+
+/// What a name was misheard as.
+fn heard(name: dictation.store.Name) -> str {
+    let n = name.heard.len()
+    if n == 0u64 { return "I listen for this one." }
+    let list = "“${name.heard[0u64]}”"
+    for i in 1u64..n { list.push(if i + 1u64 == n { " and “${name.heard[i]}”" } else { ", “${name.heard[i]}”" }) }
+    "I used to hear $list."
+}
