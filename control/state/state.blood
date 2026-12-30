@@ -244,8 +244,11 @@ pub fn State.listen(mut s: control.state.State, text: str, how: control.platform
     if !last { s.think_ahead(text) }
     if last && s.open && !read.sure(text) {
         if !s.worth(text) || !s.early.is_empty() { s.drop(); return }
-        // It waits for the model to say whom it was meant for, and for what is being done. Only "no, not that" is about that.
-        if !control.mind.wrong(text) || !s.busy() { s.judge(text); s.waits = text.clone(); s.drop(); return }
+        // It waits for the model to say whom it was meant for.
+        s.judge(text)
+        s.waits = text.clone()
+        s.drop()
+        return
     }
     let done = 0u64
     let from = 0u64
@@ -318,7 +321,8 @@ pub fn State.judge_said(mut s: control.state.State, body: Option<str>) {
 pub fn State.take_up(mut s: control.state.State) -> bool {
     if s.waits.is_empty() || s.meant is .None { return false }
     if s.meant == .Some(false) { s.waits = ""; return false }
-    if s.talking || s.busy() { return false }
+    // What is being done goes on. Only "no, not that" is about it.
+    if s.talking || (s.busy() && !control.mind.wrong(s.waits)) { return false }
     let words = s.waits.clone()
     s.waits = ""
     s.used_at = .Some(s.ms)

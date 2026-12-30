@@ -256,6 +256,9 @@ test "what is asked without a key meanwhile comes next" {
     s.think(control.state.says("goal \"Play it\"\nnote \"x\"\ndone"))
     let _ = s.does()
     assert !s.busy() && s.take_up() && s.list.len() == 2u64
+    // Only this is about what is being done.
+    s.overhears("no, the other one", true)
+    assert s.busy() && s.take_up() && s.list.len() == 3u64
 }
 
 test "a clear request needs no language model" {

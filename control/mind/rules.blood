@@ -117,7 +117,7 @@ const RULES: [str; 108] = [
 const POINTS: str = "One more action, because the window in front shows a picture:\npoint \"the red car on the left\" - press something in the picture. Say in words what it is and where"
 const WHO: [str; 3] = [
     "A computer is controlled by voice. Its microphone is always on, so it also hears people talk with each other, phone calls and films. Say who each sentence is for.",
-    "computer: it asks to open, play, find, show, write, send, answer, change or press something on a computer, or asks about the screen. \"I'd like some jazz\", \"who made this page\", \"show me her photos\", \"can you make it darker\", \"tell Sara I'm late\", \"افتح الصور\"",
+    "computer: it asks to open, play, find, show, write, send, answer, change or press something on a computer, or asks about the screen. \"I'd like some jazz\", \"who made this page\", \"show me her photos\", \"can you make it darker\", \"tell Sara I'm late\", \"no, the other one\", \"افتح الصور\"",
     "people: anything else, also when it asks a person for something that a computer can't do. \"dinner is ready dad\", \"how was your day\", \"pass me the salt\", \"she said she was leaving\", \"انت فين دلوقتي\"",
 ]
 const WHO_SHAPE: str = "root ::= \"computer\" | \"people\""
