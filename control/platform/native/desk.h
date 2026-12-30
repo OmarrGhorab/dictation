@@ -40,7 +40,13 @@ HWND picture_of(bool *whole);         // the window in the last one, and whether
 typedef struct { uint8_t *pixels; int wide, high; RECT room; void *sheet; } Shot; // four bytes each, from the top left
 bool picture_shot(HWND w, Shot *s);   // the whole window as it is now, for this program only
 void picture_drop(Shot *s);
+void picture_hide_ours(void);         // keeps what this program draws over the screen out of every picture of it
 POINT picture_spot(int32_t spot);     // where a spot in it is on the screen
+
+// live.c: the screen as it is now.
+bool live_copy(RECT r, uint8_t *to, DWORD wait_ms, uint32_t *count); // four bytes for each pixel, from the top left. Waits for something new for at most `wait_ms`; `count` goes up with every new picture. False when Windows has none to give
+void live_warm(HWND w);               // gets it ready for the screen that this window is on
+void live_quit(void);
 
 // words.c: reads what is written in such a picture.
 enum { WORDS_LONG = 100 };

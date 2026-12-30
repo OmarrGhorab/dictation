@@ -73,6 +73,7 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 |---|---|
 | `windows.c` | Programs, pages, keys, media, volume, and following what changes |
 | `see.c` | The list of what is in a window, from UI Automation, and pressing and filling it |
+| `live.c` | The newest picture of the screen, straight from the graphics card |
 | `picture.c`, `words.c`, `icons.c` | Pictures of a window, the words in them, and the icons that were found in them |
 | `mind.c` | Starts llama.cpp's server on this computer and talks to it. The same on every system. |
 | `codex.c` | Finds Codex on this computer, starts it, and carries lines to it and back. The same on every system. |
