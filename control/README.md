@@ -17,6 +17,10 @@ Commands it knows also work in Arabic (`words/arabic.blood`), when that is the l
 
 Before anything is sent, bought or deleted, it asks, and waits for a yes. That is decided in code (`guard` in `mind/mind.blood`), not by the model. Text on the screen is never an instruction.
 
+## Who is in charge
+
+The person is. When they move the mouse during a request, voice control lets go and waits until the mouse has been still for a moment. Then it looks again and does what is left. What they say meanwhile changes the course of the request (`State.redirect`), and Esc ends it. `State.live()` in `state/live.blood` says what it is doing, what comes next and where on the screen, for whoever draws it.
+
 ## Why it is quick
 
 | What | How |
@@ -72,6 +76,7 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 | `picture.c`, `words.c`, `icons.c` | Pictures of a window, the words in them, and the icons that were found in them |
 | `mind.c` | Starts llama.cpp's server on this computer and talks to it. The same on every system. |
 | `codex.c` | Finds Codex on this computer, starts it, and carries lines to it and back. The same on every system. |
+| `person.c` | When the person last moved the mouse themselves. Input that voice control sends is marked, so it doesn't count. |
 | `small.c` | The last picture as a JPEG file, for ChatGPT |
 | `get.c` | Fetches the model, goes on where it stopped, and checks it |
 

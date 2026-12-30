@@ -5,6 +5,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+enum { DESK_OURS = 0x44494354 }; // marks the keys and clicks that this program makes itself, as the app's own
+
 HWND desk_place(void);                // the window a command is for
 bool desk_is_place(HWND w);           // whether somebody works in this window
 bool desk_front(HWND w);              // brings it to the front

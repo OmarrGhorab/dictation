@@ -4,7 +4,11 @@ namespace control.mind
 
 /// Something on the screen. Things to use have a number, from 1. Text is only there to be read and has 0.
 @derive(Eq, Show)
-pub struct Thing { pub number: i32, pub kind: str, pub name: str, pub value: str = "", pub how: str = "" }
+pub struct Thing { pub number: i32, pub kind: str, pub name: str, pub value: str = "", pub how: str = "", pub place: control.mind.Place = control.mind.Place {} }
+
+/// Where something is on the screen, in pixels. Nothing has a place with no size.
+@derive(Copy, Eq, Show)
+pub struct Place { pub x: i32 = 0i32, pub y: i32 = 0i32, pub w: i32 = 0i32, pub h: i32 = 0i32 }
 
 /// What the last look saw. `nameless` counts what can be used and has no name. `poor`: the window says so little about itself
 /// that a picture will probably be needed. `wide` and `high`: the size of the picture that a model got with it, in pixels.
@@ -67,12 +71,25 @@ pub fn sight(text: str) -> control.mind.Sight {
     for i in 2u64..lines.len() {
         let p = lines[i].split("\t")
         if p.len() < 2u64 { continue }
+        if p[0] == "places" {
+            for t in mut s.things { if t.number > 0i32 { t.place = control.mind.place_of(control.mind.part(p, t.number.to_u64())) } }
+            break
+        }
         let text = p[0] == "text"
         if !text { number += 1i32 }
         s.things.push(control.mind.Thing { number: if text { 0i32 } else { number }, kind: p[0].clone(), name: p[1].clone(), value: control.mind.part(p, 2u64), how: control.mind.part(p, 3u64) })
     }
     s.tidy()
     s
+}
+
+/// The list without where everything is, because a window that only moved says the same.
+pub fn without_places(text: str) -> str { let end = text.rfind("\nplaces") ?? text.len(); text[0u64..end].clone() }
+
+fn place_of(four: str) -> control.mind.Place {
+    let n: Vec<i32> = []
+    for one in four.split(" ") { n.push((std.num.parse_i64(one) ?? 0i64).to_i32()) }
+    if n.len() == 4u64 { control.mind.Place { x: n[0], y: n[1], w: n[2], h: n[3] } } else { control.mind.Place {} }
 }
 
 /// The first words of a name, enough to know it by. A page cuts long names off with dots.
