@@ -157,3 +157,12 @@ test "numbers on everything are told from notes, and none of them says its numbe
     s.live.show_notes(places)
     assert !s.layer(true).is_numbered()
 }
+
+test "a snippet to begin with only lacks what is written for it" {
+    let s = dictation.state.State {}
+    for i in 0..dictation.state.STARTERS.len {
+        dictation.state.send(mut s, .SnippetStart { ix: i })
+        assert s.draft.open && s.draft.ix is .None && s.draft.say == dictation.state.STARTERS[i].ask && s.draft.lines == [""]
+        dictation.state.send(mut s, .SnippetClose)
+    }
+}
