@@ -1,0 +1,248 @@
+/// Where the app's fonts keep joined letters. Written by tools/assets/fonts.py; don't edit it.
+namespace dictation.kit.script
+
+/// A letter and its forms: alone, at the end of a word, at the start and in the middle. 0 is a form it lacks.
+@derive(Copy)
+struct Letter { code: u32, alone: u32, end: u32 = 0u32, start: u32 = 0u32, middle: u32 = 0u32 }
+
+const LETTERS: [Letter; 231] = [
+    Letter { code: 0x05BEu32, alone: 0xE20Fu32 }
+    Letter { code: 0x05D0u32, alone: 0xE210u32 }
+    Letter { code: 0x05D1u32, alone: 0xE211u32 }
+    Letter { code: 0x05D2u32, alone: 0xE212u32 }
+    Letter { code: 0x05D3u32, alone: 0xE213u32 }
+    Letter { code: 0x05D4u32, alone: 0xE214u32 }
+    Letter { code: 0x05D5u32, alone: 0xE215u32 }
+    Letter { code: 0x05D6u32, alone: 0xE216u32 }
+    Letter { code: 0x05D7u32, alone: 0xE217u32 }
+    Letter { code: 0x05D8u32, alone: 0xE218u32 }
+    Letter { code: 0x05D9u32, alone: 0xE219u32 }
+    Letter { code: 0x05DAu32, alone: 0xE21Au32 }
+    Letter { code: 0x05DBu32, alone: 0xE21Bu32 }
+    Letter { code: 0x05DCu32, alone: 0xE21Cu32 }
+    Letter { code: 0x05DDu32, alone: 0xE21Du32 }
+    Letter { code: 0x05DEu32, alone: 0xE21Eu32 }
+    Letter { code: 0x05DFu32, alone: 0xE21Fu32 }
+    Letter { code: 0x05E0u32, alone: 0xE220u32 }
+    Letter { code: 0x05E1u32, alone: 0xE221u32 }
+    Letter { code: 0x05E2u32, alone: 0xE222u32 }
+    Letter { code: 0x05E3u32, alone: 0xE223u32 }
+    Letter { code: 0x05E4u32, alone: 0xE224u32 }
+    Letter { code: 0x05E5u32, alone: 0xE225u32 }
+    Letter { code: 0x05E6u32, alone: 0xE226u32 }
+    Letter { code: 0x05E7u32, alone: 0xE227u32 }
+    Letter { code: 0x05E8u32, alone: 0xE228u32 }
+    Letter { code: 0x05E9u32, alone: 0xE229u32 }
+    Letter { code: 0x05EAu32, alone: 0xE22Au32 }
+    Letter { code: 0x05F0u32, alone: 0xE22Bu32 }
+    Letter { code: 0x05F1u32, alone: 0xE22Cu32 }
+    Letter { code: 0x05F2u32, alone: 0xE22Du32 }
+    Letter { code: 0x05F3u32, alone: 0xE22Eu32 }
+    Letter { code: 0x05F4u32, alone: 0xE22Fu32 }
+    Letter { code: 0x0606u32, alone: 0xE000u32 }
+    Letter { code: 0x0607u32, alone: 0xE001u32 }
+    Letter { code: 0x0608u32, alone: 0xE002u32 }
+    Letter { code: 0x0609u32, alone: 0xE003u32 }
+    Letter { code: 0x060Au32, alone: 0xE004u32 }
+    Letter { code: 0x060Bu32, alone: 0xE005u32 }
+    Letter { code: 0x060Cu32, alone: 0xE006u32 }
+    Letter { code: 0x060Du32, alone: 0xE007u32 }
+    Letter { code: 0x060Eu32, alone: 0xE008u32 }
+    Letter { code: 0x060Fu32, alone: 0xE009u32 }
+    Letter { code: 0x061Bu32, alone: 0xE00Au32 }
+    Letter { code: 0x061Eu32, alone: 0xE00Bu32 }
+    Letter { code: 0x061Fu32, alone: 0xE00Cu32 }
+    Letter { code: 0x0620u32, alone: 0xE00Du32, end: 0xE00Eu32, start: 0xE00Fu32, middle: 0xE010u32 }
+    Letter { code: 0x0621u32, alone: 0xE011u32 }
+    Letter { code: 0x0622u32, alone: 0xE012u32, end: 0xE013u32 }
+    Letter { code: 0x0623u32, alone: 0xE014u32, end: 0xE015u32 }
+    Letter { code: 0x0624u32, alone: 0xE016u32, end: 0xE017u32 }
+    Letter { code: 0x0625u32, alone: 0xE018u32, end: 0xE019u32 }
+    Letter { code: 0x0626u32, alone: 0xE01Au32, end: 0xE01Bu32, start: 0xE01Cu32, middle: 0xE01Du32 }
+    Letter { code: 0x0627u32, alone: 0xE01Eu32, end: 0xE01Fu32 }
+    Letter { code: 0x0628u32, alone: 0xE020u32, end: 0xE021u32, start: 0xE022u32, middle: 0xE023u32 }
+    Letter { code: 0x0629u32, alone: 0xE024u32, end: 0xE025u32 }
+    Letter { code: 0x062Au32, alone: 0xE026u32, end: 0xE027u32, start: 0xE028u32, middle: 0xE029u32 }
+    Letter { code: 0x062Bu32, alone: 0xE02Au32, end: 0xE02Bu32, start: 0xE02Cu32, middle: 0xE02Du32 }
+    Letter { code: 0x062Cu32, alone: 0xE02Eu32, end: 0xE02Fu32, start: 0xE030u32, middle: 0xE031u32 }
+    Letter { code: 0x062Du32, alone: 0xE032u32, end: 0xE033u32, start: 0xE034u32, middle: 0xE035u32 }
+    Letter { code: 0x062Eu32, alone: 0xE036u32, end: 0xE037u32, start: 0xE038u32, middle: 0xE039u32 }
+    Letter { code: 0x062Fu32, alone: 0xE03Au32, end: 0xE03Bu32 }
+    Letter { code: 0x0630u32, alone: 0xE03Cu32, end: 0xE03Du32 }
+    Letter { code: 0x0631u32, alone: 0xE03Eu32, end: 0xE03Fu32 }
+    Letter { code: 0x0632u32, alone: 0xE040u32, end: 0xE041u32 }
+    Letter { code: 0x0633u32, alone: 0xE042u32, end: 0xE043u32, start: 0xE044u32, middle: 0xE045u32 }
+    Letter { code: 0x0634u32, alone: 0xE046u32, end: 0xE047u32, start: 0xE048u32, middle: 0xE049u32 }
+    Letter { code: 0x0635u32, alone: 0xE04Au32, end: 0xE04Bu32, start: 0xE04Cu32, middle: 0xE04Du32 }
+    Letter { code: 0x0636u32, alone: 0xE04Eu32, end: 0xE04Fu32, start: 0xE050u32, middle: 0xE051u32 }
+    Letter { code: 0x0637u32, alone: 0xE052u32, end: 0xE053u32, start: 0xE054u32, middle: 0xE055u32 }
+    Letter { code: 0x0638u32, alone: 0xE056u32, end: 0xE057u32, start: 0xE058u32, middle: 0xE059u32 }
+    Letter { code: 0x0639u32, alone: 0xE05Au32, end: 0xE05Bu32, start: 0xE05Cu32, middle: 0xE05Du32 }
+    Letter { code: 0x063Au32, alone: 0xE05Eu32, end: 0xE05Fu32, start: 0xE060u32, middle: 0xE061u32 }
+    Letter { code: 0x063Bu32, alone: 0xE062u32, end: 0xE063u32, start: 0xE064u32, middle: 0xE065u32 }
+    Letter { code: 0x063Cu32, alone: 0xE066u32, end: 0xE067u32, start: 0xE068u32, middle: 0xE069u32 }
+    Letter { code: 0x063Du32, alone: 0xE06Au32, end: 0xE06Bu32, start: 0xE06Cu32, middle: 0xE06Du32 }
+    Letter { code: 0x063Eu32, alone: 0xE06Eu32, end: 0xE06Fu32, start: 0xE070u32, middle: 0xE071u32 }
+    Letter { code: 0x063Fu32, alone: 0xE072u32, end: 0xE073u32, start: 0xE074u32, middle: 0xE075u32 }
+    Letter { code: 0x0640u32, alone: 0xE076u32, end: 0xE077u32, start: 0xE078u32, middle: 0xE079u32 }
+    Letter { code: 0x0641u32, alone: 0xE07Au32, end: 0xE07Bu32, start: 0xE07Cu32, middle: 0xE07Du32 }
+    Letter { code: 0x0642u32, alone: 0xE07Eu32, end: 0xE07Fu32, start: 0xE080u32, middle: 0xE081u32 }
+    Letter { code: 0x0643u32, alone: 0xE082u32, end: 0xE083u32, start: 0xE084u32, middle: 0xE085u32 }
+    Letter { code: 0x0644u32, alone: 0xE086u32, end: 0xE087u32, start: 0xE088u32, middle: 0xE089u32 }
+    Letter { code: 0x0645u32, alone: 0xE08Au32, end: 0xE08Bu32, start: 0xE08Cu32, middle: 0xE08Du32 }
+    Letter { code: 0x0646u32, alone: 0xE08Eu32, end: 0xE08Fu32, start: 0xE090u32, middle: 0xE091u32 }
+    Letter { code: 0x0647u32, alone: 0xE092u32, end: 0xE093u32, start: 0xE094u32, middle: 0xE095u32 }
+    Letter { code: 0x0648u32, alone: 0xE096u32, end: 0xE097u32 }
+    Letter { code: 0x0649u32, alone: 0xE098u32, end: 0xE099u32, start: 0xE09Au32, middle: 0xE09Bu32 }
+    Letter { code: 0x064Au32, alone: 0xE09Cu32, end: 0xE09Du32, start: 0xE09Eu32, middle: 0xE09Fu32 }
+    Letter { code: 0x0660u32, alone: 0xE0A0u32 }
+    Letter { code: 0x0661u32, alone: 0xE0A1u32 }
+    Letter { code: 0x0662u32, alone: 0xE0A2u32 }
+    Letter { code: 0x0663u32, alone: 0xE0A3u32 }
+    Letter { code: 0x0664u32, alone: 0xE0A4u32 }
+    Letter { code: 0x0665u32, alone: 0xE0A5u32 }
+    Letter { code: 0x0666u32, alone: 0xE0A6u32 }
+    Letter { code: 0x0667u32, alone: 0xE0A7u32 }
+    Letter { code: 0x0668u32, alone: 0xE0A8u32 }
+    Letter { code: 0x0669u32, alone: 0xE0A9u32 }
+    Letter { code: 0x066Au32, alone: 0xE0AAu32 }
+    Letter { code: 0x066Bu32, alone: 0xE0ABu32 }
+    Letter { code: 0x066Cu32, alone: 0xE0ACu32 }
+    Letter { code: 0x066Du32, alone: 0xE0ADu32 }
+    Letter { code: 0x066Eu32, alone: 0xE0AEu32, end: 0xE0AFu32, start: 0xE0B0u32, middle: 0xE0B1u32 }
+    Letter { code: 0x066Fu32, alone: 0xE0B2u32, end: 0xE0B3u32 }
+    Letter { code: 0x0671u32, alone: 0xE0B4u32, end: 0xE0B5u32 }
+    Letter { code: 0x0672u32, alone: 0xE0B6u32, end: 0xE0B7u32 }
+    Letter { code: 0x0673u32, alone: 0xE0B8u32, end: 0xE0B9u32 }
+    Letter { code: 0x0674u32, alone: 0xE0BAu32 }
+    Letter { code: 0x0675u32, alone: 0xE0BBu32, end: 0xE0BCu32 }
+    Letter { code: 0x0676u32, alone: 0xE0BDu32, end: 0xE0BEu32 }
+    Letter { code: 0x0677u32, alone: 0xE0BFu32, end: 0xE0C0u32 }
+    Letter { code: 0x0678u32, alone: 0xE0C1u32, end: 0xE0C2u32, start: 0xE0C3u32, middle: 0xE0C4u32 }
+    Letter { code: 0x0679u32, alone: 0xE0C5u32, end: 0xE0C6u32, start: 0xE0C7u32, middle: 0xE0C8u32 }
+    Letter { code: 0x067Au32, alone: 0xE0C9u32, end: 0xE0CAu32, start: 0xE0CBu32, middle: 0xE0CCu32 }
+    Letter { code: 0x067Bu32, alone: 0xE0CDu32, end: 0xE0CEu32, start: 0xE0CFu32, middle: 0xE0D0u32 }
+    Letter { code: 0x067Cu32, alone: 0xE0D1u32, end: 0xE0D2u32, start: 0xE0D3u32, middle: 0xE0D4u32 }
+    Letter { code: 0x067Du32, alone: 0xE0D5u32, end: 0xE0D6u32, start: 0xE0D7u32, middle: 0xE0D8u32 }
+    Letter { code: 0x067Eu32, alone: 0xE0D9u32, end: 0xE0DAu32, start: 0xE0DBu32, middle: 0xE0DCu32 }
+    Letter { code: 0x067Fu32, alone: 0xE0DDu32, end: 0xE0DEu32, start: 0xE0DFu32, middle: 0xE0E0u32 }
+    Letter { code: 0x0680u32, alone: 0xE0E1u32, end: 0xE0E2u32, start: 0xE0E3u32, middle: 0xE0E4u32 }
+    Letter { code: 0x0681u32, alone: 0xE0E5u32, end: 0xE0E6u32, start: 0xE0E7u32, middle: 0xE0E8u32 }
+    Letter { code: 0x0682u32, alone: 0xE0E9u32, end: 0xE0EAu32, start: 0xE0EBu32, middle: 0xE0ECu32 }
+    Letter { code: 0x0683u32, alone: 0xE0EDu32, end: 0xE0EEu32, start: 0xE0EFu32, middle: 0xE0F0u32 }
+    Letter { code: 0x0684u32, alone: 0xE0F1u32, end: 0xE0F2u32, start: 0xE0F3u32, middle: 0xE0F4u32 }
+    Letter { code: 0x0685u32, alone: 0xE0F5u32, end: 0xE0F6u32, start: 0xE0F7u32, middle: 0xE0F8u32 }
+    Letter { code: 0x0686u32, alone: 0xE0F9u32, end: 0xE0FAu32, start: 0xE0FBu32, middle: 0xE0FCu32 }
+    Letter { code: 0x0687u32, alone: 0xE0FDu32, end: 0xE0FEu32, start: 0xE0FFu32, middle: 0xE100u32 }
+    Letter { code: 0x0688u32, alone: 0xE101u32, end: 0xE102u32 }
+    Letter { code: 0x0689u32, alone: 0xE103u32, end: 0xE104u32 }
+    Letter { code: 0x068Au32, alone: 0xE105u32, end: 0xE106u32 }
+    Letter { code: 0x068Bu32, alone: 0xE107u32, end: 0xE108u32 }
+    Letter { code: 0x068Cu32, alone: 0xE109u32, end: 0xE10Au32 }
+    Letter { code: 0x068Du32, alone: 0xE10Bu32, end: 0xE10Cu32 }
+    Letter { code: 0x068Eu32, alone: 0xE10Du32, end: 0xE10Eu32 }
+    Letter { code: 0x068Fu32, alone: 0xE10Fu32, end: 0xE110u32 }
+    Letter { code: 0x0690u32, alone: 0xE111u32, end: 0xE112u32 }
+    Letter { code: 0x0691u32, alone: 0xE113u32, end: 0xE114u32 }
+    Letter { code: 0x0692u32, alone: 0xE115u32, end: 0xE116u32 }
+    Letter { code: 0x0693u32, alone: 0xE117u32, end: 0xE118u32 }
+    Letter { code: 0x0694u32, alone: 0xE119u32, end: 0xE11Au32 }
+    Letter { code: 0x0695u32, alone: 0xE11Bu32, end: 0xE11Cu32 }
+    Letter { code: 0x0696u32, alone: 0xE11Du32, end: 0xE11Eu32 }
+    Letter { code: 0x0697u32, alone: 0xE11Fu32, end: 0xE120u32 }
+    Letter { code: 0x0698u32, alone: 0xE121u32, end: 0xE122u32 }
+    Letter { code: 0x0699u32, alone: 0xE123u32, end: 0xE124u32 }
+    Letter { code: 0x069Au32, alone: 0xE125u32, end: 0xE126u32, start: 0xE127u32, middle: 0xE128u32 }
+    Letter { code: 0x069Bu32, alone: 0xE129u32, end: 0xE12Au32, start: 0xE12Bu32, middle: 0xE12Cu32 }
+    Letter { code: 0x069Cu32, alone: 0xE12Du32, end: 0xE12Eu32, start: 0xE12Fu32, middle: 0xE130u32 }
+    Letter { code: 0x069Du32, alone: 0xE131u32, end: 0xE132u32, start: 0xE133u32, middle: 0xE134u32 }
+    Letter { code: 0x069Eu32, alone: 0xE135u32, end: 0xE136u32, start: 0xE137u32, middle: 0xE138u32 }
+    Letter { code: 0x069Fu32, alone: 0xE139u32, end: 0xE13Au32, start: 0xE13Bu32, middle: 0xE13Cu32 }
+    Letter { code: 0x06A0u32, alone: 0xE13Du32, end: 0xE13Eu32, start: 0xE13Fu32, middle: 0xE140u32 }
+    Letter { code: 0x06A1u32, alone: 0xE141u32, end: 0xE142u32, start: 0xE143u32, middle: 0xE144u32 }
+    Letter { code: 0x06A3u32, alone: 0xE145u32, end: 0xE146u32, start: 0xE147u32, middle: 0xE148u32 }
+    Letter { code: 0x06A4u32, alone: 0xE149u32, end: 0xE14Au32, start: 0xE14Bu32, middle: 0xE14Cu32 }
+    Letter { code: 0x06A5u32, alone: 0xE14Du32, end: 0xE14Eu32, start: 0xE14Fu32, middle: 0xE150u32 }
+    Letter { code: 0x06A6u32, alone: 0xE151u32, end: 0xE152u32, start: 0xE153u32, middle: 0xE154u32 }
+    Letter { code: 0x06A7u32, alone: 0xE155u32, end: 0xE156u32 }
+    Letter { code: 0x06A8u32, alone: 0xE157u32, end: 0xE158u32, start: 0xE159u32, middle: 0xE15Au32 }
+    Letter { code: 0x06A9u32, alone: 0xE15Bu32, end: 0xE15Cu32, start: 0xE15Du32, middle: 0xE15Eu32 }
+    Letter { code: 0x06AAu32, alone: 0xE15Fu32 }
+    Letter { code: 0x06ABu32, alone: 0xE160u32, end: 0xE161u32, start: 0xE162u32, middle: 0xE163u32 }
+    Letter { code: 0x06ACu32, alone: 0xE164u32, end: 0xE165u32, start: 0xE166u32, middle: 0xE167u32 }
+    Letter { code: 0x06ADu32, alone: 0xE168u32, end: 0xE169u32, start: 0xE16Au32, middle: 0xE16Bu32 }
+    Letter { code: 0x06AEu32, alone: 0xE16Cu32, end: 0xE16Du32, start: 0xE16Eu32, middle: 0xE16Fu32 }
+    Letter { code: 0x06AFu32, alone: 0xE170u32, end: 0xE171u32, start: 0xE172u32, middle: 0xE173u32 }
+    Letter { code: 0x06B0u32, alone: 0xE174u32, end: 0xE175u32, start: 0xE176u32, middle: 0xE177u32 }
+    Letter { code: 0x06B1u32, alone: 0xE178u32, end: 0xE179u32, start: 0xE17Au32, middle: 0xE17Bu32 }
+    Letter { code: 0x06B2u32, alone: 0xE17Cu32, end: 0xE17Du32, start: 0xE17Eu32, middle: 0xE17Fu32 }
+    Letter { code: 0x06B3u32, alone: 0xE180u32, end: 0xE181u32, start: 0xE182u32, middle: 0xE183u32 }
+    Letter { code: 0x06B4u32, alone: 0xE184u32, end: 0xE185u32, start: 0xE186u32, middle: 0xE187u32 }
+    Letter { code: 0x06B5u32, alone: 0xE188u32, end: 0xE189u32, start: 0xE18Au32, middle: 0xE18Bu32 }
+    Letter { code: 0x06B6u32, alone: 0xE18Cu32, end: 0xE18Du32, start: 0xE18Eu32, middle: 0xE18Fu32 }
+    Letter { code: 0x06B7u32, alone: 0xE190u32, end: 0xE191u32, start: 0xE192u32, middle: 0xE193u32 }
+    Letter { code: 0x06B8u32, alone: 0xE194u32, end: 0xE195u32, start: 0xE196u32, middle: 0xE197u32 }
+    Letter { code: 0x06B9u32, alone: 0xE198u32, end: 0xE199u32, start: 0xE19Au32, middle: 0xE19Bu32 }
+    Letter { code: 0x06BAu32, alone: 0xE19Cu32, end: 0xE19Du32 }
+    Letter { code: 0x06BBu32, alone: 0xE19Eu32, end: 0xE19Fu32 }
+    Letter { code: 0x06BCu32, alone: 0xE1A0u32, end: 0xE1A1u32, start: 0xE1A2u32, middle: 0xE1A3u32 }
+    Letter { code: 0x06BDu32, alone: 0xE1A4u32, end: 0xE1A5u32 }
+    Letter { code: 0x06BEu32, alone: 0xE1A6u32, end: 0xE1A7u32, start: 0xE1A8u32, middle: 0xE1A9u32 }
+    Letter { code: 0x06BFu32, alone: 0xE1AAu32, end: 0xE1ABu32, start: 0xE1ACu32, middle: 0xE1ADu32 }
+    Letter { code: 0x06C0u32, alone: 0xE1AEu32, end: 0xE1AFu32 }
+    Letter { code: 0x06C1u32, alone: 0xE1B0u32, end: 0xE1B1u32, start: 0xE1B2u32, middle: 0xE1B3u32 }
+    Letter { code: 0x06C2u32, alone: 0xE1B4u32, end: 0xE1B5u32, start: 0xE1B6u32, middle: 0xE1B7u32 }
+    Letter { code: 0x06C3u32, alone: 0xE1B8u32, end: 0xE1B9u32 }
+    Letter { code: 0x06C4u32, alone: 0xE1BAu32, end: 0xE1BBu32 }
+    Letter { code: 0x06C5u32, alone: 0xE1BCu32, end: 0xE1BDu32 }
+    Letter { code: 0x06C6u32, alone: 0xE1BEu32, end: 0xE1BFu32 }
+    Letter { code: 0x06C7u32, alone: 0xE1C0u32, end: 0xE1C1u32 }
+    Letter { code: 0x06C8u32, alone: 0xE1C2u32, end: 0xE1C3u32 }
+    Letter { code: 0x06C9u32, alone: 0xE1C4u32, end: 0xE1C5u32 }
+    Letter { code: 0x06CAu32, alone: 0xE1C6u32, end: 0xE1C7u32 }
+    Letter { code: 0x06CBu32, alone: 0xE1C8u32, end: 0xE1C9u32 }
+    Letter { code: 0x06CCu32, alone: 0xE1CAu32, end: 0xE1CBu32, start: 0xE1CCu32, middle: 0xE1CDu32 }
+    Letter { code: 0x06CDu32, alone: 0xE1CEu32, end: 0xE1CFu32 }
+    Letter { code: 0x06CEu32, alone: 0xE1D0u32, end: 0xE1D1u32, start: 0xE1D2u32, middle: 0xE1D3u32 }
+    Letter { code: 0x06CFu32, alone: 0xE1D4u32, end: 0xE1D5u32 }
+    Letter { code: 0x06D0u32, alone: 0xE1D6u32, end: 0xE1D7u32, start: 0xE1D8u32, middle: 0xE1D9u32 }
+    Letter { code: 0x06D1u32, alone: 0xE1DAu32, end: 0xE1DBu32 }
+    Letter { code: 0x06D2u32, alone: 0xE1DCu32, end: 0xE1DDu32 }
+    Letter { code: 0x06D3u32, alone: 0xE1DEu32, end: 0xE1DFu32 }
+    Letter { code: 0x06D4u32, alone: 0xE1E0u32 }
+    Letter { code: 0x06D5u32, alone: 0xE1E1u32, end: 0xE1E2u32 }
+    Letter { code: 0x06DEu32, alone: 0xE1E3u32 }
+    Letter { code: 0x06E5u32, alone: 0xE1E4u32 }
+    Letter { code: 0x06E6u32, alone: 0xE1E5u32 }
+    Letter { code: 0x06E9u32, alone: 0xE1E6u32 }
+    Letter { code: 0x06EEu32, alone: 0xE1E7u32, end: 0xE1E8u32 }
+    Letter { code: 0x06EFu32, alone: 0xE1E9u32, end: 0xE1EAu32 }
+    Letter { code: 0x06F0u32, alone: 0xE1EBu32 }
+    Letter { code: 0x06F1u32, alone: 0xE1ECu32 }
+    Letter { code: 0x06F2u32, alone: 0xE1EDu32 }
+    Letter { code: 0x06F3u32, alone: 0xE1EEu32 }
+    Letter { code: 0x06F4u32, alone: 0xE1EFu32 }
+    Letter { code: 0x06F5u32, alone: 0xE1F0u32 }
+    Letter { code: 0x06F6u32, alone: 0xE1F1u32 }
+    Letter { code: 0x06F7u32, alone: 0xE1F2u32 }
+    Letter { code: 0x06F8u32, alone: 0xE1F3u32 }
+    Letter { code: 0x06F9u32, alone: 0xE1F4u32 }
+    Letter { code: 0x06FAu32, alone: 0xE1F5u32, end: 0xE1F6u32, start: 0xE1F7u32, middle: 0xE1F8u32 }
+    Letter { code: 0x06FBu32, alone: 0xE1F9u32, end: 0xE1FAu32, start: 0xE1FBu32, middle: 0xE1FCu32 }
+    Letter { code: 0x06FCu32, alone: 0xE1FDu32, end: 0xE1FEu32, start: 0xE1FFu32, middle: 0xE200u32 }
+    Letter { code: 0x06FDu32, alone: 0xE201u32 }
+    Letter { code: 0x06FEu32, alone: 0xE202u32 }
+    Letter { code: 0x06FFu32, alone: 0xE203u32, end: 0xE204u32, start: 0xE205u32, middle: 0xE206u32 }
+    Letter { code: 0xF000u32, alone: 0xE207u32, end: 0xE208u32 }
+    Letter { code: 0xF001u32, alone: 0xE209u32, end: 0xE20Au32 }
+    Letter { code: 0xF002u32, alone: 0xE20Bu32, end: 0xE20Cu32 }
+    Letter { code: 0xF003u32, alone: 0xE20Du32, end: 0xE20Eu32 }
+]
+
+struct Greeting { text: str, code: u32 }
+
+const GREETINGS: [Greeting; 3] = [
+    Greeting { text: "नमस्ते", code: 0xE230u32 }
+    Greeting { text: "こんにちは", code: 0xE231u32 }
+    Greeting { text: "안녕하세요", code: 0xE232u32 }
+]

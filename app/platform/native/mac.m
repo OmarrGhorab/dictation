@@ -328,6 +328,8 @@ void dict_pointer(int32_t *x, int32_t *y) {
     *y = (int32_t)(NSScreen.screens.firstObject.frame.size.height - p.y);
 }
 
+uint32_t dict_pressed(void) { return NSEvent.pressedMouseButtons != 0; }
+
 void dict_autostart(uint32_t on) {
     NSString *dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/LaunchAgents"];
     NSString *path = [dir stringByAppendingPathComponent:@"dictation.plist"];

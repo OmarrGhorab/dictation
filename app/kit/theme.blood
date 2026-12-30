@@ -108,6 +108,7 @@ pub enum Type {
     Words
     WordsLarge
     Lead
+    Chat
     Title
     Heading
     Name
@@ -127,6 +128,7 @@ fn Type.font(k: dictation.kit.Type) -> ui.Font {
         .Words => dictation.kit.font(dictation.kit.REGULAR, 16.0, 24.0)
         .WordsLarge => dictation.kit.font(dictation.kit.MEDIUM, 20.0, 28.0)
         .Lead => dictation.kit.font(dictation.kit.MEDIUM, 20.0, 28.0)
+        .Chat => dictation.kit.font(dictation.kit.MEDIUM, 18.0, 28.0)
         .Title => dictation.kit.font(dictation.kit.TITLE, 23.0, 28.0)
         .Heading => dictation.kit.font(dictation.kit.TITLE, 19.0, 24.0)
         .Name => dictation.kit.font(dictation.kit.TITLE, 21.0, 26.0)

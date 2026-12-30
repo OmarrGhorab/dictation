@@ -59,9 +59,16 @@ enum { DICT_WIN_MINIMIZE, DICT_WIN_MAXIMIZE, DICT_WIN_FRONT, DICT_WIN_DRAG, DICT
 void dict_window(uint32_t action);
 void dict_screen(int32_t *w, int32_t *h); // the usable part of the main screen, in points
 void dict_pointer(int32_t *x, int32_t *y);
+uint32_t dict_pressed(void); // a mouse button is down, in any app
 void dict_autostart(uint32_t on);
 void dict_open_settings(uint32_t which); // 0: microphone access, 1: access to type and see keys
 uint32_t dict_trusted(void);              // the system lets the app see keys and type into other apps
+
+uint32_t dict_system(void);                    // 0 Linux, 1 macOS, 2 Windows
+int64_t dict_now(void);                        // seconds since 1970
+int64_t dict_utc_offset(int64_t at);           // seconds from UTC to the person's own clock
+uint64_t dict_data(uint8_t *out, size_t cap);  // the folder for the app's files; made if it is missing
+uint64_t dict_program(uint8_t *out, size_t cap); // the folder that holds `assets`
 
 uint32_t dict_fetch(const uint8_t *url, size_t url_len, const uint8_t *path, size_t path_len);
 uint32_t dict_fetch_state(void); // 0 idle, 1 running, 2 done, 3 failed

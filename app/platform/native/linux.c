@@ -356,6 +356,14 @@ void dict_pointer(int32_t *x, int32_t *y) {
     if (g_dpy) p_XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root, &child, x, y, &wx, &wy, &mask);
 }
 
+uint32_t dict_pressed(void) {
+    Window root, child;
+    int x, y, wx, wy;
+    unsigned mask = 0;
+    if (g_dpy) p_XQueryPointer(g_dpy, DefaultRootWindow(g_dpy), &root, &child, &x, &y, &wx, &wy, &mask);
+    return (mask & (Button1Mask | Button3Mask)) != 0;
+}
+
 void dict_autostart(uint32_t on) {
     char dir[512], path[600], exe[512];
     const char *home = getenv("HOME");

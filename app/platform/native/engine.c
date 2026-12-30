@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -33,7 +34,6 @@ static FILE *open_utf8(const char *path, const wchar_t *mode) {
 #define OPEN_WRITE(p) open_utf8(p, L"wb")
 #else
 #include <pthread.h>
-#include <time.h>
 #include <unistd.h>
 #include "unix.h"
 typedef pthread_mutex_t Lock;
@@ -479,6 +479,20 @@ void dict_shortcut(uint32_t which, uint32_t mods, uint32_t key) {
     g_chords[which].mods = mods;
     g_chords[which].key = key;
     sys_shortcuts();
+}
+
+int64_t dict_now(void) { return (int64_t)time(NULL); }
+
+int64_t dict_utc_offset(int64_t at) {
+    time_t t = (time_t)at;
+    struct tm l = { 0 };
+#ifdef _WIN32
+    localtime_s(&l, &t);
+    return _mkgmtime(&l) - at;
+#else
+    localtime_r(&t, &l);
+    return timegm(&l) - at;
+#endif
 }
 
 void dict_keys_enabled(uint32_t on) { g_keys_on = on; }

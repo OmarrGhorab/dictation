@@ -1,0 +1,40 @@
+namespace dictation.kit.script
+
+/// The letters a line is drawn with, as places in LETTERS' forms: a for alone, e for end, s for start, m for middle.
+fn forms(text: str) -> str {
+    let out = ""
+    for c in text.chars() {
+        let found = "."
+        for l in dictation.kit.script.LETTERS {
+            let n = c
+            if n == l.alone { found = "a" } else if n == l.end { found = "e" } else if n == l.start { found = "s" } else if n == l.middle { found = "m" }
+        }
+        out.push(found)
+    }
+    out
+}
+
+test "Latin text is left as it is" {
+    assert dictation.kit.script.line("Hello, world (1).", false) == "Hello, world (1)."
+    assert !dictation.kit.script.needed("Bonjour, ça va ?")
+}
+
+test "Arabic is joined and runs from right to left" {
+    // Marhaba: meem, reh, hah, beh, alef.
+    assert dictation.kit.script.right_to_left("مرحبا")
+    assert dictation.kit.script.forms(dictation.kit.script.line("مرحبا", true)) == "emses"
+    // Salam ends in lam-alef, then meem alone.
+    assert dictation.kit.script.forms(dictation.kit.script.line("سلام", true)) == "aes"
+}
+
+test "Latin words and numbers inside Arabic keep their own order" {
+    let line = dictation.kit.script.line("أرسل Email 25 الآن", true)
+    assert line.contains("Email 25")
+    assert !dictation.kit.script.right_to_left("Send مرحبا")
+}
+
+test "Brackets turn around with the words" {
+    let line = dictation.kit.script.line("(نعم)", true)
+    assert line.starts_with("(")
+    assert line.ends_with(")")
+}

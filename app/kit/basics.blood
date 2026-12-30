@@ -10,20 +10,57 @@ fn pt(n: f32) -> ui.Sizing { ui.Sizing.Fixed { pt: n } }
 /// Figma: Text
 pub fn text<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, words: str, kind: dictation.kit.Type, ink: dictation.kit.Ink) {
     let style = v.style(ui.Style { font: kind.font(), color: .Some(ink.color(t)) })
-    v.text(key, words, style)
+    v.text(key, dictation.kit.seen(words), style)
 }
 
-/// Text that fills the width it is given and wraps.
+/// A line of text the way it is drawn.
+fn seen(words: str) -> str { dictation.kit.script.line(words, dictation.kit.script.right_to_left(words)) }
+
+/// Breaks a text into lines no wider than `w`.
+priv fn broken<Msg>(mut v: ui.View<Msg>, words: str, font: ui.Font, w: f32) -> Vec<str> {
+    let lines: Vec<str> = []
+    for part in words.split("\n") {
+        let line = ""
+        for word in part.split(" ") {
+            let more = if line.is_empty() { word.clone() } else { "$line $word" }
+            if !line.is_empty() && v.measure_text(dictation.kit.seen(more), font) > w {
+                lines.push(line.clone())
+                line = word.clone()
+            } else { line = move more }
+        }
+        lines.push(move line)
+    }
+    lines
+}
+
+/// Text that reads from right to left, on lines of its own because the system only wraps the other way.
 /// Figma: Text
-pub fn paragraph<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, words: str, kind: dictation.kit.Type, ink: dictation.kit.Ink) {
+fn turned<Msg>(mut v: ui.View<Msg>, key: str, words: str, style: ui.StyleId, font: ui.Font, w: f32) {
+    let lines = dictation.kit.broken(mut v, words, font, w)
+    v.col(key, ui.Box { w: .Fill, h: .Hug, align: .End }) { mut v =>
+        for i in 0..lines.len() { v.text("line-$i", dictation.kit.script.line(lines[i], true), style) }
+    }
+}
+
+/// Text that fills the width it is given and wraps. `w` is that width, for text that may read from right to left.
+/// Figma: Text
+pub fn paragraph<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, words: str, kind: dictation.kit.Type, ink: dictation.kit.Ink, w: f32 = 0.0) {
     let style = v.style(ui.Style { font: kind.font(), color: .Some(ink.color(t)) })
-    v.text_box(key, words, dictation.kit.FILL, dictation.kit.HUG, style)
+    if w > 0.0 && dictation.kit.script.right_to_left(words) { dictation.kit.turned(mut v, key, words, style, kind.font(), w); return }
+    v.text_box(key, dictation.kit.seen(words), dictation.kit.FILL, dictation.kit.HUG, style)
+}
+
+/// An icon on its own.
+/// Figma: Icon
+pub fn symbol<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, which: dictation.kit.Icon, ink: dictation.kit.Ink, size: f32) {
+    dictation.kit.icon(mut v, key, which, ink.color(t), size)
 }
 
 /// Text inside a component that already says what it is to a screen reader.
+/// Figma: Text
 fn caption<Msg>(mut v: ui.View<Msg>, key: str, words: str, kind: dictation.kit.Type, color: ui.Color) {
     let style = v.style(ui.Style { font: kind.font(), color: .Some(color) })
-    v.text(key, words, style)
+    v.text(key, dictation.kit.seen(words), style)
 }
 
 /// The app's mark: three bars of sound and a caret.
@@ -85,6 +122,23 @@ pub fn big_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, look: dictatio
     }
     let id = v.style(style)
     v.button_styled(key, label, id, move msg)
+}
+
+/// The way on to the next step. It is pale, and does nothing, until the step is done.
+/// Figma: Big button
+pub fn way_on<Msg>(mut v: ui.View<Msg>, key: str, label: str, look: dictation.kit.BigButtonLook, ready: bool, move msg: Msg) {
+    if ready { dictation.kit.big_button(mut v, key, label, look, move msg); return }
+    let (fill, words) = if look == .White { (dictation.kit.white(), dictation.kit.ink()) } else { (dictation.kit.ink(), dictation.kit.white()) }
+    let skin = v.style(ui.Style { bg: .Some(fill), radius: 10.0, pad: ui.Insets.xy(26.0, 13.0), opacity: 0.35 })
+    v.row(key, ui.Box { style: skin, w: .Hug, h: .Hug }) { mut v => dictation.kit.caption(mut v, "label", label, .Button, words) }
+}
+
+/// Plain words to press on a room's color.
+/// Figma: Button
+pub fn room_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, white: bool, move msg: Msg) {
+    let color = if white { dictation.kit.white() } else { dictation.kit.ink() }
+    let style = v.style(ui.Style { font: dictation.kit.Type.Button.font(), color: .Some(color), bg: .Some(ui.Color.clear()), hover_bg: .Some(color.with_alpha(0.10)), radius: 10.0, pad: ui.Insets.xy(16.0, 10.0) })
+    v.button_styled(key, label, style, move msg)
 }
 
 /// A key drawn large enough to press on the screen. `down` is the state of the real key.

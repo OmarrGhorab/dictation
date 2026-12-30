@@ -1,0 +1,114 @@
+/// The app's screens, put together from `dictation.kit`. Positions are the design's, at 1160 by 760 points;
+/// `dx` and `dy` are how much wider and taller the window is than that.
+namespace dictation.screens
+
+const W: f32 = 1160.0
+const H: f32 = 760.0
+
+/// Puts something at a place in the window.
+fn at(mut v: ui.View<dictation.state.Msg>, key: str, x: f32, y: f32, body: |mut ui.View<dictation.state.Msg>| -> ()) {
+    v.col(key, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: x, top: y } }) { mut v => body(mut v) }
+}
+
+/// Puts the character at a place in the window.
+fn actor(mut v: ui.View<dictation.state.Msg>, p: dictation.kit.Pictures, x: f32, y: f32) {
+    dictation.screens.at(mut v, "character", x, y) { mut v => dictation.kit.character(mut v, "scene", p.character, p.character_w, p.character_h) }
+}
+
+pub fn theme(s: dictation.state.State) -> dictation.kit.Theme { if s.settings.dark { .Dark } else { .Light } }
+
+pub fn room(s: dictation.state.State) -> dictation.kit.Room {
+    match s.step {
+        .Done => match s.page { .Home => .Cobalt, .Dictionary => .Mist, .Snippets => .Sky, .Languages => .Pale, .Settings => .Ink }
+        .Welcome | .Try => .Cobalt
+        .Language | .Names => .Pale
+        .Microphone => .Ink
+        .Keys => .Mist
+        .Ready => .Sky
+    }
+}
+
+fn title_bar(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
+    dictation.kit.title_bar(mut v, dictation.screens.theme(s), dictation.screens.room(s), "Dictation", s.os != .Mac, if s.os == .Windows { .None } else { .Drag }, .Minimize, .Maximize, .Close)
+}
+
+/// Everything in the main window.
+pub fn main_window(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures) {
+    dictation.kit.window(mut v, dictation.screens.theme(s), dictation.screens.room(s)) { mut v =>
+        if s.step == .Done { dictation.screens.app(mut v, s, p) } else { dictation.screens.first_run(mut v, s, p) }
+    }
+    v.key(.Escape, ui.Mods {}, if s.draft.open { .SnippetClose } else if s.fix.open { .FixClose } else if s.all_languages { .AllLanguages { on: false } } else { .None })
+}
+
+fn app(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures) {
+    let dx = if s.w > dictation.screens.W { s.w - dictation.screens.W } else { 0.0 }
+    let dy = if s.h > dictation.screens.H { s.h - dictation.screens.H } else { 0.0 }
+    match s.page {
+        .Home => dictation.screens.home(mut v, s, p, dx, dy)
+        .Dictionary => dictation.screens.dictionary(mut v, s, p, dx, dy)
+        .Snippets => dictation.screens.snippets(mut v, s, p, dx, dy)
+        .Languages => dictation.screens.languages(mut v, s, p, dx, dy)
+        .Settings => dictation.screens.settings(mut v, s, p, dx, dy)
+    }
+    dictation.screens.side(mut v, s, p, dy)
+    dictation.screens.title_bar(mut v, s)
+    if s.page == .Languages && s.all_languages { dictation.screens.all_languages(mut v, s, p, (s.w - 820.0) / 2.0 + (if s.w < 1200.0 { 146.0 } else { 0.0 }), 92.0) }
+}
+
+fn side(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, dy: f32) {
+    let t = dictation.screens.theme(s)
+    let r = dictation.screens.room(s)
+    dictation.screens.at(mut v, "side", 16.0, 56.0) { mut v =>
+        v.col("list", ui.Box { w: .Hug, h: ui.Sizing.Fixed { pt: 688.0 + dy }, gap: 4.0 }) { mut v =>
+            dictation.kit.side_item(mut v, t, r, "home", .House, "Home", s.page == .Home, .Go { page: .Home })
+            dictation.kit.side_item(mut v, t, r, "dictionary", .Dictionary, "Dictionary", s.page == .Dictionary, .Go { page: .Dictionary })
+            dictation.kit.side_item(mut v, t, r, "snippets", .Snippets, "Snippets", s.page == .Snippets, .Go { page: .Snippets })
+            dictation.kit.side_item(mut v, t, r, "languages", .Languages, "Languages", s.page == .Languages, .Go { page: .Languages })
+            dictation.kit.side_item(mut v, t, r, "settings", .Settings, "Settings", s.page == .Settings, .Go { page: .Settings })
+            v.spacer("gap", ui.Sizing.Fixed { pt: 1.0 }, .Fill)
+            dictation.kit.side_language(mut v, t, r, "speaking", p.flag(s.language()), dictation.speech.LANGUAGES[s.language()].name, .Go { page: .Languages })
+        }
+    }
+}
+
+/// A headline, one line above the other.
+fn headline(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, first: str, second: str, size: f32) {
+    let t = dictation.screens.theme(s)
+    let ink = dictation.kit.Ink.On { room: dictation.screens.room(s) }
+    v.col("headline", ui.Box { w: .Hug, h: .Hug }) { mut v =>
+        dictation.kit.text(mut v, t, "first", first, .Display { size }, ink)
+        if !second.is_empty() { dictation.kit.text(mut v, t, "second", second, .Display { size }, ink) }
+    }
+}
+
+/// The character's scene for where the app is, as a name in `assets/clips`.
+/// The language whose flag the character holds.
+pub fn held_flag(s: dictation.state.State) -> str {
+    let i = if s.get == .Fetching || s.get == .Unpacking { s.get_language } else { s.language() }
+    dictation.speech.LANGUAGES[i].flag.clone()
+}
+
+pub fn scene(s: dictation.state.State) -> str {
+    match s.step {
+        .Done => match s.page {
+            .Home => if s.history.said.is_empty() { "homeempty" } else if s.fix.open { "homefix" } else { "home" }
+            .Dictionary => "dict"
+            .Snippets => "snippets"
+            .Languages => if s.settings.dark { "languages-dark" } else { "languages" }
+            .Settings => "settings"
+        }
+        .Welcome => "welcome"
+        .Language => match s.get {
+            .Failed => "dropped"
+            .Fetching | .Unpacking => "langlearn"
+            .Idle => if s.has_language(s.language()) { "langdone" } else { "lang" }
+        }
+        .Microphone => if s.mic_blocked { "blocked" } else { "mic" }
+        .Keys => "${if s.keys_done { "keysok" } else if s.held_since != 0u64 { "keyshold" } else { "keys" }}${match s.os { .Mac => "-mac", .Linux => "-linux", .Windows => "" }}"
+        .Try => {
+            if s.phase == .Held || s.phase == .HandsFree { "trytalk" } else if !s.answer.is_empty() { "trydone" } else if s.quiet { "quiet" } else { "tryit" }
+        }
+        .Names => "names"
+        .Ready => "ready"
+    }
+}

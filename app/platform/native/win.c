@@ -19,7 +19,8 @@
 #define APP_TITLE L"Dictation"
 enum { TRAY_ID = 1, WM_TRAY = WM_APP + 1, WM_REOPEN = WM_APP + 2, OURS = 0x44494354 };
 
-// Blood's window code, in this same program: it lets the app draw its own title bar.
+// Blood's window code, in this same program: it ends the interface's wait, and lets the app draw its own title bar.
+void blood_win_wake_ui(void);
 uint32_t blood_win_set_titlebar(void *hwnd, float height_pt, uint32_t flags, const float *client_rects_xywh, uint32_t rect_count);
 
 static HANDLE g_thread, g_ready, g_mic_thread, g_mic_stop, g_once;
@@ -184,7 +185,7 @@ void sys_stop(void) {
     WaitForSingleObject(g_thread, 2000);
 }
 
-void sys_wake(void) {} // the interface looks for events on a short timer here
+void sys_wake(void) { blood_win_wake_ui(); }
 int32_t dict_wake_fd(void) { return -1; }
 
 // ---- Microphone ----
@@ -471,6 +472,8 @@ void dict_pointer(int32_t *x, int32_t *y) {
     *y = (int32_t)((float)p.y / screen_scale());
 }
 
+uint32_t dict_pressed(void) { return down(VK_LBUTTON) || down(VK_RBUTTON); }
+
 void dict_autostart(uint32_t on) {
     HKEY k;
     wchar_t exe[MAX_PATH], value[MAX_PATH + 16];
@@ -492,6 +495,27 @@ void dict_play(const uint8_t *path, size_t len) {
     wchar_t w[MAX_PATH];
     wide(path, len < MAX_PATH - 1 ? len : 0, w, MAX_PATH);
     PlaySoundW(w[0] ? w : NULL, NULL, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+}
+
+uint32_t dict_system(void) { return 2; }
+
+uint64_t dict_data(uint8_t *out, size_t cap) {
+    wchar_t dir[MAX_PATH], base[MAX_PATH];
+    DWORD n = GetEnvironmentVariableW(L"APPDATA", base, MAX_PATH);
+    if (!n || n > MAX_PATH - 12) return 0;
+    swprintf_s(dir, MAX_PATH, L"%s\\Dictation", base);
+    CreateDirectoryW(dir, NULL);
+    for (wchar_t *c = dir; *c; c++) if (*c == L'\\') *c = L'/';
+    return narrow(dir, out, cap);
+}
+
+uint64_t dict_program(uint8_t *out, size_t cap) {
+    wchar_t exe[MAX_PATH];
+    GetModuleFileNameW(NULL, exe, MAX_PATH);
+    wchar_t *cut = wcsrchr(exe, L'\\');
+    if (cut) *cut = 0;
+    for (wchar_t *c = exe; *c; c++) if (*c == L'\\') *c = L'/';
+    return narrow(exe, out, cap);
 }
 
 // ---- Downloads: Windows ships curl ----

@@ -1,0 +1,112 @@
+/// What happens to the words between the speech model and the text box.
+namespace dictation.words
+
+/// Whether a character can be part of a word. Everything that isn't plain punctuation or space can.
+fn in_word(b: u8) -> bool {
+    b >= 128u8 || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '\''
+}
+
+fn same_letter(a: u8, b: u8) -> bool { std.text.ascii_lower(a) == std.text.ascii_lower(b) }
+
+/// Where `phrase` starts in `text` as whole words, from `from` on. Upper and lower case are the same.
+fn find_phrase(text: str, phrase: str, from: u64) -> Option<u64> {
+    let n = phrase.len()
+    if n == 0u64 { return .None }
+    let at = from
+    while at + n <= text.len() {
+        let i = 0u64
+        while i < n && dictation.words.same_letter(text.byte(at + i), phrase.byte(i)) { i += 1u64 }
+        let starts = at == 0u64 || !dictation.words.in_word(text.byte(at - 1u64))
+        let ends = at + n == text.len() || !dictation.words.in_word(text.byte(at + n))
+        if i == n && starts && ends { return .Some(at) }
+        at += 1u64
+    }
+    .None
+}
+
+/// Puts `with` wherever `phrase` was said as whole words.
+pub fn replace_phrase(text: str, phrase: str, with: str) -> str {
+    let out = ""
+    let from = 0u64
+    while dictation.words.find_phrase(text, phrase, from) is .Some(at) {
+        out.push(text[from..at])
+        out.push(with)
+        from = at + phrase.len()
+    }
+    out.push(text[from..text.len()])
+    out
+}
+
+/// A snippet's text for the phrase that was said. When nothing else was said, the model's own full stop goes too.
+pub fn expand(text: str, say: str, types: str) -> str {
+    let phrase = say.trim()
+    if phrase.is_empty() { return text.clone() }
+    let bare = text.trim().clone()
+    while bare.ends_with(".") || bare.ends_with("!") || bare.ends_with("?") || bare.ends_with(",") { bare = bare[0u64..bare.len() - 1u64].clone() }
+    if dictation.words.find_phrase(bare, phrase, 0u64) == .Some(0u64) && bare.len() == phrase.len() { return types.clone() }
+    dictation.words.replace_phrase(text, phrase, types)
+}
+
+/// How many words there are.
+pub fn count(text: str) -> u64 {
+    let n = 0u64
+    for line in text.lines() { for word in line.split(" ") { if !word.trim().is_empty() { n += 1u64 } } }
+    n
+}
+
+/// One word without the punctuation around it.
+pub fn bare(word: str) -> str {
+    let a = 0u64
+    let b = word.len()
+    while a < b && !dictation.words.in_word(word.byte(a)) { a += 1u64 }
+    while b > a && !dictation.words.in_word(word.byte(b - 1u64)) { b = b - 1u64 }
+    word[a..b].clone()
+}
+
+/// The text with its word number `ix` replaced, punctuation kept.
+pub fn fix(text: str, ix: u64, with: str) -> str {
+    let out: Vec<str> = []
+    let i = 0u64
+    for word in text.split(" ") {
+        if i == ix {
+            let old = dictation.words.bare(word)
+            out.push(if old.is_empty() { with.clone() } else { word.replace(old, with) })
+        } else { out.push(word.clone()) }
+        i += 1u64
+    }
+    std.text.join(out, " ")
+}
+
+/// "1,284"
+pub fn number(n: u64) -> str {
+    if n < 1000u64 { return "$n" }
+    let rest = n % 1000u64
+    let zeros = if rest < 10u64 { "00" } else if rest < 100u64 { "0" } else { "" }
+    "${dictation.words.number(n / 1000u64)},$zeros$rest"
+}
+
+/// Whether what was said, or the app it went into, contains what is searched for.
+pub fn matches(text: str, search: str) -> bool {
+    let want = std.text.ascii_lower_str(search.trim())
+    want.is_empty() || std.text.ascii_lower_str(text).contains(want)
+}
+
+/// The last whole words that fit in `most` bytes.
+pub fn ending(text: str, most: u64) -> str {
+    let out = ""
+    let all = text.split(" ")
+    let i = all.len()
+    while i > 0u64 {
+        i = i - 1u64
+        let next = if out.is_empty() { all[i].clone() } else { "${all[i]} $out" }
+        if next.len() > most && !out.is_empty() { break }
+        out = next
+    }
+    out
+}
+
+/// The start of a long name, with an ellipsis when something is left out.
+pub fn beginning(text: str, most: u64) -> str {
+    if text.len() <= most { return text.clone() }
+    "${text[0u64..text.floor_char_boundary(most)].trim()}…"
+}

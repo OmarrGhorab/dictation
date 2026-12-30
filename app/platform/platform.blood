@@ -30,9 +30,15 @@ pub extern service System {
     fn window(action: u32) = "dict_window"
     fn screen(mut w: i32, mut h: i32) = "dict_screen"
     fn pointer(mut x: i32, mut y: i32) = "dict_pointer"
+    fn pressed() -> u32 = "dict_pressed"
     fn autostart(on: u32) = "dict_autostart"
     fn open_settings(which: u32) = "dict_open_settings"
     fn trusted() -> u32 = "dict_trusted"
+    fn system() -> u32 = "dict_system"
+    fn now() -> i64 = "dict_now"
+    fn utc_offset(at: i64) -> i64 = "dict_utc_offset"
+    fn data(mut out: [u8]) -> u64 = "dict_data"
+    fn program(mut out: [u8]) -> u64 = "dict_program"
     fn fetch(url: [u8], path: [u8]) -> u32 = "dict_fetch"
     fn fetch_state() -> u32 = "dict_fetch_state"
     fn fetch_stop() = "dict_fetch_stop"
@@ -105,6 +111,28 @@ pub fn words(part: u32) -> str needs { dictation.platform.System } {
         if size <= buf.len() { break dictation.platform.read_text(size, buf) }
         buf = Vec.filled<u8>(size + 1024u64, 0u8)
     }
+}
+
+/// The folder for the app's own files.
+pub fn data_folder() -> str needs { dictation.platform.System } {
+    let buf: [u8; 1024] = [0u8; 1024]
+    let n = dictation.platform.System.data(mut buf)
+    dictation.platform.read_text(n, buf)
+}
+
+/// The folder the program runs from, which holds `assets`.
+pub fn program_folder() -> str needs { dictation.platform.System } {
+    let buf: [u8; 1024] = [0u8; 1024]
+    let n = dictation.platform.System.program(mut buf)
+    dictation.platform.read_text(n, buf)
+}
+
+/// Which system the app runs on.
+@derive(Copy, Eq, Show)
+pub enum Os { Linux, Mac, Windows }
+
+pub fn os() -> dictation.platform.Os needs { dictation.platform.System } {
+    match dictation.platform.System.system() { 1u32 => .Mac, 2u32 => .Windows, _ => .Linux }
 }
 
 /// The app the person is typing in.

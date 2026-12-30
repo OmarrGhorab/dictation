@@ -2,6 +2,7 @@
 #include "dict.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
@@ -10,6 +11,7 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -100,4 +102,45 @@ void dict_fetch_stop(void) {
 void unix_play(char *const argv[]) {
     if (g_player) { kill(g_player, SIGTERM); waitpid(g_player, NULL, 0); g_player = 0; }
     if (argv) g_player = unix_run(argv);
+}
+
+static uint64_t give(const char *s, uint8_t *out, size_t cap) {
+    size_t n = strlen(s);
+    if (n <= cap) memcpy(out, s, n);
+    return n;
+}
+
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+uint32_t dict_system(void) { return 1; }
+static bool own_path(char *out, uint32_t cap) { return _NSGetExecutablePath(out, &cap) == 0; }
+#else
+uint32_t dict_system(void) { return 0; }
+static bool own_path(char *out, uint32_t cap) {
+    ssize_t n = readlink("/proc/self/exe", out, cap - 1);
+    if (n > 0) out[n] = 0;
+    return n > 0;
+}
+#endif
+
+uint64_t dict_program(uint8_t *out, size_t cap) {
+    char exe[1024], real[PATH_MAX];
+    if (!own_path(exe, sizeof exe) || !realpath(exe, real)) return 0;
+    char *cut = strrchr(real, '/');
+    if (cut) *cut = 0;
+    size_t n = strlen(real);
+    if (n > 6 && !strcmp(real + n - 6, "/MacOS")) snprintf(real + n - 6, 16, "/Resources"); // inside a Mac app
+    return give(real, out, cap);
+}
+
+uint64_t dict_data(uint8_t *out, size_t cap) {
+    char dir[1024];
+    const char *home = getenv("HOME"), *data = getenv("XDG_DATA_HOME");
+    if (dict_system() == 1) snprintf(dir, sizeof dir, "%s/Library/Application Support/Dictation", home ? home : "");
+    else if (data && *data) snprintf(dir, sizeof dir, "%s/dictation", data);
+    else snprintf(dir, sizeof dir, "%s/.local/share/dictation", home ? home : "");
+    for (char *c = dir + 1; *c; c++)
+        if (*c == '/') { *c = 0; mkdir(dir, 0755); *c = '/'; }
+    mkdir(dir, 0755);
+    return give(dir, out, cap);
 }

@@ -1,0 +1,236 @@
+/// Does what the state asks for, and tells it what the system says.
+namespace dictation.work
+
+/// Where languages come from: the speech model's own repository, at the version this app was built with.
+const SOURCE: str = "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models"
+/// How much of a download is checked and unpacked at a time, so the window never stops moving.
+const PIECE: u64 = 1500000u64
+
+/// A download being checked and unpacked.
+struct Unpack {
+    bytes: Vec<u8> = []
+    at: u64 = 0u64
+    hash: std.crypto.Sha256 = std.crypto.Sha256.new()
+    gzip: std.compress.gzip.Decoder = std.compress.gzip.Decoder.new()
+    out: Vec<u8> = []
+}
+
+pub struct Work {
+    /// The folder for the app's own files, and the one that came with the app.
+    pub data: str
+    pub assets: str
+    unpack: Option<dictation.work.Unpack> = .None
+    /// What the bar was showing, so the main window isn't drawn again for nothing.
+    mics_at: u64 = 0u64
+    pub quit: bool = false
+    pub focus: Option<dictation.state.Place> = .None
+}
+
+/// The folder with fonts, pictures and speech files: beside the program, or in the source while it is being built.
+fn find_assets() -> str needs { dictation.platform.System, std.sys.Fs, std.sys.Env } {
+    let beside = "${dictation.platform.program_folder()}/assets"
+    if dictation.work.there("$beside/fonts") { return beside }
+    std.sys.Env.var("DICTATION_ASSETS") ?? "app/assets"
+}
+
+fn make_folder(path: str) needs { std.sys.Fs, std.sys.Stdio } {
+    let made = try std.sys.Fs.make_dir_all(path)
+    if made is .Err(_) { std.sys.Stdio.eprintln("I can't make the folder $path") }
+}
+
+/// Removes a file. One that is already gone is fine; one that stays is reported.
+fn drop_file(path: str) needs { std.sys.Fs, std.sys.Stdio } {
+    let gone = try std.sys.Fs.remove(path)
+    if gone is .Err(_) { if dictation.work.there(path) { std.sys.Stdio.eprintln("I can't remove $path") } }
+}
+
+pub fn start() -> dictation.work.Work needs { dictation.platform.System, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    let data = dictation.platform.data_folder()
+    dictation.work.make_folder("$data/languages")
+    dictation.work.make_folder("$data/sounds")
+    dictation.work.Work { data, assets: dictation.work.find_assets() }
+}
+
+/// Fills in what was saved, and gets the speech model going.
+pub fn wake(mut w: dictation.work.Work, mut s: dictation.state.State) needs { dictation.platform.System, std.sys.Fs, std.sys.Stdio } {
+    s.os = dictation.platform.os()
+    s.settings = dictation.store.load(w.data)
+    s.history = dictation.store.load_history(w.data)
+    s.now = dictation.platform.System.now()
+    s.utc_offset = dictation.platform.System.utc_offset(s.now)
+    for old in dictation.store.expire(mut s.history, s.now) { w.drop_sound(old.at) }
+    s.microphones = dictation.platform.microphones()
+    s.step = if s.settings.welcomed { .Done } else { .Welcome }
+    dictation.platform.System.mic_choose(std.bytes.of_str(s.settings.microphone))
+    dictation.work.shortcuts(s)
+    w.names(s)
+    if s.has_language(s.language()) { s.speech = .Loading; w.load_speech(mut s) }
+}
+
+/// Whether a file or folder is there.
+fn there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+
+fn shortcuts(s: dictation.state.State) needs { dictation.platform.System } {
+    let alt = dictation.platform.ALT | dictation.platform.SHIFT
+    let hold = s.hold_mods()
+    let space: u32 = ' '
+    dictation.platform.System.shortcut(dictation.platform.Key.Hold.number(), hold, 0u32)
+    dictation.platform.System.shortcut(dictation.platform.Key.HandsFree.number(), hold, space)
+    dictation.platform.System.shortcut(dictation.platform.Key.PasteLast.number(), alt, 'Z')
+    dictation.platform.System.shortcut(dictation.platform.Key.Language.number(), alt, 'L')
+    dictation.platform.System.shortcut(dictation.platform.Key.Open.number(), alt, 'S')
+}
+
+fn Work.pack_path(w: dictation.work.Work, language: u64) -> str {
+    let pack = dictation.speech.PACKS[dictation.speech.LANGUAGES[language].pack.to_u64()].file
+    "${w.data}/languages/$pack.tzf"
+}
+
+fn Work.drop_sound(w: dictation.work.Work, at: i64) needs { std.sys.Fs, std.sys.Stdio } {
+    dictation.work.drop_file(dictation.store.sound_path(w.data, at))
+}
+
+fn Work.names(w: dictation.work.Work, s: dictation.state.State) needs { dictation.platform.System } {
+    let all: Vec<str> = []
+    for name in s.settings.names { all.push(name.word.clone()) }
+    dictation.platform.System.names(std.bytes.of_str(std.text.join(all, ", ")))
+    let _ = w
+}
+
+fn Work.load_speech(w: dictation.work.Work, mut s: dictation.state.State) needs { dictation.platform.System, std.sys.Fs } {
+    let i = s.language()
+    let path = w.pack_path(i)
+    if !dictation.work.there(path) {
+        // Its file was taken away; it can be fetched again.
+        let gone = dictation.speech.LANGUAGES[i].code
+        s.settings.languages.retain { c => c != gone }
+        s.speech = .Missing
+        return
+    }
+    dictation.platform.System.load(std.bytes.of_str(path), std.bytes.of_str("${w.assets}/speech"), std.bytes.of_str(dictation.speech.LANGUAGES[i].code))
+}
+
+/// Does everything that was asked for since the last time.
+pub fn Work.run(mut w: dictation.work.Work, mut s: dictation.state.State) needs { dictation.platform.System, std.sys.Fs, std.sys.Stdio } {
+    if s.jobs.is_empty() { return }
+    let jobs = move s.jobs
+    s.jobs = []
+    for job in jobs { w.one(mut s, job) }
+}
+
+fn Work.one(mut w: dictation.work.Work, mut s: dictation.state.State, job: dictation.state.Job) needs { dictation.platform.System, std.sys.Fs, std.sys.Stdio } {
+    match job {
+        .Listen { recognize } => dictation.platform.System.listen(if recognize { 1u32 } else { 0u32 })
+        .Finish => {
+            s.app = dictation.platform.front_app()
+            dictation.platform.System.finish()
+        }
+        .Cancel => dictation.platform.System.cancel()
+        .Insert { text } => {
+            let typed = dictation.platform.System.insert(std.bytes.of_str(text)) == 1u32
+            s.inserted(typed)
+        }
+        .Copy { text } => dictation.platform.System.copy(std.bytes.of_str(text))
+        .KeepSound { at } => { let _ = dictation.platform.System.save_audio(std.bytes.of_str(dictation.store.sound_path(w.data, at))) }
+        .PlaySound { at } => dictation.platform.System.play(std.bytes.of_str(dictation.store.sound_path(w.data, at)))
+        .DropSound { at } => w.drop_sound(at)
+        .Names => w.names(s)
+        .LoadSpeech => w.load_speech(mut s)
+        .Fetch { language } => w.fetch(mut s, language)
+        .StopFetch => { dictation.platform.System.fetch_stop(); w.unpack = .None }
+        .SaveSettings => { let _ = dictation.store.save(w.data, s.settings) }
+        .SaveHistory => { if s.settings.keep { let _ = dictation.store.save_history(w.data, s.history) } }
+        .Microphone => dictation.platform.System.mic_choose(std.bytes.of_str(s.settings.microphone))
+        .CancelKey { on } => {
+            let esc: u32 = if on { 27u32 } else { 0u32 }
+            dictation.platform.System.shortcut(dictation.platform.Key.Cancel.number(), 0u32, esc)
+        }
+        .KeysOff { off } => dictation.platform.System.keys_enabled(if off { 0u32 } else { 1u32 })
+        .Autostart => dictation.platform.System.autostart(if s.settings.autostart { 1u32 } else { 0u32 })
+        .Window { action } => dictation.platform.System.window(action)
+        .OpenSettings { which } => dictation.platform.System.open_settings(which)
+        .Chime { done } => dictation.platform.System.play(std.bytes.of_str("${w.assets}/sounds/${if done { "done" } else { "start" }}.wav"))
+        .Focus { place } => { w.focus = .Some(place) }
+        .Quit => { w.quit = true }
+    }
+}
+
+fn Work.part_path(w: dictation.work.Work, language: u64) -> str { "${w.pack_path(language)}.gz.part" }
+
+fn Work.fetch(mut w: dictation.work.Work, mut s: dictation.state.State, language: u64) needs { dictation.platform.System, std.sys.Fs } {
+    if dictation.work.there(w.pack_path(language)) { s.got_language(); return }
+    let pack = dictation.speech.PACKS[dictation.speech.LANGUAGES[language].pack.to_u64()].file
+    let url = "${dictation.work.SOURCE}/$pack.tzf.gz"
+    if dictation.platform.System.fetch(std.bytes.of_str(url), std.bytes.of_str(w.part_path(language))) == 0u32 { s.get = .Failed }
+}
+
+/// Follows a download and then unpacks it, a piece at a time. True when there is something new to show.
+pub fn Work.follow_download(mut w: dictation.work.Work, mut s: dictation.state.State) -> bool needs { dictation.platform.System, std.sys.Fs, std.sys.Stdio } {
+    let part = w.part_path(s.get_language)
+    let pack = dictation.speech.PACKS[dictation.speech.LANGUAGES[s.get_language].pack.to_u64()]
+    match s.get {
+        .Fetching => {
+            let state = dictation.platform.System.fetch_state()
+            let size = match try std.sys.Fs.stat(part) { .Ok(file) => file.len, .Err(_) => 0u64 }
+            s.get_part = size.to_f32() / pack.bytes.to_f32()
+            // Asking to go on with a file that is already whole fails, which is fine.
+            if state == 2u32 || (state == 3u32 && size == pack.bytes) {
+                let bytes = std.sys.Fs.read(part) ?? []
+                w.unpack = .Some(dictation.work.Unpack { bytes: move bytes })
+                s.get = .Unpacking
+            } else if state != 1u32 {
+                s.get = .Failed
+            }
+            true
+        }
+        .Unpacking => {
+            let .Some(u) = w.unpack.take() else { s.get = .Failed; return true }
+            let end = std.num.min(u.at + dictation.work.PIECE, u.bytes.len())
+            let ok = true
+            if u.at < end {
+                u.hash.update(u.bytes.view_of()[u.at..end])
+                ok = match try u.gzip.push_bounded(u.bytes.view_of()[u.at..end], 0u64, mut u.out) { .Ok(_) => true, .Err(_) => false }
+                u.at = end
+            }
+            if ok && u.at < u.bytes.len() { w.unpack = .Some(move u); return true }
+            ok = ok && std.enc.hex_str(u.hash.finish()) == pack.sha256
+            ok = ok && (match try u.gzip.finish(mut u.out) { .Ok(_) => true, .Err(_) => false })
+            ok = ok && (match try std.sys.Fs.write_atomic(w.pack_path(s.get_language), u.out) { .Ok(_) => true, .Err(_) => false })
+            // A file that failed its check can't be continued.
+            dictation.work.drop_file(part)
+            if ok { s.got_language() } else { s.get = .Failed }
+            true
+        }
+        _ => false
+    }
+}
+
+/// Takes in everything the system reported. True when something changed.
+pub fn Work.listen(mut w: dictation.work.Work, mut s: dictation.state.State) -> bool needs { dictation.platform.System, std.sys.Fs, std.sys.Stdio } {
+    let changed = false
+    while dictation.platform.next_event() is .Some(event) {
+        changed = true
+        if event == .Text { s.heard(dictation.platform.words(2u32)) } else { s.hear(event) }
+        if event == .MicLost || event is .KeyDown { .. } { s.microphones = dictation.platform.microphones() }
+        w.run(mut s)
+    }
+    if s.phase == .Held || s.phase == .HandsFree {
+        dictation.platform.System.levels(mut s.levels)
+        s.heard_ms = dictation.platform.System.ms()
+        if s.settings.live {
+            s.settled = dictation.platform.words(0u32)
+            s.unsettled = dictation.platform.words(1u32)
+        }
+        changed = true
+    }
+    if s.measuring {
+        dictation.platform.System.levels(mut s.levels)
+        s.loudest = dictation.platform.System.loudest()
+        changed = true
+    }
+    if s.step == .Keys || s.step == .Try {
+        let keys = dictation.platform.System.keys_down()
+        if keys != s.keys { s.keys = keys; changed = true }
+    }
+    changed
+}

@@ -1,0 +1,141 @@
+namespace dictation.state
+
+/// The app after onboarding, with English and Arabic on the computer and another app in front.
+fn ready() -> dictation.state.State {
+    let s = dictation.state.State { step: .Done, speech: .Ready, open: false, app: "Notes" }
+    s.settings.languages = ["en", "ar"]
+    let _ = s.pulse(1000i64, 5000u64)
+    s
+}
+
+fn asked(mut s: dictation.state.State, job: dictation.state.Job) -> bool {
+    let found = s.jobs.contains(job)
+    s.jobs = []
+    found
+}
+
+fn press(mut s: dictation.state.State, key: dictation.platform.Key) { s.hear(dictation.platform.Event.KeyDown { key }) }
+
+test "holding the keys listens, letting go types the words" {
+    let s = dictation.state.ready()
+    dictation.state.press(mut s, .Hold)
+    assert s.phase == .Held
+    assert dictation.state.asked(mut s, .Listen { recognize: true })
+    s.heard_ms = 1500u64
+    s.hear(dictation.platform.Event.KeyUp { stolen: false })
+    assert s.phase == .Finishing
+    assert dictation.state.asked(mut s, .Finish)
+    s.heard(" On my way. ")
+    assert s.phase == .Resting
+    assert dictation.state.asked(mut s, .Insert { text: "On my way." })
+    assert s.history.said[0u64].app == "Notes"
+}
+
+test "a tap, or another app's shortcut, types nothing" {
+    let s = dictation.state.ready()
+    dictation.state.press(mut s, .Hold)
+    s.heard_ms = 100u64
+    s.hear(dictation.platform.Event.KeyUp { stolen: false })
+    assert s.phase == .Resting
+    assert dictation.state.asked(mut s, .Cancel)
+    dictation.state.press(mut s, .Hold)
+    s.heard_ms = 5000u64
+    s.hear(dictation.platform.Event.KeyUp { stolen: true })
+    assert s.phase == .Resting
+    s.heard("too late")
+    assert s.history.said.is_empty()
+}
+
+test "space keeps it listening after the keys are let go" {
+    let s = dictation.state.ready()
+    dictation.state.press(mut s, .Hold)
+    dictation.state.press(mut s, .HandsFree)
+    s.heard_ms = 5000u64
+    s.hear(dictation.platform.Event.KeyUp { stolen: false })
+    assert s.phase == .HandsFree
+    dictation.state.press(mut s, .Hold)
+    assert s.phase == .Finishing
+}
+
+test "names and snippets are put in" {
+    let s = dictation.state.ready()
+    s.settings.names = [dictation.store.Name { word: "Siobhan", heard: ["Shivon"] }]
+    s.settings.snippets = [dictation.store.Snippet { say: "my address", types: "1 Main Street" }]
+    dictation.state.press(mut s, .Hold)
+    s.phase = .Finishing
+    s.jobs = []
+    s.heard("Shivon, send it to my address")
+    assert dictation.state.asked(mut s, .Insert { text: "Siobhan, send it to 1 Main Street" })
+}
+
+test "silence says so and is not kept" {
+    let s = dictation.state.ready()
+    s.phase = .Finishing
+    s.heard("  ")
+    assert s.history.said.is_empty()
+    assert s.notice == .NothingHeard
+}
+
+test "what was said is only written down when it is kept" {
+    let s = dictation.state.ready()
+    s.settings.keep = false
+    s.phase = .Finishing
+    s.heard("Private words")
+    assert !dictation.state.asked(mut s, .SaveHistory)
+    assert !s.history.said[0u64].sound
+}
+
+test "switching goes round the languages on this computer" {
+    let s = dictation.state.ready()
+    dictation.state.press(mut s, .Language)
+    assert s.settings.language == "ar"
+    assert dictation.state.asked(mut s, .LoadSpeech)
+    dictation.state.press(mut s, .Hold)
+    // The Arabic model is still loading, so there is nothing to listen with.
+    assert s.phase == .Resting
+    assert s.notice == .NotReady
+    s.hear(dictation.platform.Event.SpeechReady)
+    dictation.state.press(mut s, .Language)
+    assert s.settings.language == "en"
+}
+
+test "pausing turns the keys off for an hour" {
+    let s = dictation.state.ready()
+    let c = ui.Cmds.new<dictation.state.Msg>()
+    dictation.state.on(mut s, .Pause, mut c)
+    assert dictation.state.asked(mut s, .KeysOff { off: true })
+    let _ = s.pulse(1000i64 + 3599i64, 6000u64)
+    assert s.jobs.is_empty()
+    let _ = s.pulse(1000i64 + 3600i64, 7000u64)
+    assert dictation.state.asked(mut s, .KeysOff { off: false })
+}
+
+test "a fixed word is remembered as a name" {
+    let s = dictation.state.ready()
+    s.phase = .Finishing
+    s.heard("Ask brianca, please.")
+    let c = ui.Cmds.new<dictation.state.Msg>()
+    dictation.state.on(mut s, .Fix { at: s.history.said[0u64].at }, mut c)
+    dictation.state.on(mut s, .FixWord { ix: 1u64 }, mut c)
+    dictation.state.on(mut s, .FixDraft { text: "Priyanka" }, mut c)
+    dictation.state.on(mut s, .FixDone, mut c)
+    assert s.history.said[0u64].words == "Ask Priyanka, please."
+    assert s.settings.names[0u64].word == "Priyanka"
+    assert s.settings.names[0u64].heard == ["brianca"]
+}
+
+test "onboarding waits for the language, the voice and the keys" {
+    let s = dictation.state.State { step: .Language }
+    assert !s.can_go_on()
+    s.settings.languages = ["en"]
+    assert s.can_go_on()
+    s.step = .Microphone
+    assert !s.can_go_on()
+    s.loudest = 0.5
+    assert s.can_go_on()
+    s.step = .Keys
+    let _ = s.pulse(0i64, 1000u64)
+    dictation.state.press(mut s, .Hold)
+    let _ = s.pulse(0i64, 1000u64 + dictation.state.PRACTICE_MS)
+    assert s.can_go_on()
+}

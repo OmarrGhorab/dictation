@@ -1,0 +1,61 @@
+namespace dictation.screens
+
+fn snippets(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, dx: f32, dy: f32) {
+    let t = dictation.screens.theme(s)
+    let all = s.settings.snippets
+    dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "Say a little.", "I’ll write a lot.", 72.0) }
+    if s.draft.open {
+        dictation.screens.write_snippet(mut v, s, dx, dy)
+        dictation.screens.actor(mut v, p, 849.0 + dx, 156.0)
+        dictation.screens.at(mut v, "bubble-new", 629.0 + dx, 214.0) { mut v => dictation.kit.bubble(mut v, "bubble", "What do I write?", .Right) }
+        return
+    }
+    dictation.screens.at(mut v, "new", 232.0, 232.0) { mut v => dictation.kit.big_button(mut v, "new", "New snippet", .Ink, .SnippetNew) }
+    if all.is_empty() {
+        dictation.screens.at(mut v, "none", 224.0, 330.0) { mut v =>
+            dictation.kit.sheet(mut v, t, "sheet", 920.0 + dx, 144.0, ui.Insets { left: 28.0, top: 36.0, right: 28.0 }) { mut v =>
+                dictation.kit.text(mut v, t, "a", "Something you write a lot?", .Title, .Primary)
+                v.spacer("space", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 6.0 })
+                dictation.kit.text(mut v, t, "b", "Give it a short name. Say the name, and I’ll write the whole thing.", .Words, .Secondary)
+            }
+        }
+    } else {
+        v.scroll("cards", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 224.0, top: 330.0, bottom: 16.0 } }) { mut v =>
+            let wide = (904.0 + dx) / 2.0
+            let i = 0u64
+            while i < all.len() {
+                v.row_ix(i, ui.Box { w: .Hug, h: .Hug, gap: 16.0, pad: ui.Insets { bottom: 16.0 } }) { mut v =>
+                    for k in i..std.num.min(i + 2u64, all.len()) { dictation.kit.snippet(mut v, t, k, all[k].say, all[k].types, wide, 199.0, .SnippetEdit { ix: k }, .SnippetRemove { ix: k }) }
+                }
+                i += 2u64
+            }
+        }
+    }
+    dictation.screens.actor(mut v, p, 849.0 + dx, 156.0)
+    let says = if all.is_empty() { "Try me!" } else { "“${all[0u64].say}”" }
+    v.row("bubble", ui.Box { w: ui.Sizing.Fixed { pt: 847.0 + dx }, h: .Hug, justify: .End, pad: ui.Insets { top: 214.0 } }) { mut v => dictation.kit.bubble(mut v, "bubble", says, .Right) }
+}
+
+fn write_snippet(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, dx: f32, dy: f32) {
+    let t = dictation.screens.theme(s)
+    dictation.screens.at(mut v, "write", 224.0, 330.0) { mut v =>
+        dictation.kit.sheet(mut v, t, "sheet", 920.0 + dx, 414.0 + dy, ui.Insets { left: 28.0, top: 30.0, right: 28.0, bottom: 28.0 }) { mut v =>
+            v.row("fields", ui.Box { w: .Fill, h: .Fill, gap: 32.0 }) { mut v =>
+                v.col("say", ui.Box { w: .Hug, gap: 8.0 }) { mut v =>
+                    dictation.kit.text(mut v, t, "label", "When I say", .Label, .Secondary)
+                    dictation.kit.sunken_field(mut v, t, "field", "my calendar link", s.draft.say, 300.0, 60.0, { move text => .SnippetSay { text } }, .None)
+                    v.spacer("space", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 4.0 })
+                    dictation.kit.text(mut v, t, "hint", "Two or three words work best.", .Body, .Secondary)
+                }
+                v.col("types", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
+                    dictation.kit.text(mut v, t, "label", "Write this", .Label, .Secondary)
+                    dictation.kit.lines_field(mut v, t, "field", "Write this", s.draft.lines, 532.0 + dx, 250.0 + dy, { line, move text => .SnippetLine { line, text } }) { line => .SnippetBreak { line } }
+                }
+            }
+            v.row("foot", ui.Box { w: .Fill, h: .Hug, gap: 12.0, justify: .End, align: .Center }) { mut v =>
+                dictation.kit.button(mut v, t, "cancel", "Cancel", .Quiet, .SnippetClose)
+                dictation.kit.big_button(mut v, "save", "Save it", .Cobalt, .SnippetSave)
+            }
+        }
+    }
+}

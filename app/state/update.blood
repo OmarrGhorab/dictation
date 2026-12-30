@@ -1,0 +1,296 @@
+/// What each press and each typed letter does.
+namespace dictation.state
+
+const MB: u64 = 1000000u64
+
+/// The size of a language's download, such as "31 MB".
+pub fn size_of(i: u64) -> str {
+    let bytes = dictation.speech.PACKS[dictation.speech.LANGUAGES[i].pack.to_u64()].bytes
+    "${(bytes + dictation.state.MB / 2u64) / dictation.state.MB} MB"
+}
+
+/// How much of the download is here, such as "19".
+pub fn got_so_far(s: dictation.state.State) -> str {
+    let bytes = dictation.speech.PACKS[dictation.speech.LANGUAGES[s.get_language].pack.to_u64()].bytes
+    "${(bytes.to_f32() * s.get_part / 1000000.0).to_u64()}"
+}
+
+fn State.go(mut s: dictation.state.State, page: dictation.state.Page) {
+    if s.page == page { return }
+    s.page = page
+    s.all_languages = false
+    s.fix = dictation.state.Fix {}
+    s.draft = dictation.state.Draft {}
+    s.search = ""
+    s.watch_microphone()
+}
+
+/// The places that show how loud it is keep the microphone on while they are open.
+pub fn State.watch_microphone(mut s: dictation.state.State) {
+    let wanted = s.open && (s.step == .Microphone || (s.step == .Done && s.page == .Settings))
+    if wanted == s.measuring || s.phase != .Resting { return }
+    s.measuring = wanted
+    if wanted {
+        s.mic_blocked = false
+        s.loudest = 0.0
+        s.job(.Listen { recognize: false })
+    } else { s.job(.Cancel) }
+}
+
+fn State.step_to(mut s: dictation.state.State, step: dictation.state.Step) {
+    s.step = step
+    s.all_languages = false
+    s.held_since = 0u64
+    s.quiet = false
+    match step {
+        .Names => s.job(.Focus { place: .Name })
+        .Done => {
+            s.settings.welcomed = true
+            s.page = .Home
+            s.job(.SaveSettings)
+            s.job(.Autostart)
+            if s.history.said.is_empty() { s.job(.Focus { place: .Hello }) }
+        }
+        _ => ()
+    }
+    s.watch_microphone()
+}
+
+/// Whether onboarding may go on from here.
+pub fn State.can_go_on(s: dictation.state.State) -> bool {
+    match s.step {
+        .Language => s.get == .Idle && s.has_language(s.language())
+        .Microphone => !s.mic_blocked && s.loudest > 0.35
+        .Keys => s.keys_done
+        _ => true
+    }
+}
+
+fn State.add_name(mut s: dictation.state.State, word: str, heard: str) {
+    let name = word.trim().clone()
+    if name.is_empty() { return }
+    let at: Option<u64> = .None
+    for i in 0..s.settings.names.len() { if std.text.eq_ignore_ascii_case(s.settings.names[i].word, name) { at = .Some(i) } }
+    let ix = match at {
+        .Some(i) => i
+        .None => {
+            if s.settings.names.len() >= dictation.store.MAX_NAMES { return }
+            s.settings.names.push(dictation.store.Name { word: name.clone() })
+            s.settings.names.len() - 1u64
+        }
+    }
+    s.settings.names[ix].word = name.clone()
+    if !heard.is_empty() && !std.text.eq_ignore_ascii_case(heard, name) && !s.settings.names[ix].heard.contains(heard) { s.settings.names[ix].heard.push(heard.clone()) }
+    s.name = ix
+    s.job(.Names)
+    s.job(.SaveSettings)
+}
+
+fn State.save_draft(mut s: dictation.state.State) {
+    let say = dictation.words.bare(s.draft.say)
+    let types = std.text.join(s.draft.lines, "\n").trim().clone()
+    if say.is_empty() || types.is_empty() { return }
+    let one = dictation.store.Snippet { say, types }
+    match s.draft.ix {
+        .Some(i) => { if i < s.settings.snippets.len() { s.settings.snippets[i] = move one } }
+        .None => {
+            let all: Vec<dictation.store.Snippet> = [move one]
+            for old in s.settings.snippets { all.push(old.clone()) }
+            s.settings.snippets = move all
+        }
+    }
+    s.draft = dictation.state.Draft {}
+    s.job(.SaveSettings)
+}
+
+fn State.said(s: dictation.state.State, at: i64) -> Option<u64> {
+    for i in 0..s.history.said.len() { if s.history.said[i].at == at { return .Some(i) } }
+    .None
+}
+
+fn State.fix_done(mut s: dictation.state.State) {
+    let f = s.fix.clone()
+    let draft = f.draft.trim().clone()
+    if f.ix is .Some(ix) && !draft.is_empty() && s.said(f.at) is .Some(row) {
+        let old = ""
+        let i = 0u64
+        for word in s.history.said[row].words.split(" ") { if i == ix { old = dictation.words.bare(word) }; i += 1u64 }
+        s.history.said[row].words = dictation.words.fix(s.history.said[row].words, ix, draft)
+        s.job(.SaveHistory)
+        if f.remember { s.add_name(draft, old) }
+    }
+    s.fix = dictation.state.Fix {}
+}
+
+fn State.setting(mut s: dictation.state.State) { s.job(.SaveSettings) }
+
+pub fn State.use_microphone(mut s: dictation.state.State, name: str) {
+    s.settings.microphone = name.clone()
+    s.notice = .Resting
+    s.job(.Microphone)
+    s.job(.SaveSettings)
+    if s.measuring {
+        s.measuring = false
+        s.watch_microphone()
+    }
+}
+
+fn State.press_bar(mut s: dictation.state.State, act: dictation.kit.BarAct) {
+    match act {
+        .Start => { s.over = false; s.begin(.HandsFree) }
+        .Cancel => s.stop()
+        .Finish => s.finish()
+        .Menu => { s.menu_asked = true }
+        .FixWord => {
+            s.notice = .Resting
+            s.page = .Home
+            if !s.history.said.is_empty() {
+                s.chosen = s.history.said[0u64].at
+                s.fix = dictation.state.Fix { open: true, at: s.chosen }
+            }
+            s.show()
+        }
+        .CheckMicrophone => { s.notice = .Resting; s.go(.Settings); s.show(); s.watch_microphone() }
+        .NextMicrophone => { if !s.microphones.is_empty() { let name = s.microphones[0u64].clone(); s.use_microphone(name) } }
+        .OpenApp => { s.notice = .Resting; if s.step == .Done { s.go(.Languages) }; s.show() }
+    }
+}
+
+pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: ui.Cmds<dictation.state.Msg>) {
+    match move msg {
+        .None => ()
+        .Close => {
+            s.open = false
+            s.watch_microphone()
+            if s.step != .Done { s.job(.Quit) }
+        }
+        .Minimize => s.job(.Window { action: 0u32 })
+        .Maximize => s.job(.Window { action: 1u32 })
+        .Drag => s.job(.Window { action: 3u32 })
+        .Open => s.show()
+        .Resized { w, h, focused } => { s.w = w; s.h = h; s.focused = focused }
+        .MenuClosed => { s.menu = false }
+        .Quit => s.job(.Quit)
+
+        .Go { page } => s.go(page)
+        .Next => if s.can_go_on() {
+            let n = s.step.number() + 1u64
+            s.step_to(if n > 7u64 { .Done } else { dictation.state.STEPS[n] })
+        }
+        .Back => { let n = s.step.number(); if n > 1u64 { s.step_to(dictation.state.STEPS[n - 1u64]) } }
+
+        .Bar { act } => s.press_bar(act)
+
+        .Search { text } => { s.search = move text }
+        .Hello { text } => { s.hello = move text }
+        .Choose { at } => { s.chosen = if s.chosen == at { 0i64 } else { at } }
+        .Play { at } => s.job(.PlaySound { at })
+        .CopySaid { at } => if s.said(at) is .Some(i) { s.job(.Copy { text: s.history.said[i].words.clone() }) }
+        .Fix { at } => { s.chosen = at; s.fix = dictation.state.Fix { open: true, at } }
+        .FixWord { ix } => {
+            s.fix.ix = .Some(ix)
+            s.fix.draft = ""
+            s.job(.Focus { place: .Fix })
+        }
+        .FixDraft { text } => { s.fix.draft = move text }
+        .FixRemember => { s.fix.remember = !s.fix.remember }
+        .FixDone => s.fix_done()
+        .FixClose => { s.fix = dictation.state.Fix {} }
+
+        .NameDraft { text } => { s.name_draft = move text }
+        .NameAdd => {
+            let word = s.name_draft.clone()
+            s.add_name(word, "")
+            s.name_draft = ""
+        }
+        .NameChoose { ix } => { s.name = ix }
+        .NameEdit => if s.name < s.settings.names.len() {
+            s.name_draft = s.settings.names[s.name].word.clone()
+            s.job(.Focus { place: .Name })
+        }
+        .NameRemove => if s.name < s.settings.names.len() {
+            s.settings.names = dictation.state.without(s.settings.names, s.name)
+            s.name = 0u64
+            s.job(.Names)
+            s.job(.SaveSettings)
+        }
+
+        .SnippetNew => { s.draft = dictation.state.Draft { open: true }; s.job(.Focus { place: .SnippetSay }) }
+        .SnippetEdit { ix } => if ix < s.settings.snippets.len() {
+            let one = s.settings.snippets[ix].clone()
+            s.draft = dictation.state.Draft { open: true, ix: .Some(ix), say: one.say, lines: one.types.split("\n") }
+        }
+        .SnippetRemove { ix } => if ix < s.settings.snippets.len() { s.settings.snippets = dictation.state.without(s.settings.snippets, ix); s.setting() }
+        .SnippetSay { text } => { s.draft.say = move text }
+        .SnippetLine { line, text } => if line < s.draft.lines.len() { s.draft.lines[line] = move text }
+        .SnippetBreak { line } => {
+            let lines: Vec<str> = []
+            for i in 0..s.draft.lines.len() { lines.push(s.draft.lines[i].clone()); if i == line { lines.push("") } }
+            s.draft.lines = move lines
+            s.job(.Focus { place: .SnippetLine { line: line + 1u64 } })
+        }
+        .SnippetSave => s.save_draft()
+        .SnippetClose => { s.draft = dictation.state.Draft {} }
+
+        .Speak { language } => {
+            if s.has_language(language) {
+                s.all_languages = false
+                s.speak(dictation.speech.LANGUAGES[language].code)
+            } else if s.get == .Idle || s.get == .Failed {
+                s.all_languages = false
+                s.get = .Fetching
+                s.get_language = language
+                s.get_part = 0.0
+                s.job(.Fetch { language })
+            }
+        }
+        .AllLanguages { on } => { s.all_languages = on; s.language_search = ""; if on { s.job(.Focus { place: .Search }) } }
+        .LanguageSearch { text } => { s.language_search = move text }
+        .Retry => { s.get = .Fetching; s.job(.Fetch { language: s.get_language }) }
+
+        .Autostart => { s.settings.autostart = !s.settings.autostart; s.job(.Autostart); s.setting() }
+        .Live => { s.settings.live = !s.settings.live; s.setting() }
+        .Keep => { s.settings.keep = !s.settings.keep; s.setting() }
+        .Sounds => { s.settings.sounds = !s.settings.sounds; s.setting() }
+        .Dark => { s.settings.dark = !s.settings.dark; s.setting() }
+        .Microphone { ix } => if ix < s.microphones.len() { let name = s.microphones[ix].clone(); s.use_microphone(name) }
+
+        .PasteLast => s.paste_last()
+        .NextMicrophone => if !s.microphones.is_empty() {
+            let at = 0u64
+            for i in 0..s.microphones.len() { if s.microphones[i] == s.settings.microphone { at = i + 1u64 } }
+            let name = s.microphones[at % s.microphones.len()].clone()
+            s.use_microphone(name)
+        }
+        .NextLanguage => s.next_language()
+        .HideBar => { s.hidden = !s.hidden; s.menu = false }
+        .Pause => {
+            s.paused = if s.now < s.paused { 0i64 } else { s.now + 3600i64 }
+            s.menu = false
+            s.job(.KeysOff { off: s.paused != 0i64 })
+        }
+
+        .Listen => { s.measuring = false; s.mic_blocked = false; s.watch_microphone() }
+        .ToMicrophone => s.step_to(.Microphone)
+        .OpenMicSettings => s.job(.OpenSettings { which: 0u32 })
+        .OpenTypingSettings => s.job(.OpenSettings { which: 1u32 })
+    }
+}
+
+/// A language arrived, was checked and unpacked, and is the one spoken from now on.
+pub fn State.got_language(mut s: dictation.state.State) {
+    let code = dictation.speech.LANGUAGES[s.get_language].code
+    s.get = .Idle
+    if !s.settings.languages.contains(code) { s.settings.languages.push(code.clone()) }
+    s.settings.language = code
+    s.speech = .Loading
+    s.job(.LoadSpeech)
+    s.job(.SaveSettings)
+}
+
+/// A list with one thing taken out.
+fn without<T: std.Clone>(all: Vec<T>, ix: u64) -> Vec<T> {
+    let left: Vec<T> = []
+    for i in 0..all.len() { if i != ix { left.push(all[i].clone()) } }
+    left
+}

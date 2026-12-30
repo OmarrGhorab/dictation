@@ -1,0 +1,113 @@
+/// The pieces that only the first run uses.
+namespace dictation.kit
+
+/// A language on its coin. The coin itself is part of the character's scene; this is its greeting and the place to press.
+/// Figma: Language coin
+pub fn language_coin<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, greeting: str, note: str, move msg: Msg) {
+    let skin = v.style(ui.Style { radius: 16.0, bg: .Some(ui.Color.clear()), hover_bg: .Some(dictation.kit.cobalt().with_alpha(0.08)) })
+    v.col(key, ui.Box { style: skin, w: dictation.kit.pt(148.0), h: dictation.kit.pt(150.0), align: .Center, justify: .End, pad: ui.Insets { bottom: 5.0 } }) { mut v =>
+        v.on_click(move msg)
+        v.describe_click_label(note)
+        dictation.kit.caption(mut v, "greeting", greeting, .Name, t.primary())
+        dictation.kit.caption(mut v, "note", note, .Body, t.secondary())
+    }
+}
+
+/// The words being said, on the character's side of the room.
+/// Figma: Words as you speak
+pub fn spoken<Msg>(mut v: ui.View<Msg>, key: str, words: str, w: f32) {
+    let skin = v.style(ui.Style { radius: 16.0, bg: .Some(dictation.kit.ink()) })
+    v.row(key, ui.Box { style: skin, w: .Hug, h: .Hug, max_w: w, pad: ui.Insets.xy(18.0, 11.0) }) { mut v =>
+        dictation.kit.caption(mut v, "words", words, .Lead, dictation.kit.white())
+    }
+}
+
+priv fn said_bubble<Msg>(mut v: ui.View<Msg>, key: str, words: str, mine: bool) {
+    let skin = v.style(ui.Style { radius: 16.0, bg: .Some(if mine { dictation.kit.cobalt() } else { dictation.kit.Theme.Light.pick(0xeef0f4u32, 0u32) }) })
+    v.row(key, ui.Box { w: .Fill, h: .Hug, justify: if mine { .End } else { .Start } }) { mut v =>
+        v.row("bubble", ui.Box { style: skin, w: .Hug, h: .Hug, max_w: 400.0, pad: ui.Insets.xy(18.0, 11.0) }) { mut v =>
+            v.col("text", ui.Box { w: .Hug, h: .Hug, max_w: 364.0 }) { mut v =>
+                let words_style = v.style(ui.Style { font: dictation.kit.Type.Chat.font(), color: .Some(if mine { dictation.kit.white() } else { dictation.kit.ink() }) })
+                let wide = v.measure_text(dictation.kit.seen(words), dictation.kit.Type.Chat.font()) + 1.0
+                if wide > 364.0 && dictation.kit.script.right_to_left(words) { dictation.kit.turned(mut v, "words", words, words_style, dictation.kit.Type.Chat.font(), 364.0); return }
+                v.text_box("words", dictation.kit.seen(words), dictation.kit.pt(if wide > 364.0 { 364.0 } else { wide }), dictation.kit.HUG, words_style)
+            }
+        }
+    }
+}
+
+/// A practice chat: Maya's question, your answer, and what comes back.
+/// Figma: Chat with Maya
+pub fn chat<Msg>(mut v: ui.View<Msg>, key: str, face: ui.ImageId, answer: str, typing: str) {
+    let t: dictation.kit.Theme = .Light
+    let skin = v.style(ui.Style { bg: .Some(dictation.kit.white()), radius: 16.0, shadow_blur: 48.0, shadow_dy: 18.0, shadow_alpha: 0.25 })
+    v.col(key, ui.Box { style: skin, w: dictation.kit.pt(530.0), h: dictation.kit.pt(548.0) }) { mut v =>
+        v.row("top", ui.Box { w: .Fill, h: dictation.kit.pt(62.0), gap: 12.0, align: .Center, pad: ui.Insets.xy(20.0, 0.0) }) { mut v =>
+            v.image("face", ui.Size.new(38.0, 38.0), face)
+            v.decorative()
+            v.col("who", ui.Box { w: .Hug, h: .Hug }) { mut v =>
+                dictation.kit.caption(mut v, "name", "Maya", .Button, dictation.kit.ink())
+                dictation.kit.caption(mut v, "state", "online", .Body, t.secondary())
+            }
+            v.spacer("gap", .Fill, dictation.kit.pt(1.0))
+            dictation.kit.caption(mut v, "practice", "Practice, nothing is sent", .Body, t.secondary())
+        }
+        let line = v.style(ui.Style { bg: .Some(t.border()) })
+        v.rect("line", ui.Box { style: line, w: .Fill, h: dictation.kit.pt(1.0) })
+        v.col("messages", ui.Box { w: .Fill, h: .Fill, gap: 16.0, pad: ui.Insets { left: 20.0, right: 20.0, top: 25.0 } }) { mut v =>
+            dictation.kit.said_bubble(mut v, "question", "How did the demo go?", false)
+            if !answer.is_empty() {
+                dictation.kit.said_bubble(mut v, "answer", answer, true)
+                dictation.kit.said_bubble(mut v, "reply", "That was quick!", false)
+            }
+        }
+        v.row("foot", ui.Box { w: .Fill, h: dictation.kit.pt(78.0), pad: ui.Insets { left: 20.0, right: 20.0 } }) { mut v =>
+            let edge = v.style(ui.Style { radius: 12.0, border_w: 2.0, border: .Some(dictation.kit.cobalt()), bg: .Some(dictation.kit.white()) })
+            v.row("field", ui.Box { style: edge, w: .Fill, h: dictation.kit.pt(58.0), gap: 6.0, align: .Center, pad: ui.Insets.xy(20.0, 0.0) }) { mut v =>
+                if !typing.is_empty() { dictation.kit.caption(mut v, "typing", typing, .Lead, dictation.kit.ink()) }
+                dictation.kit.caret(mut v)
+            }
+        }
+    }
+}
+
+priv fn caret<Msg>(mut v: ui.View<Msg>) {
+    let ink = v.style(ui.Style { bg: .Some(dictation.kit.cobalt()), radius: 1.5 })
+    v.rect("caret", ui.Box { style: ink, w: dictation.kit.pt(3.0), h: dictation.kit.pt(24.0) })
+}
+
+/// Words typing themselves into a field.
+/// Figma: Big field
+pub fn typed<Msg>(mut v: ui.View<Msg>, key: str, words: str, w: f32) {
+    let skin = v.style(ui.Style { radius: 12.0, bg: .Some(dictation.kit.white()) })
+    v.row(key, ui.Box { style: skin, w: dictation.kit.pt(w), h: dictation.kit.pt(68.0), gap: 5.0, align: .Center, pad: ui.Insets.xy(18.0, 0.0) }) { mut v =>
+        if !words.is_empty() { dictation.kit.caption(mut v, "words", words, .WordsLarge, dictation.kit.ink()) }
+        dictation.kit.caret(mut v)
+    }
+}
+
+/// Another app with some words just written into it.
+/// Figma: Mail
+pub fn app_card<Msg>(mut v: ui.View<Msg>, key: str, name: str, words: str) {
+    let t: dictation.kit.Theme = .Light
+    let skin = v.style(ui.Style { bg: .Some(dictation.kit.white()), radius: 16.0, shadow_blur: 48.0, shadow_dy: 18.0, shadow_alpha: 0.18 })
+    v.col(key, ui.Box { style: skin, w: dictation.kit.pt(312.0), h: dictation.kit.pt(262.0) }) { mut v =>
+        v.row("top", ui.Box { w: .Fill, h: dictation.kit.pt(48.0), align: .Center, pad: ui.Insets.xy(20.0, 0.0) }) { mut v =>
+            dictation.kit.caption(mut v, "name", name, .Button, dictation.kit.ink())
+        }
+        let line = v.style(ui.Style { bg: .Some(t.border()) })
+        v.rect("line", ui.Box { style: line, w: .Fill, h: dictation.kit.pt(1.0) })
+        v.col("text", ui.Box { w: .Fill, h: .Fill, gap: 15.0, pad: ui.Insets.xy(20.0, 21.0) }) { mut v =>
+            let bar = v.style(ui.Style { bg: .Some(t.border()), radius: 4.5 })
+            let wide: [f32; 3] = [230.0, 180.0, 120.0]
+            for i in 0..3u64 { v.stack_ix(i, ui.Box { style: bar, w: dictation.kit.pt(wide[i]), h: dictation.kit.pt(9.0) }) { mut _v => () } }
+        }
+        v.row("foot", ui.Box { w: .Fill, h: dictation.kit.pt(70.0), pad: ui.Insets.xy(14.0, 0.0) }) { mut v =>
+            let field = v.style(ui.Style { radius: 12.0, bg: .Some(t.pick(0xeef0f4u32, 0u32)) })
+            v.row("field", ui.Box { style: field, w: .Fill, h: dictation.kit.pt(52.0), gap: 6.0, align: .Center, pad: ui.Insets.xy(18.0, 0.0) }) { mut v =>
+                dictation.kit.caption(mut v, "words", words, .Chat, dictation.kit.ink())
+                dictation.kit.caret(mut v)
+            }
+        }
+    }
+}

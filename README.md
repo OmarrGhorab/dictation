@@ -2,7 +2,14 @@
 
 A desktop dictation app for Windows, macOS and Linux: speak, and the text appears where you are typing.
 
-**Status:** early. The app opens a window with a title and nothing else.
+Speech is turned into text on the computer itself. Nothing you say is sent anywhere; the app only goes online to download a language.
+
+**Status:** early. It works on Linux with X11. The Windows and macOS versions build, but nobody has used them yet.
+
+- Hold <kbd>Ctrl</kbd> + <kbd>Win</kbd> (<kbd>Control</kbd> + <kbd>Option</kbd> on a Mac), talk, let go. Add <kbd>Space</kbd> to go on hands-free.
+- 81 languages, about 35 MB each.
+- Names it should know, and snippets: say a little, and it writes a lot.
+- On Linux there is no tray icon: right-click the bar for the menu. Wayland doesn't let apps see keys or type into other apps, so dictating into them needs an X11 session.
 
 ## Run it
 
@@ -19,7 +26,12 @@ blood run dictation.main
 |---|---|
 | `app/kit/` | The app's own components, one for each component in the design |
 | `app/screens/` | Screens, built only from `app/kit/` |
-| `app/main.blood` | State, messages and the window |
+| `app/state/` | What the app knows, and what each key and click does. No files, no windows, so it is easy to test |
+| `app/work/` | Carries out what the state asks for: recording, typing, saving, downloading |
+| `app/platform/` | The microphone, keys, typing and tray icon of each system, in C behind one interface |
+| `app/speech/`, `app/clips/` | Languages, and the character's moving scenes |
+| `app/main.blood` | The windows and the loop |
+| `tools/assets/` | Makes the fonts, icons and scenes in `app/assets/` from the design |
 
 On Ubuntu 24.04, `scripts/setup-linux.sh` installs the libraries. Then set `BLOOD_CC=clang-19`.
 
@@ -29,6 +41,8 @@ The interface uses only the app's own components: see [docs/ui-rules.md](docs/ui
 
 - [Blood](https://github.com/anomalyco/blood) for the app and its interface. Its Windows support is still experimental.
 - [TinyASR](https://github.com/dkaraush/tinyasr) for speech recognition.
+
+Everything else it includes is listed in [app/assets/LICENSES.txt](app/assets/LICENSES.txt).
 
 ## Working on this repo with Claude Code
 

@@ -1,11 +1,62 @@
 namespace dictation
 
-test "the home screen shows its title" {
-    let scene = ui.Scene.open<Msg>(64, 960.0, 640.0)
+/// Lays a screen out without a window, and says how wide the piece at `path` came out.
+fn width_of(g: dictation.Stage, id: ui.Id) -> f32 {
+    let scene = ui.Scene.open<dictation.state.Msg>(1024, 1160.0, 760.0)
     let shell = ui.Window.headless(.Light)
-    let _ = scene.step_with(State {}, mut shell, ui.OutlineText {}, draw)
-    let title = ui.key("home").child("title")
-    let .Some(rect) = scene.rect_of(title) else { assert false; return }
-    assert rect.w > 0.0
-    assert rect.h > 0.0
+    let _ = scene.step_with(g, mut shell, ui.OutlineText {}) { g, mut v => dictation.draw(.Main, g, mut v) }
+    match scene.rect_of(id) { .Some(r) => r.w, .None => 0.0 }
+}
+
+test "every page shows its headline" {
+    let g = dictation.Stage {}
+    g.state.settings.languages = ["en"]
+    let title = ui.key("window").child("title").child("headline")
+    for page in [dictation.state.Page.Home, .Dictionary, .Snippets, .Languages, .Settings] {
+        g.state.page = page
+        assert dictation.width_of(g, title) > 0.0
+    }
+}
+
+test "every step of the first run can be drawn" {
+    let g = dictation.Stage {}
+    let bar = ui.key("window").child("title-bar")
+    for step in [dictation.state.Step.Welcome, .Language, .Microphone, .Keys, .Try, .Names, .Ready] {
+        g.state.step = step
+        assert dictation.width_of(g, bar) > 0.0
+    }
+}
+
+test "every field that can be asked for is where the cursor is sent" {
+    let g = dictation.Stage {}
+    let places: Vec<dictation.state.Place> = []
+    assert dictation.width_of(g, dictation.focus_of(.Hello)) > 0.0
+    g.state.page = .Dictionary
+    assert dictation.width_of(g, dictation.focus_of(.Name)) > 0.0
+    g.state.page = .Snippets
+    g.state.draft = dictation.state.Draft { open: true, lines: ["a", "b"] }
+    assert dictation.width_of(g, dictation.focus_of(.SnippetSay)) > 0.0
+    assert dictation.width_of(g, dictation.focus_of(.SnippetLine { line: 1u64 })) > 0.0
+    g.state.page = .Languages
+    g.state.all_languages = true
+    assert dictation.width_of(g, dictation.focus_of(.Search)) > 0.0
+    g.state.page = .Home
+    g.state.history.said = [dictation.store.Said { at: 1i64, words: "Ask brianca" }]
+    g.state.fix = dictation.state.Fix { open: true, at: 1i64, ix: .Some(1u64) }
+    assert dictation.width_of(g, dictation.focus_of(.Fix)) > 0.0
+    let _ = places
+}
+
+test "the bar's window is tall enough for what it shows" {
+    let g = dictation.Stage {}
+    g.state.settings.languages = ["en"]
+    for notice in [dictation.kit.BarState.Resting, .Inserted, .NoTextBox, .NothingHeard, .MicMissing, .NotReady] {
+        g.state.notice = notice
+        let (w, h) = dictation.screens.bar_size(notice)
+        let scene = ui.Scene.open<dictation.state.Msg>(256, w, h)
+        let shell = ui.Window.headless(.Dark)
+        let _ = scene.step_with(g, mut shell, ui.OutlineText {}) { g, mut v => dictation.draw(.Bar, g, mut v) }
+        let .Some(r) = scene.rect_of(ui.key("bar-window").child("bar")) else { assert false; return }
+        assert r.w > 0.0 && r.w <= w && r.y >= 0.0 && r.y + r.h <= h
+    }
 }

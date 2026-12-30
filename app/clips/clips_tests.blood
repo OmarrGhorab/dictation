@@ -1,0 +1,24 @@
+namespace dictation.clips
+
+test "a damaged scene or flag draws nothing" {
+    assert dictation.clips.open([]).at(500u64) == 0u64
+    let cloth = dictation.clips.cloth([67u8, 76u8, 84u8, 49u8], [])
+    let img = image.Image { w: 1u32, h: 1u32, pixels: [1u8, 2u8, 3u8, 4u8] }
+    cloth.hang(0u64, mut img)
+    assert img.pixels == [1u8, 2u8, 3u8, 4u8]
+}
+
+test "the flag is printed on the cloth" {
+    provide { std.sys.Host } {
+        let clip = dictation.clips.open(std.sys.Fs.read("app/assets/clips/langdone.clip")?)
+        let plain = clip.picture(3u64).get()?
+        let french = clip.picture(3u64).get()?
+        let cloth = dictation.clips.cloth(std.sys.Fs.read("app/assets/clips/langdone.cloth")?, std.sys.Fs.read("app/assets/flags/cloth/fr.png")?)
+        cloth.hang(3u64, mut french)
+        let red = 0u64
+        for i in 0..french.pixels.len() / 4u64 {
+            if french.pixels[i * 4u64] > 150u8 && french.pixels[i * 4u64 + 1u64] < 40u8 && plain.pixels[i * 4u64 + 3u64] == 0u8 { red += 1u64 }
+        }
+        assert red > 1000u64
+    }
+}

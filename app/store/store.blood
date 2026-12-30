@@ -1,0 +1,90 @@
+/// What the app remembers, kept as files in the person's own data folder and nowhere else.
+namespace dictation.store
+
+/// A name to spell right, and what it was misheard as.
+@derive(std.Json, Eq, Show)
+pub struct Name { pub word: str, pub heard: Vec<str> = [] }
+
+@derive(std.Json, Eq, Show)
+pub struct Snippet { pub say: str = "", pub types: str = "" }
+
+/// Something that was said.
+@derive(std.Json, Eq, Show)
+pub struct Said {
+    /// Seconds since 1970. No two are the same.
+    pub at: i64 = 0i64
+    pub app: str = ""
+    pub words: str = ""
+    pub sound: bool = false
+}
+
+@derive(std.Json, Eq, Show)
+pub struct Settings {
+    /// Onboarding is behind us.
+    pub welcomed: bool = false
+    /// The code of the language spoken now.
+    pub language: str = "en"
+    /// The languages picked so far, by code. Their packs are on this computer.
+    pub languages: Vec<str> = []
+    /// Empty: whichever microphone the system prefers.
+    pub microphone: str = ""
+    pub autostart: bool = true
+    pub live: bool = true
+    pub keep: bool = true
+    pub sounds: bool = false
+    pub dark: bool = false
+    pub names: Vec<dictation.store.Name> = []
+    pub snippets: Vec<dictation.store.Snippet> = []
+}
+
+@derive(std.Json, Eq, Show)
+pub struct History { pub said: Vec<dictation.store.Said> = [] }
+
+/// How long what was said is kept.
+pub const KEEP_SECONDS: i64 = 2592000i64
+/// How many names the speech model can listen for at once.
+pub const MAX_NAMES: u64 = 32u64
+
+fn read(path: str) -> str needs { std.sys.Fs } { std.sys.Fs.read_text(path) ?? "" }
+
+/// Reads the settings. A missing or damaged file gives a fresh start; a damaged one is set aside, not thrown away.
+pub fn load(folder: str) -> dictation.store.Settings needs { std.sys.Fs } {
+    let path = "$folder/settings.json"
+    let text = dictation.store.read(path)
+    if text.is_empty() { return dictation.store.Settings {} }
+    match try std.json.decode<dictation.store.Settings>(text) {
+        .Ok(s) => s
+        .Err(_) => {
+            let _ = dictation.store.write("$path.damaged", text)
+            dictation.store.Settings {}
+        }
+    }
+}
+
+pub fn load_history(folder: str) -> dictation.store.History needs { std.sys.Fs } {
+    std.json.decode<dictation.store.History>(dictation.store.read("$folder/history.json")) ?? dictation.store.History {}
+}
+
+/// Writes a file whole or not at all. False when the disk refuses.
+fn write(path: str, text: str) -> bool needs { std.sys.Fs } {
+    match try std.sys.Fs.write_atomic(path, std.bytes.of_str(text)) { .Ok(_) => true, .Err(_) => false }
+}
+
+pub fn save(folder: str, s: dictation.store.Settings) -> bool needs { std.sys.Fs } {
+    dictation.store.write("$folder/settings.json", std.json.encode(s))
+}
+
+pub fn save_history(folder: str, h: dictation.store.History) -> bool needs { std.sys.Fs } {
+    dictation.store.write("$folder/history.json", std.json.encode(h))
+}
+
+pub fn sound_path(folder: str, at: i64) -> str { "$folder/sounds/$at.wav" }
+
+/// Takes out what is too old to keep and returns those, so their sounds can go too.
+pub fn expire(mut h: dictation.store.History, now: i64) -> Vec<dictation.store.Said> {
+    let old: Vec<dictation.store.Said> = []
+    let kept: Vec<dictation.store.Said> = []
+    for one in h.said { if now - one.at > dictation.store.KEEP_SECONDS { old.push(one.clone()) } else { kept.push(one.clone()) } }
+    h.said = move kept
+    old
+}
