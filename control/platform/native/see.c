@@ -509,10 +509,17 @@ uint32_t see_look(int32_t how) {
     }
 }
 
+// The places come last, in a line of their own, so that a window that only moved still reads the same up to there.
 uint64_t ctl_sight(uint8_t *out, size_t cap) {
+    static char where[SEEN * 28 + 16];
     text_lock();
-    size_t n = g_text_size;
-    if (n <= cap) memcpy(out, g_text, n);
+    int k = snprintf(where, sizeof where, "places");
+    for (int i = 0; i < g_seen_count; i++) {
+        RECT r = g_seen[i].where;
+        k += snprintf(where + k, sizeof where - (size_t)k, "\t%ld %ld %ld %ld", (long)r.left, (long)r.top, (long)(r.right - r.left), (long)(r.bottom - r.top));
+    }
+    size_t n = g_text_size + (size_t)k;
+    if (n <= cap) { memcpy(out, g_text, g_text_size); memcpy(out + g_text_size, where, (size_t)k); }
     text_free();
     return n;
 }
@@ -562,7 +569,7 @@ static bool click_spot(POINT at, HWND in_window) {
     if (!under || GetWindowThreadProcessId(under, NULL) != GetWindowThreadProcessId(in_window, NULL)) return false;
     GetCursorPos(&back);
     SetCursorPos(at.x, at.y);
-    INPUT in[2] = { { .type = INPUT_MOUSE, .mi = { .dwFlags = MOUSEEVENTF_LEFTDOWN } }, { .type = INPUT_MOUSE, .mi = { .dwFlags = MOUSEEVENTF_LEFTUP } } };
+    INPUT in[2] = { { .type = INPUT_MOUSE, .mi = { .dwFlags = MOUSEEVENTF_LEFTDOWN, .dwExtraInfo = DESK_OURS } }, { .type = INPUT_MOUSE, .mi = { .dwFlags = MOUSEEVENTF_LEFTUP, .dwExtraInfo = DESK_OURS } } };
     bool ok = SendInput(2, in, sizeof *in) == 2;
     desk_rest(40);
     SetCursorPos(back.x, back.y);

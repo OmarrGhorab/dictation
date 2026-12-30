@@ -11,6 +11,7 @@ pub extern service Computer {
     fn apps(mut out: [u8]) -> u64 = "ctl_apps"
     fn front(mut out: [u8]) -> u64 = "ctl_front"
     fn watch(how: u32) = "ctl_watch"
+    fn person(follow: u32) -> u32 = "ctl_person"
     fn sight(mut out: [u8]) -> u64 = "ctl_sight"
     fn mind(server: [u8], model: [u8]) = "ctl_mind"
     fn mind_quit() = "ctl_mind_quit"
