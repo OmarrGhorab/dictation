@@ -232,6 +232,43 @@ test "without a key, a request is thought about once it is known to be one" {
     assert s.take_up() && s.looks(control.state.CHAT)
 }
 
+test "without a key, no picture is taken before it is known to be a request" {
+    let s = control.state.seeing()
+    s.overhear()
+    s.listen("so I told her we would come", .Steady)
+    assert s.does() == "Look 2"
+    s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" })
+    s.see(control.state.DRAWING)
+    s.judge_said(control.state.says("people"))
+    assert s.does() == "nothing"
+    s.listen("so I told her we would come", .Last)
+    assert !s.take_up() && s.eyes == .Shut
+    // Known while the person still talks, and known only afterwards.
+    s.overhear()
+    s.listen("pick the red one", .Steady)
+    s.judge_said(control.state.says("computer"))
+    assert s.eyes == .Wanted
+    s.eyes = .Shut
+    s.overhear()
+    s.listen("pick the blue one", .Last)
+    s.judge_said(control.state.says("computer"))
+    assert s.eyes == .Shut && s.take_up()
+}
+
+test "a question that got no answer while somebody talked is asked again" {
+    let s = control.state.thinking()
+    s.talk()
+    assert s.does() == "Look 2"
+    s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" })
+    s.see(control.state.CHAT)
+    s.read_ahead()
+    s.listen("who wrote the first memes there", .Steady)
+    assert !s.guess.is_empty() && s.ask_mind.take() is .Some(_)
+    s.think(.None)
+    s.listen("who wrote the first memes there", .Last)
+    assert s.does() == "nothing" && s.ask_mind.take() is .Some(_)
+}
+
 test "without a key, only a yes or a no answers a question" {
     let s = control.state.thinking()
     s.ask("send it to Karim")

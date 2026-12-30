@@ -26,8 +26,13 @@ fn State.look_away(mut s: control.state.State) {
     s.eyes = .Shut
 }
 
-/// Takes a picture ahead of time where the list says little. The model can take it in while the person still talks.
-fn State.look_closer(mut s: control.state.State) { if s.eyes == .Shut && s.sight.poor && (s.talking || s.errand is .Some(_)) { s.eyes = .Wanted } }
+/// Takes a picture ahead of time where the list says little. The model can take it in while the person still talks. Taking one in
+/// is the most work there is, and the answer waits for it. So talk heard without a key gets none before it is known to be for the
+/// computer, and none once it is over: then a picture is only taken when the model asks for it (`point_out`).
+fn State.look_closer(mut s: control.state.State) {
+    let heard = s.talking && (!s.open || s.meant == .Some(true))
+    if s.eyes == .Shut && s.sight.poor && (heard || s.errand is .Some(_)) { s.eyes = .Wanted }
+}
 
 fn State.picture_taken(mut s: control.state.State, answer: control.platform.Answer) {
     match answer {

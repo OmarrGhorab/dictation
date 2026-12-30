@@ -55,4 +55,4 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 
 ## Checks
 
-The workflow *Voice control* tries it on a real Windows desktop: `scripts/try-control.ps1` the known commands, `scripts/try-mind.ps1` free requests, `scripts/try-sites.ps1` real websites. *Film voice control* films the app while a computer voice tells it what to do.
+`blood test` runs the tests beside each file. They need no language model and no Windows. To try it by hand on Windows without the app, use `tools/trycontrol` as shown above.

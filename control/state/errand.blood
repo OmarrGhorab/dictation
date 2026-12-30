@@ -149,7 +149,11 @@ pub fn State.read_ahead(mut s: control.state.State) {
 pub fn State.think(mut s: control.state.State, body: Option<str>) {
     s.reading = false
     // It read along, or it answers what was heard so far.
-    if s.errand is .None { if body is .Some(b) { if !s.guess.is_empty() && !control.mind.only_watched(b) { s.guessed = body.clone() } }; return }
+    if s.errand is .None {
+        // No answer will come to what was heard so far, so nothing may wait for it.
+        if body is .Some(b) { if !s.guess.is_empty() && !control.mind.only_watched(b) { s.guessed = body.clone() } } else { s.guess = "" }
+        return
+    }
     if s.errand.take() is .Some(e) {
         let number = e.number
         if e.phase != .Thinking { s.errand = .Some(move e); return }

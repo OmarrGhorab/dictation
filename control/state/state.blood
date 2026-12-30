@@ -315,6 +315,7 @@ fn State.judge(mut s: control.state.State, text: str) {
 /// The model said whom the words were meant for, or it couldn't.
 pub fn State.judge_said(mut s: control.state.State, body: Option<str>) {
     s.meant = .Some(if body is .Some(b) { control.mind.is_meant(b) } else { false })
+    s.look_closer()
 }
 
 /// Takes up what was heard without a key, once it is known to be for the computer. True when there was something.
