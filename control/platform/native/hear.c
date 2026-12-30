@@ -84,6 +84,7 @@ static size_t g_heard;          // samples since the key went down
 static uint32_t g_take;         // counts the times the key went down, so that words of an old one are dropped
 static enum { REST, HELD, LET_GO, OVER } g_mode;
 static size_t g_let_go;         // g_heard when the key came up
+static bool g_again;            // the key went down again before the last words were out
 static float g_hop, g_hop_db, g_loudest;
 static uint32_t g_hop_n;
 static float g_level[CTL_LEVELS], g_sum;
@@ -155,6 +156,10 @@ void hear_talk(uint32_t on) {
         g_text[0] = 0;
         if (!g_file) mic_open();
         say = CTL_TALK;
+    } else if (on == CTL_TALK && g_mode != HELD) {
+        g_again = true;
+    } else if (on != CTL_TALK && g_again) {
+        g_again = false;
     } else if (on == CTL_TALK_OVER && g_mode == HELD) {
         g_mode = LET_GO;
         g_let_go = g_heard;
@@ -366,6 +371,11 @@ THREAD_FN(think) {
             session = fresh(models);
             fed = 0;
             memset(&w, 0, sizeof w);
+            lock(&g_lock);
+            bool again = g_again;
+            g_again = false;
+            unlock(&g_lock);
+            if (again) hear_talk(CTL_TALK);
             lock(&g_lock);
             continue;
         }
