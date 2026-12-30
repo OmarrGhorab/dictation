@@ -59,7 +59,19 @@ document
   .getElementById('dlg')
   .addEventListener('click', (e) => e.target === e.currentTarget && e.target.close());
 
-const canDraw = () => Boolean(document.createElement('canvas').getContext('webgl2'));
+/*
+ * A computer that would draw 3D on its processor shows a few pictures a second, so it gets the drawing.
+ * `#3d` and `#frames` (see motion.js) draw it anyway, for tests and for looking at it on such a computer.
+ */
+const canDraw = () => {
+  const gl = document.createElement('canvas').getContext('webgl2');
+  if (!gl) return false;
+  if (/^#(3d|frames)$/.test(location.hash)) return true;
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return !/swiftshader|llvmpipe|softpipe|basic render/i.test(name);
+};
 
 const flat = () => {
   document.body.classList.add('no3d');

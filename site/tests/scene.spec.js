@@ -22,7 +22,9 @@ test.describe('with the character', () => {
   const run = (page, ms) => page.evaluate((n) => window.run(n), ms);
 
   test('starts by itself and keeps moving', async ({ page }) => {
-    await page.goto('/');
+    // Small, because this one runs on the real clock.
+    await page.setViewportSize({ width: 320, height: 480 });
+    await page.goto('/#3d');
     await expect(page.locator('#hero')).toContainText('Talk.');
     await expect(page.locator('.bub:not(#live)')).toBeVisible({ timeout: 40_000 });
   });
@@ -117,9 +119,14 @@ test.describe('with the character', () => {
 
   test('works for people who asked for less motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
+    await page.goto('/#3d');
     await expect(page.locator('body')).not.toHaveClass(/no3d/);
     await expect(page.locator('#live')).toBeAttached({ timeout: 30_000 });
     await expect(page.locator('h1')).toBeVisible();
+  });
+
+  test('a computer without a graphics card gets the drawing', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('body')).toHaveClass(/no3d/);
   });
 });

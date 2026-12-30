@@ -40,7 +40,7 @@ Without them the site is built and tested, but not put online.
 - `parts/config.blood` holds the app's name, where the project is, and `RELEASED`. Set `RELEASED` to `true` after the first release: until then the download buttons lead to the project, because the files don't exist.
 - Set `ORIGIN` there to the site's address once it has one. Shared links get their picture and address from it.
 - The language list is a copy of the app's. A test fails when they differ.
-- Browsers without 3D get a drawn character, and never download the scene.
+- Browsers without 3D, and computers without a graphics card, get a drawn character and never download the scene. Add `#3d` to the address to see the real one there.
 - Everything clickable shows the hand, and nothing a click opens just appears. `prefers-reduced-motion` turns movement down.
 - Open the page with `#frames` to stop the clock and move it with `run(milliseconds)`. The tests do.
 
