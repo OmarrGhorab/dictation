@@ -65,6 +65,7 @@ fn ask_models(mut s: control.state.State) needs { control.platform.Computer } {
             let text = body.clone()
             if s.shows {
                 let size = control.platform.Computer.picture_size()
+                s.room = control.platform.picture_place()
                 text = s.shown(body, size / 65536u32, size % 65536u32)
             }
             s.cloud.ask(.Request, text, s.goes_on, s.thinks_first, s.shows)
@@ -109,6 +110,7 @@ pub fn turn(mut s: control.state.State, folder: str) -> bool needs { control.pla
             changed = true
         } else if !s.goes_on() { break }
     }
+    s.keep_answer()
     s.read_ahead()
     let watch = s.watch()
     if watch != s.watching { s.watching = watch; control.platform.Computer.watch(watch.number()) }
