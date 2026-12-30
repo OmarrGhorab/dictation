@@ -18,39 +18,54 @@ test "the first shortcuts are allowed and differ" {
     for os in [dictation.platform.Os.Windows, .Mac, .Linux] {
         for what in dictation.keys.ALL {
             assert dictation.keys.refusal(what, dictation.keys.default(what, os), os) == ""
+            assert dictation.keys.warning(what, dictation.keys.default(what, os), os) == ""
             for other in dictation.keys.ALL { assert what == other || dictation.keys.default(what, os) != dictation.keys.default(other, os) }
         }
     }
 }
 
-test "a shortcut must not take a key away from typing" {
+test "any key can be a shortcut by itself, and the person hears what it stops doing" {
     let shift = dictation.platform.SHIFT
-    assert dictation.keys.refusal(.PasteLast, dictation.keys.chord(0u32, 'A'), .Windows) == "Add Ctrl or Alt to that"
-    assert dictation.keys.refusal(.PasteLast, dictation.keys.chord(shift, 'A'), .Mac) == "Add Control or Option to that"
-    assert dictation.keys.refusal(.Hold, dictation.keys.chord(0u32, dictation.keys.SPACE), .Windows) != ""
-    assert dictation.keys.refusal(.Open, dictation.keys.chord(0u32, dictation.keys.ESC), .Windows) == "Esc is for cancelling"
-    assert dictation.keys.refusal(.Open, dictation.keys.chord(0u32, 0x78u32), .Windows) == ""
-    assert dictation.keys.refusal(.Hold, dictation.keys.chord(0u32, dictation.keys.CAPS), .Windows) == ""
-    assert dictation.keys.refusal(.Cancel, dictation.keys.chord(0u32, dictation.keys.ESC), .Windows) == ""
+    let keys: [u32; 7] = ['K', '7', dictation.keys.SPACE, 0xC0u32, 0x65u32, 0x78u32, dictation.keys.CAPS]
+    for what in dictation.keys.ALL { for key in keys { assert dictation.keys.refusal(what, dictation.keys.chord(0u32, key), .Windows) == "" } }
+    assert dictation.keys.warning(.Hold, dictation.keys.chord(0u32, 'K'), .Windows) == "K won’t type any more"
+    assert dictation.keys.warning(.PasteLast, dictation.keys.chord(shift, 'K'), .Mac) == "Shift + K won’t type any more"
+    assert dictation.keys.warning(.Open, dictation.keys.chord(0u32, 0x24u32), .Windows) == "Home won’t do anything else any more"
+    assert dictation.keys.warning(.Cancel, dictation.keys.chord(0u32, dictation.keys.SPACE), .Windows) == "Space won’t type while I listen"
+    assert dictation.keys.warning(.Hold, dictation.keys.chord(0u32, 0x78u32), .Windows) == ""
+    assert dictation.keys.warning(.Hold, dictation.keys.chord(0u32, dictation.keys.CAPS), .Windows) == ""
 }
 
-test "only talking can be modifiers alone, and never one from the left" {
+test "modifiers alone can be a shortcut" {
     let ctrl = dictation.platform.CTRL
     let alt = dictation.platform.ALT
-    assert dictation.keys.refusal(.Hold, dictation.keys.chord(ctrl | alt, 0u32), .Windows) == ""
-    assert dictation.keys.refusal(.Hold, dictation.keys.chord(ctrl, 0u32), .Windows) != ""
-    assert dictation.keys.refusal(.Hold, dictation.keys.chord(0u32, dictation.keys.RIGHT_CTRL), .Windows) == ""
-    assert dictation.keys.refusal(.Language, dictation.keys.chord(ctrl | alt, 0u32), .Windows) == "Add one more key"
-    assert dictation.keys.refusal(.Language, dictation.keys.chord(0u32, dictation.keys.RIGHT_CTRL), .Windows) == "Add one more key"
+    let meta = dictation.platform.META
+    for what in dictation.keys.ALL {
+        for c in [dictation.keys.chord(ctrl, 0u32), dictation.keys.chord(ctrl | alt, 0u32), dictation.keys.chord(0u32, dictation.keys.RIGHT_CTRL)] { assert dictation.keys.refusal(what, c, .Windows) == "" }
+    }
+    assert dictation.keys.warning(.Hold, dictation.keys.chord(ctrl, 0u32), .Windows) == "Ctrl + C still works if you’re quick"
+    assert dictation.keys.warning(.Hold, dictation.keys.chord(meta, 0u32), .Mac) == "Cmd + C still works if you’re quick"
+    assert dictation.keys.warning(.Open, dictation.keys.chord(meta, 0u32), .Windows) == "Win won’t open Start any more"
+    assert dictation.keys.warning(.Open, dictation.keys.chord(ctrl, 0u32), .Windows) == ""
+    assert dictation.keys.warning(.Hold, dictation.keys.chord(ctrl | alt, 0u32), .Windows) == ""
+    assert dictation.keys.warning(.Hold, dictation.keys.chord(0u32, dictation.keys.RIGHT_CTRL), .Windows) == ""
 }
 
-test "what every app needs stays free" {
+test "what every app needs can be taken too, with a warning" {
     let ctrl = dictation.platform.CTRL
+    assert dictation.keys.refusal(.PasteLast, dictation.keys.chord(ctrl, 'V'), .Windows) == ""
+    assert dictation.keys.warning(.PasteLast, dictation.keys.chord(ctrl, 'V'), .Windows) == "Other apps won’t get Ctrl + V any more"
+    assert dictation.keys.warning(.PasteLast, dictation.keys.chord(ctrl, 'V'), .Mac) == ""
+    assert dictation.keys.warning(.PasteLast, dictation.keys.chord(dictation.platform.META, 'V'), .Mac) == "Other apps won’t get Cmd + V any more"
+    assert dictation.keys.warning(.Open, dictation.keys.chord(ctrl, 'B'), .Windows) == ""
+}
+
+test "only keys that can't work are refused" {
     let meta = dictation.platform.META
-    assert dictation.keys.refusal(.PasteLast, dictation.keys.chord(ctrl, 'V'), .Windows) == "Other apps need Ctrl + V"
-    assert dictation.keys.refusal(.PasteLast, dictation.keys.chord(ctrl, 'V'), .Mac) == ""
-    assert dictation.keys.refusal(.PasteLast, dictation.keys.chord(meta, 'V'), .Mac) == "Other apps need Cmd + V"
-    assert dictation.keys.refusal(.Open, dictation.keys.chord(meta, 'L'), .Windows) != ""
-    assert dictation.keys.refusal(.Open, dictation.keys.chord(ctrl, 'B'), .Windows) == ""
-    assert dictation.keys.refusal(.Open, dictation.keys.chord(ctrl, 0xFFu32), .Windows) == "I don’t know that key"
+    assert dictation.keys.refusal(.Open, dictation.keys.chord(0u32, dictation.keys.ESC), .Windows) == "Esc is for cancelling"
+    assert dictation.keys.refusal(.Cancel, dictation.keys.chord(0u32, dictation.keys.ESC), .Windows) == ""
+    assert dictation.keys.refusal(.Open, dictation.keys.chord(meta, 'L'), .Windows) == "Windows keeps Win + L for itself"
+    assert dictation.keys.refusal(.Open, dictation.keys.chord(meta, 'L'), .Linux) == ""
+    assert dictation.keys.refusal(.Hold, dictation.keys.chord(0u32, dictation.keys.CAPS), .Mac) == "A Mac keeps Caps Lock for itself"
+    assert dictation.keys.refusal(.Open, dictation.keys.chord(meta, 0xFFu32), .Windows) == "I don’t know that key"
 }

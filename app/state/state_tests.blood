@@ -172,12 +172,23 @@ test "a shortcut can't take keys that something else has" {
     assert !s.refusal.is_empty()
     s.hear(dictation.platform.Event.ChordPart { mods: dictation.platform.SHIFT })
     assert s.refusal.is_empty()
-    // Every app needs this one.
-    dictation.state.chord(mut s, if s.os == .Mac { dictation.platform.META } else { dictation.platform.CTRL }, 'C')
+    // Nothing can be done with this one.
+    dictation.state.chord(mut s, 0u32, 0xFFu32)
     assert s.recording.is_some() && !s.refusal.is_empty()
     // Esc leaves everything as it was.
     dictation.state.chord(mut s, 0u32, dictation.keys.ESC)
     assert s.recording.is_none() && s.settings.shortcuts.is_empty()
+}
+
+test "one key is enough for a shortcut, and what it no longer does is told" {
+    let s = dictation.state.ready()
+    dictation.state.send(mut s, .Shortcut { what: .Hold })
+    dictation.state.chord(mut s, 0u32, 'K')
+    assert s.recording.is_none() && s.spoken(.Hold) == "K"
+    assert s.warning(.Hold) == "K won’t type any more"
+    dictation.state.send(mut s, .Shortcut { what: .Hold })
+    dictation.state.chord(mut s, 0u32, dictation.keys.RIGHT_CTRL)
+    assert s.recording.is_none() && s.warning(.Hold).is_empty()
 }
 
 test "a shortcut can be left empty, except the one to talk" {

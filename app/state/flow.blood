@@ -251,10 +251,9 @@ fn State.pressed(mut s: dictation.state.State, c: dictation.keys.Chord) {
     let .Some(what) = s.recording else { return }
     s.record_mods = 0u32
     if c.mods == 0u32 && c.key == dictation.keys.ESC && what != .Cancel { s.stop_recording(); return }
-    // Talking without keys would leave nothing to talk with.
-    let erased = c.mods == 0u32 && (c.key == dictation.keys.BACKSPACE || c.key == dictation.keys.DELETE) && what != .Hold
+    let erased = c.mods == 0u32 && (c.key == dictation.keys.BACKSPACE || c.key == dictation.keys.DELETE)
     let new = if erased { dictation.keys.Chord {} } else { c }
-    let no = if erased { "" } else { dictation.keys.refusal(what, new, s.os) }
+    let no = if !erased { dictation.keys.refusal(what, new, s.os) } else if what == .Hold { "Talking needs a key" } else { "" }
     if no.is_empty() && !erased {
         for other in dictation.keys.ALL {
             if other != what && s.in_use(other) && s.chord(other) == new { no = "“${dictation.keys.label(other, s.settings.press)}” has those" }

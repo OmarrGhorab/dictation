@@ -9,13 +9,13 @@ out="$(mktemp -d)/aim"
 case "$(uname -s)" in
 Darwin)
   python=python3
-  clang -std=c23 -fobjc-arc -Wall -Wextra -Werror -O1 tests/aim/macos.m app/platform/native/mac.m app/platform/native/unix.c -o "$out" \
+  clang -std=c23 -fobjc-arc -Wall -Wextra -Werror -O1 tests/aim/macos.m app/platform/native/{mac.m,unix.c,chords.c} -o "$out" \
     -framework AVFoundation -framework AppKit -framework ApplicationServices -framework AudioToolbox -framework Carbon -framework CoreAudio
   ;;
 MINGW* | MSYS*)
   python=python
   out="$out.exe"
-  clang -std=c23 -Wall -Werror -O1 tests/aim/windows.c app/platform/native/win.c -o "$out" \
+  clang -std=c23 -Wall -Werror -O1 tests/aim/windows.c app/platform/native/{win,chords}.c -o "$out" \
     -lole32 -loleaut32 -luser32 -lshell32 -ladvapi32 -lversion -lwinmm -luiautomationcore
   out="$(cygpath -m "$out")"
   ;;

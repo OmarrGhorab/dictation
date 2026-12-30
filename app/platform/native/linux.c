@@ -26,7 +26,7 @@
 #define X_FNS(F) F(XOpenDisplay) F(XCloseDisplay) F(XQueryKeymap) F(XKeysymToKeycode) F(XSync) F(XFlush) F(XCreateSimpleWindow) \
     F(XSetSelectionOwner) F(XInternAtom) F(XNextEvent) F(XPending) F(XChangeProperty) F(XSendEvent) F(XGetWindowProperty) F(XFree) \
     F(XGetClassHint) F(XQueryPointer) F(XIconifyWindow) F(XSetErrorHandler) F(XQueryTree) F(XFetchName) F(XUngrabPointer) F(XGetWindowAttributes) \
-    F(XGrabKeyboard) F(XUngrabKeyboard) F(XkbKeycodeToKeysym) F(XGetSelectionOwner) F(XGetInputFocus)
+    F(XGrabKeyboard) F(XUngrabKeyboard) F(XGrabKey) F(XUngrabKey) F(XkbKeycodeToKeysym) F(XGetSelectionOwner) F(XGetInputFocus)
 #define DECL(n) static __typeof__(&n) p_##n;
 X_FNS(DECL)
 static int (*p_XTestFakeKeyEvent)(Display *, unsigned, int, unsigned long);
@@ -61,8 +61,9 @@ static bool load_x(void) {
 
 // ---- Keys ----
 
-enum { SHORTCUT_MS = 700, LOOK_MS = 12 };
+enum { LOOK_MS = 12 };
 static volatile bool g_record;
+static volatile bool g_typing; // the keys that move now are this app's own
 
 // Windows' numbers for keys, which the app uses everywhere, and what X11 calls the same keys.
 static const struct { uint32_t vk; KeySym sym; } KEYS[] = {
@@ -77,12 +78,18 @@ enum { KEYS_N = sizeof KEYS / sizeof KEYS[0] };
 
 static bool held(const char *map, unsigned k) { return k && (map[k / 8] >> (k % 8)) & 1; }
 
+// The keys on this keyboard that have a number. Returns how many.
+static int keys_of(Display *d, uint32_t vk, KeyCode out[2]) {
+    KeySym sym = vk >= 'A' && vk <= 'Z' ? XK_a + (vk - 'A') : vk >= '0' && vk <= '9' ? XK_0 + (vk - '0') : vk >= 0x60 && vk <= 0x69 ? XK_KP_0 + (vk - 0x60) : vk >= 0x70 && vk <= 0x87 ? XK_F1 + (vk - 0x70) : 0;
+    int n = 0;
+    if (sym) { out[0] = p_XKeysymToKeycode(d, sym); return out[0] != 0; }
+    for (int i = 0; i < KEYS_N && n < 2; i++) if (KEYS[i].vk == vk && (out[n] = p_XKeysymToKeycode(d, KEYS[i].sym))) n++;
+    return n;
+}
+
 static bool key_held(Display *d, const char *map, uint32_t vk) {
-    if (vk >= 'A' && vk <= 'Z') return held(map, p_XKeysymToKeycode(d, XK_a + (vk - 'A')));
-    if (vk >= '0' && vk <= '9') return held(map, p_XKeysymToKeycode(d, XK_0 + (vk - '0')));
-    if (vk >= 0x60 && vk <= 0x69) return held(map, p_XKeysymToKeycode(d, XK_KP_0 + (vk - 0x60)));
-    if (vk >= 0x70 && vk <= 0x87) return held(map, p_XKeysymToKeycode(d, XK_F1 + (vk - 0x70)));
-    for (int i = 0; i < KEYS_N; i++) if (KEYS[i].vk == vk && held(map, p_XKeysymToKeycode(d, KEYS[i].sym))) return true;
+    KeyCode k[2];
+    for (int i = keys_of(d, vk, k); i > 0; i--) if (held(map, k[i - 1])) return true;
     return false;
 }
 
@@ -113,16 +120,18 @@ static uint32_t mods_of(Display *d, const char *map) {
     return m;
 }
 
-// A key that is down and is no modifier, or 0.
-static KeyCode other_key(Display *d, const char *map) {
+// A key that is down now, was not down in `before`, and is no modifier. 0: none.
+static KeyCode new_key(Display *d, const char *map, const char *before) {
     for (unsigned k = 8; k < 256; k++) {
         bool mod = false;
-        if (!held(map, k)) continue;
+        if (!held(map, k) || held(before, k)) continue;
         for (int i = 0; i < MODS_N && !mod; i++) mod = p_XKeysymToKeycode(d, MODS[i].sym) == k;
         if (!mod) return (KeyCode)k;
     }
     return 0;
 }
+
+static KeyCode other_key(Display *d, const char *map) { static const char NONE[32]; return new_key(d, map, NONE); }
 
 static uint32_t keys_down(Display *d) {
     char map[32] = { 0 };
@@ -132,16 +141,6 @@ static uint32_t keys_down(Display *d) {
 }
 
 uint32_t dict_keys_down(void) { return keys_down(g_dpy); }
-
-// The modifiers that are down while a shortcut is. One on the right can be a shortcut's key.
-static uint32_t mods_with(struct dict_chord c) {
-    for (int i = 0; i < MODS_N; i++) if (c.key && MODS[i].right == c.key) return c.mods | MODS[i].mod;
-    return c.mods;
-}
-
-static bool is_down(Display *d, const char *map, struct dict_chord c, uint32_t mods) {
-    return (c.mods || c.key) && mods == mods_with(c) && (!c.key || key_held(d, map, c.key));
-}
 
 // Takes the keyboard to itself while a new shortcut is pressed. False when that is over and every key is up again.
 static bool record(Display *d, const char *map) {
@@ -182,37 +181,77 @@ static bool record(Display *d, const char *map) {
 
 static void follow(Display *d);
 
+// Asks for the keys of the shortcuts, so that no other app gets them. Looking at the keyboard would not prevent that.
+static void claim(Display *d, int talking) {
+    static struct dict_chord had[DICT_KEYS];
+    static const unsigned LOCKS[4] = { 0, LockMask, Mod2Mask, LockMask | Mod2Mask }; // Caps Lock and Num Lock change nothing
+    static bool any;
+    static int was = -1;
+    bool on = g_keys_on && !g_typing;
+    Window root = DefaultRootWindow(d);
+    if (any == on && was == talking && (!on || !memcmp(had, g_chords, sizeof had))) return;
+    memcpy(had, g_chords, sizeof had);
+    any = on;
+    was = talking;
+    p_XUngrabKey(d, AnyKey, AnyModifier, root);
+    for (int i = 0; on && i < DICT_KEYS; i++) {
+        KeyCode k[2];
+        if (!had[i].key || chord_side(had[i].key)) continue;
+        uint32_t mods = had[i].mods | (i == DICT_KEY_CANCEL && talking >= 0 ? chord_mods(talking) : 0);
+        unsigned mask = (mods & DICT_CTRL ? ControlMask : 0) | (mods & DICT_ALT ? Mod1Mask : 0) | (mods & DICT_SHIFT ? ShiftMask : 0) | (mods & DICT_META ? Mod4Mask : 0);
+        for (int n = keys_of(d, had[i].key, k); n > 0; n--)
+            for (int l = 0; l < 4; l++) p_XGrabKey(d, k[n - 1], mask | LOCKS[l], root, False, GrabModeAsync, GrabModeAsync);
+    }
+    p_XFlush(d);
+}
+
+static bool button_down(Display *d) {
+    Window r, c;
+    int x, y, wx, wy;
+    unsigned mask = 0;
+    p_XQueryPointer(d, DefaultRootWindow(d), &r, &c, &x, &y, &wx, &wy, &mask);
+    return mask & (Button1Mask | Button2Mask | Button3Mask | Button4Mask | Button5Mask);
+}
+
 static void *watch_keys(void *arg) {
     Display *d = arg;
-    bool holding = false, spoiled = false, was[DICT_KEYS] = { 0 };
-    int since = 0;
+    int talk = -1, tap = -1, since = 0, tap_since = 0; // the shortcut held to talk, and the one that counts if it is let go soon
+    char map[32] = { 0 }, was[32];
     for (unsigned turn = 0; g_watching; nap(LOOK_MS), turn++) {
-        char map[32];
         if (turn % 12 == 0) follow(d);
+        claim(d, talk);
+        while (p_XPending(d)) { XEvent e; p_XNextEvent(d, &e); }
+        memcpy(was, map, sizeof was);
         p_XQueryKeymap(d, map);
-        if (record(d, map) || !g_keys_on) {
-            if (holding) { holding = false; dict_post(DICT_EV_KEY_UP, DICT_KEY_HOLD, 0); }
+        bool recording = record(d, map);
+        if (recording || !g_keys_on || g_typing) {
+            if (talk >= 0 && (recording || !g_keys_on)) { dict_post(DICT_EV_KEY_UP, talk, 0); talk = -1; }
+            tap = -1;
             continue;
         }
-        uint32_t mods = mods_of(d, map);
-        struct dict_chord hold = g_chords[DICT_KEY_HOLD];
-        bool up = (mods & mods_with(hold)) != mods_with(hold) || (hold.key && !key_held(d, map, hold.key));
-        if (up) spoiled = false;
-        if (!holding && !spoiled && is_down(d, map, hold, mods)) { holding = true; since = 0; dict_post(DICT_EV_KEY_DOWN, DICT_KEY_HOLD, 0); }
-        else if (holding && up) { holding = false; dict_post(DICT_EV_KEY_UP, DICT_KEY_HOLD, 0); }
-        bool ours = false;
-        for (uint32_t i = DICT_KEY_HOLD + 1; i < DICT_KEYS; i++) {
-            struct dict_chord c = g_chords[i];
-            // Cancel works while the keys to talk are held, too.
-            bool now = c.key && is_down(d, map, c, holding && i == DICT_KEY_CANCEL ? (mods & ~mods_with(hold)) | mods_with(c) : mods);
-            if (now && !was[i]) dict_post(DICT_EV_KEY_DOWN, (int32_t)i, 0);
-            was[i] = now;
-            ours |= now;
-        }
-        // Another key right after the keys to talk: it is another app's shortcut that starts with the same ones.
         since += LOOK_MS;
-        KeyCode key = holding && !ours && since < SHORTCUT_MS ? other_key(d, map) : 0;
-        if (key && (!hold.key || vk_of(d, key) != hold.key)) { holding = false; spoiled = true; dict_post(DICT_EV_KEY_UP, DICT_KEY_HOLD, 1); }
+        tap_since += LOOK_MS;
+        uint32_t mods = mods_of(d, map), before = mods_of(d, was) & mods, quiet = talk >= 0 ? chord_mods(talk) : 0, right = 0;
+        // What went up
+        if (talk >= 0 && ((mods & quiet) != quiet || (g_chords[talk].key && !key_held(d, map, g_chords[talk].key)))) { dict_post(DICT_EV_KEY_UP, talk, 0); talk = -1; }
+        if (tap >= 0 && (mods & chord_mods(tap)) != chord_mods(tap)) {
+            if (tap_since <= TAP_MS) dict_post(DICT_EV_KEY_DOWN, tap, 0);
+            tap = -1;
+        }
+        // What went down
+        for (int i = 0; i < MODS_N; i++) if (MODS[i].mod & mods & ~before && held(map, p_XKeysymToKeycode(d, MODS[i].sym))) right = MODS[i].right;
+        KeyCode key = new_key(d, map, was);
+        bool click = (tap >= 0 || (talk >= 0 && chord_is_one_mod(talk) && since <= SHORTCUT_MS)) && button_down(d);
+        if (mods & ~before || key || click) tap = -1;
+        int which = key ? chord_by_key(mods, quiet, vk_of(d, key)) : mods & ~before ? chord_by_mod(before, quiet, mods & ~before, right) : -1;
+        // Another key or a click right after the keys to talk: it is another app's shortcut that starts with the same ones.
+        bool stolen = which >= 0 ? chord_talks(which) || (key && which != DICT_KEY_HANDS_FREE && which != DICT_KEY_CANCEL)
+                                 : click || (key && talk >= 0 && chord_is_mods(talk) && since <= SHORTCUT_MS);
+        if (stolen && talk >= 0) { dict_post(DICT_EV_KEY_UP, talk, 1); talk = -1; }
+        if (which < 0) continue;
+        if (chord_talks(which)) { talk = which; since = 0; }
+        else if (!key) { tap = which; tap_since = 0; continue; }
+        dict_post(DICT_EV_KEY_DOWN, which, 0);
     }
     p_XCloseDisplay(d);
     return NULL;
@@ -532,7 +571,11 @@ static int insert(Display *d, Aim *a) {
     nap(was == a->w ? 30 : 150);
     if (!takes_keys(d, a->w)) return DICT_BOX_GONE;
     unsigned reads = g_clip_reads;
+    g_typing = true;
+    nap(3 * LOOK_MS); // the thread that watches the keys gives up its claims first
     press_paste(d, a->terminal);
+    nap(2 * LOOK_MS);
+    g_typing = false;
     // The app asks for the words when it gets to the key press. One that never does has not typed them.
     for (int i = 0; i < 80 && g_clip_reads == reads; i++) nap(10);
     bool typed = g_clip_reads != reads;

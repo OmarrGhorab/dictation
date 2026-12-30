@@ -11,7 +11,7 @@ FILES = sorted([*NATIVE.glob("*.[chm]"), *(ROOT / "tests/aim").glob("*.[chm]")])
 CONTROL = ROOT / "control/platform/native"
 CONTROL_FILES = sorted(CONTROL.glob("*.[ch]"))
 # What each system builds, and what it shares with others.
-SYSTEMS = {"Linux": ("linux", "unix.c", "engine.c"), "macOS": ("mac", "unix.c", "engine.c"), "Windows": ("win", "engine.c")}
+SYSTEMS = {"Linux": ("linux", "unix.c", "engine.c", "chords.c"), "macOS": ("mac", "unix.c", "engine.c", "chords.c"), "Windows": ("win", "engine.c", "chords.c")}
 # Microsoft's headers make these ordinary words into something else. MinGW's do it in fewer places.
 WINDOWS_WORDS = {"small": "char", "hyper": "__int64"}
 problems = []

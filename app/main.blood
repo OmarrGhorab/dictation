@@ -49,12 +49,16 @@ struct Stage {
     menu_new: bool = false
     /// What the bar shows, or showed last.
     bar_state: dictation.kit.BarState = .Resting
+    /// The flag in the bar, whose it is, and the window it belongs to.
+    bar_pictures: dictation.kit.Pictures = dictation.kit.Pictures {}
+    bar_speaks: str = ""
+    bar_window: u64 = 0u64
 }
 
 fn draw(win: dictation.Win, g: dictation.Stage, mut v: ui.View<dictation.state.Msg>) {
     match win {
         .Main => dictation.screens.main_window(mut v, g.state, g.pictures, g.lit)
-        .Bar => dictation.screens.bar_window(mut v, g.state, g.bar_state, g.bar.lit(g.state.ms))
+        .Bar => dictation.screens.bar_window(mut v, g.state, g.bar_state, g.bar_pictures, g.bar.lit(g.state.ms))
         .Menu => dictation.screens.tray_menu(mut v, g.state, g.menu.lit(g.state.ms))
     }
 }
@@ -162,6 +166,18 @@ fn dress(mut g: dictation.Stage, mut r: ui.app.Runner<dictation.Win, dictation.s
         }
     }
     changed
+}
+
+/// Gives the bar's window the flag of the language spoken. True when that changed.
+fn dress_bar(mut g: dictation.Stage, mut r: ui.app.Runner<dictation.Win, dictation.state.Msg>, assets: str) -> bool needs { ui.WindowHost, std.sys.Fs } {
+    let handle = r.window_handle(.Bar)
+    let flag = dictation.speech.LANGUAGES[g.state.language()].flag
+    if handle == 0u64 || (handle == g.bar_window && flag == g.bar_speaks) { return false }
+    if handle != g.bar_window { g.bar_pictures = dictation.kit.Pictures {} }
+    r.with_window(.Bar) { mut w => g.bar_pictures.speak(mut w, "$assets/flags/$flag.png") }
+    g.bar_window = handle
+    g.bar_speaks = flag.clone()
+    true
 }
 
 /// Puts the cursor in the field that was asked for.
@@ -275,6 +291,7 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
         if g.bar.turn(g.state.bar().is_some(), ms) { changed = true }
         if g.menu.turn(g.state.menu, ms) { changed = true }
         if dictation.dress(mut g, mut r, work.assets) { r.invalidate(.Main) }
+        if dictation.dress_bar(mut g, mut r, work.assets) { r.invalidate(.Bar) }
         g.state.watch_microphone()
         work.run(mut g.state)
         if work.focus.take() is .Some(place) {

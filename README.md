@@ -7,7 +7,7 @@ Speech is turned into text on the computer itself. Nothing you say is sent anywh
 **Status:** early. It works on Windows and on Linux with X11. On macOS only the tests have used it so far.
 
 - Hold <kbd>Ctrl</kbd> + <kbd>Win</kbd> (<kbd>Control</kbd> + <kbd>Option</kbd> on a Mac), talk, let go. Add <kbd>Space</kbd> to go on hands-free.
-- Prefer to press once to start and again to stop? Settings has that too, and every shortcut can be changed there.
+- Prefer to press once to start and again to stop? Settings has that too, and every shortcut can be changed there, also to a single key.
 - The words go into the text box where you began to talk, even if you switch to another tab or window meanwhile. If that box is closed or shows something else by then, they go to the clipboard, and the bar says so.
 - 81 languages, about 35 MB each.
 - Names it should know, and snippets: say a little, and it writes a lot.

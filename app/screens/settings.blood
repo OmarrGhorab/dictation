@@ -9,8 +9,10 @@ fn settings(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: di
     let y = 273.0 + dy * 0.36 - 305.0 * (k - 1.0) / 2.0
     dictation.screens.actor(mut v, p, x, y, k)
     dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "Set me up.", "", 72.0) }
+    // Voice control has a shortcut too, and it goes in the same sheet.
+    let more = s.in_use(.Command)
     dictation.screens.at(mut v, "keys", 224.0, 156.0) { mut v =>
-        dictation.kit.sheet(mut v, t, "sheet", 440.0, 340.0, ui.Insets { left: 28.0, right: 22.0, top: 20.0 }) { mut v =>
+        dictation.kit.sheet(mut v, t, "sheet", 440.0, 340.0, ui.Insets { left: 28.0, right: 22.0, top: if more { 14.0 } else { 20.0 } }) { mut v =>
             v.row("name", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 34.0 } }) { mut v =>
                 dictation.kit.text(mut v, t, "text", "Keys", .Title, .Primary)
                 v.spacer("gap", .Fill, ui.Sizing.Fixed { pt: 1.0 })
@@ -18,12 +20,13 @@ fn settings(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: di
                     v.col("back", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { top: 5.0, right: 6.0 } }) { mut v => dictation.kit.link(mut v, t, "all", "Put them all back", .Label, .Secondary, false, .ShortcutsBack) }
                 }
             }
-            dictation.kit.setting(mut v, t, "how", "How I talk", 38.0, .Primary) { mut v =>
+            dictation.kit.setting(mut v, t, "how", "How I talk", "", 38.0, .Primary) { mut v =>
                 v.row("choice", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { right: 6.0 } }) { mut v =>
                     dictation.kit.segments(mut v, t, "how", ["Hold keys", "Press once"], if set.press { 1u64 } else { 0u64 }) { ix => .Talk { press: ix == 1u64 } }
                 }
             }
-            for what in dictation.keys.ALL { if s.in_use(what) { dictation.screens.shortcut(mut v, s, t, what, if set.press { 44.0 } else { 38.0 }) } }
+            let h = if more { if set.press { 40.5 } else { 34.5 } } else if set.press { 44.0 } else { 38.0 }
+            for what in dictation.keys.ALL { if s.in_use(what) { dictation.screens.shortcut(mut v, s, t, what, h) } }
         }
     }
     dictation.screens.at(mut v, "habits", 224.0, 512.0) { mut v =>
@@ -59,12 +62,12 @@ fn shortcut(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: di
     let label = if !waiting { name.clone() } else if !s.refusal.is_empty() { s.refusal.clone() } else if what == .Hold { "Press the new keys" } else { "New keys, or Delete for none" }
     let ink: dictation.kit.Ink = if !waiting { .Primary } else if s.refusal.is_empty() { .Live } else { .Danger }
     let keys = if waiting { dictation.keys.names(dictation.keys.Chord { mods: s.record_mods }, s.os) } else { s.keys_of(what) }
-    dictation.kit.setting(mut v, t, dictation.keys.saved_as(what), label, h, ink) { mut v =>
+    dictation.kit.setting(mut v, t, dictation.keys.saved_as(what), label, if waiting { "" } else { s.warning(what) }, h, ink) { mut v =>
         if s.is_changed(what) && !waiting { dictation.kit.icon_button(mut v, t, "back", "Put back ${dictation.keys.spoken(dictation.keys.default(what, s.os), s.os)}", .Undo, .ShortcutBack { what }) }
         dictation.kit.shortcut_field(mut v, t, "keys", name, keys, waiting, .Shortcut { what })
     }
 }
 
 fn habit(mut v: ui.View<dictation.state.Msg>, t: dictation.kit.Theme, key: str, label: str, on: bool, move msg: dictation.state.Msg) {
-    dictation.kit.setting(mut v, t, key, label, 42.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", label, on, msg.clone()) }
+    dictation.kit.setting(mut v, t, key, label, "", 42.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", label, on, msg.clone()) }
 }

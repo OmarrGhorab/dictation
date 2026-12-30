@@ -12,7 +12,7 @@ enum { DICT_RATE = 16000, DICT_LEVELS = 14 };
 enum {
     DICT_EV_NONE = 0,
     DICT_EV_KEY_DOWN = 1,      // a: which shortcut
-    DICT_EV_KEY_UP = 2,        // a: DICT_KEY_HOLD, b: 1 when it was another app's shortcut after all
+    DICT_EV_KEY_UP = 2,        // a: which one of those held to talk, b: 1 when it was another app's shortcut after all
     DICT_EV_TRAY = 3,          // a, b: where on the screen, in points
     DICT_EV_OPEN = 4,          // the app was started a second time
     DICT_EV_READY = 5,         // the speech model is loaded
@@ -29,17 +29,18 @@ enum {
 enum { DICT_TYPED, DICT_NO_BOX, DICT_BOX_GONE };
 
 // Shortcuts, in the order Settings shows them.
-enum { DICT_KEY_HOLD, DICT_KEY_HANDS_FREE, DICT_KEY_PASTE, DICT_KEY_LANGUAGE, DICT_KEY_CANCEL, DICT_KEY_OPEN, DICT_KEYS };
+enum { DICT_KEY_HOLD, DICT_KEY_HANDS_FREE, DICT_KEY_PASTE, DICT_KEY_LANGUAGE, DICT_KEY_CANCEL, DICT_KEY_OPEN, DICT_KEY_COMMAND, DICT_KEYS };
 enum { DICT_CTRL = 1, DICT_ALT = 2, DICT_SHIFT = 4, DICT_META = 8 };
 // Keys have the numbers Windows gives them, on every system. keys.blood has their names.
-enum { DICT_VK_ESC = 0x1B, DICT_VK_SPACE = 0x20, DICT_VK_RSHIFT = 0xA1, DICT_VK_RCTRL = 0xA3, DICT_VK_RALT = 0xA5 };
+enum { DICT_VK_CAPS = 0x14, DICT_VK_ESC = 0x1B, DICT_VK_SPACE = 0x20, DICT_VK_RMETA = 0x5C, DICT_VK_RSHIFT = 0xA1, DICT_VK_RCTRL = 0xA3, DICT_VK_RALT = 0xA5 };
 
 // ---- Called by the app ----
 uint32_t dict_start(void); // 0: started, 1: another copy is already running and was asked to open, 2: failed
 void dict_stop(void);
 int32_t dict_wake_fd(void); // readable when an event waits; -1 where there is none
 uint32_t dict_event(int32_t *a, int32_t *b);
-// key 0: the modifiers alone, which only DICT_KEY_HOLD can have. Both 0: no shortcut.
+// key 0: the modifiers alone. They count when they go down for a shortcut that is held to talk, and for any other
+// when they are let go again soon, with nothing else pressed. Both 0: no shortcut.
 void dict_shortcut(uint32_t which, uint32_t mods, uint32_t key);
 void dict_keys_enabled(uint32_t on);
 void dict_record(uint32_t on); // the next keys go to the app as DICT_EV_CHORD, and nowhere else
@@ -105,5 +106,17 @@ void sys_mic_close(void);
 void sys_shortcuts(void);
 extern struct dict_chord { uint32_t mods, key; } g_chords[DICT_KEYS];
 extern volatile uint32_t g_keys_on;
+
+// Which of g_chords a key belongs to: chords.c. A shortcut is its place there, and -1 is none.
+// `quiet` are the modifiers held to talk. They don't get in the way of Cancel.
+enum { SHORTCUT_MS = 700, TAP_MS = 400 }; // how soon another key makes it another app's shortcut, and how short a tap is
+bool chord_talks(int which);
+uint32_t chord_side(uint32_t key);    // the modifier that a key on the right side is, or 0
+uint32_t chord_mods(int which);       // every modifier it needs, also one on the right
+bool chord_is_mods(int which);        // no other keys
+bool chord_is_one_mod(int which);     // one modifier, whichever side
+int chord_by_mod(uint32_t before, uint32_t quiet, uint32_t mod, uint32_t right); // completed by `mod` going down. right: its number, on that side
+int chord_by_key(uint32_t mods, uint32_t quiet, uint32_t key);                   // completed by any other key
+bool chord_ends(int which, uint32_t left, uint32_t up); // no longer held. left: modifiers still down, up: the key let go
 
 #endif

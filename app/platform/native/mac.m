@@ -53,7 +53,7 @@ static const struct { int64_t code; CGEventFlags side, kind; } MODS[8] = {
     { kVK_Shift, 0x2, kCGEventFlagMaskShift }, { kVK_RightShift, 0x4, kCGEventFlagMaskShift },
     { kVK_Command, 0x8, kCGEventFlagMaskCommand }, { kVK_RightCommand, 0x10, kCGEventFlagMaskCommand },
 };
-static const uint32_t RIGHT[4] = { DICT_VK_RCTRL, DICT_VK_RALT, DICT_VK_RSHIFT, 0x5C };
+static const uint32_t RIGHT[4] = { DICT_VK_RCTRL, DICT_VK_RALT, DICT_VK_RSHIFT, DICT_VK_RMETA };
 
 // Windows' numbers for keys, which the app uses everywhere, by the place on the keyboard, whatever the layout.
 static const uint8_t KEYS[128] = {
@@ -76,13 +76,14 @@ static const uint8_t KEYS[128] = {
     [kVK_ANSI_Comma] = 0xBC, [kVK_ANSI_Minus] = 0xBD, [kVK_ANSI_Period] = 0xBE, [kVK_ANSI_Slash] = 0xBF, [kVK_ANSI_Grave] = 0xC0,
     [kVK_ANSI_LeftBracket] = 0xDB, [kVK_ANSI_Backslash] = 0xDC, [kVK_ANSI_RightBracket] = 0xDD, [kVK_ANSI_Quote] = 0xDE,
 };
-enum { SHORTCUT_MS = 700, KEEP_MS = 2000, LATE = 64, UNKNOWN_KEY = 0xFF };
+enum { KEEP_MS = 2000, LATE = 64, UNKNOWN_KEY = 0xFF };
 
 // All of this belongs to the thread that watches the keys.
 static uint32_t g_held;     // modifiers that are down: one bit for each of MODS
 static uint32_t g_quiet;    // those of them that other apps' clicks and keys are not told about
-static bool g_holding;      // the keys to talk are down
-static uint64_t g_since;    // since when
+static int g_talk = -1;     // the shortcut that is held to talk
+static int g_tap = -1;      // the one that counts if its modifiers go up again with nothing else pressed
+static uint64_t g_since, g_tap_since; // since when they are down
 static int64_t g_swallow;   // 1 more than the code of the key whose repeats and release must not reach other apps
 static bool g_record;
 static uint32_t g_rec_most; // the most modifiers held at once for a new shortcut
@@ -127,20 +128,20 @@ static void hide_quiet(CGEventRef e) {
 }
 
 static void let_talk_go(bool stolen) {
-    if (!g_holding) return;
-    g_holding = false;
-    dict_post(DICT_EV_KEY_UP, DICT_KEY_HOLD, stolen);
+    if (g_talk < 0) return;
+    dict_post(DICT_EV_KEY_UP, g_talk, stolen);
+    g_talk = -1;
 }
 
-static void hold(void) {
-    g_holding = true;
+static void talk(int which) {
+    let_talk_go(true);
+    g_talk = which;
     g_since = ms_now();
     g_quiet = g_held;
-    dict_post(DICT_EV_KEY_DOWN, DICT_KEY_HOLD, 0);
+    dict_post(DICT_EV_KEY_DOWN, which, 0);
 }
 
 static void on_mod(int i, bool press) {
-    struct dict_chord talk = g_chords[DICT_KEY_HOLD];
     uint32_t bit = 1u << i, mod = 1u << (i / 2), key = i % 2 ? RIGHT[i / 2] : 0;
     if (g_record) {
         if (press) g_rec_most |= bit;
@@ -152,14 +153,19 @@ static void on_mod(int i, bool press) {
         g_rec_most = 0;
         return;
     }
-    if (!press) {
-        g_quiet &= ~bit;
-        if (talk.key ? talk.key == key : (mods_of(g_held) & talk.mods) != talk.mods) let_talk_go(false);
+    int tap = g_tap;
+    g_tap = -1;
+    if (press) {
+        int which = chord_by_mod(mods_of(g_held & ~bit), mods_of(g_quiet), mod, key);
+        if (which < 0) return;
+        if (chord_talks(which)) { talk(which); return; }
+        g_tap = which;
+        g_tap_since = ms_now();
         return;
     }
-    uint32_t before = mods_of(g_held & ~bit);
-    bool all = talk.key ? talk.key == key && !before : talk.mods && before != talk.mods && (before | mod) == talk.mods;
-    if (g_keys_on && !g_holding && all) hold();
+    g_quiet &= ~bit;
+    if (g_talk >= 0 && chord_ends(g_talk, mods_of(g_held), key)) let_talk_go(false);
+    if (tap >= 0 && ms_now() - g_tap_since <= TAP_MS) dict_post(DICT_EV_KEY_DOWN, tap, 0);
 }
 
 static void on_mods(CGEventFlags f, int64_t code) {
@@ -171,19 +177,25 @@ static void on_mods(CGEventFlags f, int64_t code) {
     for (int i = 0; i < 8; i++) if ((was ^ now) >> i & 1) on_mod(i, now >> i & 1);
 }
 
-static bool is_right_mod(uint32_t key) { return key == RIGHT[0] || key == RIGHT[1] || key == RIGHT[2] || key == RIGHT[3]; }
+// Another key or a click right after the keys to talk: it is another app's shortcut that starts with the same ones.
+// Later, the person is typing or clicking while they talk.
+static void maybe_stolen(bool can_be) {
+    if (g_talk < 0 || !can_be || ms_now() - g_since > SHORTCUT_MS) return;
+    let_talk_go(true);
+    g_quiet = 0;
+}
 
 // True when the key is for this app and must not go on to others.
 static bool take_key(int64_t code, bool press) {
-    struct dict_chord talk = g_chords[DICT_KEY_HOLD];
     uint32_t vk = code >= 0 && code < 128 && KEYS[code] ? KEYS[code] : UNKNOWN_KEY;
     if (!press) {
         if (g_swallow != code + 1) return g_record;
         g_swallow = 0;
-        if (talk.key == vk) let_talk_go(false);
+        if (g_talk >= 0 && chord_ends(g_talk, ~0u, vk)) let_talk_go(false);
         return true;
     }
     if (g_swallow == code + 1) return true; // it repeats
+    g_tap = -1;
     if (g_record) {
         dict_post(DICT_EV_CHORD, (int32_t)mods_of(g_held), (int32_t)vk);
         g_swallow = code + 1;
@@ -192,23 +204,13 @@ static bool take_key(int64_t code, bool press) {
         g_rec_most = 0;
         return true;
     }
-    for (uint32_t i = 0; g_keys_on && i < DICT_KEYS; i++) {
-        uint32_t mods = mods_of(g_held);
-        if (i == DICT_KEY_CANCEL) mods &= ~mods_of(g_quiet); // also while the keys to talk are held
-        if (!g_chords[i].key || g_chords[i].key != vk || g_chords[i].mods != mods) continue;
-        g_swallow = code + 1;
-        if (i == DICT_KEY_HOLD) { hold(); return true; }
-        if (i != DICT_KEY_HANDS_FREE && i != DICT_KEY_CANCEL) let_talk_go(true);
-        dict_post(DICT_EV_KEY_DOWN, (int32_t)i, 0);
-        return true;
-    }
-    // Pressed right after the keys to talk, it is another app's shortcut that starts with the same keys.
-    // Pressed later, the person is typing while they talk.
-    if (g_holding && (!talk.key || is_right_mod(talk.key)) && ms_now() - g_since <= SHORTCUT_MS) {
-        let_talk_go(true);
-        g_quiet = 0;
-    }
-    return false;
+    int which = chord_by_key(mods_of(g_held), mods_of(g_quiet), vk);
+    if (which < 0) { maybe_stolen(g_talk >= 0 && chord_is_mods(g_talk)); return false; }
+    g_swallow = code + 1;
+    if (chord_talks(which)) { talk(which); return true; }
+    if (which != DICT_KEY_HANDS_FREE && which != DICT_KEY_CANCEL) let_talk_go(true);
+    dict_post(DICT_EV_KEY_DOWN, which, 0);
+    return true;
 }
 
 static void give_back(void) {
@@ -227,8 +229,18 @@ static CGEventRef on_event(CGEventTapProxy proxy, CGEventType type, CGEventRef e
     }
     if (CGEventGetIntegerValueField(e, kCGEventSourceUserData) == OURS) return e;
     int64_t code = CGEventGetIntegerValueField(e, kCGKeyboardEventKeycode);
-    if (type == kCGEventFlagsChanged) { on_mods(CGEventGetFlags(e), code); return e; }
-    if (type != kCGEventKeyDown && type != kCGEventKeyUp) { if (g_quiet) hide_quiet(e); return e; }
+    if (type == kCGEventFlagsChanged) {
+        // Caps Lock only says that it was switched. The app tells why it can't be a shortcut here.
+        if (g_record && code == kVK_CapsLock) { g_record = false; g_rec_most = 0; dict_post(DICT_EV_CHORD, (int32_t)mods_of(g_held), DICT_VK_CAPS); }
+        on_mods(CGEventGetFlags(e), code);
+        return e;
+    }
+    if (type != kCGEventKeyDown && type != kCGEventKeyUp) {
+        g_tap = -1; // Control and a click are not a tap on Control, and not Control held to talk either
+        if (type != kCGEventLeftMouseUp && type != kCGEventRightMouseUp) maybe_stolen(g_talk >= 0 && chord_is_one_mod(g_talk));
+        if (g_quiet) hide_quiet(e);
+        return e;
+    }
     if (g_keep_from) {
         if (ms_now() - g_keep_from < KEEP_MS && g_late_n < LATE) { g_late[g_late_n++] = CGEventCreateCopy(e); return NULL; }
         give_back();

@@ -2,9 +2,6 @@
 #include "../../app/platform/native/win_aim.c"
 #include <stdio.h>
 
-struct dict_chord g_chords[DICT_KEYS];
-volatile uint32_t g_keys_on = 1;
-
 bool sys_start(void);
 void sys_stop(void);
 

@@ -17,8 +17,9 @@ pub struct BarInfo {
     /// The keys to talk, such as "Ctrl + Win", and whether they are pressed once or held.
     pub keys: str = ""
     pub press: bool = false
-    /// The short code of the language spoken, such as "EN".
+    /// The language spoken and its flag. Empty when the person has only one, because then there is nothing to tell apart.
     pub language: str = ""
+    pub flag: ui.ImageId = ui.ImageId.none()
     /// Words that will not change any more, and words that still may.
     pub settled: str = ""
     pub open: str = ""
@@ -76,11 +77,11 @@ fn BarInfo.clock(info: dictation.kit.BarInfo) -> str {
     "${info.seconds / 60u64}:${if s < 10u64 { "0" } else { "" }}$s"
 }
 
-/// A few letters on a darker chip.
-priv fn tag<Msg>(mut v: ui.View<Msg>, key: str, words: str, kind: dictation.kit.Type) {
-    let skin = v.style(ui.Style { radius: 6.0, bg: .Some(dictation.kit.bar_raised()), fade_enter: true, transition: .Curve(dictation.kit.SMALL) })
-    v.row(key, ui.Box { style: skin, w: .Hug, h: dictation.kit.pt(22.0), gap: 5.0, align: .Center, pad: ui.Insets.xy(7.0, 0.0) }) { mut v =>
-        dictation.kit.caption(mut v, "words", words, kind, dictation.kit.bar_muted())
+/// The language that is listened for.
+priv fn bar_language<Msg>(mut v: ui.View<Msg>, key: str, info: dictation.kit.BarInfo) {
+    v.row(key, ui.Box { w: .Hug, h: dictation.kit.pt(22.0), gap: 6.0, align: .Center }) { mut v =>
+        dictation.kit.flag(mut v, "flag", info.flag, 18.0)
+        dictation.kit.caption(mut v, "words", info.language, .Small, dictation.kit.bar_text())
     }
 }
 
@@ -164,7 +165,8 @@ fn BarState.speaking(s: dictation.kit.BarState) -> bool { s == .Held || s == .Ha
 priv fn bar_shape<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, lines: u64) -> (f32, f32) {
     let gap = dictation.kit.GAP
     if info.state.speaking() {
-        let wide = dictation.kit.LEVEL_W + gap + v.measure_text(info.clock(), dictation.kit.Type.Mono.font()) + gap + v.measure_text(info.language, dictation.kit.Type.MonoSmall.font()) + 14.0
+        let wide = dictation.kit.LEVEL_W + gap + v.measure_text(info.clock(), dictation.kit.Type.Mono.font())
+        if !info.language.is_empty() { wide = wide + gap + 24.0 + v.measure_text(dictation.kit.seen(info.language), dictation.kit.Type.Small.font()) }
         if !info.lock().is_empty() { wide = wide + gap + 31.0 + v.measure_text(dictation.kit.seen(info.lock()), dictation.kit.Type.Small.font()) }
         let buttons = 2.0 * (dictation.kit.ROUND + gap)
         if info.state == .Held { return (wide + 2.0 * dictation.kit.SIDE, 44.0) }
@@ -243,7 +245,7 @@ priv fn speaking<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, lines: V
             v.row("sound", ui.Box { w: .Hug, h: .Fill, gap: dictation.kit.GAP, align: .Center }) { mut v =>
                 dictation.kit.level(mut v, info)
                 dictation.kit.caption(mut v, "timer", info.clock(), .Mono, dictation.kit.bar_muted())
-                dictation.kit.tag(mut v, "language", info.language, .MonoSmall)
+                if !info.language.is_empty() { dictation.kit.bar_language(mut v, "language", info) }
                 if !info.lock().is_empty() { dictation.kit.mode_tag(mut v, "target", info, info.lock(), act(.Switch)) }
             }
         }

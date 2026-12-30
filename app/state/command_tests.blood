@@ -1,0 +1,109 @@
+namespace dictation.state
+
+/// The app with voice control on.
+fn with_control() -> dictation.state.State {
+    let s = dictation.state.ready()
+    s.controls = true
+    s.settings.control = true
+    s.control.book = control.words.book([])
+    s
+}
+
+fn State.asks_for(s: dictation.state.State) -> str { if s.control.list.is_empty() { "" } else { control.state.wish(s.control.list[s.control.list.len() - 1u64].goal) } }
+
+test "what is said with voice control's own keys is done, not typed" {
+    let s = dictation.state.with_control()
+    dictation.state.press(mut s, .Command)
+    assert s.phase == .Held && s.commanding
+    assert !s.jobs.contains(.Aim)
+    s.heard_ms = 900u64
+    dictation.state.let_go(mut s)
+    s.heard("Turn the volume up.")
+    assert s.phase == .Resting && !s.commanding
+    assert s.asks_for() == "Volume up"
+    assert s.history.said.is_empty()
+}
+
+test "a clear command doesn't wait for the keys" {
+    let s = dictation.state.with_control()
+    dictation.state.press(mut s, .Command)
+    s.unsettled = "scroll down"
+    let _ = s.pulse(1000i64, 5100u64)
+    s.follow_words()
+    assert s.control.list.is_empty()
+    let _ = s.pulse(1000i64, 5500u64)
+    s.follow_words()
+    assert s.asks_for() == "Scroll down"
+    // The same words at the end are the same command.
+    s.heard_ms = 900u64
+    dictation.state.let_go(mut s)
+    s.heard("Scroll down.")
+    assert s.control.list.len() == 1u64
+}
+
+test "without voice control its keys do nothing" {
+    let s = dictation.state.ready()
+    dictation.state.press(mut s, .Command)
+    assert s.phase == .Resting
+    s.controls = true
+    dictation.state.press(mut s, .Command)
+    assert s.phase == .Resting
+}
+
+test "the switch decides what the keys to talk and the bar are for" {
+    let s = dictation.state.with_control()
+    dictation.state.send(mut s, .SwitchTo { control: true })
+    assert dictation.state.asked(mut s, .SaveSettings)
+    dictation.state.press(mut s, .Hold)
+    assert s.commanding
+    s.stop()
+    dictation.state.send(mut s, .Bar { act: .Start })
+    assert s.commanding && s.phase == .HandsFree
+    s.stop()
+    dictation.state.send(mut s, .SwitchTo { control: false })
+    dictation.state.press(mut s, .Hold)
+    assert !s.commanding
+}
+
+test "switching while talking takes the words along" {
+    let s = dictation.state.with_control()
+    dictation.state.press(mut s, .Hold)
+    assert dictation.state.asked(mut s, .Aim)
+    dictation.state.send(mut s, .Bar { act: .Switch })
+    assert s.phase == .Held && s.commanding && s.settings.to_control
+    assert dictation.state.asked(mut s, .DropAim)
+    dictation.state.send(mut s, .Bar { act: .Switch })
+    assert !s.commanding && !s.settings.to_control
+    // The words go where the cursor is by then.
+    assert dictation.state.asked(mut s, .Aim)
+    s.heard_ms = 1500u64
+    dictation.state.let_go(mut s)
+    s.heard("On my way.")
+    assert dictation.state.asked(mut s, .Insert { text: "On my way." })
+    assert s.control.list.is_empty()
+}
+
+test "switching to voice control for the first time turns it on and shows its page" {
+    let s = dictation.state.ready()
+    s.controls = true
+    dictation.state.send(mut s, .SwitchTo { control: true })
+    assert s.settings.control && s.for_control()
+    assert s.page == .Control && s.open
+    // Turned off on its page, the keys are for dictation again.
+    dictation.state.send(mut s, .Control)
+    assert !s.for_control()
+}
+
+test "the download goes on where it was, and ends with a model" {
+    let s = dictation.state.with_control()
+    dictation.state.send(mut s, .GetMind)
+    assert dictation.state.asked(mut s, .FetchMind)
+    dictation.state.send(mut s, .StopMind)
+    assert dictation.state.asked(mut s, .StopFetchMind)
+    dictation.state.send(mut s, .GetMind)
+    s.control.got = .Some(.Failed)
+    assert s.follow_control() && s.mind == .Failed
+    dictation.state.send(mut s, .GetMind)
+    s.control.got = .Some(.All)
+    assert s.follow_control() && s.has_mind && s.mind == .Idle
+}

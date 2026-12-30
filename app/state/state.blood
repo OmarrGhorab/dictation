@@ -300,6 +300,9 @@ pub fn State.keys_of(s: dictation.state.State, what: dictation.platform.Key) -> 
 /// "Ctrl + Win", or nothing for a shortcut without keys.
 pub fn State.spoken(s: dictation.state.State, what: dictation.platform.Key) -> str { dictation.keys.spoken(s.chord(what), s.os) }
 
+/// What a shortcut's keys no longer do for the person. Nothing for the keys it came with, or when nobody would miss it.
+pub fn State.warning(s: dictation.state.State, what: dictation.platform.Key) -> str { dictation.keys.warning(what, s.chord(what), s.os) }
+
 /// What people call the machine this runs on.
 pub fn State.computer(s: dictation.state.State) -> str { if s.os == .Mac { "Mac" } else if s.os == .Windows { "PC" } else { "computer" } }
 
@@ -347,8 +350,6 @@ fn State.shows_words(s: dictation.state.State) -> bool { s.settings.live && !(s.
 
 /// Everything the bar needs to draw itself.
 pub fn State.bar_info(s: dictation.state.State, state: dictation.kit.BarState) -> dictation.kit.BarInfo {
-    let code = dictation.speech.LANGUAGES[s.language()].code
-    let short = (if code.len() > 3u64 { code[0u64..2u64] } else { code }).clone()
     dictation.kit.BarInfo {
         state
         levels: s.levels
@@ -359,7 +360,7 @@ pub fn State.bar_info(s: dictation.state.State, state: dictation.kit.BarState) -
         modes: s.can_command() && s.step == .Done
         note: dictation.words.beginning(match state { .Asking => s.control.question(), .Working => s.control.doing(), _ => s.news.clone() }, 72u64)
         target: if s.away { dictation.words.beginning(s.app, 18u64) } else { "" }
-        language: std.text.ascii_upper_str(short)
+        language: if s.settings.languages.len() > 1u64 { dictation.speech.LANGUAGES[s.language()].name.clone() } else { "" }
         settled: s.settled.clone()
         open: s.unsettled.clone()
         app: dictation.words.beginning(s.app, 30u64)

@@ -7,9 +7,11 @@ pub const BAR_W: f32 = 720.0
 pub const BAR_H: f32 = 230.0
 
 /// `open` is false in the bar's first moment and its last, while it fades.
-pub fn bar_window(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, state: dictation.kit.BarState, open: bool) {
+pub fn bar_window(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, state: dictation.kit.BarState, p: dictation.kit.Pictures, open: bool) {
+    let info = s.bar_info(state)
+    info.flag = p.flag(0u64)
     v.col("bar-window", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { bottom: 26.0 } }) { mut v =>
-        dictation.kit.bar(mut v, "bar", s.bar_info(state), open) { act => .Bar { act } }
+        dictation.kit.bar(mut v, "bar", info, open) { act => .Bar { act } }
     }
 }
 
