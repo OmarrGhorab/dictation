@@ -29,8 +29,8 @@ typedef int Socket;
 
 enum { START_S = 120, ROOM = 8192 /* tokens a line can hold */ };
 
-// Questions about the screen's list, and questions about a picture. Each has a thread and a place in the server of its own, so
-// that what one of them has read already isn't lost to the other.
+// Questions about the screen's list, short ones about words, and questions about a picture. Each has a thread and a place in the
+// server of its own (`id_slot` in the question, in this order), so that what one of them has read already isn't lost to another.
 typedef struct {
     Thread thread;
     bool running;
@@ -47,6 +47,7 @@ static bool g_made, g_quit, g_up, g_eyes;
 static char g_server[1024], g_model[1024], g_eye_file[1100], g_key[33];
 static uint16_t g_port;
 static Line g_text = { .talking = NO_SOCKET, .well = CTL_MIND_THOUGHT, .badly = CTL_MIND_FAILED };
+static Line g_words = { .talking = NO_SOCKET, .well = CTL_MIND_JUDGED, .badly = CTL_MIND_UNSURE };
 static Line g_picture = { .talking = NO_SOCKET, .well = CTL_MIND_POINTED, .badly = CTL_MIND_BLIND };
 
 #ifdef _WIN32
@@ -73,7 +74,7 @@ static bool begin_server(void) {
     MultiByteToWideChar(CP_UTF8, 0, g_key, -1, key, 33);
     SetEnvironmentVariableW(L"LLAMA_API_KEY", key);
     SetEnvironmentVariableW(L"LLAMA_MEDIA_MARKER", L"" CTL_PICTURE_MARK);
-    int n = swprintf_s(line, 5120, L"\"%s\" -m \"%s\" --host 127.0.0.1 --port %u -c %d -np %d -ngl 99 --no-webui", server, model, g_port, g_eyes ? 2 * ROOM : ROOM, g_eyes ? 2 : 1);
+    int n = swprintf_s(line, 5120, L"\"%s\" -m \"%s\" --host 127.0.0.1 --port %u -c %d -np %d -ngl 99 --no-webui", server, model, g_port, (g_eyes ? 3 : 2) * ROOM, g_eyes ? 3 : 2);
     if (g_eyes) swprintf_s(line + n, 5120 - (size_t)n, L" --mmproj \"%s\"", eyes);
     STARTUPINFOW s = { .cb = sizeof s };
     PROCESS_INFORMATION p = { 0 };
@@ -103,8 +104,8 @@ static void end_server(void) {
 static bool begin_server(void) {
     char port[8], room[8];
     snprintf(port, sizeof port, "%u", g_port);
-    snprintf(room, sizeof room, "%d", g_eyes ? 2 * ROOM : ROOM);
-    char *args[] = { g_server, "-m", g_model, "--host", "127.0.0.1", "--port", port, "-c", room, "-np", g_eyes ? "2" : "1", "-ngl", "99", "--no-webui", g_eyes ? "--mmproj" : NULL, g_eye_file, NULL };
+    snprintf(room, sizeof room, "%d", (g_eyes ? 3 : 2) * ROOM);
+    char *args[] = { g_server, "-m", g_model, "--host", "127.0.0.1", "--port", port, "-c", room, "-np", g_eyes ? "3" : "2", "-ngl", "99", "--no-webui", g_eyes ? "--mmproj" : NULL, g_eye_file, NULL };
     posix_spawn_file_actions_t quiet;
     posix_spawn_file_actions_init(&quiet);
     posix_spawn_file_actions_addopen(&quiet, 1, "/dev/null", O_WRONLY, 0);
@@ -258,6 +259,15 @@ THREAD_FN(look) {
     return 0;
 }
 
+THREAD_FN(judge) {
+    (void)arg;
+    answer_all(&g_words);
+    return 0;
+}
+
+// Ends the talk of a line with the server, which makes its thread look up. Holds the lock.
+static void hang_up(Line *l) { if (l->talking != NO_SOCKET) shutdown(l->talking, SD_BOTH); }
+
 THREAD_FN(think) {
     (void)arg;
     bool up = begin_server();
@@ -271,17 +281,20 @@ THREAD_FN(think) {
         up = alive() && now() - from < START_S;
     }
     g_up = up;
+    g_words.running = up && THREAD_START(g_words.thread, judge);
     g_picture.running = up && g_eyes && THREAD_START(g_picture.thread, look);
     ctl_tell(CTL_EV_MIND, !up ? CTL_MIND_MISSING : g_picture.running ? CTL_MIND_READY_TO_SEE : CTL_MIND_READY);
     if (up) answer_all(&g_text);
     lock(&g_lock);
     bool lost = up && !g_quit;
     g_up = false;
-    if (g_picture.talking != NO_SOCKET) shutdown(g_picture.talking, SD_BOTH);
+    hang_up(&g_words);
+    hang_up(&g_picture);
     cond_signal(&g_wake);
     unlock(&g_lock);
+    if (g_words.running) THREAD_JOIN(g_words.thread);
     if (g_picture.running) THREAD_JOIN(g_picture.thread);
-    g_picture.running = false;
+    g_words.running = g_picture.running = false;
     if (lost) ctl_tell(CTL_EV_MIND, CTL_MIND_MISSING);
     end_server();
     return 0;
@@ -343,6 +356,8 @@ static uint64_t answer_of(Line *l, uint8_t *out, size_t cap) {
 }
 
 void ctl_think(const uint8_t *body, size_t size) { ask(&g_text, body, size); }
+void ctl_judge(const uint8_t *body, size_t size) { ask(&g_words, body, size); }
+uint64_t ctl_judged(uint8_t *out, size_t cap) { return answer_of(&g_words, out, cap); }
 void ctl_point(const uint8_t *body, size_t size) { ask(&g_picture, body, size); }
 uint64_t ctl_thought(uint8_t *out, size_t cap) { return answer_of(&g_text, out, cap); }
 uint64_t ctl_pointed(uint8_t *out, size_t cap) { return answer_of(&g_picture, out, cap); }
@@ -351,8 +366,9 @@ void ctl_mind_quit(void) {
     if (!g_text.running) return;
     lock(&g_lock);
     g_quit = true;
-    if (g_text.talking != NO_SOCKET) shutdown(g_text.talking, SD_BOTH);
-    if (g_picture.talking != NO_SOCKET) shutdown(g_picture.talking, SD_BOTH);
+    hang_up(&g_text);
+    hang_up(&g_words);
+    hang_up(&g_picture);
     cond_signal(&g_wake);
     unlock(&g_lock);
     THREAD_JOIN(g_text.thread);

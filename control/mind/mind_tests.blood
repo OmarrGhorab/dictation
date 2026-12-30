@@ -89,7 +89,7 @@ test "what the server gives back" {
     assert t is .Some(_)
     if t is .Some(x) { assert x.steps == [.Press { n: 3i32 }, .Done] }
     assert control.mind.answer("not json", control.mind.Sight {}) is .None
-    assert control.mind.question(control.mind.sight(control.mind.SCREEN), "say \"hi\"", ["open “Discord”"], false, false).contains("Done so far")
+    assert control.mind.question(control.mind.sight(control.mind.SCREEN), "say \"hi\"", ["open “Discord”"], false).contains("Done so far")
 }
 
 test "an answer stops where it can't know what comes" {
@@ -108,14 +108,14 @@ test "a place in a picture" {
     assert control.mind.only_watched("{\"content\":\"\"}")
     // It is only told about pointing when it has eyes and the window is a picture.
     let s = control.mind.sight(control.mind.SCREEN)
-    assert !control.mind.question(s, "x", [], true, false).contains("point ")
-    assert !control.mind.question(s, "x", [], false, false).contains("point ")
+    assert !control.mind.question(s, "x", [], true).contains("point ")
+    assert !control.mind.question(s, "x", [], false).contains("point ")
     // A page that is a picture says nothing about what is in it, and the model has to know that.
     let drawing = control.mind.sight("Drawing\t0\t1\nDrawing\nbutton\tBack\t\t")
-    assert control.mind.question(drawing, "x", [], true, false).contains("The page shows a picture")
-    assert !control.mind.question(drawing, "x", [], false, false).contains("The page shows a picture")
-    assert !control.mind.question(s, "x", [], true, false).contains("The page shows a picture")
-    assert control.mind.question(drawing, "x", [], true, false).contains("point \\\"the red car")
+    assert control.mind.question(drawing, "x", [], true).contains("The page shows a picture")
+    assert !control.mind.question(drawing, "x", [], false).contains("The page shows a picture")
+    assert !control.mind.question(s, "x", [], true).contains("The page shows a picture")
+    assert control.mind.question(drawing, "x", [], true).contains("point \\\"the red car")
     let same = control.mind.Thought { goal: "Turn on subtitles", steps: [.Point { what: "the red car on the left" }, .Done] }
     assert control.mind.mend(same, drawing).steps == [.Look]
     // A picture of the screen as it is now says nothing about what comes after a press.
@@ -170,4 +170,21 @@ test "searching the site in front uses the search it has" {
     assert t.steps == [.Fill { n: 2i32, text: "Steam" }, .Keys { keys: "enter" }, .Done]
     assert control.mind.mend(control.mind.read("search \"youtube\" \"Steam\"\ndone", s), s).steps == [.Search { site: "youtube", words: "Steam" }, .Done]
     assert control.mind.results("bbc.com", "red panda") == "https://www.google.com/search?q=red+panda+site:bbc.com"
+}
+
+/// Whether the first step on an Arabic page is a question.
+fn asks_first(line: str) -> bool {
+    let s = control.mind.sight("رسائل\nرسائل\nedit\tاكتب رسالة\t\tcursor here\nbutton\tإرسال\t\t\nbutton\tحذف المحادثة\t\t\nedit\tبحث\t\t\nbutton\tالتالي\t\t")
+    control.mind.guard(control.mind.read("goal \"x\"\n$line\ndone", s), s).steps[0] is .Ask { .. }
+}
+
+test "buttons and fields in Arabic need a yes too" {
+    for line in ["click \"إرسال\" 2", "click \"حذف المحادثة\" 3", "key enter"] { assert control.mind.asks_first(line) }
+    for line in ["click \"التالي\" 5", "fill \"بحث\" 4 \"قطط\"\nkey enter"] { assert !control.mind.asks_first(line) }
+}
+
+test "the question whom words are for is short and has its own place" {
+    let q = control.mind.meant("say \"hi\" to Sara")
+    assert q.contains("\"id_slot\":1") && q.contains("say 'hi' to Sara") && q.contains("n_predict\":4")
+    assert control.mind.is_meant("{\"content\":\"computer\"}") && !control.mind.is_meant("{\"content\":\"people\"}") && !control.mind.is_meant("?")
 }

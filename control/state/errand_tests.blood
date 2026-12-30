@@ -190,28 +190,46 @@ test "the same again on the same screen is no use" {
     assert s.note() == "I got stuck there"
 }
 
+/// Something is said without a key, and the model says whom it was for.
+fn State.overhears(mut s: control.state.State, words: str, meant: bool) {
+    s.overhear()
+    s.listen(words, .Last)
+    assert (s.ask_who.take() ?? "").contains(words)
+    s.judge_said(control.state.says(if meant { "computer" } else { "people" }))
+}
+
 test "without a key, talk that isn't for the computer leaves no trace" {
     let s = control.state.thinking()
+    s.overhears("so I told her we would come on Sunday", false)
+    assert !s.take_up() && !s.busy() && s.list.is_empty() && s.news() is .None
+    // Nobody could say whom it was for.
     s.overhear()
-    s.listen("so I told her we would come on Sunday", .Steady)
-    assert s.peek
-    s.listen("so I told her we would come on Sunday", .Last)
-    let _ = s.does()
-    s.finish(.Done)
-    s.see(control.state.CHAT)
-    assert (s.ask_mind.take() ?? "").contains("answer only with: ignore")
-    s.think(control.state.says("ignore"))
-    assert !s.busy() && s.list.is_empty() && s.news() is .None
+    s.listen("open the red one over there", .Last)
+    assert s.ask_who.take() is .Some(_)
+    s.judge_said(.None)
+    assert !s.take_up() && s.list.is_empty()
     // One word that is no command, and nothing at all.
     for words in ["hm", ""] {
         s.overhear()
         s.listen(words, .Last)
-        assert !s.busy() && s.list.is_empty()
+        assert !s.busy() && s.list.is_empty() && s.ask_who is .None
     }
     // A command is one, with or without a key.
     s.overhear()
     s.listen("scroll down", .Last)
     assert s.busy()
+}
+
+test "without a key, a request is thought about once it is known to be one" {
+    let s = control.state.thinking()
+    s.overhear()
+    // It asks while the person still talks, and only once for the same words.
+    s.listen("who wrote the first memes there", .Steady)
+    assert s.peek && s.ask_who.take() is .Some(_)
+    s.listen("Who wrote the first memes there?", .Last)
+    assert s.ask_who is .None && !s.take_up() && s.list.is_empty()
+    s.judge_said(control.state.says("computer"))
+    assert s.take_up() && s.looks(control.state.CHAT)
 }
 
 test "without a key, only a yes or a no answers a question" {
@@ -233,8 +251,7 @@ test "what is asked without a key meanwhile comes next" {
     let s = control.state.thinking()
     s.ask("open the second video")
     assert s.looks(control.state.CHAT)
-    s.overhear()
-    s.listen("and who wrote the first memes there", .Last)
+    s.overhears("and who wrote the first memes there", true)
     assert s.list.len() == 1u64 && !s.take_up()
     s.think(control.state.says("goal \"Play it\"\nnote \"x\"\ndone"))
     let _ = s.does()

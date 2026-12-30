@@ -140,3 +140,25 @@ test "a search that says where is for the model" {
     for heard in ["look for tree houses on this site", "find red pandas on wikipedia", "search for shoes here"] { assert !b.read(heard, true).sure(heard) }
     for heard in ["search for red pandas", "search for cats on google", "find piano music on youtube"] { assert b.read(heard, true).sure(heard) }
 }
+
+test "Arabic requests that need no thought are known too" {
+    let b = control.words.book([])
+    for (say, same) in [
+        ("افتح يوتيوب.", "open youtube"), ("أفتح اليوتيوب", "open youtube"), ("ممكن تفتح", ""), ("لو سمحت افتح المفكرة", "open notepad"), ("انزل تحت", "scroll down"), ("ارجع للصفحة السابقة.", "go back"),
+        ("علّي الصوت شوية", "volume up"), ("أغلق التبويب.", "close the tab"), ("أوقف الفيديو", "pause the video"), ("افتح الإعدادات", "open settings"), ("افتح يوتيوب وابحث عن أغاني", ""), ("عايز أسمع قرآن", ""),
+    ] {
+        let read = b.read(say, true)
+        if same.is_empty() { assert !read.sure(say) } else { assert read.sure(say) && read.steps == b.read(same, true).steps }
+    }
+}
+
+test "what is searched for in Arabic stays as it was said" {
+    let r = control.words.book([]).read("أبحث في يوتيوب عن أغاني أم كلثوم القديمة.", true)
+    assert r.steps.len() == 1u64 && r.steps[0].goal == .Search { site: .YouTube, words: "أغاني أم كلثوم القديمة", tab: false }
+}
+
+test "yes and no in Arabic" {
+    assert control.words.arabic_yes("نعم.") == .Some(true) && control.words.arabic_yes("أيوه") == .Some(true)
+    assert control.words.arabic_yes("لأ") == .Some(false) && control.words.arabic_yes("بلاش.") == .Some(false)
+    assert control.words.arabic_yes("لا أعرف") is .None && control.words.arabic_yes("maybe") is .None
+}

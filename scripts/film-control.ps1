@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory)][string]$Mind,
     [Parameter(Mandatory)][string]$Speech,
     [Parameter(Mandatory)][string]$Out,
-    [ValidateSet("pictures", "commands", "requests", "sites")][string[]]$Films = @("commands", "requests", "sites")
+    [ValidateSet("pictures", "always", "commands", "requests", "sites")][string[]]$Films = @("commands", "requests", "sites")
 )
 $ErrorActionPreference = "Stop"
 $Program = (Resolve-Path $Program).Path
@@ -27,6 +27,8 @@ public static class Win {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out Room r);
   [DllImport("user32.dll")] static extern void mouse_event(uint how, int x, int y, uint n, UIntPtr extra);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr up, IntPtr after, string kind, string title);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr w, int what, IntPtr n, StringBuilder s);
   public struct Room { public int Left, Top, Right, Bottom; }
   public static Room Of(IntPtr w) { Room r; GetWindowRect(w, out r); return r; }
   // Presses and lets go slowly enough for a program that asks for the buttons now and then.
@@ -36,6 +38,10 @@ public static class Win {
     System.Threading.Thread.Sleep(900);
   }
   public static string Front() { var s = new StringBuilder(512); GetWindowText(GetForegroundWindow(), s, 512); return s.ToString(); }
+  public static string Notepad() {
+    var up = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Notepad", null); var s = new StringBuilder(65536);
+    SendMessage(FindWindowEx(up, IntPtr.Zero, "Edit", null), 0x000D, (IntPtr)s.Capacity, s); return s.ToString();
+  }
   public static void Key(bool down) { keybd_event(0xA3, 0x1D, down ? 1u : 3u, UIntPtr.Zero); } // the right Ctrl
 }
 "@
@@ -125,21 +131,26 @@ function Say($words, $atMost = 6) {
 
 # ---- Pictures of the app ----
 
+function Picture($name, $of) {
+    $r = if ($of) { [Win]::Of($of) } else { $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds; @{ Left = 0; Top = 0; Right = $s.Width; Bottom = $s.Height } }
+    $b = New-Object Drawing.Bitmap ($r.Right - $r.Left), ($r.Bottom - $r.Top)
+    [Drawing.Graphics]::FromImage($b).CopyFromScreen($r.Left, $r.Top, 0, 0, $b.Size)
+    $b.Save("$Out\$name.png")
+    $b.Dispose()
+}
+function Forward { [Win]::ShowWindow($main, 9) | Out-Null; [Win]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1 }
+function TheApp {
+    $w = [Win]::FindWindow([NullString]::Value, "Dictation") # PowerShell passes $null on as an empty name
+    if ($w -eq 0) { throw "The app has no window" }
+    $w
+}
+
 if ($Films -contains "pictures") {
-    function Picture($name, $of) {
-        $r = if ($of) { [Win]::Of($of) } else { $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds; @{ Left = 0; Top = 0; Right = $s.Width; Bottom = $s.Height } }
-        $b = New-Object Drawing.Bitmap ($r.Right - $r.Left), ($r.Bottom - $r.Top)
-        [Drawing.Graphics]::FromImage($b).CopyFromScreen($r.Left, $r.Top, 0, 0, $b.Size)
-        $b.Save("$Out\$name.png")
-        $b.Dispose()
-    }
-    function Forward { [Win]::ShowWindow($main, 9) | Out-Null; [Win]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1 }
     $script:clock = [Diagnostics.Stopwatch]::StartNew()
     $script:log = "$Out\pictures.tsv"; $script:part = 0; $script:film = "pictures"
     Set-Content $log $null
     Idle 4 150
-    $main = [Win]::FindWindow([NullString]::Value, "Dictation") # PowerShell passes $null on as an empty name
-    if ($main -eq 0) { throw "The app has no window" }
+    $main = TheApp
     $r = [Win]::Of($main)
     Write-Host "The window is $($r.Right - $r.Left) by $($r.Bottom - $r.Top)"
     Picture "1-start" $main
@@ -169,8 +180,38 @@ if ($Films -contains "pictures") {
     Picture "7-large" $main
 }
 
+# Listening without a key: talk that isn't for the computer, a command, more talk, and a request for the language model.
+if ($Films -contains "always") {
+    $script:clock = [Diagnostics.Stopwatch]::StartNew()
+    $script:log = "$Out\always.tsv"
+    Set-Content $log $null
+    Idle 4 150
+    $main = TheApp
+    $r = [Win]::Of($main)
+    Speak ("<break time='4s'/>So I told her we would come on Sunday.<break time='6s'/>Open Notepad.<break time='8s'/>What are you doing tonight?<break time='6s'/>" +
+        "Add a line that says good morning to everybody.") "$env:TEMP\said.wav" | Out-Null
+    Copy-Item "$env:TEMP\said.wav" "$Out\always.wav"
+    [Win]::Click($r.Left + 98, $r.Top + 123, $false)
+    [Win]::Click($r.Right - 147, $r.Top + 364, $false) # "Always on"
+    [Win]::SetCursorPos(1700, 300) | Out-Null
+    Note "always on"
+    Picture "1-always-on" $main
+    while ($clock.Elapsed.TotalSeconds -lt 240 -and [Win]::Front() -notmatch "Notepad") { Start-Sleep -Milliseconds 50 }
+    Note "in front" ([Win]::Front())
+    Picture "2-after-the-command"
+    Start-Sleep 18
+    Idle 6 240
+    Note "nothing left to do" ([Win]::Front())
+    Picture "3-after-the-request"
+    $text = [Win]::Notepad()
+    Note "Notepad says" $text
+    Forward
+    Picture "4-what-it-did" $main
+    if ($text -notmatch "good morning" -or $text -match "tonight|Sunday") { throw "It didn't do what was asked, or did what wasn't" }
+}
+
 [Win]::SetCursorPos(1700, 300) | Out-Null
-if ($Films.Count -gt 1 -or $Films[0] -ne "pictures") { Idle 4 120 }
+if ($Films.Count -gt 1 -or $Films[0] -notin "pictures", "always") { Idle 4 120 }
 (New-Object -ComObject Shell.Application).MinimizeAll()
 Start-Sleep 1
 

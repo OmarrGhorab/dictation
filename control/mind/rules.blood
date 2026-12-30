@@ -115,9 +115,12 @@ const RULES: [str; 108] = [
 /// Comes after `fill` when the model can also look at a picture of the window.
 // Offered only where the window in front is a picture: where there is a list, a model this small points when it should press.
 const POINTS: str = "One more action, because the window in front shows a picture:\npoint \"the red car on the left\" - press something in the picture. Say in words what it is and where"
-/// Comes before what was heard without a key.
-const OPEN: str = "The microphone is always on, so this may be said to somebody else in the room, or come from a film. If it doesn't tell this computer to do something, answer only with: ignore\n"
-const IGNORE_SHAPE: str = "root ::= \"ignore\" | "
+const WHO: [str; 3] = [
+    "A computer is controlled by voice. Its microphone is always on, so it also hears people talk with each other, phone calls and films. Say who each sentence is for.",
+    "computer: it asks to open, play, find, show, write, send, answer, change or press something on a computer, or asks about the screen. \"I'd like some jazz\", \"who made this page\", \"show me her photos\", \"can you make it darker\", \"tell Sara I'm late\", \"افتح الصور\"",
+    "people: anything else, also when it asks a person for something that a computer can't do. \"dinner is ready dad\", \"how was your day\", \"pass me the salt\", \"she said she was leaving\", \"انت فين دلوقتي\"",
+]
+const WHO_SHAPE: str = "root ::= \"computer\" | \"people\""
 
 const POINTS_SHAPE: str = "step ::= \"point \" str | "
 

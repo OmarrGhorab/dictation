@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         # Also there: commands, requests, sites. They take up to a quarter of an hour each.
-        film: [pictures]
+        film: [pictures, always]
     env:
       BLOOD_CPU: x86-64
     steps:
@@ -43,6 +43,10 @@ jobs:
           packaging/windows/runtime.ps1 -Program dist\tool\trycontrol.exe -To dist\tool
           dist\tool\trycontrol.exe --get "$env:GITHUB_WORKSPACE\dist\mind"
           if ($LASTEXITCODE) { throw "The language model didn't arrive" }
+      - name: Look up a number that only the Windows SDK knows
+        if: matrix.film == 'always'
+        shell: pwsh
+        run: Select-String -Path "C:\Program Files (x86)\Windows Kits\10\Include\*\um\audioclient.h" -Pattern "MIDL_INTERFACE" -Context 0,1 | Out-String -Width 200 | Write-Host
       - name: Film
         shell: pwsh
         run: scripts/film-control.ps1 -Program dist\dictation.exe -Mind dist\mind -Speech dist\speech\en.tzf -Out dist\film -Films ${{ matrix.film }}

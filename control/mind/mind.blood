@@ -150,20 +150,24 @@ pub fn warm(s: control.mind.Sight, eyes: bool) -> str {
     std.json.encode(control.mind.Question { prompt: control.mind.before(s, eyes), n_predict: 0u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: "" })
 }
 
-/// The question for a request. `done` is what was done for it so far. `open`: nobody pressed a key to say it.
-pub fn question(s: control.mind.Sight, words: str, done: [str], eyes: bool, open: bool) -> str {
+/// The question for a request. `done` is what was done for it so far.
+pub fn question(s: control.mind.Sight, words: str, done: [str], eyes: bool) -> str {
     let so_far = if done.is_empty() { "" } else { "Done so far for this:\n${control.mind.lines(done)}\n" }
     let shape = control.mind.lines(control.mind.SHAPE)
     if s.points(eyes) { shape = shape.replace("step ::= ", control.mind.POINTS_SHAPE) }
-    // What was begun is for this computer.
-    let doubt = open && done.is_empty()
-    if doubt { shape = shape.replace("root ::= ", control.mind.IGNORE_SHAPE) }
-    let prompt = "${control.mind.before(s, eyes)}\n$so_far${if doubt { control.mind.OPEN } else { "" }}The person said: $words<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    let prompt = "${control.mind.before(s, eyes)}\n${so_far}The person said: $words<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
     std.json.encode(control.mind.Question { prompt, n_predict: 400u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: shape })
 }
 
-/// Whether the model says that the words weren't meant for this computer.
-pub fn ignored(body: str) -> bool { match try std.json.decode<control.mind.Reply>(body) { .Ok(r) => r.content.trim() == "ignore", .Err(_) => false } }
+/// Asks whether words that were heard without a key are for the computer. It has a place in the server of its own, so that what
+/// was read of the screen stays read.
+pub fn meant(words: str) -> str {
+    let prompt = "<|im_start|>system\n${control.mind.lines(control.mind.WHO)}<|im_end|>\n<|im_start|>user\nSentence: \"${words.replace("\"", "'")}\"\nIs it for the computer or for people? Answer with one word.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    std.json.encode(control.mind.Question { prompt, n_predict: 4u64, temperature: 0.0, cache_prompt: true, id_slot: 1u64, grammar: control.mind.WHO_SHAPE.clone() })
+}
+
+/// The answer to that. In doubt nothing is done.
+pub fn is_meant(body: str) -> bool { match try std.json.decode<control.mind.Reply>(body) { .Ok(r) => r.content.trim() == "computer", .Err(_) => false } }
 
 // ---- Pictures ----
 
@@ -180,7 +184,7 @@ const POINT_SHAPE: str = "root ::= \"{\\\"point_2d\\\": [\" [0-9]+ \", \" [0-9]+
 
 fn pointing(more: str, n_predict: u64, grammar: str) -> str {
     let prompt = control.mind.Seen { multimodal_data: [control.mind.PICTURE.clone()], prompt_string: "<|im_start|>user\n${control.mind.PICTURE_MARK}This is a computer screen.$more" }
-    std.json.encode(control.mind.Pointing { prompt, n_predict, temperature: 0.0, cache_prompt: true, id_slot: 1u64, grammar: grammar.clone() })
+    std.json.encode(control.mind.Pointing { prompt, n_predict, temperature: 0.0, cache_prompt: true, id_slot: 2u64, grammar: grammar.clone() })
 }
 
 /// Only takes the picture in.
@@ -310,25 +314,25 @@ pub fn read(text: str, s: control.mind.Sight) -> control.mind.Thought {
 // ---- What needs a yes ----
 
 /// On a button these send, pay, remove or lose something.
-const RISKY: [str; 34] = [
+const RISKY: [str; 54] = [
     "send", "submit", "post", "publish", "tweet", "buy", "pay", "purchase", "order", "checkout", "donate", "transfer", "delete", "remove", "erase", "discard", "empty", "uninstall",
-    "format", "reset", "unsubscribe", "block", "report", "restart", "sign out", "log out", "shut down", "dont save", "don t save", "unsaved", "place bid", "confirm purchase", "sell", "bestellen",
+    "format", "reset", "unsubscribe", "block", "report", "restart", "sign out", "log out", "shut down", "dont save", "don t save", "unsaved", "place bid", "confirm purchase", "sell", "bestellen", "ارسال", "ارسل", "حذف", "احذف", "شراء", "اشتر", "اشتري", "ادفع", "دفع", "اطلب", "تاكيد الطلب", "اتمام الشراء", "نشر", "مسح", "ازاله", "تسجيل الخروج", "حظر", "ابلاغ", "الغاء الاشتراك", "تحويل",
 ]
 
 /// When one of these is what the person wants, Enter and the buttons below may be what does it, whatever they are called.
 const GRAVE: [str; 12] = ["buy", "purchase", "pay", "order", "checkout", "donate", "transfer", "send", "delete", "erase", "uninstall", "publish"]
-const AGREES: [str; 9] = ["ok", "okay", "yes", "confirm", "continue", "proceed", "accept", "agree", "place"]
+const AGREES: [str; 14] = ["ok", "okay", "yes", "confirm", "continue", "proceed", "accept", "agree", "place", "نعم", "موافق", "تاكيد", "متابعه", "استمرار"]
 
 /// In a field with one of these in its name, Enter sends what was written.
-const TALKS: [str; 6] = ["message", "comment", "reply", "chat", "tweet", "post"]
+const TALKS: [str; 10] = ["message", "comment", "reply", "chat", "tweet", "post", "رساله", "تعليق", "رد", "دردشه"]
 
 /// In a field with one of these in its name it doesn't. In any other it may, so that is asked about too.
-const QUIET: [str; 22] = [
-    "search", "find", "address", "url", "filter", "file", "folder", "name", "editor", "document", "location", "go to", "jump to", "look up", "query", "command", "page", "zoom", "from", "to", "where", "text area",
+const QUIET: [str; 25] = [
+    "search", "find", "address", "url", "filter", "file", "folder", "name", "editor", "document", "location", "go to", "jump to", "look up", "query", "command", "page", "zoom", "from", "to", "where", "text area", "بحث", "ابحث", "العنوان",
 ]
 
 fn says(name: str, words: [str]) -> bool {
-    let s = " ${control.words.plain(name)} "
+    let s = " ${control.words.letters(name)} "
     for w in words { if s.contains(" $w ") { return true } }
     false
 }
@@ -462,7 +466,7 @@ pub fn yes(text: str) -> Option<bool> {
     let s = control.words.plain(text)
     for y in control.mind.YES { if y == s { return .Some(true) } }
     for n in control.mind.NO { if n == s { return .Some(false) } }
-    .None
+    control.words.arabic_yes(text)
 }
 
 /// Whether somebody says that the last request went to the wrong place: "no, the other one".

@@ -32,8 +32,6 @@ pub struct Errand {
     // How often in a row it wanted the same.
     same: u64 = 0u64
     stuck: bool = false
-    /// It was heard without a key, so it may not have been meant for the computer.
-    open: bool = false
     /// The person said yes, which is good for one step.
     allowed: bool = false
     /// What it wants pointed out in the picture.
@@ -55,7 +53,7 @@ fn State.wish(mut s: control.state.State, words: str, done: Vec<str>) {
     let soon = if s.ended_at is .Some(at) { s.ms - at < control.state.READ_ON_MS } else { false }
     s.learn = .Some(if soon && control.mind.wrong(words) { .Wrong } else { .Begin })
     s.add(.Wish { words: words.clone() }, .Waiting, "Thinking")
-    let e = control.state.Errand { number: s.last_number, words: words.clone(), done: done.clone(), began: s.ms, open: s.open }
+    let e = control.state.Errand { number: s.last_number, words: words.clone(), done: done.clone(), began: s.ms }
     if done.is_empty() { if control.mind.direct(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting } }
     let fresh = done.is_empty() && e.phase == .Looking
     s.errand = .Some(e)
@@ -68,7 +66,7 @@ fn State.think_ahead(mut s: control.state.State, text: str) {
     let known = s.untouched && !s.look_at && s.now is .None && s.read == s.saw && !s.saw.is_empty()
     if !known || s.mind != .Ready || s.errand is .Some(_) || !s.early.is_empty() || control.words.plain(text).split(" ").len() < 3u64 { return }
     if control.words.plain(text) == control.words.plain(s.guess) || s.book.read(text, true).sure(text) || control.mind.direct(text) is .Some(_) { return }
-    s.put(control.mind.question(s.sight, text, [], s.eyes != .None, s.open))
+    s.put(control.mind.question(s.sight, text, [], s.eyes != .None))
     s.reading = false
     s.guess = text.clone()
     s.guessed = .None
@@ -96,14 +94,6 @@ fn State.end(mut s: control.state.State, number: u32, well: bool, note: str) {
     s.now = .None
     s.used_at = .Some(s.ms)
     s.ended_at = .Some(s.ms)
-}
-
-/// Drops an errand that was none, as if nothing had been said.
-fn State.forget(mut s: control.state.State, number: u32) {
-    s.errand = .None
-    s.now = .None
-    s.learn = .None
-    s.list.retain { e => e.number != number }
 }
 
 /// Whether it waits for a yes or a no.
@@ -135,7 +125,7 @@ pub fn State.see(mut s: control.state.State, text: str) {
     s.look_at = false
     if s.errand.take() is .Some(e) {
         e.phase = .Thinking
-        s.put(control.mind.question(s.sight, e.words, e.done, s.eyes != .None, e.open))
+        s.put(control.mind.question(s.sight, e.words, e.done, s.eyes != .None))
         s.errand = .Some(move e)
     }
     s.look_closer()
@@ -163,7 +153,6 @@ pub fn State.think(mut s: control.state.State, body: Option<str>) {
     if s.errand.take() is .Some(e) {
         let number = e.number
         if e.phase != .Thinking { s.errand = .Some(move e); return }
-        if e.open { if body is .Some(b) { if control.mind.ignored(b) { s.errand = .Some(move e); s.forget(number); return } } }
         let thought: Option<control.mind.Thought> = if body is .Some(b) { control.mind.answer(b, s.sight) } else { .None }
         if thought is .Some(raw) {
             let t = control.mind.mend(move raw, s.sight)
@@ -203,7 +192,7 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
             if e.looks == 0u64 && s.seen_at != 0u64 && s.ms - s.seen_at < control.state.FRESH_MS && !s.look_at && s.untouched {
                 e.looks = 1u64
                 e.phase = .Thinking
-                s.put(control.mind.question(s.sight, e.words, e.done, s.eyes != .None, e.open))
+                s.put(control.mind.question(s.sight, e.words, e.done, s.eyes != .None))
                 s.errand = .Some(move e)
                 return .None
             }

@@ -461,7 +461,7 @@ fn Reading.wants_more(r: control.words.Reading) -> bool {
 /// certain and complete count, because the end of a sentence can change its start.
 pub fn Book.read(b: control.words.Book, text: str, done: bool) -> control.words.Reading {
     let out = control.words.Reading {}
-    let all = b.commands_in(text)
+    let all = b.commands_in(control.words.english(text))
     for i in 0..all.len() {
         let piece = all[i]
         let last = i + 1u64 == all.len()

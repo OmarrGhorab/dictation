@@ -52,6 +52,10 @@ pub struct State {
     open: bool = false
     /// What they asked for without a key while something else was being done. It comes next.
     waits: str = ""
+    /// The words the model was asked about: whether they are for the computer. And what it said.
+    judged: str = ""
+    meant: Option<bool> = .None
+    pub ask_who: Option<str> = .None
     /// The last command whose outcome was told.
     told: u32 = 0u32
     /// What was carried out while the key was still held.
@@ -233,13 +237,15 @@ pub fn State.listen(mut s: control.state.State, text: str, how: control.platform
     let last = how == .Last
     if s.asking() { if !last { return }; if s.answered(text) { s.drop(); return } }
     let read = s.book.read(text, last)
-    if !last && s.open && s.sight_old() && s.worth(text) && s.errand is .None { s.peek = true }
+    if !last && s.open && s.worth(text) && !s.book.read(text, true).sure(text) {
+        s.judge(text)
+        if s.sight_old() && s.errand is .None { s.peek = true }
+    }
     if !last { s.think_ahead(text) }
     if last && s.open && !read.sure(text) {
         if !s.worth(text) || !s.early.is_empty() { s.drop(); return }
-        s.used_at = .Some(s.ms)
-        // What is being done goes on. Only "no, not that" is about it.
-        if s.busy() && !control.mind.wrong(text) { s.waits = text.clone(); s.drop(); return }
+        // It waits for the model to say whom it was meant for, and for what is being done. Only "no, not that" is about that.
+        if !control.mind.wrong(text) || !s.busy() { s.judge(text); s.waits = text.clone(); s.drop(); return }
     }
     let done = 0u64
     let from = 0u64
@@ -293,12 +299,29 @@ fn State.search_waits(s: control.state.State) -> bool {
 /// Whether the last look at the screen is too old to answer from.
 fn State.sight_old(s: control.state.State) -> bool { s.look_at || !s.untouched || s.seen_at == 0u64 || s.ms - s.seen_at >= control.state.FRESH_MS / 2u64 }
 
-/// Takes up what was asked for meanwhile. True when there was something.
+/// Asks the model whether this is meant for the computer.
+fn State.judge(mut s: control.state.State, text: str) {
+    let words = control.words.plain(text)
+    if words == s.judged { return }
+    s.judged = words
+    // Without the model only what is certain gets here.
+    s.meant = if s.mind == .Ready { .None } else { .Some(true) }
+    if s.mind == .Ready { s.ask_who = .Some(control.mind.meant(text)) }
+}
+
+/// The model said whom the words were meant for, or it couldn't.
+pub fn State.judge_said(mut s: control.state.State, body: Option<str>) {
+    s.meant = .Some(if body is .Some(b) { control.mind.is_meant(b) } else { false })
+}
+
+/// Takes up what was heard without a key, once it is known to be for the computer. True when there was something.
 pub fn State.take_up(mut s: control.state.State) -> bool {
-    if s.waits.is_empty() || s.talking || s.busy() { return false }
+    if s.waits.is_empty() || s.meant is .None { return false }
+    if s.meant == .Some(false) { s.waits = ""; return false }
+    if s.talking || s.busy() { return false }
     let words = s.waits.clone()
     s.waits = ""
-    s.open = true
+    s.used_at = .Some(s.ms)
     s.wish(words, [])
     true
 }
@@ -485,7 +508,7 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
         }
         .Apps => s.ready = true
         .Mind { ready, eyes } => { s.mind = if ready { .Ready } else { .Missing }; s.eyes = if eyes { .Shut } else { .None }; if !ready { if s.errand is .Some(e) { s.end(e.number, false, "The language model stopped") } } }
-        .Thought { .. } | .Pointed { .. } => {}
+        .Thought { .. } | .Pointed { .. } | .Judged { .. } => {}
         .Got { how } => s.got = .Some(how)
         .Seen => if s.errand is .None && s.now is .None { s.look_at = true; s.untouched = true }
         .Spot { x, y, hand } => s.touch = .Some(control.state.Touch { x, y, hand, words: s.label.clone() })

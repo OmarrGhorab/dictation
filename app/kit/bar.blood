@@ -144,8 +144,8 @@ priv fn mode_tag<Msg>(mut v: ui.View<Msg>, key: str, info: dictation.kit.BarInfo
     }
 }
 
-/// Dots in a line, `quarter` of the way from lying to standing. The small bar has larger ones.
-priv fn dots<Msg>(mut v: ui.View<Msg>, count: u64, large: bool, quarter: f32) {
+/// Dots in a line, `quarter` of the way from lying to standing. The small bar has larger ones, and they are blue while the microphone is on.
+priv fn dots<Msg>(mut v: ui.View<Msg>, count: u64, large: bool, quarter: f32, on: bool) {
     let step: f32 = if large { 8.0 } else { 6.0 }
     let thin: f32 = step / 2.0
     let thick = thin + 1.0
@@ -154,7 +154,7 @@ priv fn dots<Msg>(mut v: ui.View<Msg>, count: u64, large: bool, quarter: f32) {
     let along = std.f32.cos(quarter * motion.TAU / 4.0)
     let down = std.f32.sin(quarter * motion.TAU / 4.0)
     let last = (count.to_f32() - 1.0) * step
-    let dot = v.style(ui.Style { radius: 1.5, bg: .Some(dictation.kit.bar_muted()) })
+    let dot = v.style(ui.Style { radius: 1.5, bg: .Some(if on { dictation.kit.sky() } else { dictation.kit.bar_muted() }) })
     v.stack("dots", ui.Box { w: dictation.kit.pt(last * along + w), h: dictation.kit.pt(last * down + h) }) { mut v =>
         for i in 0..count {
             let at = i.to_f32() * step
@@ -368,7 +368,7 @@ priv fn speaking_upright<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, 
 priv fn saying<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, says: dictation.kit.BarWords, large: bool, quarter: f32, act: |dictation.kit.BarAct| -> Msg) {
     v.row("says", ui.Box { w: .Hug, h: .Hug, gap: dictation.kit.GAP, align: .Center }) { mut v =>
         if says.asks { dictation.kit.round_button(mut v, "no", "No", .X, dictation.kit.bar_raised(), dictation.kit.white(), act(.No)) }
-        if says.dots > 0u64 { dictation.kit.dots(mut v, says.dots, large, quarter) }
+        if says.dots > 0u64 { dictation.kit.dots(mut v, says.dots, large, quarter, large && info.always) }
         if says.icon is .Some(which) { dictation.kit.icon(mut v, "icon", which, says.tint) }
         if !says.words.is_empty() {
             dictation.kit.caption(mut v, "message", says.words, .Body, if says.quiet { dictation.kit.bar_muted() } else { dictation.kit.bar_text() })

@@ -74,7 +74,7 @@ fn measure(folder: str) -> u8 needs { std.sys.Host, control.platform.Computer } 
     for t in trycontrol.TRIALS {
         let on = screens[t.screen].clone()
         let _ = trycontrol.put(false, control.mind.warm(on, eyes))
-        let (ms, there) = trycontrol.put(false, control.mind.question(on, t.words, [], eyes, false))
+        let (ms, there) = trycontrol.put(false, control.mind.question(on, t.words, [], eyes))
         let said = ""
         if there {
             if control.mind.answer(control.platform.thought(), on) is .Some(a) { for step in control.mind.guard(control.mind.mend(move a, on), on).steps { said.push(match step { .Look => " look", .Done => " done", _ => " ${control.mind.told(step, on)}" }) } }
