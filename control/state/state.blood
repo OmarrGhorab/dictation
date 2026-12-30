@@ -112,6 +112,7 @@ pub struct State {
     quick_at: u64 = 0u64
     quick_step: Option<control.mind.Step> = .None
     quick_sight: control.mind.Sight = control.mind.Sight {}
+    quick_title: str = ""
     /// The question for all of it, which the model on this computer gets after that one.
     then_all: Option<str> = .None
     /// The last question it was really asked, for tests to keep.
@@ -216,10 +217,10 @@ const READ_ON_MS: u64 = 60000u64
 pub fn State.watch(s: control.state.State) -> control.state.Watch {
     if !s.thinks() { return .Off }
     if s.plays() { return .Off } // it has pictures
-    if s.busy() { return .Notes }
+    if s.busy() { return if s.waits_for_mind() { .Looks } else { .Notes } }
     if s.talking { return .Looks }
     if s.used_at is .Some(at) { if s.ms - at < control.state.FOLLOW_MS { return .Looks } }
-    .Off
+    .Notes
 }
 
 /// Where voice control does something, for its pointer.
@@ -681,7 +682,7 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
         }
         .Writes | .Thought { .. } | .Pointed { .. } | .Judged { .. } => {}
         .Got { how } => s.got = .Some(how)
-        .Seen => if s.errand is .None && s.now is .None { s.look_at = true; s.untouched = true }
+        .Seen => if s.now is .None && (s.errand is .None || s.waits_for_mind()) { s.look_at = true; s.untouched = true }
         .Spot { x, y, hand } => { s.spot = .Some((x, y)); s.touch = .Some(control.state.Touch { x, y, hand, words: s.label.clone() }) }
     }
 }

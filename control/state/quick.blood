@@ -62,9 +62,10 @@ fn State.ask_next(mut s: control.state.State) {
 
 /// Lets the model on this computer read the screen, so that it can answer at once when something is asked.
 fn State.read_for_first(mut s: control.state.State) {
-    if s.quick_read == s.saw || (!s.quick_for.is_empty() && !s.guess.is_empty()) || (!s.talking && s.ms - s.quick_at < control.state.READ_MS) { return }
+    if s.quick_read == s.saw || (!s.quick_for.is_empty() && !s.guess.is_empty()) || (!s.talking && s.quick_title == s.sight.title && s.ms - s.quick_at < control.state.READ_MS) { return }
     s.ask_quick = .Some(control.mind.warm(s.sight, s.eyes != .None))
     s.quick_read = s.saw.clone()
+    s.quick_title = s.sight.title.clone()
     s.quick_at = s.ms
 }
 

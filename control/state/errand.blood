@@ -84,6 +84,8 @@ pub struct Errand {
     peeks: bool = false
     ahead: bool = false
     fresh: bool = false
+    /// What it waited for wasn't there, so the model was asked what to do. When it comes after all, it goes on with this.
+    missing: Vec<control.mind.Step> = []
     /// The model said that something is left to do on the screen that comes.
     more: bool = false
     /// It asks for something of a colour, and this computer looks for that itself (`control.mind.by_colour`).
@@ -254,6 +256,7 @@ pub fn State.see(mut s: control.state.State, text: str) {
     if s.errand is .Some(e) { s.trail.push("${s.ms - e.began} ms | saw ${s.sight.things.len()} things in “${s.sight.title}”${s.sight.drawn()}") }
     s.seen_at = s.ms
     s.look_at = false
+    if s.waits_for_mind() { s.glimpse(); return }
     if s.errand.take() is .Some(e) {
         // A step that was foreseen, or something that was asked for by its name, needs no more thought.
         let hoped = e.hopes
@@ -288,6 +291,7 @@ pub fn State.see(mut s: control.state.State, text: str) {
             // It was looked for the moment it appeared, and there may be two of it for a moment.
             if !e.calmly && s.sight.any(e.hope()) { e.calmly = true; e.hopes = true; e.phase = .Looking; s.errand = .Some(move e); return }
             e.calmly = false
+            for k in e.at..e.steps.len() { e.missing.push(e.steps[k].clone()) }
         }
         let known: Option<control.mind.Thought> = if !hoped && e.done.is_empty() && e.looks <= 1u64 { s.by_name(e.words) } else { .None }
         if known is .Some(t) {
@@ -357,6 +361,34 @@ fn Errand.come_true(mut e: control.state.Errand, s: control.mind.Sight) -> bool 
     false
 }
 
+/// Whether nothing is being done for the request, because the model hasn't said yet what comes next.
+fn State.waits_for_mind(s: control.state.State) -> bool {
+    if s.now is .Some(_) || s.plays() { return false }
+    if s.errand is .Some(e) { (e.phase == .Thinking && !e.streams) || (e.phase == .Acting && e.quick && e.ahead && e.at >= e.steps.len()) } else { false }
+}
+
+/// The screen changed by itself while the model thinks, such as a page that was slow to come.
+fn State.glimpse(mut s: control.state.State) {
+    if s.errand.take() is .Some(e) {
+        if e.quick { e.base = s.sight.clone(); e.fresh = true; s.errand = .Some(move e); if s.quick_for.is_empty() { s.ask_next() }; return }
+        if e.missing.is_empty() || s.start != "" { s.errand = .Some(move e); return }
+        let (steps, at) = (e.steps.clone(), e.at)
+        e.steps = e.missing.clone()
+        e.at = 0u64
+        if e.come_true(s.sight) {
+            e.missing = []
+            e.thought_ms += s.ms - e.waits_from
+            s.trail.push("${s.ms - e.began} ms | what it waited for came after all")
+            // Nobody needs that answer any more.
+            s.ask_mind = .Some("")
+            s.quick_for = ""
+            s.quick_step = .None
+            s.read = ""
+        } else { e.steps = steps; e.at = at }
+        s.errand = .Some(move e)
+    }
+}
+
 /// The first step is done and nobody knows yet what comes next, so there is time to look at what it did.
 fn Errand.looks_ahead(e: control.state.Errand) -> bool { e.quick && !e.ahead && e.at > 0u64 && e.at >= e.steps.len() }
 
@@ -395,13 +427,17 @@ pub fn State.read_ahead(mut s: control.state.State) {
     if s.rules == .Unread && s.guess.is_empty() { s.rules = .Wanted; s.ask_quick = .Some(control.mind.warm_rules()) }
     if s.saw.is_empty() || s.rules != .Read { return }
     let used = if s.used_at is .Some(at) { s.ms - at < control.state.READ_ON_MS } else { false }
-    if s.asks_far() { if s.talking || used { s.read_for_first() }; return }
-    if s.read == s.saw { return }
-    if s.talking || (used && s.ms - s.read_at >= control.state.READ_MS) {
+    if s.asks_far() { if s.talking || used || s.quick_title != s.sight.title { s.read_for_first() }; return }
+    // It is busy with what was heard so far.
+    if s.read == s.saw || !s.guess.is_empty() { return }
+    // Another window or tab is read at once, and what changes in the same one only now and then.
+    let other = s.read_sight.title != s.sight.title && !s.reading
+    if s.talking || other || (used && s.ms - s.read_at >= control.state.READ_MS) {
         s.ask_mind = .Some(control.mind.warm(s.sight, s.eyes != .None))
         s.went_far = false
         s.shows = false
         s.read = s.saw.clone()
+        s.read_sight = s.sight.clone()
         s.read_at = s.ms
         s.reading = true
     }
