@@ -24,7 +24,7 @@ pub fn tail(all: str) -> Option<control.mind.Tail> {
             let rest = if line == word || line == "$word:" { "" } else if line.starts_with("$word ") { line[word.len() + 1u64..line.len()].trim().clone() } else { continue }
             let more = if end < all.len() { all[end + 1u64..all.len()].clone() } else { "" }
             let text = if rest.is_empty() { more } else if more.is_empty() { rest } else { "$rest\n$more" }
-            let (words, mixed) = control.mind.before_steps(text)
+            let (words, mixed) = control.mind.before_steps(text, word == control.mind.INSERT)
             return .Some(control.mind.Tail { before: all[0u64..at].clone(), types: word == control.mind.INSERT && !mixed, text: control.mind.plain_text(words) })
         }
         at = end + 1u64
@@ -34,13 +34,18 @@ pub fn tail(all: str) -> Option<control.mind.Tail> {
 
 /// The text up to where a small model forgets that it is writing text and goes on with steps. True when it has several texts for
 /// several places: nobody can tell then which one belongs where the cursor is, so they are only shown.
-fn before_steps(text: str) -> (str, bool) {
+fn before_steps(text: str, types: bool) -> (str, bool) {
     let out: Vec<str> = []
     let mixed = false
     for line in text.split("\n") {
         let one = line.trim()
         if !out.is_empty() {
-            if one == control.mind.INSERT || one == control.mind.ANSWER { mixed = true; continue }
+            if one == control.mind.INSERT || one == control.mind.ANSWER {
+                // After an answer it only says the same again, for the box.
+                if !types { break }
+                mixed = true
+                continue
+            }
             let key = if one.starts_with("key ") { one[4u64..one.len()].clone() } else { " " }
             let step = !key.contains(" ") && (key.contains("+") || control.mind.keys_named(key) is .Some(_))
             for word in ["click \"", "fill \"", "say \"", "show \"", "then click \""] { if one.starts_with(word) { step = true } }
@@ -183,6 +188,7 @@ fn is_arabic(text: str) -> bool { for i in 0u64..text.len() { if text.byte(i) ==
 fn in_their_language(words: str) -> str {
     let out = if control.mind.is_arabic(words) { "\nThey speak Arabic, so write goal, say, show and answer in Arabic." } else { "" }
     if control.mind.only_told(words) { out.push("\nWrite only the result after answer: of the text itself, without titles, names of apps or a word about it.") }
+    if control.mind.wants_words(words) { out.push("\nWrite only the text that they could send after answer, in the first person and ready to use.") }
     out
 }
 
@@ -194,6 +200,16 @@ fn only_told(words: str) -> bool {
     for w in [" here ", " write ", " type ", " into ", " in the ", " send ", " reply ", " put ", " paste ", " copy ", " open ", " and ", " then ", " replace ", " هنا ", " اكتب ", " ابعت ", " رد ", " افتح "] { if all.contains(w) { return false } }
     for w in ["translate ", "summarize ", "summarise ", "sum up ", "explain ", "ترجم", "لخص", "اشرح"] { if s.starts_with(w) { return true } }
     s.starts_with("what does ") && (s.ends_with(" mean") || s.ends_with(" say"))
+}
+
+/// Whether they want words to say to somebody: "what should I answer her".
+fn wants_words(words: str) -> bool {
+    let s = " ${control.words.letters(words)} "
+    let says = false
+    for w in [" answer ", " reply ", " say ", " write ", " respond ", " tell "] { if s.contains(w) { says = true } }
+    for w in [" what should i ", " what can i ", " what could i ", " what do i ", " what would you "] { if says && s.contains(w) { return true } }
+    for w in [" ارد عليه بايه ", " ارد عليها بايه ", " اقول ايه ", " اكتب ايه ", " ماذا اقول ", " ماذا اكتب "] { if s.contains(w) { return true } }
+    false
 }
 
 /// Whether they want a text changed: "make this shorter", "replace it with a German version".
@@ -214,7 +230,7 @@ fn Sight.several(s: control.mind.Sight, words: str) -> bool {
 /// The shape of an answer for these words.
 fn Sight.answer_shape(s: control.mind.Sight, words: str) -> str {
     let shape = control.mind.lines(control.mind.SHAPE)
-    if control.mind.only_told(words) { return shape.replace("(step \"\\n\"){0,6} last", "\"answer\\n\" text") }
+    if control.mind.only_told(words) || control.mind.wants_words(words) { return shape.replace("(step \"\\n\"){0,6} last", "\"answer\\n\" text") }
     // Words for what is to happen to the selected text itself, and not to be read beside it.
     if !s.chosen.is_empty() && control.mind.rewrites(words) { shape = shape.replace("(\"answer\"|\"insert\")", "\"insert\"") }
     if s.several(words) { shape = shape.replace("(\"answer\"|\"insert\")", "\"answer\"") }
