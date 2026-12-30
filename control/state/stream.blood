@@ -1,0 +1,61 @@
+/// The model's answer while it is still being written. The first line is done as soon as it is there, and not only when the last
+/// one is.
+namespace control.state
+
+/// Takes in what the model has written so far.
+pub fn State.think_start(mut s: control.state.State, so_far: str) {
+    let lines = so_far[0u64..so_far.rfind("\n") ?? 0u64].clone()
+    if lines.is_empty() || lines == s.start { return }
+    s.start = lines.clone()
+    s.flow(lines, false)
+}
+
+/// Does what these lines say, as far as it isn't done yet. `whole`: nothing comes after them.
+fn State.flow(mut s: control.state.State, lines: str, whole: bool) {
+    if s.errand.take() is .Some(e) {
+        let begins = e.phase == .Thinking && !e.streams
+        if !begins && !e.streams { s.errand = .Some(move e); return }
+        if begins { e.base = s.sight.clone(); e.from = 0u64; e.first = .None }
+        let t = if whole { control.mind.read(lines, s.read_sight) } else { control.mind.read_start(lines, s.read_sight) }
+        // Without the goal nobody can tell what needs a yes. What is only in the picture has to be the whole answer.
+        let waits = t.goal.is_empty() || t.steps.is_empty()
+        if begins && !waits { waits = match t.steps[0u64] { .Look | .See | .Say { .. } | .Ask { .. } | .Done | .Point { .. } | .Touch { .. } => true, _ => e.plan.starts_with(control.mind.told(t.steps[0u64], s.sight)) } }
+        if waits { s.errand = .Some(move e); return }
+        // It was asked while the person still spoke, and something on the screen has changed since.
+        if s.read != s.saw && e.first is .None { if control.mind.moved(t, s.read_sight, e.base) is .Some(now) { t = now } else { e.streams = false; s.errand = .Some(move e); return } }
+        if begins {
+            e.goal = t.goal.clone()
+            e.thought_ms += s.ms - e.waits_from
+            e.at = 0u64
+            e.phase = .Acting
+            e.saw = s.saw.clone()
+            if s.entry(e.number) is .Some(i) { s.list[i].note = e.goal.clone() }
+            s.trail.push("${s.ms - e.began} ms | goal: ${e.goal} | began with ${control.mind.told(t.steps[0u64], s.sight)}")
+        }
+        e.streams = !whole
+        e.wrote = t.steps.len()
+        let steps: Vec<control.mind.Step> = []
+        if e.first is .Some(one) { steps.push(one.clone()) }
+        for k in e.from + steps.len()..t.steps.len() { steps.push(t.steps[k].clone()) }
+        let able = s.sees_or_looks(control.mind.Thought { goal: e.goal.clone(), steps }, e.blind)
+        let now = e.made_of(able.steps.clone(), e.base)
+        // What was done stays done, so the rest has to go on from there.
+        let same = e.at <= now.len()
+        if same { for k in 0u64..e.at { if now[k] != e.steps[k] { same = false } } }
+        if same { e.steps = move now } else { e.steps = [.Look]; e.at = 0u64; e.streams = false }
+        s.errand = .Some(move e)
+    }
+}
+
+/// The answer is complete, or there won't be more of it.
+fn State.finish_flow(mut s: control.state.State, body: Option<str>) {
+    if control.mind.words_of(body) is .Some(text) { s.flow(text, true) }
+    if s.errand.take() is .Some(e) {
+        e.streams = false
+        let plan: Vec<str> = []
+        for step in e.steps { plan.push(match step { .Look => "look", .See => "see", .Done => "done", .Then { line } => "then $line", _ => control.mind.told(step, e.base) }) }
+        e.plan = std.text.join(plan, ", ")
+        s.trail.push("${s.ms - e.began} ms | all of it: ${e.plan}")
+        s.errand = .Some(move e)
+    }
+}

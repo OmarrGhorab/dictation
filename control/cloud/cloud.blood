@@ -49,6 +49,9 @@ struct Talk {
     since: u64 = 0u64
     thread: str = ""
     turn: str = ""
+    /// What it has written so far, and in which message.
+    so_far: str = ""
+    message: str = ""
     /// It should think first, and it goes on with what it was asked last. `quick`: it was asked not to think.
     deep: bool = false
     goes_on: bool = false
@@ -84,6 +87,8 @@ pub struct Cloud {
     /// A page to open in the browser.
     pub open: Option<str> = .None
     pub answers: Vec<(control.cloud.Line, Option<str>)> = []
+    /// What has been written so far of the answer to a request.
+    start: Option<str> = .None
     pub ms: u64 = 0u64
     /// Codex runs, it was greeted, and it said who is signed in.
     runs: bool = false
@@ -217,8 +222,8 @@ pub fn Cloud.greet(mut c: control.cloud.Cloud) {
 }
 
 /// News this program has no use for.
-const QUIET: [str; 14] = [
-    "item/started", "item/agentMessage/delta", "item/reasoning/textDelta", "item/reasoning/summaryTextDelta", "item/reasoning/summaryPartAdded", "thread/started", "thread/status/changed", "thread/tokenUsage/updated",
+const QUIET: [str; 13] = [
+    "item/started", "item/reasoning/textDelta", "item/reasoning/summaryTextDelta", "item/reasoning/summaryPartAdded", "thread/started", "thread/status/changed", "thread/tokenUsage/updated",
     "thread/closed", "turn/started", "turn/diff/updated", "turn/plan/updated", "account/rateLimits/updated", "configWarning",
 ]
 
@@ -239,6 +244,8 @@ fn Cloud.request(mut c: control.cloud.Cloud, move what: control.cloud.Asked, met
 pub fn Cloud.take_out(mut c: control.cloud.Cloud) -> Vec<str> { let all = c.out.clone(); c.out = []; all }
 
 pub fn Cloud.take_answers(mut c: control.cloud.Cloud) -> Vec<(control.cloud.Line, Option<str>)> { let all = c.answers.clone(); c.answers = []; all }
+
+pub fn Cloud.take_start(mut c: control.cloud.Cloud) -> Option<str> { c.start.take() }
 
 fn Cloud.take_asked(mut c: control.cloud.Cloud, id: u32) -> control.cloud.Asked {
     for i in 0u64..c.asked.len() {
@@ -405,6 +412,7 @@ pub fn Cloud.call_off(mut c: control.cloud.Cloud, line: control.cloud.Line) {
     let i = line.at()
     if !c.talks[i].busy { return }
     c.talks[i].busy = false
+    if line == .Request { c.start = .None }
     if !c.talks[i].thread.is_empty() && !c.talks[i].turn.is_empty() { let (thread, turn) = (c.talks[i].thread.clone(), c.talks[i].turn.clone()); c.interrupt(thread, turn) }
     c.leave(line)
 }
@@ -452,6 +460,8 @@ fn Cloud.begin_turn(mut c: control.cloud.Cloud, line: control.cloud.Line, thread
     let i = line.at()
     c.talks[i].thread = thread.clone()
     c.talks[i].turn = ""
+    c.talks[i].so_far = ""
+    if line == .Request { c.start = .None }
     let picture = if c.talks[i].picture { "{\"type\":\"image\",\"url\":\"${control.mind.PICTURE}\"}," } else { "" }
     // Thinking is most of what somebody waits for, before every single step. The next thing to press rarely needs it.
     let m = c.chosen()
@@ -468,6 +478,7 @@ fn Cloud.finish(mut c: control.cloud.Cloud, line: control.cloud.Line, move text:
     let i = line.at()
     if !c.talks[i].busy { return }
     c.talks[i].busy = false
+    if line == .Request { c.start = .None }
     if text is .Some(_) { c.trouble = .None }
     // The next step of a request goes on in the same thread.
     if text is .Some(_) && line == .Request { c.drop_kept(line); c.talks[i].kept = c.talks[i].thread.clone(); c.talks[i].rests = false; c.talks[i].thread = ""; c.talks[i].turn = "" }
@@ -581,6 +592,14 @@ fn Cloud.news(mut c: control.cloud.Cloud, method: str, p: std.json.Value) {
         "account/login/completed" => {
             if control.cloud.inside(p, ["success"]) is .Some(j) { if j.as_bool() == .Some(true) { c.login = ""; c.ask_account(); return } }
             if c.stage == .SigningIn { c.stage = .SignedOut; c.trouble = .Other; c.login = "" }
+        }
+        "item/agentMessage/delta" => if c.line_of(control.cloud.word(p, ["threadId"])) == .Some(.Request) {
+            let i = control.cloud.Line.Request.at()
+            let message = control.cloud.word(p, ["itemId"])
+            // It may say something before the answer.
+            if c.talks[i].message != message { c.talks[i].message = message; c.talks[i].so_far = "" }
+            c.talks[i].so_far.push(control.cloud.word(p, ["delta"]))
+            c.start = .Some(c.talks[i].so_far.clone())
         }
         "item/completed" => {
             if control.cloud.word(p, ["item", "type"]) != "agentMessage" || control.cloud.word(p, ["item", "phase"]) == "commentary" { return }

@@ -96,7 +96,7 @@ fn State.look_again(mut s: control.state.State) {
     s.untouched = false
     s.shot_at = 0u64
     if s.errand.take() is .Some(e) {
-        if e.phase == .Acting && s.now is .None && e.at < e.steps.len() { e.phase = .Looking; e.resumes = true }
+        if e.phase == .Acting && s.now is .None && e.at < e.steps.len() { e.phase = .Looking; e.resumes = true; e.streams = false }
         s.errand = .Some(move e)
     }
 }

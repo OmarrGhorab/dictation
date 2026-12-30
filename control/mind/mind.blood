@@ -242,6 +242,11 @@ pub fn answer(body: str, s: control.mind.Sight) -> Option<control.mind.Thought> 
     match try std.json.decode<control.mind.Reply>(body) { .Ok(r) => .Some(control.mind.read(r.content, s)), .Err(_) => .None }
 }
 
+/// The answer itself, in what the server gave back.
+pub fn words_of(body: Option<str>) -> Option<str> {
+    if body is .Some(b) { match try std.json.decode<control.mind.Reply>(b) { .Ok(r) => .Some(r.content), .Err(_) => .None } } else { .None }
+}
+
 /// The words between the first two quotation marks, and what follows them. A written-out line break becomes a real one.
 fn quoted(s: str) -> Option<(str, str)> {
     let from = s.find("\"") ?? s.len()
@@ -385,22 +390,46 @@ fn Sight.where_now(s: control.mind.Sight, n: i32, old: control.mind.Sight) -> Op
 
 const BROWSERS: [str; 10] = ["brave", "chrome", "google chrome", "edge", "microsoft edge", "firefox", "opera", "vivaldi", "browser", "web browser"]
 
+fn is_browser(name: str) -> bool {
+    let low = std.text.ascii_lower_str(name).clone()
+    for b in control.mind.BROWSERS { if b == low { return true } }
+    false
+}
+
 /// Reads an answer about this screen. It always ends with one of the four ways to end.
 pub fn read(text: str, s: control.mind.Sight) -> control.mind.Thought {
+    let t = control.mind.read_lines(text, s)
+    let ends = if t.steps.is_empty() { false } else { match t.steps[t.steps.len() - 1u64] { .Look | .See | .Done | .Ask { .. } | .Say { .. } => true, _ => false } }
+    if !ends { t.steps.push(.Look) }
+    t
+}
+
+/// The start of an answer that is still being written, as whole lines.
+pub fn read_start(text: str, s: control.mind.Sight) -> control.mind.Thought {
+    let t = control.mind.read_lines(text, s)
+    // The next line may be a page, and then nobody has to open the browser.
+    if !t.steps.is_empty() { if t.steps[t.steps.len() - 1u64] is .Open { name } { if control.mind.is_browser(name) { let _ = try t.steps.pop() } } }
+    t
+}
+
+fn read_lines(text: str, s: control.mind.Sight) -> control.mind.Thought {
     let t = control.mind.Thought {}
+    let later = false
     for line in text.split("\n") {
         let line = line.trim().clone()
         if line.starts_with("goal ") { if control.mind.quoted(line) is .Some((goal, _)) { t.goal = goal }; continue }
-        if control.mind.step(line, s) is .Some(one) {
+        if control.mind.step(line, s) is .Some(said) {
+            let one = said.clone()
+            // After a step for the next screen the numbers of this one mean nothing any more. The name does.
+            if later && (one is .Press { .. } | .Fill { .. } | .Point { .. }) { if (line.starts_with("click \"") || line.starts_with("fill \"")) && !(control.mind.quoted(line) ?? ("", "")).0.trim().is_empty() { one = .Then { line: line.clone() } } }
+            if one is .Then { .. } { later = true }
             // A page opens in the person's own browser by itself.
             if one is .Web { .. } | .Search { .. } {
-                if t.steps.len() > 0u64 { if t.steps[t.steps.len() - 1u64] is .Open { name } { let low = std.text.ascii_lower_str(name).clone(); let is = false; for b in control.mind.BROWSERS { if b == low { is = true } }; if is { let _ = try t.steps.pop() } } }
+                if t.steps.len() > 0u64 { if t.steps[t.steps.len() - 1u64] is .Open { name } { if control.mind.is_browser(name) { let _ = try t.steps.pop() } } }
             }
             t.steps.push(one)
         }
     }
-    let ends = if t.steps.is_empty() { false } else { match t.steps[t.steps.len() - 1u64] { .Look | .See | .Done | .Ask { .. } | .Say { .. } => true, _ => false } }
-    if !ends { t.steps.push(.Look) }
     t
 }
 

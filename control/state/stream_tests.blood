@@ -1,0 +1,120 @@
+namespace control.state
+
+const PLAYER: str = "Music - Player\nMusic\tPlayer\nedit\tSearch music\t\t\nbutton\tPlay\t\t\nbutton\tMute\t\t"
+const RESULTS: str = "Results - Player\nResults\tPlayer\nedit\tSearch music\t\t\nbutton\tFirst song\t\t\nbutton\tMute\t\t"
+
+/// ChatGPT was asked, and hasn't said anything yet.
+fn waiting(words: str, screen: str) -> control.state.State {
+    let s = control.state.with_chatgpt(false)
+    s.ask(words)
+    assert s.looks(screen)
+    s
+}
+
+test "the first line is done while the rest is still being written" {
+    let s = control.state.waiting("mute me and show me the memes", control.state.CHAT)
+    s.think_start("goal \"Mute and op")
+    s.think_start("goal \"Mute and open memes\"\nclick \"Mu")
+    assert s.does() == "nothing" && s.live().mode == .Thinking
+    s.ms += 100u64
+    s.think_start("goal \"Mute and open memes\"\nclick \"Mute\" 3\ncli")
+    assert s.live().mode == .Acting
+    assert s.does() == "Press 3 Mute"
+    s.finish(.Done)
+    // It waits for the next line, and doesn't look at the screen meanwhile.
+    assert s.does() == "nothing" && s.busy()
+    s.think_start("goal \"Mute and open memes\"\nclick \"Mute\" 3\nclick \"memes\" 1\ndo")
+    assert s.does() == "Press 1 memes"
+    s.think(control.state.says("goal \"Mute and open memes\"\nclick \"Mute\" 3\nclick \"memes\" 1\ndone"))
+    s.finish(.Done)
+    assert s.does() == "nothing" && !s.busy()
+    assert s.note() == "Done" && s.ask_mind is .None
+    assert s.list[0u64].thought_ms == 100u64
+}
+
+test "what was foreseen is done on the next screen, and what is written meanwhile comes after it" {
+    let s = control.state.waiting("put on some jazz", control.state.PLAYER)
+    let said = "goal \"Play jazz\"\nfill \"Search music\" 1 \"jazz\"\nkey enter\n"
+    s.think_start(said)
+    assert s.does() == "Fill 1 jazz"
+    s.finish(.Done)
+    assert s.does() == "Keys 0 enter"
+    s.finish(.Done)
+    said.push("then click \"First song\"\n")
+    s.think_start(said)
+    assert s.does() == "nothing"
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.RESULTS)
+    said.push("click \"Mute\" 3\n")
+    s.think_start(said)
+    assert s.does() == "Press 2 First song"
+    s.think(control.state.says("${said}done"))
+    s.finish(.Done)
+    // Its number was from the screen before, so it is looked for by its name.
+    assert s.does() == "nothing"
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.RESULTS)
+    assert s.does() == "Press 3 Mute"
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.note() == "Done"
+}
+
+test "what sends still asks first, however early it is written" {
+    let s = control.state.waiting("tell them I am late", control.state.CHAT)
+    let said = "goal \"Send “I am late”\"\nfill \"Message #general\" 2 \"I am late\"\n"
+    s.think_start(said)
+    assert s.does() == "Fill 2 I am late"
+    said.push("key enter\n")
+    s.think_start(said)
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.asking()
+    s.think(control.state.says("${said}done"))
+    assert s.asking() && s.does() == "nothing"
+    s.agree(true)
+    assert s.does() == "Keys 0 enter"
+}
+
+test "a step on the next screen that sends asks first too" {
+    let s = control.state.waiting("write late to general", control.state.PLAYER)
+    let said = "goal \"Write to general\"\nclick \"Play\" 2\nthen click \"Message #general\"\n"
+    s.think_start(said)
+    assert s.does() == "Press 2 Play"
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.CHAT)
+    assert s.does() == "Press 2 Message #general"
+    said.push("write \"late\"\nkey enter\n")
+    s.think(control.state.says("${said}done"))
+    s.finish(.Done)
+    assert s.does() == "Type 0 late"
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.asking()
+}
+
+test "an answer that breaks off leaves the rest to another look" {
+    let s = control.state.waiting("mute me and show me the memes", control.state.CHAT)
+    s.think_start("goal \"Mute and open memes\"\nclick \"Mute\" 3\ncli")
+    assert s.does() == "Press 3 Mute"
+    s.think(.None)
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    assert s.does().starts_with("Look")
+}
+
+test "what was written while the person still spoke is done once they are done" {
+    let s = control.state.with_chatgpt(false)
+    s.talk()
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.CHAT)
+    s.listen("mute me and show me the memes", .Steady)
+    assert s.ask_mind.take() is .Some(_)
+    s.think_start("goal \"Mute and open memes\"\nclick \"Mute\" 3\ncli")
+    assert s.does() == "nothing"
+    s.listen("mute me and show me the memes", .Last)
+    assert s.does() == "Press 3 Mute"
+}

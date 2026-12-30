@@ -44,6 +44,7 @@ fn keep_cloud(mut s: control.state.State, folder: str) -> bool needs { control.p
         let _ = control.platform.Computer.start()
         control.platform.Computer.work(0u32, control.platform.Job.Page.number(), 0i32, std.bytes.of_str(page), [])
     }
+    if s.cloud.take_start() is .Some(so_far) { if s.went_far { s.think_start(so_far) } }
     for one in s.cloud.take_answers() {
         let (line, text) = one
         match line {
