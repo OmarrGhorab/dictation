@@ -132,9 +132,9 @@ static void tray_add(void) {
     NOTIFYICONDATAW n = { .cbSize = sizeof n, .hWnd = g_hidden, .uID = TRAY_ID, .uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP, .uCallbackMessage = WM_TRAY };
     wchar_t exe[MAX_PATH];
     GetModuleFileNameW(NULL, exe, MAX_PATH);
-    HICON small = NULL;
-    ExtractIconExW(exe, 0, NULL, &small, 1);
-    n.hIcon = small ? small : LoadIconW(NULL, IDI_APPLICATION);
+    HICON icon = NULL;
+    ExtractIconExW(exe, 0, NULL, &icon, 1);
+    n.hIcon = icon ? icon : LoadIconW(NULL, IDI_APPLICATION);
     wcscpy_s(n.szTip, 128, APP_TITLE);
     Shell_NotifyIconW(NIM_ADD, &n);
 }
