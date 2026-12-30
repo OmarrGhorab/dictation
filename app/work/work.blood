@@ -125,7 +125,12 @@ pub fn Work.run(mut w: dictation.work.Work, mut s: dictation.state.State) needs 
 
 fn Work.one(mut w: dictation.work.Work, mut s: dictation.state.State, job: dictation.state.Job) needs { dictation.platform.System, control.platform.Computer, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     match job {
-        .Listen { recognize } => dictation.platform.System.listen(if recognize { 1u32 } else { 0u32 })
+        .Commands { on } => dictation.platform.System.commands(if on { 1u32 } else { 0u32 })
+        .Listen { recognize } => {
+            // A test speaks with a recording, and may put another one there before it speaks again.
+            if std.sys.Env.var("DICTATION_SOUND") is .Some(path) { dictation.platform.System.sound(std.bytes.of_str(path)) }
+            dictation.platform.System.listen(if recognize { 1u32 } else { 0u32 })
+        }
         .Finish => {
             s.app = dictation.platform.aim_app()
             dictation.platform.System.finish()
@@ -179,7 +184,6 @@ fn Work.switch_control(w: dictation.work.Work, mut s: dictation.state.State) nee
 pub fn Work.control(w: dictation.work.Work, mut s: dictation.state.State) -> bool needs { control.platform.Computer, std.sys.Fs, std.sys.Env } {
     if !s.controls { return false }
     s.control.ms = s.ms
-    s.follow_words()
     let changed = control.turn(mut s.control)
     if s.follow_control() { changed = true }
     if s.mind == .Fetching {
@@ -245,11 +249,15 @@ pub fn Work.listen(mut w: dictation.work.Work, mut s: dictation.state.State) -> 
     while dictation.platform.next_event() is .Some(event) {
         changed = true
         if event is .Typed { .. } { s.app = dictation.platform.aim_app() }
-        if event == .Text { s.heard(dictation.platform.words(2u32)) } else { s.hear(event) }
+        match event {
+            .Text => s.heard(dictation.platform.words(2u32))
+            .Steady => s.heard_so_far("${dictation.platform.words(0u32)} ${dictation.platform.words(1u32)}")
+            _ => s.hear(event)
+        }
         if event == .MicLost || event is .KeyDown { .. } { s.microphones = dictation.platform.microphones() }
         w.run(mut s)
     }
-    if s.phase == .Held || s.phase == .HandsFree {
+    if s.phase == .Held || s.phase == .HandsFree || s.last_word() {
         dictation.platform.System.levels(mut s.levels)
         s.heard_ms = dictation.platform.System.ms()
         s.app = dictation.platform.aim_app()

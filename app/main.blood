@@ -252,6 +252,7 @@ fn look_around(mut g: dictation.Stage) needs { dictation.platform.System } {
 fn pause(g: dictation.Stage) -> u64 {
     let s = g.state
     if s.get == .Unpacking { return 1u64 }
+    if s.last_word() { return 15u64 }
     if s.menu || s.phase == .Held || s.phase == .HandsFree || s.measuring || s.step == .Keys { return 40u64 }
     if s.control.busy() { return 15u64 }
     if s.open { return 33u64 }

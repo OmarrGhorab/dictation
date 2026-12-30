@@ -27,18 +27,36 @@ test "what is said with voice control's own keys is done, not typed" {
 test "a clear command doesn't wait for the keys" {
     let s = dictation.state.with_control()
     dictation.state.press(mut s, .Command)
-    s.unsettled = "scroll down"
-    let _ = s.pulse(1000i64, 5100u64)
-    s.follow_words()
-    assert s.control.list.is_empty()
-    let _ = s.pulse(1000i64, 5500u64)
-    s.follow_words()
+    s.heard_so_far("scroll down")
     assert s.asks_for() == "Scroll down"
     // The same words at the end are the same command.
     s.heard_ms = 900u64
     dictation.state.let_go(mut s)
     s.heard("Scroll down.")
     assert s.control.list.len() == 1u64
+}
+
+test "the last word may end after the keys are let go" {
+    let s = dictation.state.with_control()
+    dictation.state.press(mut s, .Command)
+    s.heard_ms = 900u64
+    s.levels[13u64] = 0.8
+    s.jobs = []
+    dictation.state.let_go(mut s)
+    let _ = s.pulse(1000i64, 5050u64)
+    assert !s.jobs.contains(.Finish)
+    s.levels[12u64] = 0.8
+    s.levels[13u64] = 0.1
+    let _ = s.pulse(1000i64, 5080u64)
+    assert dictation.state.asked(mut s, .Finish)
+    // Somewhere loud it doesn't wait for quiet.
+    s.heard("Mute.")
+    dictation.state.press(mut s, .Command)
+    s.heard_ms = 900u64
+    dictation.state.let_go(mut s)
+    s.levels[13u64] = 0.8
+    let _ = s.pulse(1000i64, 5400u64)
+    assert dictation.state.asked(mut s, .Finish)
 }
 
 test "without voice control its keys do nothing" {

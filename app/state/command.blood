@@ -2,8 +2,10 @@
 /// about them is in the `control` package.
 namespace dictation.state
 
-/// Words that stand still this long are taken for what was meant, when they are a whole command.
-const STEADY_MS: u64 = 320u64
+/// People let go while the last word of a command is still ending. This long it is listened for, or until it is quiet.
+const LAST_WORD_MS: u64 = 220u64
+/// Quieter than this part of the loudest moment is the end of it.
+const LAST_WORD: f32 = 0.35
 
 /// The language model that understands free requests: what it is called, where it comes from, and what has to arrive.
 pub const MIND_BYTES: u64 = 2740937888u64
@@ -30,13 +32,12 @@ fn State.switch_to(mut s: dictation.state.State, control: bool) {
     if s.settings.to_control != control { s.settings.to_control = control; s.job(.SaveSettings) }
     if s.phase == .Resting || s.commanding == control { return }
     s.commanding = control
+    s.job(.Commands { on: control })
     if control {
         if !s.own { s.job(.DropAim) }
         s.own = false
         s.away = false
         s.app = ""
-        s.said_last = ""
-        s.said_steady = false
         s.control.talk()
     } else {
         s.control.drop()
@@ -73,14 +74,23 @@ fn State.command(mut s: dictation.state.State, text: str) {
     s.control.ask(text)
 }
 
-/// Follows the words while the person still talks to voice control, so that a clear command doesn't wait for the end.
-pub fn State.follow_words(mut s: dictation.state.State) {
-    if !s.commanding || (s.phase != .Held && s.phase != .HandsFree) { return }
-    let text = "${s.settled} ${s.unsettled}".trim().clone()
-    if text != s.said_last { s.said_last = move text; s.said_at = s.ms; s.said_steady = false; return }
-    if s.said_steady || text.is_empty() || s.ms - s.said_at < dictation.state.STEADY_MS { return }
-    s.said_steady = true
-    s.control.listen(text, .Steady)
+/// The words stand still while the person may go on. A clear command doesn't wait for the end.
+pub fn State.heard_so_far(mut s: dictation.state.State, words: str) {
+    if s.commanding && (s.phase == .Held || s.phase == .HandsFree) { s.control.listen(words.trim(), .Steady) }
+}
+
+/// Whether the keys were let go but the last word of a command may not be over.
+pub fn State.last_word(s: dictation.state.State) -> bool { s.ending_at != 0u64 && s.phase == .Finishing }
+
+/// Ends the talk to voice control once its last word is over. True when it did.
+fn State.let_last_word_end(mut s: dictation.state.State) -> bool {
+    if !s.last_word() { return false }
+    let loudest: f32 = 0.0
+    for one in s.levels { loudest = std.num.max(loudest, one) }
+    if s.ms - s.ending_at < dictation.state.LAST_WORD_MS && s.levels[13u64] > loudest * dictation.state.LAST_WORD { return false }
+    s.ending_at = 0u64
+    s.job(.Finish)
+    true
 }
 
 /// What became of fetching the language model.

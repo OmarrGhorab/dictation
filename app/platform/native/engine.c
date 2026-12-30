@@ -26,12 +26,14 @@ static double now(void) {
     QueryPerformanceCounter(&c);
     return (double)c.QuadPart / (double)f.QuadPart;
 }
+static void pause_ms(uint32_t ms) { Sleep(ms); }
 static uint32_t cores(void) { SYSTEM_INFO i; GetSystemInfo(&i); return i.dwNumberOfProcessors; }
 static FILE *open_utf8(const char *path, const wchar_t *mode) {
     wchar_t w[1024];
     return MultiByteToWideChar(CP_UTF8, 0, path, -1, w, 1024) ? _wfopen(w, mode) : NULL;
 }
 #define OPEN_WRITE(p) open_utf8(p, L"wb")
+#define OPEN_READ(p) open_utf8(p, L"rb")
 #else
 #include <pthread.h>
 #include <unistd.h>
@@ -52,11 +54,26 @@ static double now(void) {
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (double)t.tv_sec + (double)t.tv_nsec * 1e-9;
 }
+static void pause_ms(uint32_t ms) { usleep(ms * 1000); }
 static uint32_t cores(void) { long n = sysconf(_SC_NPROCESSORS_ONLN); return n > 0 ? (uint32_t)n : 1; }
 #define OPEN_WRITE(p) fopen(p, "wb")
+#define OPEN_READ(p) fopen(p, "rb")
 #endif
 
-enum { MAX_SECONDS = 600, EVENTS = 64, STEP = DICT_RATE / 10, LEVEL_STEP = DICT_RATE / 16 };
+void tinyasr_set_refresh(int64_t samples); // scripts/tinyasr-refresh.patch adds it
+
+enum {
+    MAX_SECONDS = 600, EVENTS = 64, STEP = DICT_RATE / 10, LEVEL_STEP = DICT_RATE / 16,
+    REFRESH = DICT_RATE * 8 / 25,     // 320 ms: how often the model looks at everything again
+    // A command is over in a second or two, so it gets sound in smaller pieces and looks again sooner.
+    QUICK_STEP = DICT_RATE / 25,      // 40 ms
+    QUICK_REFRESH = DICT_RATE * 4 / 25, // 160 ms
+    QUIET = DICT_RATE * 4 / 5,        // 0.8 s of quiet before it, or a short first word is lost
+    // The model finishes phrases on its own: "scroll to" is "scroll down" for a moment. So while the person may still go on,
+    // words only count once they paused and the model looked again, or once they stood unchanged for longer than that.
+    PAUSE = DICT_RATE * 2 / 25,       // 80 ms
+    STOOD = DICT_RATE * 8 / 25,       // 320 ms
+};
 
 typedef struct { char *p; size_t n, cap; } Text;
 
@@ -77,6 +94,9 @@ static uint64_t g_heard_ms;
 static char g_mic[256];
 static char *g_want_model, *g_want_folder, *g_want_lang, *g_names;
 static bool g_want_load;
+static bool g_commands;       // what is said is for voice control
+static float *g_file;         // sound in the microphone's place, for tests
+static size_t g_file_n;
 static uint32_t g_take;       // counts listens, so work for an old one is dropped
 static enum { IDLE, MEASURING, LISTENING, FINISHING } g_mode;
 static Text g_settled, g_open, g_final;
@@ -200,7 +220,14 @@ void dict_listen(uint32_t recognize) {
     text_clear(&g_final);
     cond_signal(&g_cond);
     unlock(&g_lock);
-    if (!sys_mic_open(g_mic)) dict_cancel();
+    if (!g_file && !sys_mic_open(g_mic)) dict_cancel();
+}
+
+void dict_commands(uint32_t on) {
+    lock(&g_lock);
+    g_commands = on;
+    unlock(&g_lock);
+    tinyasr_set_refresh(on ? QUICK_REFRESH : REFRESH);
 }
 
 void dict_finish(void) {
@@ -254,6 +281,61 @@ uint32_t dict_save_audio(const uint8_t *path, size_t len) {
     ok = fclose(f) == 0 && ok;
     free(s);
     return ok;
+}
+
+// ---- A recording in the microphone's place ----
+
+static uint32_t get32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+// Plays it as fast as a microphone would hear it, from its start each time the app listens. After its end there is only quiet.
+THREAD_FN(play) {
+    (void)arg;
+    enum { SOME = DICT_RATE / 100 };
+    uint32_t take = 0;
+    size_t at = 0;
+    double from = 0;
+    for (;;) {
+        float some[SOME];
+        lock(&g_lock);
+        bool stop = g_stop, on = g_mode == LISTENING || g_mode == MEASURING;
+        if (take != g_take) { take = g_take; at = 0; from = now(); }
+        bool send = on && at + SOME <= (size_t)((now() - from) * DICT_RATE);
+        if (send) for (size_t i = 0; i < SOME; i++, at++) some[i] = at < g_file_n ? g_file[at] : 0;
+        unlock(&g_lock);
+        if (stop) return 0;
+        if (send) dict_audio(some, SOME); else pause_ms(on ? 4 : 15);
+    }
+}
+
+void dict_sound(const uint8_t *path, size_t len) {
+    static uint8_t b[1 << 22];
+    static Thread thread;
+    static bool playing;
+    char *name = dup_n(path, len);
+    FILE *f = name ? OPEN_READ(name) : NULL;
+    free(name);
+    if (!f) return;
+    size_t size = fread(b, 1, sizeof b, f), n = 0;
+    fclose(f);
+    bool right = false;
+    float *pcm = NULL;
+    for (size_t at = 12; at + 8 <= size && !pcm;) {
+        size_t part = get32(b + at + 4), room = size - at - 8;
+        const uint8_t *in = b + at + 8;
+        if (part > room) part = room;
+        if (!memcmp(b + at, "fmt ", 4) && part >= 16) right = get32(in) == 0x00010001 && get32(in + 4) == DICT_RATE && in[14] == 16;
+        if (!memcmp(b + at, "data", 4) && right && (pcm = malloc(part * 2 + 4))) {
+            for (n = 0; n < part / 2; n++) pcm[n] = (float)(int16_t)(in[n * 2] | in[n * 2 + 1] << 8) / 32768.0f;
+        }
+        at += 8 + part + (part & 1);
+    }
+    if (!pcm) { fprintf(stderr, "I can't play that recording\n"); return; }
+    lock(&g_lock);
+    free(g_file);
+    g_file = pcm;
+    g_file_n = n;
+    unlock(&g_lock);
+    if (!playing) playing = THREAD_START(thread, play);
 }
 
 // ---- Words ----
@@ -339,6 +421,34 @@ static void publish(uint32_t take, Text *settled, Text *open) {
     unlock(&g_lock);
 }
 
+// Whether a command's words stand still, said once for the same words.
+typedef struct { Text words; size_t changed, quiet; float loudest; bool told; } Steady;
+
+static void steady_clear(Steady *s) { text_clear(&s->words); s->changed = s->quiet = 0; s->loudest = -90.0f; s->told = false; }
+
+static bool steady(Steady *s, const float *pcm, size_t n, size_t fed, const Text *settled, const Text *open) {
+    float sum = 0;
+    for (size_t i = 0; i < n; i++) sum += pcm[i] * pcm[i];
+    float db = 10.0f * log10f(sum / (float)n + 1e-9f);
+    if (db > s->loudest) s->loudest = db;
+    s->quiet = db < s->loudest - 20.0f ? s->quiet + n : 0;
+    Text all = { 0 };
+    if (settled->n) text_add(&all, settled->p, settled->n);
+    text_add(&all, "|", 1);
+    if (open->n) text_add(&all, open->p, open->n);
+    if (all.p && (!s->words.p || strcmp(all.p, s->words.p))) {
+        Text was = s->words;
+        s->words = all;
+        all = was;
+        s->changed = fed;
+        s->told = false;
+    }
+    free(all.p);
+    bool looked = s->changed > fed - s->quiet || fed - s->changed >= QUICK_REFRESH;
+    if (s->told || s->words.n < 2 || !((s->quiet >= PAUSE && looked) || fed - s->changed >= STOOD)) return false;
+    return s->told = true;
+}
+
 static tinyasr_models *load_models(const char *model, const char *folder) {
     char err[512] = "", vad[1200], para[1200];
     snprintf(vad, sizeof vad, "%s/silero_vad.onnx", folder);
@@ -360,6 +470,7 @@ THREAD_FN(work) {
     size_t fed = 0;
     float *chunk = malloc(STEP * sizeof *chunk);
     Text settled = { 0 }, open = { 0 };
+    Steady still = { 0 };
     lock(&g_lock);
     while (!g_stop && chunk) {
         if (g_want_load && g_mode != LISTENING && g_mode != FINISHING) {
@@ -389,6 +500,8 @@ THREAD_FN(work) {
             fed = 0;
             text_clear(&settled);
             text_clear(&open);
+            steady_clear(&still);
+            bool command = g_commands;
             char *names = g_names ? strdup(g_names) : NULL;
             unlock(&g_lock);
             char err[512] = "";
@@ -396,6 +509,8 @@ THREAD_FN(work) {
                 session = tinyasr_session_new(models, lang, now, 0, 0, err, sizeof err);
                 if (!session) fprintf(stderr, "speech: %s\n", err);
                 else if (names && *names) tinyasr_session_set_context(session, names, NULL, NULL, 0);
+                memset(chunk, 0, QUICK_STEP * sizeof *chunk);
+                for (size_t at = 0; session && command && at < QUIET; at += QUICK_STEP) tinyasr_session_push(session, chunk, QUICK_STEP);
             }
             free(names);
             lock(&g_lock);
@@ -403,14 +518,17 @@ THREAD_FN(work) {
         }
         size_t ready = active ? g_pcm_n - fed : 0;
         bool finishing = g_mode == FINISHING;
-        if (ready >= STEP || (finishing && ready)) {
-            size_t n = ready < STEP ? ready : STEP;
+        bool command = g_commands;
+        size_t step = command ? QUICK_STEP : STEP;
+        if (ready >= step || (finishing && ready)) {
+            size_t n = ready < step ? ready : step;
             memcpy(chunk, g_pcm + fed, n * sizeof *chunk);
             fed += n;
             unlock(&g_lock);
             if (session) {
                 take_events(tinyasr_session_push(session, chunk, n), &settled, &open);
                 publish(take, &settled, &open);
+                if (command && steady(&still, chunk, n, fed, &settled, &open)) dict_post(DICT_EV_STEADY, 0, 0);
             }
             lock(&g_lock);
             continue;
@@ -448,6 +566,7 @@ THREAD_FN(work) {
     free(chunk);
     free(settled.p);
     free(open.p);
+    free(still.words.p);
     return 0;
 }
 

@@ -31,6 +31,8 @@ pub enum Get { Idle, Fetching, Unpacking, Failed }
 @derive(Eq, Show)
 pub enum Job {
     Listen { recognize: bool }
+    /// What is said from now on is for voice control, or no longer.
+    Commands { on: bool }
     Finish
     Cancel
     /// Remember the text box the person is in, so the words go there wherever they are later.
@@ -241,9 +243,8 @@ pub struct State {
     pub commanding: bool = false
     /// The key to cancel is taken from other apps now.
     cancels: bool = false
-    said_last: str = ""
-    said_at: u64 = 0u64
-    said_steady: bool = false
+    /// When the keys were let go, while the last word may still be ending. 0: not now.
+    ending_at: u64 = 0u64
     /// What the bar says about it.
     pub news: str = ""
     pub ask: str = ""

@@ -23,6 +23,7 @@ enum {
     DICT_EV_TYPED = 10,        // a: how dict_insert went, one of DICT_TYPED..
     DICT_EV_CHORD_PART = 11,   // a: the modifiers held so far, while dict_record is on
     DICT_EV_CHORD = 12,        // a: modifiers, b: key. The person pressed a shortcut for dict_record, which is now off
+    DICT_EV_STEADY = 13,       // a command's words stand still, though the person may go on
 };
 
 // How an insert went. Words that could not be typed are on the clipboard.
@@ -53,6 +54,9 @@ void dict_mic_choose(const uint8_t *name, size_t len); // empty: the system's ch
 void dict_load(const uint8_t *model, size_t model_len, const uint8_t *folder, size_t folder_len, const uint8_t *lang, size_t lang_len);
 void dict_names(const uint8_t *names, size_t len); // spelled the way they should be written, separated by ", "
 void dict_listen(uint32_t recognize); // 0: only measure how loud it is
+// Whether what is said is a command. Then the words come sooner, and DICT_EV_STEADY says when they stand still.
+void dict_commands(uint32_t on);
+void dict_sound(const uint8_t *path, size_t len); // for tests: a recording in the microphone's place (16 kHz, one channel, 16 bits)
 void dict_finish(void);
 void dict_cancel(void);
 void dict_levels(float *out, size_t n);

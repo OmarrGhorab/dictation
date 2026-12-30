@@ -35,10 +35,9 @@ fn State.begin(mut s: dictation.state.State, phase: dictation.state.Phase, comma
     s.commanding = command
     s.own = !command && s.writes_here()
     if command {
-        s.said_last = ""
-        s.said_steady = false
         s.control.talk()
     } else if !s.own { s.job(.Aim) }
+    s.job(.Commands { on: command })
     s.job(.Listen { recognize: true })
     s.cancel_key(true)
     if s.settings.sounds { s.job(.Chime { done: false }) }
@@ -47,7 +46,7 @@ fn State.begin(mut s: dictation.state.State, phase: dictation.state.Phase, comma
 fn State.finish(mut s: dictation.state.State) {
     if s.phase != .Held && s.phase != .HandsFree { return }
     s.phase = .Finishing
-    s.job(.Finish)
+    if s.commanding { s.ending_at = std.num.max(s.ms, 1u64) } else { s.job(.Finish) }
     s.cancel_key(s.control.busy())
 }
 
@@ -81,6 +80,7 @@ fn State.stop(mut s: dictation.state.State) {
     if s.commanding { s.commanding = false; s.control.drop() } else { s.job(.DropAim) }
     s.settled = ""
     s.unsettled = ""
+    s.ending_at = 0u64
     s.job(.Cancel)
     s.cancel_key(s.control.busy())
 }
@@ -126,7 +126,7 @@ pub fn State.hear(mut s: dictation.state.State, event: dictation.platform.Event)
         .Reopened => s.show()
         .SpeechReady => { s.speech = .Ready }
         .SpeechFailed => { s.speech = .Failed }
-        .Text => ()
+        .Text | .Steady => ()
         .MicLost => {
             s.measuring = false
             s.mic_lost = s.settings.microphone.clone()
@@ -342,6 +342,7 @@ pub fn State.pulse(mut s: dictation.state.State, now: i64, ms: u64) -> bool {
     s.ms = ms
     let changed = false
     if s.paused != 0i64 && now >= s.paused { s.paused = 0i64; s.job(.KeysOff { off: false }) }
+    if s.let_last_word_end() { changed = true }
     if s.notice != .Resting && ms >= s.notice_end { s.notice = .Resting; changed = true }
     if s.typing && ms - s.typing_since > dictation.state.TYPING_MS { s.typed(.BoxGone); changed = true }
     if s.step == .Keys && !s.keys_done && s.held_since != 0u64 && ms - s.held_since >= dictation.state.PRACTICE_MS {

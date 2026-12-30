@@ -17,6 +17,8 @@ pub extern service System {
     fn load(model: [u8], folder: [u8], lang: [u8]) = "dict_load"
     fn names(names: [u8]) = "dict_names"
     fn listen(recognize: u32) = "dict_listen"
+    fn commands(on: u32) = "dict_commands"
+    fn sound(path: [u8]) = "dict_sound"
     fn finish() = "dict_finish"
     fn cancel() = "dict_cancel"
     fn levels(mut out: [f32]) = "dict_levels"
@@ -66,6 +68,8 @@ pub enum Event {
     /// The person is pressing a new shortcut: the modifiers so far, and then the whole of it.
     ChordPart { mods: u32 }
     Chord { mods: u32, key: u32 }
+    /// A command's words stand still, though the person may go on.
+    Steady
 }
 
 /// How typing went. Words that could not be typed are on the clipboard.
@@ -110,6 +114,7 @@ pub fn next_event() -> Option<dictation.platform.Event> needs { dictation.platfo
         10u32 => .Some(.Typed { how: if a == 0i32 { .Done } else if a == 1i32 { .NoBox } else { .BoxGone } })
         11u32 => .Some(.ChordPart { mods: a.to_u32() })
         12u32 => .Some(.Chord { mods: a.to_u32(), key: b.to_u32() })
+        13u32 => .Some(.Steady)
         _ => .None
     }
 }

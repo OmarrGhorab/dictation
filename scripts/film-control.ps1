@@ -1,0 +1,151 @@
+# Films the whole app on a real Windows desktop while a computer voice tells it what to do with voice control's own key.
+# It writes commands.mkv and requests.mkv, and what happened when beside each, in seconds since the green flash at its start.
+# Usage: scripts/film-control.ps1 -Program dist\dictation.exe -Mind dist\mind -Speech dist\speech\en.tzf -Out dist\film
+param(
+    [Parameter(Mandatory)][string]$Program,
+    [Parameter(Mandatory)][string]$Mind,
+    [Parameter(Mandatory)][string]$Speech,
+    [Parameter(Mandatory)][string]$Out
+)
+$ErrorActionPreference = "Stop"
+$Program = (Resolve-Path $Program).Path
+New-Item -ItemType Directory $Out -Force | Out-Null
+$Out = (Resolve-Path $Out).Path
+
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, System.Speech
+Add-Type @"
+using System; using System.Runtime.InteropServices; using System.Text;
+public static class Win {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  public static string Front() { var s = new StringBuilder(512); GetWindowText(GetForegroundWindow(), s, 512); return s.ToString(); }
+  public static void Key(bool down) { keybd_event(0xA3, 0x1D, down ? 1u : 3u, UIntPtr.Zero); } // the right Ctrl
+}
+"@
+Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
+[Win]::SetProcessDPIAware() | Out-Null
+New-Item HKLM:\SOFTWARE\Policies\Microsoft\Edge -Force | New-ItemProperty -Name HideFirstRunExperience -Value 1 -PropertyType DWord -Force | Out-Null
+if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg --no-progress -y | Select-Object -Last 3 }
+
+# ---- The app, as someone has it who is past the welcome ----
+
+$data = "$env:APPDATA\Dictation"
+New-Item -ItemType Directory "$data\languages" -Force | Out-Null
+Copy-Item $Speech "$data\languages\en-ru-uk.tzf"
+'{"welcomed":true,"language":"en","languages":["en"],"autostart":false,"control":true}' | Set-Content "$data\settings.json" -Encoding utf8NoBOM
+$env:DICTATION_MIND = (Resolve-Path $Mind).Path.Replace('\', '/')
+$env:DICTATION_SOUND = "$env:TEMP\said.wav".Replace('\', '/')
+
+$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo 16000, Sixteen, Mono
+
+# Writes the words as sound, and returns when the last one ends, in seconds.
+function Speak($words, $file) {
+    $voice.SetOutputToWaveFile($file, $format)
+    $voice.SpeakSsml("<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'><break time='250ms'/>$words<break time='500ms'/></speak>")
+    $voice.SetOutputToNull()
+    $b = [IO.File]::ReadAllBytes($file)
+    for ($i = $b.Length - 2; $i -gt 44; $i -= 2) { if ([Math]::Abs([int][BitConverter]::ToInt16($b, $i)) -gt 400) { break } }
+    ($i - 44) / 32000
+}
+Speak "Hello" "$env:TEMP\said.wav" | Out-Null
+$app = Start-Process $Program -WorkingDirectory (Get-Location) -PassThru
+
+# Waits until the language model has had nothing to do for a while.
+function Idle($seconds, $atMost) {
+    $quiet = [Diagnostics.Stopwatch]::StartNew(); $all = [Diagnostics.Stopwatch]::StartNew(); $was = -1
+    while ($quiet.Elapsed.TotalSeconds -lt $seconds -and $all.Elapsed.TotalSeconds -lt $atMost) {
+        Start-Sleep -Milliseconds 100
+        $used = (Get-Process llama-server -ErrorAction SilentlyContinue | Measure-Object -Property CPU -Sum).Sum
+        if ($used -gt $was + 0.02) { $was = $used; $quiet.Restart() }
+    }
+}
+
+# ---- Filming ----
+
+function Film($name) {
+    $start = New-Object Diagnostics.ProcessStartInfo "ffmpeg"
+    $start.Arguments = "-y -loglevel warning -f gdigrab -framerate 30 -draw_mouse 1 -i desktop -c:v libx264 -preset ultrafast -crf 20 -pix_fmt yuv420p `"$Out\$name.mkv`""
+    $start.RedirectStandardInput = $true
+    $start.UseShellExecute = $false
+    $script:camera = [Diagnostics.Process]::Start($start)
+    Start-Sleep 3
+    $flash = New-Object Windows.Forms.Form -Property @{ FormBorderStyle = "None"; BackColor = "Lime"; TopMost = $true; WindowState = "Maximized"; ShowInTaskbar = $false }
+    $flash.Show()
+    [Windows.Forms.Application]::DoEvents()
+    $script:clock = [Diagnostics.Stopwatch]::StartNew()
+    Start-Sleep -Milliseconds 400
+    $flash.Close()
+    [Windows.Forms.Application]::DoEvents()
+    $script:log = "$Out\$name.tsv"
+    $script:part = 0
+    $script:film = $name
+    Set-Content $script:log $null
+    Start-Sleep 1
+}
+function Note($what, $more) { "{0:f3}`t{1}`t{2}" -f $clock.Elapsed.TotalSeconds, $what, $more | Tee-Object $log -Append | Write-Host }
+function Cut { Start-Sleep 2; $camera.StandardInput.Write("q"); if (-not $camera.WaitForExit(20000)) { $camera.Kill() } }
+
+# Says something while the key is held, the way a person does.
+function Say($words, $atMost = 6) {
+    $script:part++
+    $kept = "$Out\$film-$part.wav"
+    $end = Speak $words $kept
+    Copy-Item $kept "$env:TEMP\said.wav" -Force
+    [Win]::Key($true)
+    Note "say" $words
+    $from = $clock.Elapsed.TotalSeconds
+    while ($clock.Elapsed.TotalSeconds -lt $from + $end) { Start-Sleep -Milliseconds 5 }
+    Note "last word"
+    Start-Sleep -Milliseconds 150
+    [Win]::Key($false)
+    Note "let go"
+    if ($atMost -gt 10) { Start-Sleep 1; Idle 2 $atMost; Note "nothing left to do" ([Win]::Front()) }
+    else { Start-Sleep $atMost; Note "went on" ([Win]::Front()) }
+}
+
+[Win]::SetCursorPos(1700, 300) | Out-Null
+Idle 4 120
+(New-Object -ComObject Shell.Application).MinimizeAll()
+Start-Sleep 1
+
+# What it knows by itself.
+Film "commands"
+Say "Open Notepad" 3
+Say "Type hello there, how are you?" 3
+Say "Open YouTube" 7
+Say "Search YouTube for Minecraft redstone" 7
+Say "Scroll down" 2
+Say "Scroll down" 2
+Say "Scroll up" 2
+Say "Open the calculator" 4
+Cut
+
+# What the language model has to understand.
+Get-Process notepad, msedge, CalculatorApp, win32calc -ErrorAction SilentlyContinue | Stop-Process -Force
+@'
+<!doctype html><meta charset=utf-8><title>Book shop</title><body style="font:22px Segoe UI;margin:40px"><h1>Book shop</h1><p>Basket: <b id=n>0</b> items</p>
+<div><h3><a href="#a">The Long Winter</a></h3><p>$24.00</p><button onclick="add('The Long Winter')">Add to basket</button></div>
+<div><h3><a href="#b">A Short Trip</a></h3><p>$9.50</p><button onclick="add('A Short Trip')">Add to basket</button></div>
+<div><h3><a href="#c">Sailing Alone</a></h3><p>$17.25</p><button onclick="add('Sailing Alone')">Add to basket</button></div>
+<p id=what></p><button onclick="document.title='Bought - Book shop';what.textContent='Thank you, it is on its way.'">Buy now</button>
+<style>button{font:20px Segoe UI;padding:8px 18px}</style><script>let k=0;function add(x){n.textContent=++k;what.textContent='In your basket: '+x}</script>
+'@ | Set-Content "$env:TEMP\shop.html" -Encoding utf8
+Start-Sleep 1
+Film "requests"
+Say "Open Notepad and write buy milk and eggs" 150
+Say "Show me what I downloaded" 150
+Say "I want to change my wallpaper" 150
+Start-Process "file:///$("$env:TEMP\shop.html".Replace('\','/'))"
+Start-Sleep 4
+Say "Put the cheapest book in the basket" 150
+Say "Buy what is in the basket" 150
+Say "Yes" 150
+Cut
+
+if ($app.HasExited) { throw "The app closed by itself" }
+Stop-Process $app
+Get-ChildItem $Out | Format-Table Name, Length
