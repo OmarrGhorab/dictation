@@ -19,6 +19,7 @@ A request can also be a question, or ask for something to be written (`mind/answ
 
 - **A question** gets an answer to read, `State.reply`. It grows while the model writes, and stays until somebody closes it or asks for something else. The next question knows it.
 - **Text for the person** ("write her that I'm coming") goes into the box where they began to talk, or into the one that was opened for it. The app writes it (`State.aims`, `State.puts`), as it does with dictated words. When that box is gone, or isn't certain, the text is copied and the list says so.
+- **Selected text** is what “this” means (`Sight.chosen`). A changed version takes its place, an explanation is shown beside it. A text of several lines is never typed into a terminal, which would run it: it is copied.
 - **"Where is …" and "how do I …"** put frames with a few words around things, `State.marks`, and press nothing. A frame follows its thing and goes when that goes.
 - "Type it here", "copy the answer" and "got it" are about the answer that is there, and need no model.
 

@@ -15,8 +15,8 @@ const RINGS: [str; 6] = ["call", "join", "video chat", "start meeting", "اتص�
 
 /// Words that make it a question at the start, and anywhere. Somebody who asks how to do a thing doesn't want it done, and the
 /// model on this computer was sure of the button for it.
-const ASKS_FIRST: [str; 16] = ["how", "what", "what's", "where", "where's", "why", "who", "who's", "whose", "which", "when", "is", "are", "was", "does", "did", "should"]
-const ASKS: [str; 15] = ["how to", "how do", "me how", "me where", "me what", "me why", "tell me", "explain", "ازاي", "فين", "ليه", "ايه", "كيف", "اين", "لماذا"]
+const ASKS_FIRST: [str; 17] = ["how", "what", "what's", "where", "where's", "why", "who", "who's", "whose", "which", "when", "is", "are", "was", "does", "did", "should"]
+const ASKS: [str; 13] = ["how to", "how do", "me how", "me where", "tell me", "explain", "ازاي", "فين", "ليه", "ايه", "كيف", "اين", "لماذا"]
 
 pub fn is_question(words: str) -> bool {
     let first = control.words.letters(words).split(" ")[0u64].clone()

@@ -562,7 +562,7 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
                     if e.looks > 0u64 { if e.come_true(s.sight) { s.errand = .Some(move e); return s.errand_next() } }
                 }
                 // A keypad stays as it is, whatever is pressed on it, so the next of its buttons can follow at once.
-                if e.still && e.pressed && line.starts_with("click") && s.sight.keypad() { if control.mind.came_true(line, s.sight) is .Some(_) { if e.come_true(s.sight) { s.errand = .Some(move e); return s.errand_next() } } }
+                if e.pressed && line.starts_with("click") && s.sight.keypad() { if control.mind.came_true(line, s.sight) is .Some(_) { if e.come_true(s.sight) { s.errand = .Some(move e); return s.errand_next() } } }
                 e.hopes = true
                 e.phase = .Looking
                 .None

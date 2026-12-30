@@ -77,6 +77,17 @@ fn State.hand_over(mut s: control.state.State, text: str, number: u32) {
     s.put_at = s.ms
 }
 
+/// Whether this text would be run instead of written there: a terminal takes the end of every line as Enter.
+pub fn runs_there(text: str, app: str) -> bool {
+    if !text.trim().contains("\n") { return false }
+    let name = std.text.ascii_lower_str(app)
+    for one in ["terminal", "powershell", "command prompt", "console", "conhost", "cmd"] { if name.contains(one) { return true } }
+    false
+}
+
+/// Whether the text goes where the cursor is now, and not where they began to talk.
+pub fn State.puts_here(s: control.state.State) -> bool { s.putting == control.state.NOBODY }
+
 /// Whether text of ours is on its way, so that news about typing is about that.
 pub fn State.is_putting(s: control.state.State) -> bool { s.putting != 0u32 }
 
@@ -114,7 +125,10 @@ pub fn State.lose_aim(mut s: control.state.State) { s.aimed = false; s.aims = .N
 /// Moves it on: keeps the box, and lets go of a text that nobody has reported on.
 pub fn State.keep_answer(mut s: control.state.State) {
     s.keep_aim()
-    if s.putting != 0u32 && s.ms - s.put_at > control.state.PUT_MS { s.put_done(.NoBox, "") }
+    if s.putting != 0u32 && s.ms - s.put_at > control.state.PUT_MS {
+        if s.reply is .Some(r) { s.copies = .Some(r.text.clone()) }
+        s.put_done(.NoBox, "")
+    }
     if s.errand is .None { s.answer_breaks_quietly() }
 }
 
