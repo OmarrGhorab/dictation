@@ -164,8 +164,10 @@ pub fn State.think(mut s: control.state.State, body: Option<str>) {
             e.phase = .Acting
             // The same again on the same screen leads nowhere. It is told so once.
             let again = std.text.join(plan, ", ")
-            if e.steps.contains(.Look) && again == e.plan && s.saw == e.saw {
-                if e.stuck { s.errand = .Some(move e); s.end(number, false, "I got stuck there"); return }
+            if e.steps.contains(.Look) && again == e.plan && (s.saw == e.saw || again == "look") {
+                // What it did so far worked, and only the person can tell whether it is enough.
+                let far = again == "look" && !e.done.is_empty() && e.slips == 0u64
+                if e.stuck { s.errand = .Some(move e); s.end(number, far, if far { "That’s as far as I got" } else { "I got stuck there" }); return }
                 e.stuck = true
                 e.done.push("That changed nothing. Do something else, or end with done if it is finished, or with say.")
                 e.steps = [.Look]

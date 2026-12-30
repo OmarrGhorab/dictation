@@ -181,7 +181,7 @@ fn quoted(s: str) -> Option<(str, str)> {
 fn number(s: str) -> i32 { (std.num.parse_i64(s.trim()) ?? 0i64).to_i32() }
 
 /// The number of what the model means. It writes the name and the number, and now and then the number is off by one: then the
-/// name decides, when exactly one thing has it. When nothing has that name the number comes back below zero, as a doubt.
+/// name decides, when exactly one thing has it. When nothing is called that, the number comes back below zero, as a doubt.
 fn Sight.meant(s: control.mind.Sight, name: str, n: i32) -> i32 {
     let want = control.words.plain(name)
     if want.is_empty() { return n }
@@ -191,8 +191,18 @@ fn Sight.meant(s: control.mind.Sight, name: str, n: i32) -> i32 {
     }
     let same = 0i32
     let count = 0u64
-    for t in s.things { if t.number > 0i32 && control.words.plain(t.name) == want { same = t.number; count += 1u64 } }
-    if count == 1u64 { same } else { 0i32 - n }
+    let within = 0i32
+    let times = 0u64
+    for t in s.things {
+        if t.number <= 0i32 { continue }
+        let name = control.words.plain(t.name)
+        if name == want { same = t.number; count += 1u64 } else if want.len() > 2u64 && name.contains(want) { within = t.number; times += 1u64 }
+    }
+    if count == 1u64 { return same }
+    if count == 0u64 && times == 1u64 { return within }
+    // Another way to say it, such as "the search button" for "Search".
+    if s.thing(n) is .Some(t) { let have = " ${control.words.plain(t.name)} "; for word in want.split(" ") { if word.len() > 3u64 && have.contains(" $word ") { return n } } }
+    0i32 - n
 }
 
 /// A name, a number and what follows them: `"Message Tom" 14 "On my way"`. The name can be missing.
@@ -212,7 +222,8 @@ fn step(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
     let rest = line[space..line.len()].trim().clone()
     let text = if control.mind.quoted(rest) is .Some((t, _)) { t } else { "" }
     match verb {
-        "click" => { let (n, _) = s.named(rest); .Some(.Press { n }) }
+        // What isn't in the list may still be in the picture. Pressing the thing that happens to have the number helps nobody.
+        "click" => { let (n, _) = s.named(rest); .Some(if n < 0i32 { .Point { what: text } } else { .Press { n } }) }
         "point" => .Some(.Point { what: text })
         "fill" => { let (n, more) = s.named(rest); let words = if control.mind.quoted(more) is .Some((t, _)) { t } else { "" }; .Some(.Fill { n, text: words }) }
         "write" => .Some(.Write { text })
@@ -326,7 +337,6 @@ pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind
         // A name that isn't in the list is of something that comes later, or only another word for it. Words never go into a
         // field that may be the wrong one.
         if raw is .Fill { n, .. } { if n < 0i32 { out.push(.Look); break } }
-        if raw is .Press { n } { if n < 0i32 { if !out.is_empty() { out.push(.Look); break }; step = .Press { n: 0i32 - n } } }
         match step {
             .Fill { n: named, text } => {
                 let n = s.field_for(named, text)

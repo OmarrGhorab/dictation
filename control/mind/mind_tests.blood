@@ -103,8 +103,9 @@ test "the name decides when the number is off" {
     let s = control.mind.sight("Chat\nChat\nbutton\tKarim\t\t\nbutton\tSara Adel\t\t\nbutton\tAdd\t\t\nbutton\tAdd\t\t\nedit\tAddress and search bar\tx.com\t\nedit\tSearch\t\t")
     assert control.mind.read("click \"Karim\" 2\ndone", s).steps == [.Press { n: 1i32 }, .Done]
     assert control.mind.read("click \"Sara\" 2\ndone", s).steps == [.Press { n: 2i32 }, .Done]
-    // Two have that name, or none has it. The number counts then, but only for the first thing that is done.
-    assert control.mind.mend(control.mind.read("click \"Add\" 1\ndone", s), s).steps == [.Press { n: 1i32 }, .Done]
+    // Part of a name is enough when only one has it. When none has it, it may be in the picture.
+    assert control.mind.read("click \"Kar\" 2\ndone", s).steps == [.Press { n: 1i32 }, .Done]
+    assert control.mind.mend(control.mind.read("click \"green triangle\" 1\ndone", s), s).steps == [.Point { what: "green triangle" }, .Done]
     assert control.mind.mend(control.mind.read("click \"Sara\" 2\nclick \"Call\" 9\ndone", s), s).steps == [.Press { n: 2i32 }, .Look]
     assert control.mind.mend(control.mind.read("fill \"Subject\" 5 \"hi\"\ndone", s), s).steps == [.Look]
     assert control.mind.read("fill \"Search\" 6 \"tree houses\"\ndone", s).steps == [.Fill { n: 6i32, text: "tree houses" }, .Done]

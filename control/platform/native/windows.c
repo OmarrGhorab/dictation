@@ -507,6 +507,7 @@ static bool start(const wchar_t *what) {
 // Whether something is there to open "spotify:". Windows would show a box about it otherwise.
 static bool can_start(const wchar_t *run) {
     if (!run[0]) return false;
+    if (!wcsncmp(run, L"shell:", 6)) return true; // Windows' own folders, such as Downloads
     wchar_t scheme[64];
     wcsncpy_s(scheme, 64, run, _TRUNCATE);
     wchar_t *colon = wcschr(scheme, L':');
