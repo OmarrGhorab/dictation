@@ -29,7 +29,17 @@ fn control(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dic
                 }
             }
             v.scroll("list", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { top: if on { CARD_SPACE } else { 0.0 }, bottom: SHEET_PAD } }) { mut v =>
-                if dictation.screens.is_over(s) == 0u64 { if !s.control.busy() { dictation.screens.ideas(mut v, s, t, w - 2.0 * SHEET_PAD, 416.0 + dy - 2.0 * SHEET_PAD - (if on { 64.0 + CARD_SPACE } else { 0.0 }) - dictation.screens.missing_h(s)) } } else { dictation.screens.asked_for(mut v, s, t, w - 2.0 * SHEET_PAD) }
+                let rows = dictation.screens.is_over(s).to_f32() * dictation.kit.REQUEST_H
+                dictation.kit.room_above(mut v, "over", rows) { mut v => dictation.screens.asked_for(mut v, s, t, w - 2.0 * SHEET_PAD) }
+                // The ideas have the sheet to themselves at first. Later they stay below as long as their pictures have room.
+                let left = 416.0 + dy - 2.0 * SHEET_PAD - (if on { 64.0 + CARD_SPACE } else { 0.0 }) - dictation.screens.missing_h(s)
+                let first = rows == 0.0 && !s.control.busy()
+                if !first { left = left - rows - CARD_SPACE - (if s.control.busy() { dictation.kit.live_request_h(steps.len()) + CARD_SPACE } else { 0.0 }) }
+                let lines = if first { 2u64 } else if left >= dictation.kit.PICTURED { 1u64 } else { 0u64 }
+                let tall = if first { std.num.max(std.num.min((left - CARD_SPACE) / 2.0, 320.0), 103.0) } else { std.num.min(left, 260.0) }
+                dictation.kit.room(mut v, "ideas", if lines == 0u64 { 0.0 } else { lines.to_f32() * (tall + CARD_SPACE) }) { mut v =>
+                    if lines > 0u64 { dictation.kit.unfold(mut v, "few", 0.0, 0.0) { mut v => dictation.screens.ideas(mut v, s, t, w - 2.0 * SHEET_PAD, tall, lines, if first { 0.0 } else { CARD_SPACE }) } }
+                }
             }
         }
     }
@@ -81,12 +91,11 @@ fn lacks_account(s: dictation.state.State) -> bool {
 
 fn missing_h(s: dictation.state.State) -> f32 { if !s.controls { 0.0 } else if dictation.screens.lacks_account(s) { 78.0 } else if !s.settings.chatgpt && !s.has_mind { 88.0 } else { 0.0 } }
 
-/// Six things to ask for, as large as there is room for.
-fn ideas(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme, w: f32, h: f32) {
+/// Things to ask for, three in a line.
+fn ideas(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme, w: f32, tall: f32, lines: u64, above: f32) {
     let wide = (w - 2.0 * CARD_SPACE) / 3.0
-    let tall = std.num.max(std.num.min((h - 2.0 * CARD_SPACE) / 2.0, 320.0), 103.0)
-    v.col("ideas", ui.Box { w: .Fill, h: .Hug, gap: CARD_SPACE }) { mut v =>
-        for line in 0..2u64 {
+    v.col("ideas", ui.Box { w: .Fill, h: .Hug, gap: CARD_SPACE, pad: ui.Insets { top: above } }) { mut v =>
+        for line in 0..lines {
             v.row_ix(line, ui.Box { w: .Fill, h: .Hug, gap: CARD_SPACE }) { mut v =>
                 for i in line * 3u64..line * 3u64 + 3u64 {
                     let one = dictation.state.IDEAS[i]

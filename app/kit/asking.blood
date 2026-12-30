@@ -30,12 +30,13 @@ priv fn tile<Msg>(mut v: ui.View<Msg>, key: str, icon: dictation.kit.Icon, fill:
 }
 
 /// From this height on an idea has a picture.
-const PICTURED: f32 = 190.0
+pub const PICTURED: f32 = 190.0
 
 /// Something to ask for, on a card to press.
 /// Figma: Idea
 pub fn idea<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, ix: u64, icon: dictation.kit.Icon, picture: dictation.kit.Sketch, words: str, note: str, w: f32, h: f32, move msg: Msg) {
     let over = v.hover_within(v.id_at("idea", ix))
+    let h = v.spring("tall-$ix", h, motion.REFLOW)
     let skin = v.style(ui.Style { radius: 14.0, animate: true, bg: .Some(if over { t.tint() } else { t.chip() }), transition: .Curve(dictation.kit.SMALL) })
     let side: f32 = if h < 124.0 { 14.0 } else { 16.0 }
     let up = v.spring("up-$ix", if over { 1.0 } else { 0.0 }, motion.SNAP)
@@ -122,12 +123,14 @@ pub fn live_request<Msg>(mut v: ui.View<Msg>, key: str, asked: str, steps: Vec<(
     }
 }
 
+pub const REQUEST_H: f32 = 60.0
+
 /// A request that is over: what was asked, what came of it, and how long it took. `fast`: no model had to think about it.
 /// The button at its end does it again.
 /// Figma: Request
 pub fn request<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, ix: u64, asked: str, came: str, failed: bool, time: str, fast: bool, w: f32, move again: Msg) {
     let skin = v.style(ui.Style { fade_enter: true, enter_dy: -8.0, transition: .Curve(dictation.kit.SMALL) })
-    v.row_at("request", ix, ui.Box { style: skin, w: .Fill, h: dictation.kit.pt(60.0), gap: 14.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+    v.row_at("request", ix, ui.Box { style: skin, w: .Fill, h: dictation.kit.pt(dictation.kit.REQUEST_H), gap: 14.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
         dictation.kit.tile(mut v, "tile", if failed { .Alert } else { .Check }, if failed { t.pick(0xfbe9e6u32, 0x4a2b2eu32) } else { t.tint() }, if failed { t.danger() } else { t.live_text() }, 32.0)
         v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 1.0 }) { mut v =>
             for (key, words, kind, color) in [("asked", asked.clone(), dictation.kit.Type.Words, t.primary()), ("came", came.clone(), dictation.kit.Type.Under, if failed { t.danger() } else { t.secondary() })] {
