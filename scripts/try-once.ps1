@@ -11,14 +11,6 @@ public static class Win {
 }
 "@
 New-Item HKLM:\SOFTWARE\Policies\Microsoft\Edge -Force | New-ItemProperty -Name HideFirstRunExperience -Value 1 -PropertyType DWord -Force | Out-Null
-$links = (1..12 | ForEach-Object { "<p><a href='#$_'>Story number $_</a></p>" }) -join ""
-@"
-<!doctype html><meta charset=utf-8><title>page</title><body style="font:20px sans-serif"><p id=t role=timer tabindex=0></p><input type=range id=r max=1000 aria-label="Seek">
-<button onclick="document.title='page subscribed'">Subscribe</button> <button onclick="document.title='page more'">Show more</button> <input id=q aria-label="Search stories" value="some words">$links
-<script>let k=0;setInterval(()=>{k++;t.textContent='0:'+k;t.setAttribute('aria-label','0:'+k);r.value=k},250);document.addEventListener('copy',()=>document.title='page copied')
-document.addEventListener('keydown',e=>{if(e.key==='Escape')document.title='page escaped'})</script>
-"@ | Set-Content "$env:TEMP\clock.html" -Encoding utf8
-
 function Look($name, $exe) {
     $lines = & $exe --screen | Out-String -Stream | Where-Object { $_ }
     Write-Host "== $name (in front: $([Win]::Front()))"
@@ -28,16 +20,43 @@ function Look($name, $exe) {
 function Both($name) { Look "$name, BEFORE" $Before; Look "$name, AFTER" $After; Look "$name, BEFORE again" $Before; Look "$name, AFTER again" $After }
 function Say([string[]]$words) { Write-Host "== $($words -join ' / ')"; & $After @words | Out-String -Stream | Where-Object { $_ } | ForEach-Object { Write-Host "   $_" }; Write-Host "   exit $LASTEXITCODE, in front: $([Win]::Front())" }
 
+
+function Run($name, $exe, [string[]]$words) {
+    Write-Host "== $name | $($words -join ' / ')"
+    & $exe @words 2>&1 | Out-String -Stream | Where-Object { $_ } | ForEach-Object { Write-Host "   $_" }
+}
+function List($exe) { & $exe --screen | Out-String -Stream | Where-Object { $_ -match "`t" } | ForEach-Object { Write-Host "      $_" } }
+
+# Which wait takes ten seconds?
 Start-Process notepad; Start-Sleep 3
-Both "Notepad"
-Say "type hello there", "select all", "copy", "press enter"
-Write-Host "   clipboard: $([System.Windows.Forms.Clipboard]::GetText())"
-Say "open the calculator", "until: Calculator", "click seven", "click plus", "click eight", "click equals"
-Look "Calculator, AFTER" $After
+Run "Notepad" $After "type hello there", "select all", "copy", "press enter", "press enter"
+Run "Notepad, once more" $After "type hello again", "press enter"
+Look "Notepad, AFTER" $After
+Look "Notepad, BEFORE" $Before
+Start-Process calc; Start-Sleep 6
+Run "Calculator" $After "click seven", "click plus", "click eight", "click equals"
+List $After
+Get-Process *calc* | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1
+Run "Calculator from nothing" $After "open the calculator", "until: Calculator", "click equals"
 Start-Process "ms-settings:"; Start-Sleep 5
-Both "Settings"
-Start-Process msedge "--no-first-run", "file:///$("$env:TEMP\clock.html".Replace('\','/'))"; Start-Sleep 6
-Both "A page with a clock in Edge"
-Say "click subscribe", "until: subscribed", "click show more", "until: page more", "press escape", "until: escaped", "click search stories", "select all", "copy that", "until: copied", "click the thing that is not there"
-Say "click story number 7", "zoom in", "close the tab"
+Look "Settings, BEFORE" $Before
+Look "Settings, AFTER" $After
+
+# A whole request on a site, with a stand-in for ChatGPT that is as fast as published.
+$codex = New-Item -ItemType Directory -Force "$env:TEMP\codex"
+Set-Content "$codex\codex.cmd" "@python `"$PSScriptRoot\try-once-codex.py`" %*"
+$env:PATH = "$codex;$env:PATH"
+$env:DICTATION_CHATGPT = "1"
+Start-Process python "$PSScriptRoot\try-once-site.py" -WindowStyle Hidden; Start-Sleep 2
+$log = "$env:TEMP\standin.log"
+foreach ($round in 1, 2) {
+    foreach ($one in @("BEFORE", $Before), @("AFTER", $After)) {
+        Start-Process msedge "--no-first-run", "http://127.0.0.1:8123/"; Start-Sleep 5
+        Set-Content $log ""
+        Run "$($one[0]), whole request" $one[1] "play the story about northern whales", "until: Playing"
+        Get-Content $log | Where-Object { $_ } | ForEach-Object { Write-Host $_ }
+        Start-Process msedge "http://127.0.0.1:8123/"; Start-Sleep 4
+        Run "$($one[0]), one button" $one[1] "click subscribe", "until: subscribed"
+    }
+}
 exit 0

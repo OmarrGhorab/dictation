@@ -275,6 +275,8 @@ static bool listed(const Words *w, int count) {
 }
 
 // What a window doesn't say about itself is read from a picture of it: words, and icons that were found there before.
+#include <stdio.h>
+#define TELL(what) (fprintf(stderr, "        . look %d %s %llu ms\n", (int)how, what, (unsigned long long)(GetTickCount64() - told)), fflush(stderr)) // for one run only
 static void list_drawn(HWND w, Listing *l) {
     static Words found[DRAWN];
     wchar_t app[64] = L"";
@@ -367,7 +369,10 @@ static void take_in(HWND w) {
             own += PtInRect(&l.page, (POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 });
         }
         l.poor = (own < 8 && l.words < 12) || l.nameless * 3 > own;
+        ULONGLONG told = GetTickCount64();
+        int how = l.poor;
         list_drawn(w, &l);
+        TELL("drawn, poor");
         if (l.poor) g_text[count_at + 4] = '1';
         int n = min(l.nameless, 999);
         for (int i = 2; i >= 0; i--, n /= 10) g_text[count_at + (size_t)i] = (char)('0' + n % 10);
@@ -412,11 +417,14 @@ static bool is_web(HWND w) {
 }
 
 uint32_t see_look(int32_t how) {
+    ULONGLONG told = GetTickCount64();
     static HWND bare; // there is little in this window, and it was waited for before
     bool after = how == 1 || how == 3, settle = after && !desk_reports(); // something was done
     if (!ready()) return CTL_FAILED;
     if (how == 2 && g_text_size && g_seen_in == looked_at() && desk_known(g_seen_in)) return CTL_OK;
+    TELL("ready");
     if (after && !desk_settle()) return CTL_STOPPED;
+    TELL("settled");
     ULONGLONG begin = GetTickCount64();
     uint32_t before = 0, last = sum(g_text, g_text_size);
     for (int i = 0;; i++) {
@@ -426,6 +434,7 @@ uint32_t see_look(int32_t how) {
         int found = g_seen_count;
         text_free();
         ULONGLONG spent = GetTickCount64() - begin;
+        TELL("taken in");
         // Browsers and the programs built from them only describe their pages once somebody asks, and need a moment for it.
         // Any other window may still be opening, and many just have little in them.
         bool little = found < 14 && g_seen_in != bare, web = little && is_web(g_seen_in), thin = little && spent < (web ? 1500 : 400);

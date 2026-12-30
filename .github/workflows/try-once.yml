@@ -22,7 +22,8 @@ jobs:
         run: |
           mkdir -p dist/before dist/after
           blood build trycontrol.main --target windows-x64 -o dist/after/trycontrol.exe
-          git checkout 6d94ce1 -- control tools/trycontrol
+          git checkout 6d94ce1 -- control
+          sed -i 's/ || control.mind.presses(one)//' tools/trycontrol/main.blood
           blood build trycontrol.main --target windows-x64 -o dist/before/trycontrol.exe
       - name: Time it
         shell: pwsh
