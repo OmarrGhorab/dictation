@@ -132,3 +132,42 @@ bool shapes_aim(const uint8_t *pixels, int wide, int high, int reach, int larges
     free(all);
     return moved;
 }
+
+typedef struct { int r, g, b, n; } Mean;
+
+// The colour that most of a part has: `out` false looks at what is in the box, true at what is right around it.
+static Mean most(const uint8_t *pixels, int wide, int high, Shape s, bool out) {
+    enum { EDGE = 4 };
+    static const Mean NONE;
+    uint16_t much[512] = { 0 };
+    int best = 0, step = !out && (s.right - s.left) * (s.bottom - s.top) > 20000 ? 3 : 1;
+    Mean m = NONE;
+    Shape a = out ? (Shape){ s.left - EDGE, s.top - EDGE, s.right + EDGE, s.bottom + EDGE } : s;
+    for (int turn = 0; turn < 2; turn++) for (int y = a.top < 0 ? 0 : a.top; y < a.bottom && y < high; y += step) for (int x = a.left < 0 ? 0 : a.left; x < a.right && x < wide; x += step) {
+        if (out && x >= s.left - 1 && x < s.right + 1 && y >= s.top - 1 && y < s.bottom + 1) continue;
+        const uint8_t *p = pixels + ((size_t)y * (size_t)wide + (size_t)x) * 4;
+        int i = p[2] >> 5 << 6 | p[1] >> 5 << 3 | p[0] >> 5;
+        if (!turn) { if (much[i] < 65535 && ++much[i] > much[best]) best = i; continue; }
+        if (i == best) m.r += p[2], m.g += p[1], m.b += p[0], m.n++;
+    }
+    if (m.n) m.r /= m.n, m.g /= m.n, m.b /= m.n;
+    return m;
+}
+
+static int apart(int r, int g, int b, Mean m) { return abs(r - m.r) + abs(g - m.g) + abs(b - m.b); }
+
+uint32_t shapes_colour(const uint8_t *pixels, int wide, int high, Shape s) {
+    Mean in = most(pixels, wide, high, s, false), around = most(pixels, wide, high, s, true);
+    if (!in.n) return 0;
+    if (around.n && apart(in.r, in.g, in.b, around) > 48) return (uint32_t)(in.r << 16 | in.g << 8 | in.b);
+    // Only drawn on what is behind it. Its strongest pixels count, because the edges of thin lines are half of what is behind.
+    int64_t r = 0, g = 0, b = 0, all = 0;
+    for (int y = s.top < 0 ? 0 : s.top; y < s.bottom && y < high; y++) for (int x = s.left < 0 ? 0 : s.left; x < s.right && x < wide; x++) {
+        const uint8_t *p = pixels + ((size_t)y * (size_t)wide + (size_t)x) * 4;
+        int64_t far_off = apart(p[2], p[1], p[0], in);
+        if (far_off < 48) continue;
+        far_off *= far_off;
+        r += p[2] * far_off, g += p[1] * far_off, b += p[0] * far_off, all += far_off;
+    }
+    return all ? (uint32_t)(r / all << 16 | g / all << 8 | b / all) : (uint32_t)(in.r << 16 | in.g << 8 | in.b);
+}

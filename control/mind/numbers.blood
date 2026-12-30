@@ -84,7 +84,7 @@ pub fn number_said(text: str) -> Option<(control.mind.Grip, i32)> {
 
 /// One of them: where it is and what the computer calls it, if anything.
 @derive(Eq, Show)
-pub struct Numbered { pub place: control.mind.Place, pub name: str }
+pub struct Numbered { pub place: control.mind.Place, pub name: str, pub colour: i32 = -1i32 }
 
 /// Reads what `ctl_numbers` gives.
 pub fn numbered(text: str) -> Vec<control.mind.Numbered> {
@@ -92,7 +92,7 @@ pub fn numbered(text: str) -> Vec<control.mind.Numbered> {
     for line in text.split("\n") {
         let p = line.split("\t")
         if p.len() < 5u64 { continue }
-        out.push(control.mind.Numbered { place: control.mind.Place { x: control.mind.number(p[0]), y: control.mind.number(p[1]), w: control.mind.number(p[2]), h: control.mind.number(p[3]) }, name: p[4].clone() })
+        out.push(control.mind.Numbered { place: control.mind.Place { x: control.mind.number(p[0]), y: control.mind.number(p[1]), w: control.mind.number(p[2]), h: control.mind.number(p[3]) }, name: p[4].clone(), colour: if p.len() > 5u64 { (std.num.parse_i64(p[5]) ?? -1i64).to_i32() } else { -1i32 } })
     }
     out
 }

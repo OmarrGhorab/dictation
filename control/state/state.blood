@@ -280,7 +280,7 @@ fn State.certain(s: control.state.State, read: control.words.Reading, text: str)
 fn State.clear(s: control.state.State, text: str) -> bool { if control.mind.direct(text) is .Some(t) { !t.steps.contains(.Look) } else { false } }
 
 /// Whether there is something to try: a model can think about it, or it names a key or something on the screen, which needs none.
-fn State.can_try(s: control.state.State, text: str) -> bool { s.thinks() || s.clear(text) || control.mind.presses(text) || s.about_numbers(text) }
+fn State.can_try(s: control.state.State, text: str) -> bool { s.thinks() || s.clear(text) || control.mind.presses(text) || s.about_numbers(text) || control.mind.by_colour(text) is .Some(_) }
 
 fn State.unknown(s: control.state.State) -> str {
     if s.far && !s.asks_far() { return s.far_trouble() }

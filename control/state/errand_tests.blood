@@ -345,7 +345,7 @@ fn seeing() -> control.state.State {
 
 test "what has no name is pointed out in a picture and pressed there" {
     let s = control.state.seeing()
-    s.ask("pick the red one")
+    s.ask("pick the red brush")
     assert s.looks(control.state.DRAWING)
     // There is little in the list, so a picture is taken while the model reads it.
     assert s.does() == "Picture 0"
@@ -384,7 +384,7 @@ test "a place that turns out to send something is asked about first" {
 
 test "a picture that doesn't show it leads to another look, and not to a guess" {
     let s = control.state.seeing()
-    s.ask("pick the red one")
+    s.ask("pick the red brush")
     assert s.looks(control.state.DRAWING)
     let _ = s.does()
     s.finish(.Failed)

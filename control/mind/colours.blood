@@ -1,0 +1,80 @@
+/// Things that are asked for by their colour: "press the red button", "دوس على الزرار الأخضر". This computer sees colours by itself, so
+/// no model has to look for them.
+namespace control.mind
+
+@derive(Copy, Eq, Show)
+pub enum Colour { Red, Orange, Yellow, Green, Blue, Purple, Pink, White, Black, Grey }
+
+const COLOURS: [(str, control.mind.Colour); 50] = [
+    ("red", .Red), ("orange", .Orange), ("yellow", .Yellow), ("green", .Green), ("blue", .Blue), ("purple", .Purple), ("violet", .Purple), ("pink", .Pink), ("white", .White), ("black", .Black), ("grey", .Grey), ("gray", .Grey),
+    ("احمر", .Red), ("حمرا", .Red), ("حمراء", .Red), ("برتقالي", .Orange), ("برتقاليه", .Orange), ("برتقاني", .Orange), ("برتقانيه", .Orange), ("اصفر", .Yellow), ("صفرا", .Yellow), ("صفراء", .Yellow), ("اخضر", .Green), ("خضرا", .Green), ("خضراء", .Green),
+    ("ازرق", .Blue), ("زرقا", .Blue), ("زرقاء", .Blue), ("بنفسجي", .Purple), ("بنفسجيه", .Purple), ("موف", .Purple), ("وردي", .Pink), ("ورديه", .Pink), ("بمبي", .Pink), ("روز", .Pink), ("ابيض", .White), ("بيضا", .White), ("بيضاء", .White),
+    ("اسود", .Black), ("سودا", .Black), ("سوداء", .Black), ("رمادي", .Grey), ("رماديه", .Grey), ("رصاصي", .Grey), ("lila", .Purple), ("rot", .Red), ("blau", .Blue), ("grün", .Green), ("rouge", .Red), ("vert", .Green),
+]
+
+/// Words that say nothing about which one it is.
+const ANY_THING: [str; 34] = [
+    "the", "a", "that", "this", "one", "button", "icon", "thing", "box", "square", "circle", "dot", "tile", "shape", "symbol", "on", "in", "at", "of", "side", "corner", "screen", "here", "زرار", "زر", "ايقونه", "حاجه", "مربع", "دايره", "دائره", "نقطه", "اللي", "في", "علي",
+]
+const SIDES: [(str, i32, i32); 18] = [
+    ("left", -1, 0), ("right", 1, 0), ("top", 0, -1), ("upper", 0, -1), ("bottom", 0, 1), ("lower", 0, 1), ("first", -1, 0), ("last", 1, 0),
+    ("شمال", -1, 0), ("يسار", -1, 0), ("يمين", 1, 0), ("فوق", 0, -1), ("تحت", 0, 1), ("علي", 0, 0), ("اعلي", 0, -1), ("اسفل", 0, 1), ("اول", -1, 0), ("اخر", 1, 0),
+]
+
+/// What is looked for. `x` and `y`: at which side of the others, -1 for the left or the top.
+@derive(Copy, Eq, Show)
+pub struct Wanted { pub colour: control.mind.Colour, pub x: i32 = 0i32, pub y: i32 = 0i32 }
+
+/// Reads a request like that. None when there is a word in it that this computer knows nothing about, as in "the red car".
+pub fn by_colour(text: str) -> Option<control.mind.Wanted> {
+    let what = control.mind.past(control.mind.asked_plainly(text), control.mind.PRESSES)?
+    let colour: Option<control.mind.Colour> = .None
+    let w = control.mind.Wanted { colour: .Red }
+    for word in what.split(" ") {
+        if word.is_empty() { continue }
+        let bare = if word.starts_with("ال") && word.len() > 6u64 { word[4u64..word.len()].clone() } else { word.clone() }
+        let known = false
+        for (say, c) in control.mind.COLOURS { if say == bare { if colour is .Some(_) { return .None }; colour = .Some(c); known = true } }
+        for (say, x, y) in control.mind.SIDES { if say == bare { w.x += x; w.y += y; known = true } }
+        for say in control.mind.ANY_THING { if say == bare || say == word { known = true } }
+        if !known { return .None }
+    }
+    w.colour = colour?
+    .Some(w)
+}
+
+/// The colour somebody would say this is: red * 65536 + green * 256 + blue.
+pub fn colour_of(rgb: i32) -> Option<control.mind.Colour> {
+    if rgb < 0i32 { return .None }
+    let (r, g, b) = (rgb / 65536i32, rgb / 256i32 % 256i32, rgb % 256i32)
+    let (high, low) = (std.num.max(r, std.num.max(g, b)), std.num.min(r, std.num.min(g, b)))
+    let spread = high - low
+    // Dark blue is still blue, and nearly black isn't.
+    if high < 40i32 { return .Some(.Black) }
+    if spread * 100i32 < high * 22i32 || spread < 24i32 { return .Some(if high > 215i32 { .White } else if high < 70i32 { .Black } else { .Grey }) }
+    let turn = if high == r { (g - b) * 60i32 / spread } else if high == g { 120i32 + (b - r) * 60i32 / spread } else { 240i32 + (r - g) * 60i32 / spread }
+    if turn < 0i32 { turn += 360i32 }
+    let pale = spread * 100i32 < high * 55i32
+    .Some(if turn < 14i32 || turn >= 345i32 { if pale && high > 200i32 { .Pink } else { .Red } } else if turn < 42i32 { .Orange } else if turn < 68i32 { .Yellow } else if turn < 170i32 { .Green } else if turn < 256i32 { .Blue } else if turn < 295i32 { .Purple } else if high > 170i32 { .Pink } else { .Purple })
+}
+
+/// The only one of these that is meant, counted from 0. None when there is no such thing or it isn't certain which.
+pub fn Wanted.among(w: control.mind.Wanted, all: Vec<control.mind.Numbered>) -> Option<u64> {
+    let some: Vec<u64> = []
+    for i in 0u64..all.len() {
+        let p = all[i].place
+        // Letters in a text have a colour too, and so has the whole background.
+        if p.w < 10i32 || p.h < 10i32 || p.w * p.h > 250000i32 { continue }
+        if control.mind.colour_of(all[i].colour) == .Some(w.colour) { some.push(i) }
+    }
+    if some.len() == 1u64 { return .Some(some[0u64]) }
+    if some.is_empty() || (w.x == 0i32 && w.y == 0i32) { return .None }
+    // The one that lies farthest that way, when it is clearly ahead of the next.
+    let (best, at, next) = (some[0u64], -2147483000i32, -2147483000i32)
+    for i in some {
+        let p = all[i].place
+        let far = (p.x + p.w / 2i32) * std.num.max(-1i32, std.num.min(1i32, w.x)) + (p.y + p.h / 2i32) * std.num.max(-1i32, std.num.min(1i32, w.y))
+        if far > at { next = at; at = far; best = i } else if far > next { next = far }
+    }
+    if at - next >= 12i32 { .Some(best) } else { .None }
+}
