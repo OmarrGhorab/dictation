@@ -28,6 +28,10 @@ jobs:
         run: blood lint
       - name: Only components from the design
         run: blood run uilint.main
+      - name: Mistakes that break builds on other systems
+        run: |
+          sudo apt-get install -y -qq gcc-mingw-w64-x86-64
+          scripts/check-native.py
       - name: Shell scripts
         run: shellcheck scripts/*.sh site/scripts/*.sh packaging/*/*.sh packaging/linux/AppRun
 
@@ -122,6 +126,23 @@ jobs:
             exit 0
           fi
           npx cf deploy dist
+
+  aim:
+    name: Words go where they belong on ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, os: macos-15 }
+          - { name: Windows, os: windows-2025 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: scripts/test-aim.sh
 
   package:
     name: Package
