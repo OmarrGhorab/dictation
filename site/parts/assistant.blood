@@ -92,20 +92,20 @@ priv fn steps(ask: u64) -> Vec<Step> {
     let all: Vec<Step> = []
     match WISHES[ask].program {
         .Calculator => {
-            for k in SUM { all.push(Step { name: KEYS[k], line: "Pressing “${KEYS[k]}”", at: key_place(k) }) }
+            for k in SUM { all.push(Step { name: KEYS[k], line: "Press “${KEYS[k]}”", at: key_place(k) }) }
         },
         .Music => {
-            all.push(Step { name: "Search", line: "Writing “calm”", at: SEARCH, text: "calm" })
-            all.push(Step { name: "Search", line: "Pressing “Search”", at: SEARCH_BUTTON })
-            all.push(Step { name: CALM[1], line: "Pressing “${CALM[1]}”", at: song_place(1u64) })
+            all.push(Step { name: "Search", line: "Write “calm”", at: SEARCH, text: "calm" })
+            all.push(Step { name: "Search", line: "Press “Search”", at: SEARCH_BUTTON })
+            all.push(Step { name: CALM[1], line: "Press “${CALM[1]}”", at: song_place(1u64) })
         },
         .Messages => {
-            all.push(Step { name: PEOPLE[1], line: "Opening Maya", at: person_place(1u64) })
-            all.push(Step { name: "Message", line: "Writing it", at: WRITE, text: LATE })
-            all.push(Step { name: "Send", line: "Pressing “Send”", at: SEND, asks: true })
+            all.push(Step { name: PEOPLE[1], line: "Open Maya", at: person_place(1u64) })
+            all.push(Step { name: "Message", line: "Write it", at: WRITE, text: LATE })
+            all.push(Step { name: "Send", line: "Press “Send”", at: SEND, asks: true })
         },
         .Game => {
-            for m in OURS { all.push(Step { name: m.1.clone(), line: "Taking “${m.1}”", at: cell_place(m.0) }) }
+            for m in OURS { all.push(Step { name: m.1.clone(), line: "Take “${m.1}”", at: cell_place(m.0) }) }
         },
     }
     all
@@ -426,7 +426,7 @@ priv fn draw_bar(s: Assistant, mut v: web.View<AssistantMsg>) {
                 }
             },
             .Asking => {
-                lines("asking", "Send it to Maya?", "I always ask first.", mut v)
+                lines("asking", "Send it to Maya?", "Say yes or no", mut v)
                 v.el("button", key: "no", class: "no") { v =>
                     v.attr("type", "button")
                     v.on_click(.No)
@@ -436,6 +436,7 @@ priv fn draw_bar(s: Assistant, mut v: web.View<AssistantMsg>) {
                     v.attr("type", "button")
                     v.on_click(.Yes)
                     v.text("Yes")
+                    v.span { v => v.text(", send it") }
                 }
             },
             .Done => lines("done", wish.done, "", mut v),

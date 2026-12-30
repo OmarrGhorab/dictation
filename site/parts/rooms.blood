@@ -78,13 +78,13 @@ priv const SNIPPETS: [parts.Snippet; 4] = [
     Snippet { short: "bug report", long: "What I did, what I expected, and what happened instead." }
     Snippet { short: "office address", long: "Third floor, 18 Harbour Street. Ring the bell marked Kestrel." }
 ]
-/// What was asked of the assistant: when, what, and how it went.
+/// What was asked of the assistant: how it went, in a word and a sentence.
 priv const ASKED: [parts.Said; 5] = [
-    Said { at: "10:40", text: "Open the invoice from Sam", app: "Done" }
-    Said { at: "10:22", text: "Tell Maya I’m running late", app: "Sent, after you said yes" }
-    Said { at: "9:51", text: "Play something calm", app: "Done" }
-    Said { at: "9:15", text: "Make the text bigger", app: "Done" }
-    Said { at: "8:49", text: "Empty the recycle bin", app: "You said no" }
+    Said { at: "yes", text: "Open the invoice from Sam", app: "Opened it in Outlook" }
+    Said { at: "yes", text: "Tell Maya I’m running late", app: "Sent, after you said yes" }
+    Said { at: "yes", text: "Play something calm", app: "Playing “Rain on the roof”" }
+    Said { at: "yes", text: "Turn it up a bit", app: "Volume is at 60" }
+    Said { at: "no", text: "Empty the recycle bin", app: "You said no, so I didn’t" }
 ]
 priv const NAMES: [str; 12] = ["Priyanka", "Kestrel", "Siobhan", "Oyelaran", "Figma", "Nguyen", "Ximena", "kubectl", "Wójcik", "Bjørn", "Okonkwo", "Zoë"]
 /// The languages this pretend computer already has.
@@ -226,13 +226,16 @@ priv fn draw_home(s: Rooms, mut v: web.View<RoomsMsg>) {
 
 priv fn draw_voice_control(mut v: web.View<RoomsMsg>) {
     headline("voice", "Ask, and", "it’s done.", mut v)
-    v.div(key: "voice-hint", class: "ctl") { v => v.text("Say what you want. I’ll press the buttons.") }
+    v.div(key: "voice-hint", class: "ctl") { v =>
+        v.span(class: "tag") { v => v.text("Always listening") }
+        v.span(class: "tag") { v => v.text("On this PC") }
+    }
     v.div(key: "voice-spot", class: "spot") { _v => }
     v.div(key: "voice-panel", class: "panel") { v =>
         v.header { v => v.text("What you asked for") }
         for line in ASKED {
-            v.div(key: line.at, class: "said") { v =>
-                v.el("time") { v => v.text(line.at) }
+            v.div(key: line.text, class: "asked") { v =>
+                v.el("i", class: line.at, decorative: true) { _v => }
                 v.span { v => v.text(line.text) }
                 v.el("small") { v => v.text(line.app) }
             }

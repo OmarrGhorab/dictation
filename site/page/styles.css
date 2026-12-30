@@ -1196,6 +1196,9 @@ nav .btn {
   [data-stage='asking'] .hand span {
     display: none;
   }
+  .yes span {
+    display: none;
+  }
   .pips i {
     width: 6px;
   }
@@ -1439,9 +1442,6 @@ input:focus {
 .win .main {
   position: relative;
 }
-.win:has([data-room='Voice control']) {
-  --bg: #1b2f86;
-}
 .win:has([data-room='Dictionary']) {
   --bg: var(--mist);
   --fg: var(--ink);
@@ -1572,6 +1572,56 @@ input:focus {
 .said small {
   font-size: 14px;
   color: var(--soft);
+}
+.asked {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--mist);
+}
+.asked i {
+  grid-row: 1/3;
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: #e3e9ff;
+}
+.asked i:before {
+  content: '';
+  position: absolute;
+  left: 11.5px;
+  top: 7px;
+  width: 6px;
+  height: 11px;
+  border: solid var(--blue);
+  border-width: 0 2px 2px 0;
+  rotate: 40deg;
+}
+.asked .no {
+  background: var(--pale);
+}
+.asked .no:before {
+  left: 9px;
+  top: 14px;
+  width: 12px;
+  height: 0;
+  border-color: var(--soft);
+  border-width: 0 0 2px;
+  rotate: none;
+}
+.asked small {
+  font-size: 14px;
+  color: var(--soft);
+}
+.tag {
+  padding: 6px 14px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 15px;
+  font-weight: 600;
 }
 .dict .panel {
   grid-area: 3/1/4/2;

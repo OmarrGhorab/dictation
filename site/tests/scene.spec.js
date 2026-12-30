@@ -60,7 +60,7 @@ test.describe('with the character', () => {
     await run(page, 300);
     await expect(page.locator('#say')).toHaveText('Shall I?');
     await expect(page.locator('.talk .me')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Yes', exact: true }).click();
+    await page.getByRole('button', { name: 'Yes, send it' }).click();
     await expect(page.locator('.talk .me')).toBeVisible();
     await expect(screen).toHaveAttribute('data-stage', 'done');
   });
