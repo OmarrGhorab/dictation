@@ -160,7 +160,7 @@ fn State.take(mut s: control.state.State, move goal: control.words.Goal) {
             while i > 0u64 {
                 i = i - 1u64
                 if s.list[i].stage != .Waiting { break }
-                if s.list[i].goal is .Search { site, .. } { s.list[i].goal = .Search { site, words: words.clone() }; return }
+                if s.list[i].goal is .Search { site, tab, .. } { s.list[i].goal = .Search { site, words: words.clone(), tab }; return }
             }
         }
         _ => {}
@@ -204,14 +204,19 @@ fn address(site: control.words.Site, words: str) -> str {
     if site == .YouTube { "https://www.youtube.com/results?search_query=$q" } else { "https://www.google.com/search?q=$q" }
 }
 
-/// What a tab that shows this site has in its title.
-fn mark_of(site: control.words.Site) -> str { if site == .YouTube { "YouTube" } else { "Google Search" } }
+/// Whether this window shows Google's own first page.
+fn at_google(front: control.platform.Front) -> bool { front.title == "Google" || front.title.starts_with("Google - ") || front.title.starts_with("Google and ") }
+
+/// What a tab that shows this site has in its title. `fresh`: it was opened a moment ago, and may not have a search in it.
+fn mark_of(site: control.words.Site, front: control.platform.Front, fresh: bool) -> str {
+    if site == .YouTube { "YouTube" } else if fresh || control.state.at_google(front) { "Google" } else { "Google Search" }
+}
 
 /// The site a search goes to: the one named, the one in front, or the one that was opened a moment ago.
 fn State.site_for(s: control.state.State, asked: control.words.Site, front: control.platform.Front) -> control.words.Site {
     if asked != .Here { return asked }
     if front.title.contains("YouTube") { return .YouTube }
-    if front.title.contains("Google Search") { return .Google }
+    if front.title.contains("Google Search") || control.state.at_google(front) { return .Google }
     if s.site == .YouTube && s.ms - s.site_at < 20000u64 { return .YouTube }
     .Google
 }
@@ -226,11 +231,11 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
         // Opening a site only to search it right away shows two pages for one wish.
         if goal is .Page { name, .. } {
             if name == "YouTube" && i + 1u64 < s.list.len() && s.list[i + 1u64].stage == .Waiting {
-                if s.list[i + 1u64].goal is .Search { site, words } {
+                if s.list[i + 1u64].goal is .Search { site, words, tab } {
                     if site != .Google {
                         s.list[i].stage = .Done
                         s.list[i].note = "Went straight to the search"
-                        s.list[i + 1u64].goal = .Search { site: .YouTube, words: words.clone() }
+                        s.list[i + 1u64].goal = .Search { site: .YouTube, words: words.clone(), tab }
                         continue
                     }
                 }
@@ -239,22 +244,22 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
         let fresh = if s.ms - s.site_at < 6000u64 { 1i32 } else { 0i32 }
         let task = match goal {
             .App { name, run } => control.state.Task { number, job: .App, a: name, b: run }
-            .Page { name, url } => { s.site = if name == "YouTube" { .YouTube } else { .Here }; s.site_at = s.ms; control.state.Task { number, job: .Page, a: url } }
-            .Search { site, words } => {
+            .Page { name, url } => { s.site = if name == "YouTube" { .YouTube } else if name == "Google" { .Google } else { .Here }; s.site_at = s.ms; control.state.Task { number, job: .Page, a: url } }
+            .Search { site, words, tab } => {
                 let to = s.site_for(site, front)
                 s.searched = .Some((to, words.clone()))
-                s.list[i].goal = .Search { site: to, words: words.clone() }
+                s.list[i].goal = .Search { site: to, words: words.clone(), tab }
                 let same = to == s.site
                 s.site = to
                 s.site_at = s.ms
-                control.state.Task { number, job: .Replace, n: if same { fresh } else { 0i32 }, a: control.state.address(to, words), b: control.state.mark_of(to) }
+                control.state.Task { number, job: if tab { .Page } else { .Replace }, n: if same && !tab { fresh } else { 0i32 }, a: control.state.address(to, words), b: if tab { "" } else { control.state.mark_of(to, front, same && fresh == 1i32) } }
             }
             .Change { words } => {
                 let to = if s.searched is .Some((site, _)) { site } else { control.words.Site.Google }
                 s.searched = .Some((to, words.clone()))
                 s.site = to
                 s.site_at = s.ms
-                control.state.Task { number, job: .Replace, n: fresh, a: control.state.address(to, words), b: control.state.mark_of(to) }
+                control.state.Task { number, job: .Replace, n: fresh, a: control.state.address(to, words), b: control.state.mark_of(to, front, fresh == 1i32) }
             }
             .Type { words } => control.state.Task { number, job: .Type, a: words }
             .Act { act } => control.state.act(number, act)
@@ -333,7 +338,10 @@ pub fn wish(goal: control.words.Goal) -> str {
     match goal {
         .App { name, .. } => "Open $name"
         .Page { name, .. } => "Open $name"
-        .Search { site, words } => match site { .YouTube => "Search YouTube for “$words”", .Google => "Search Google for “$words”", .Here => "Search for “$words”" }
+        .Search { site, words, tab } => {
+            let place = if tab { " in a new tab" } else { "" }
+            match site { .YouTube => "Search YouTube for “$words”$place", .Google => "Search Google for “$words”$place", .Here => "Search for “$words”$place" }
+        }
         .Change { words } => "Make that “$words”"
         .Type { words } => "Type “${control.state.short(words)}”"
         .Result { n } => "Open result $n"

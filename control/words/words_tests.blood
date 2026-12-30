@@ -12,7 +12,7 @@ fn said(r: control.words.Reading) -> str {
             .Act { act } => "$act".replace("Act.", "")
             .App { name, .. } => "app $name"
             .Page { name, .. } => "page $name"
-            .Search { site, words } => "${site}: $words".replace("Site.", "")
+            .Search { site, words, tab } => "${site}: $words${if tab { " +tab" } else { "" }}".replace("Site.", "")
             .Change { words } => "change: $words"
             .Type { words } => "type: $words"
             .Result { n } => "result $n"
@@ -57,6 +57,35 @@ test "text to type is kept as it was heard" {
     assert b.reads("Type hello, how are you?", "type: hello, how are you?")
     assert b.reads("Type Dear Sam. Thank you! Open the door and close tab.", "type: Dear Sam. Thank you! Open the door and close tab.")
     assert b.reads("Tight hello, how are you?", "type: hello, how are you?")
+}
+
+test "sites by name and by address" {
+    let b = control.words.sample()
+    for heard in ["search google.com", "Search Google.com.", "search google", "Search for Google.", "open google in new tab", "open google.com", "go to google", "Go to google.com", "google.com", "Google", "google dot com", "open google com", "can you open Google please", "take me to google.com"] { assert b.reads(heard, "page Google") }
+    assert b.reads("open youtube.com in a new tab", "page YouTube")
+    assert b.reads("open GitHub.com/anomalyco/blood", "page github.com/anomalyco/blood")
+    assert b.reads("Visit bbc.co.uk", "page bbc.co.uk")
+    assert b.reads("Open google.com and search for red pandas", "page Google, Here: red pandas")
+    // Not an address.
+    assert b.reads("search for node.js", "Here: node js")
+    assert b.reads("search for version 3.5", "Here: version 3 5")
+}
+
+test "the ways people ask" {
+    let b = control.words.sample()
+    assert b.reads("search google.com for cats", "Google: cats")
+    assert b.reads("Search for cats on google", "Google: cats")
+    assert b.reads("search cats in youtube", "YouTube: cats")
+    assert b.reads("play relaxing piano music on youtube", "YouTube: relaxing piano music")
+    assert b.reads("watch stop motion videos on YouTube", "YouTube: stop motion videos")
+    assert b.reads("Search for cats in a new tab", "Here: cats +tab")
+    assert b.reads("Can you search for cats please?", "Here: cats")
+    assert b.reads("Hey, could you open Discord for me?", "app Discord")
+    assert b.reads("okay, scroll down please", "ScrollDown")
+    assert b.reads("switch to Spotify", "app Spotify")
+    assert b.reads("please make the window green", "lost")
+    assert b.reads("Stop.", "Stop")
+    assert b.reads("type open google in new tab please", "type: open google in new tab please")
 }
 
 test "several commands in one breath" {

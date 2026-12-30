@@ -46,6 +46,26 @@ test "a search goes to the site in front" {
     assert third.a == "https://www.google.com/search?q=cats"
 }
 
+test "Google by its address opens Google, also with YouTube in front" {
+    let s = control.state.fresh()
+    s.ask("search google.com")
+    let task = s.next(control.state.tube()) ?? control.state.Task { number: 0u32, job: .None }
+    assert task == control.state.Task { number: 1u32, job: .Page, a: "https://www.google.com/" }
+    s.end(.Done)
+    s.ask("search for cats")
+    let then = s.next(control.platform.Front { app: "Google Chrome", title: "Google - Google Chrome" }) ?? control.state.Task { number: 0u32, job: .None }
+    assert then.job == .Replace
+    assert then.a == "https://www.google.com/search?q=cats"
+    assert then.b == "Google"
+}
+
+test "a search asked for in a new tab leaves the others alone" {
+    let s = control.state.fresh()
+    s.ask("search for cats in a new tab")
+    let task = s.next(control.state.tube()) ?? control.state.Task { number: 0u32, job: .None }
+    assert task == control.state.Task { number: 1u32, job: .Page, a: "https://www.youtube.com/results?search_query=cats" }
+}
+
 test "opening YouTube to search it is one step" {
     let s = control.state.fresh()
     s.ask("Open YouTube and search for cats")

@@ -120,6 +120,8 @@ foreach ($b in @("chrome", $chrome), @("edge", $edge)) {
 
 Say "youtube" "open youtube", "until: YouTube", "search for minecraft redstone", "until: minecraft redstone", "make that stop motion", "until: stop motion", "go back", "until: minecraft redstone", "go forward", "until: stop motion"
 Say "google" "search google for blue whales", "until: blue whales", "make that red pandas", "until: red pandas"
+# Asked for by its address while YouTube is in front, and a search in a tab of its own, with the one before still there.
+Say "google-by-address" "open youtube", "until: YouTube", "search google.com", "until: Google", "search for blue whales", "until: blue whales", "search for green turtles in a new tab", "until: green turtles", "previous tab", "until: blue whales", "open google in new tab", "until: Google"
 
 Say "youtube-spoken" (Spoken "open youtube"), "until: YouTube", (Spoken "search for minecraft redstone"), "until: minecraft redstone", (Spoken "actually, make that stop motion"), "until: stop motion"
 

@@ -43,7 +43,8 @@ pub enum Goal {
     /// A program on this computer, by its name in the start menu. `run` is how Windows starts it when nothing there has that name.
     App { name: str, run: str }
     Page { name: str, url: str }
-    Search { site: control.words.Site, words: str }
+    /// `tab` asks for a new tab. Without it the search stays in the tab that shows the site.
+    Search { site: control.words.Site, words: str, tab: bool }
     /// The last search again, with other words.
     Change { words: str }
     Type { words: str }
@@ -192,6 +193,12 @@ const THINGS: [control.words.Thing; 40] = [
 
 fn Thing.goal(t: control.words.Thing) -> control.words.Goal {
     if t.url.is_empty() { .App { name: t.name.clone(), run: t.run.clone() } } else { .Page { name: t.name.clone(), url: t.url.clone() } }
+}
+
+/// The site with this name, or with this address.
+fn site_of(name: str) -> Option<control.words.Goal> {
+    for t in control.words.THINGS { if !t.url.is_empty() && (t.say == name || t.url.contains("//$name/") || t.url.contains("//www.$name/")) { if !t.url.contains("/maps") { return .Some(t.goal()) } } }
+    .None
 }
 
 /// First words of things that can't be taken back, or that this program doesn't do. They are never guessed at.

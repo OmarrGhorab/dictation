@@ -92,7 +92,7 @@ pub fn book(installed: [str]) -> control.words.Book {
     b
 }
 
-const OPENERS: [str; 5] = ["launch", "start", "run", "open up", "go"]
+const OPENERS: [str; 10] = ["launch", "start", "run", "open up", "go", "switch", "visit", "bring up", "show me", "take me"]
 
 /// The one goal these words name exactly.
 fn Book.exact(b: control.words.Book, text: str) -> Option<control.words.Goal> {
@@ -160,11 +160,32 @@ pub fn Book.closest(b: control.words.Book, text: str) -> control.words.Closest {
     control.words.Closest { goal, far: best, lead: second - best }
 }
 
-const FIRST: [str; 6] = ["actually", "no", "sorry", "wait", "now", "and"]
+/// What people say before a command. The first four take back what was said before.
+const FIRST: [str; 25] = [
+    "actually", "no", "sorry", "wait", "now", "and", "please", "okay", "ok", "hey", "um", "uh", "so", "then", "can you", "could you", "would you", "will you",
+    "i want you to", "i want to", "id like to", "i would like to", "lets", "just", "help me",
+]
+const TAKES_BACK: u64 = 4u64
+const LAST: [str; 3] = ["please", "for me", "now"]
+/// The end of a command that asks for a tab of its own, also as a speech model may write it.
+const IN_TAB: [str; 8] = ["in a new tab", "in new tab", "in another tab", "in the new tab", "on a new tab", "on new tab", "in a new tap", "in new tap"]
 const CHANGE: [str; 8] = ["make that", "make it", "change that to", "change it to", "i mean", "i meant", "i said", "instead"]
-const SEARCH_YOUTUBE: [str; 5] = ["search youtube for", "search on youtube for", "search in youtube for", "search youtube", "look on youtube for"]
-const SEARCH_GOOGLE: [str; 5] = ["search google for", "search on google for", "search the web for", "search the internet for", "google"]
+const SEARCH_YOUTUBE: [str; 7] = ["search youtube com for", "search in youtube com for", "search youtube for", "search on youtube for", "search in youtube for", "search youtube", "look on youtube for"]
+const SEARCH_GOOGLE: [str; 8] = ["search google com for", "search on google com for", "search in google for", "search google for", "search on google for", "search the web for", "search the internet for", "google"]
 const SEARCH_HERE: [str; 6] = ["search for", "search", "look up", "look for", "find me", "find"]
+/// Where the words of a search may say they belong, at their end.
+const ON_YOUTUBE: [str; 4] = ["on youtube", "in youtube", "on youtube com", "from youtube"]
+const ON_GOOGLE: [str; 3] = ["on google", "in google", "on google com"]
+/// What may stand before an address, or before something to watch.
+const VISIT: [str; 16] = [
+    "open up", "open", "go to", "go on", "visit", "navigate to", "take me to", "bring up", "show me", "launch", "search for", "search on", "search", "look up", "google", "switch to",
+]
+const WATCH: [str; 6] = ["play me", "play", "watch", "show me", "open", "put on"]
+/// How the addresses end that people say out loud. Without this list "node.js" would be a site.
+const ENDS: [str; 34] = [
+    "com", "org", "net", "io", "dev", "app", "ai", "gg", "tv", "co", "me", "edu", "gov", "info", "xyz", "eg", "uk", "de", "fr", "es", "it", "nl", "ca", "us", "in", "sa", "ae", "jp", "br", "au",
+    "eu", "ru", "tr", "store",
+]
 
 /// What a speech model writes when somebody says one of these words at the start.
 const MISHEARD: [(str, str); 26] = [
@@ -182,18 +203,73 @@ fn mended(s: str) -> Option<str> {
     .None
 }
 
+/// The address in these words, when they are nothing but an address: "GitHub.com", "https://github.com/a/b", "github dot com".
+fn only_address(raw: str) -> Option<str> {
+    let s = std.text.ascii_lower_str(raw).trim().replace(" dot ", ".")
+    while s.ends_with(".") || s.ends_with(",") || s.ends_with("!") || s.ends_with("?") || s.ends_with("/") { s = s[0u64..s.len() - 1u64].trim().clone() }
+    for start in ["https://", "http://", "www."] { if s.starts_with(start) { s = s[start.len()..s.len()].clone() } }
+    // "Google com", when the dot got lost.
+    if control.words.before(s, "com") is .Some(name) { if !name.contains(" ") && !name.contains(".") { s = "$name.com" } }
+    let slash = s.find("/") ?? s.len()
+    let host = s[0u64..slash].clone()
+    let labels = host.split(".")
+    if labels.len() < 2u64 || s.contains(" ") || s.contains("\"") { return .None }
+    for label in labels {
+        if label.is_empty() { return .None }
+        for i in 0..label.len() { let b = label.byte(i); if !(b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '-') { return .None } }
+    }
+    let known = false
+    for end in control.words.ENDS { if labels[labels.len() - 1u64] == end { known = true } }
+    if known { .Some(s) } else { .None }
+}
+
+/// The same start as in the plain words, taken off what was heard, which still has its dots.
+fn raw_after(raw: str, start: str) -> Option<str> {
+    let s = std.text.ascii_lower_str(raw).trim().clone()
+    if s.starts_with("$start ") { .Some(s[start.len() + 1u64..s.len()].trim().clone()) } else { .None }
+}
+
+/// A site named by its address, or by nothing but its name: "open github.com", "search google.com", "search google", "YouTube".
+fn place(raw: str) -> Option<control.words.Goal> {
+    let s = std.text.ascii_lower_str(raw).trim().replace(" dot ", ".")
+    for i in 0..2u64 {
+        let shorter: Option<str> = .None
+        for f in control.words.FIRST { if control.words.raw_after(s, f) is .Some(rest) { shorter = .Some(rest) } }
+        if shorter is .Some(rest) { s = rest }
+        let _ = i
+    }
+    for v in control.words.VISIT {
+        if control.words.raw_after(s, v) is .Some(rest) {
+            let name = control.words.plain(rest)
+            // Only these are never what somebody looks for.
+            if v.starts_with("search") && (name == "google" || name == "youtube") { return control.words.site_of(name) }
+            s = rest
+            break
+        }
+    }
+    for end in ["website", "site", "page"] { if control.words.before(s, end) is .Some(rest) { s = rest } }
+    if control.words.only_address(s) is .Some(at) { return .Some(control.words.site_of(at) ?? control.words.Goal.Page { name: at, url: "https://$at" }) }
+    if s == raw.trim() || control.words.plain(s) == control.words.plain(raw) { return control.words.site_of(control.words.plain(s)) }
+    .None
+}
+
 /// A goal with words of its own: a search, a change or text to type. `raw` is what was heard, `s` the same made plain.
 fn free(raw: str, s: str) -> Option<control.words.Goal> {
     if control.words.after(s, "type") is .Some(rest) { if !rest.is_empty() { return .Some(.Type { words: control.words.typed(raw) }) } }
     for c in control.words.CHANGE { if control.words.after(s, c) is .Some(rest) { if !rest.is_empty() { return .Some(.Change { words: rest }) } } }
-    for c in control.words.SEARCH_YOUTUBE { if control.words.after(s, c) is .Some(rest) { if !rest.is_empty() { return .Some(.Search { site: .YouTube, words: rest }) } } }
-    for c in control.words.SEARCH_GOOGLE { if control.words.after(s, c) is .Some(rest) { if !rest.is_empty() { return .Some(.Search { site: .Google, words: rest }) } } }
+    for c in control.words.SEARCH_YOUTUBE { if control.words.after(s, c) is .Some(rest) { if !rest.is_empty() && rest != "for" { return .Some(.Search { site: .YouTube, words: rest, tab: false }) } } }
+    for c in control.words.SEARCH_GOOGLE { if control.words.after(s, c) is .Some(rest) { if !rest.is_empty() && rest != "for" { return .Some(.Search { site: .Google, words: rest, tab: false }) } } }
     for c in control.words.SEARCH_HERE {
         if control.words.after(s, c) is .Some(rest) {
             if rest.is_empty() || rest == "for" { continue }
-            if control.words.before(rest, "on youtube") is .Some(what) { return .Some(.Search { site: .YouTube, words: what }) }
-            if control.words.before(rest, "on google") is .Some(what) { return .Some(.Search { site: .Google, words: what }) }
-            return .Some(.Search { site: .Here, words: rest })
+            for on in control.words.ON_YOUTUBE { if control.words.before(rest, on) is .Some(what) { return .Some(.Search { site: .YouTube, words: what, tab: false }) } }
+            for on in control.words.ON_GOOGLE { if control.words.before(rest, on) is .Some(what) { return .Some(.Search { site: .Google, words: what, tab: false }) } }
+            return .Some(.Search { site: .Here, words: rest, tab: false })
+        }
+    }
+    for c in control.words.WATCH {
+        if control.words.after(s, c) is .Some(rest) {
+            for on in control.words.ON_YOUTUBE { if control.words.before(rest, on) is .Some(what) { return .Some(.Search { site: .YouTube, words: what, tab: false }) } }
         }
     }
     .None
@@ -355,18 +431,29 @@ pub fn Book.read(b: control.words.Book, text: str, done: bool) -> control.words.
         let s = control.words.without_first(all_words)
         if s.is_empty() { continue }
         // "Actually, make that" is often heard as "actually, make the".
-        if s.len() < all_words.len() && control.words.after(s, "make the") is .Some(rest) { if !rest.is_empty() { s = "make that $rest" } }
+        let back = false
+        for f in control.words.FIRST[0u64..control.words.TAKES_BACK] { if control.words.after(all_words, f) is .Some(_) { back = true } }
+        if back && control.words.after(s, "make the") is .Some(rest) { if !rest.is_empty() { s = "make that $rest" } }
+        let tab = false
+        let said = piece.clone()
+        if !control.words.begins_text(s) {
+            for end in control.words.LAST { if control.words.before(s, end) is .Some(rest) { s = rest.clone(); said = rest.clone() } }
+            for end in control.words.IN_TAB { if control.words.before(s, end) is .Some(rest) { s = rest.clone(); said = rest.clone(); tab = true } }
+        }
         let step: Option<control.words.Step> = .None
         if b.exact(s) is .Some(goal) {
             if !done && last { if b.may_change(s, goal) { break } }
             step = .Some(control.words.Step { goal, exact: true })
-        } else if !done { break } else if control.words.free(piece, s) is .Some(goal) {
+        } else if !done { break } else if control.words.place(said) is .Some(goal) {
+            step = .Some(control.words.Step { goal, exact: true })
+        } else if control.words.free(piece, s) is .Some(goal) {
             step = .Some(control.words.Step { goal, exact: true })
         } else if out.wants_more() && b.closest(s).far > control.words.SURE && control.words.mended(s) is .None {
             // The person paused in the middle of a search, which is written as a full stop.
         } else if b.guess(piece, s) is .Some(goal) { step = .Some(control.words.Step { goal, exact: false }) }
         match step {
             .Some(one) => {
+                if tab { if one.goal is .Search { site, words, .. } { one.goal = .Search { site, words: words.clone(), tab: true } } }
                 // People say a command twice to be sure of it. That is still one command.
                 let again = out.steps.len() > 0u64 && out.steps[out.steps.len() - 1u64].goal == one.goal
                 if !again { out.steps.push(one) }
@@ -376,7 +463,7 @@ pub fn Book.read(b: control.words.Book, text: str, done: bool) -> control.words.
                 if out.steps.len() > 0u64 {
                     let n = out.steps.len() - 1u64
                     match out.steps[n].goal.clone() {
-                        .Search { site, words } => { out.steps[n].goal = .Search { site, words: "$words $s" }; grown = true }
+                        .Search { site, words, tab: own } => { out.steps[n].goal = .Search { site, words: "$words $s", tab: own || tab }; grown = true }
                         .Change { words } => { out.steps[n].goal = .Change { words: "$words $s" }; grown = true }
                         _ => {}
                     }
