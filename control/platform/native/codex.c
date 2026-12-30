@@ -251,6 +251,7 @@ THREAD_FN(listen_to_codex) {
             lock(&g_lock);
             push(&g_in, t);
             unlock(&g_lock);
+            ctl_wake();
         }
         memmove(all, all + from, have -= from);
         if (have == room) {

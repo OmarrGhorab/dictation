@@ -100,6 +100,7 @@ void ctl_cloud(const uint8_t *folder, size_t len); // looks for it on this compu
 void ctl_cloud_quit(void);
 uint32_t ctl_cloud_state(void);
 void ctl_cloud_say(const uint8_t *line, size_t len);  // one message, without a line break. The last picture takes the place of "(the picture)"
+void ctl_wake(void);                                  // the interface may be asleep, and there is news for it
 uint64_t ctl_cloud_said(uint8_t *out, size_t cap);    // the next message from it, which is gone from here once it fits
 uint32_t ctl_picture_size(void);                      // of the last picture: its width * 65536 + its height. 0 when there is none
 

@@ -33,6 +33,8 @@ pub enum Step {
     Web { address: str }
     Search { site: str, words: str }
     Scroll { n: i32 }
+    /// A step for a control that the next screen surely has, as it was written.
+    Then { line: str }
     /// Something is left to do, and the next screen is needed for it.
     Look
     Done
@@ -42,6 +44,7 @@ pub enum Step {
 }
 
 /// What the model made of a request.
+@derive(Eq, Show)
 pub struct Thought { pub goal: str = "", pub steps: Vec<control.mind.Step> = [] }
 
 fn lines(all: [str]) -> str {
@@ -282,12 +285,65 @@ fn step(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
         "web" => .Some(.Web { address: text })
         "search" => if control.mind.quoted(rest) is .Some((site, more)) { if control.mind.quoted(more) is .Some((words, _)) { .Some(.Search { site, words }) } else { .Some(.Search { site: "google", words: site }) } } else { .None }
         "scroll" => .Some(.Scroll { n: match rest { "up" => -1i32, "top" => -2i32, "bottom" => 2i32, _ => 1i32 } })
+        "then" => if rest.starts_with("click \"") || rest.starts_with("fill \"") { .Some(.Then { line: rest.clone() }) } else { .None }
         "look" => .Some(.Look)
         "done" => .Some(.Done)
         "ask" => .Some(.Ask { what: text })
         "say" => .Some(.Say { text })
         _ => .None
     }
+}
+
+/// A step that was foreseen, on the screen that came: only when exactly one control has that name.
+pub fn came_true(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
+    let want = if control.mind.quoted(line) is .Some((name, _)) { control.words.letters(name) } else { "" }
+    if want.is_empty() { return .None }
+    let n = s.only(want, if line.starts_with("fill") { "edit" } else { "" }, true)
+    if n == 0i32 { return .None }
+    if line.starts_with("click") { return .Some(.Press { n }) }
+    if control.mind.quoted(line) is .Some((_, more)) { if control.mind.quoted(more) is .Some((text, _)) { return .Some(.Fill { n, text }) } }
+    .None
+}
+
+/// The number of the only control of this kind with this name, or, if a `part` will do, with these words in its name. 0 when
+/// there is none or more than one.
+fn Sight.only(s: control.mind.Sight, want: str, kind: str, part: bool) -> i32 {
+    let (same, sames) = (0i32, 0u64)
+    let (within, times) = (0i32, 0u64)
+    for t in s.things {
+        if t.number <= 0i32 || t.how == "greyed out" || (kind == "edit" && !control.mind.takes_text(t.kind)) || (!kind.is_empty() && kind != "edit" && t.kind != kind) { continue }
+        let name = control.words.letters(t.name)
+        if name == want { same = t.number; sames += 1u64 } else if part && want.len() > 2u64 && " $name ".contains(" $want ") { within = t.number; times += 1u64 }
+    }
+    if sames == 1u64 { same } else if sames == 0u64 && times == 1u64 { within } else { 0i32 }
+}
+
+/// The same steps for a screen that has changed a little since the model was asked. None when it isn't certain what they mean now.
+pub fn moved(t: control.mind.Thought, old: control.mind.Sight, now: control.mind.Sight) -> Option<control.mind.Thought> {
+    let steps: Vec<control.mind.Step> = []
+    for step in t.steps {
+        match step {
+            .Press { n } => if now.where_now(n, old) is .Some(to) { steps.push(.Press { n: to }) } else { return .None }
+            .Fill { n, text } => if now.where_now(n, old) is .Some(to) { steps.push(.Fill { n: to, text: text.clone() }) } else { return .None }
+            _ => steps.push(step.clone())
+        }
+    }
+    .Some(control.mind.Thought { goal: t.goal.clone(), steps })
+}
+
+/// The number that a control of an earlier look has now. When several are called the same, nothing around it may have moved.
+fn Sight.where_now(s: control.mind.Sight, n: i32, old: control.mind.Sight) -> Option<i32> {
+    if n < 1i32 { return .Some(n) }
+    let was = if old.thing(n) is .Some(t) { t } else { return .None }
+    let count = 0u64
+    let to = 0i32
+    let before = 0u64
+    for t in old.things { if t.number > 0i32 && t.kind == was.kind && t.name == was.name { before += 1u64 } }
+    for t in s.things { if t.number > 0i32 && t.kind == was.kind && t.name == was.name { count += 1u64; to = t.number } }
+    if count == 1u64 && before == 1u64 { return .Some(to) }
+    if count != before || s.things.len() != old.things.len() { return .None }
+    for i in 0u64..s.things.len() { if s.things[i].number != old.things[i].number || s.things[i].kind != old.things[i].kind || (s.things[i].number > 0i32 && s.things[i].name != old.things[i].name) { return .None } }
+    .Some(n)
 }
 
 const BROWSERS: [str; 10] = ["brave", "chrome", "google chrome", "edge", "microsoft edge", "firefox", "opera", "vivaldi", "browser", "web browser"]
@@ -402,8 +458,11 @@ pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind
     let out: Vec<control.mind.Step> = []
     let pressed = false
     let searched = false
-    for raw in t.steps {
+    for i in 0u64..t.steps.len() {
+        let raw = t.steps[i].clone()
         let step = raw.clone()
+        // From here on it is about a screen that isn't there yet. It is looked through again then.
+        if step is .Then { .. } { for k in i..t.steps.len() { out.push(t.steps[k].clone()) }; break }
         // The search is a page of its own, so there is nothing left to enter.
         if searched { searched = false; if step is .Keys { keys } { if keys == "enter" { continue } } }
         if step is .Fill { n, text } { if s.searches(n, text, t.goal) is .Some(site) { out.push(.Search { site, words: text.clone() }); searched = true; pressed = false; continue } }
@@ -439,7 +498,9 @@ pub fn guard(move t: control.mind.Thought, s: control.mind.Sight) -> control.min
     for x in s.things { if x.how == "cursor here" && control.mind.takes_text(x.kind) { if control.mind.is_talk(x) { talks = true } else { quiet = true } } }
     let out: Vec<control.mind.Step> = []
     let asked = false
-    for step in t.steps {
+    for i in 0u64..t.steps.len() {
+        let step = t.steps[i].clone()
+        if step is .Then { .. } { for k in i..t.steps.len() { out.push(t.steps[k].clone()) }; break }
         if step is .Ask { .. } { asked = true }
         let final = grave && match step {
             .Keys { keys } => !quiet && (keys == "enter" || keys == "return" || keys == "space")
@@ -469,6 +530,7 @@ pub fn told(step: control.mind.Step, s: control.mind.Sight) -> str {
         .Web { address } => "web “$address”"
         .Search { site, words } => "search “$site” for “$words”"
         .Scroll { n } => "scroll ${match n { -1i32 => "up", -2i32 => "top", 2i32 => "bottom", _ => "down" }}"
+        .Then { line } => line.clone()
         .Look | .Done => ""
         .Ask { what } => "ask “$what”"
         .Say { text } => "say “$text”"

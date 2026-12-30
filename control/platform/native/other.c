@@ -20,6 +20,7 @@ static void tell(uint32_t kind, int32_t a, int32_t b) {
 }
 
 void ctl_tell(uint32_t kind, int32_t a) { tell(kind, a, 0); }
+void ctl_wake(void) {} // the interface looks for news by itself here
 uint32_t ctl_works(void) { return 0; }
 uint32_t ctl_start(void) { return 0; }
 void ctl_quit(void) {}

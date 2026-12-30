@@ -396,7 +396,23 @@ bool see_again(void) {
     return sum(g_text, g_text_size) != before;
 }
 
+static BOOL CALLBACK web_inside(HWND w, LPARAM arg) {
+    wchar_t class[64] = L"";
+    GetClassNameW(w, class, 64);
+    if (wcsncmp(class, L"Chrome_", 7) && wcsncmp(class, L"Mozilla", 7)) return TRUE;
+    *(bool *)arg = true;
+    return FALSE;
+}
+
+// Whether a browser draws it, or a part of it.
+static bool is_web(HWND w) {
+    bool web = false;
+    if (w && web_inside(w, (LPARAM)&web)) EnumChildWindows(w, web_inside, (LPARAM)&web);
+    return web;
+}
+
 uint32_t see_look(int32_t how) {
+    static HWND bare; // there is little in this window, and it was waited for before
     bool settle = how == 1 && !desk_reports();
     if (!ready()) return CTL_FAILED;
     if (how == 2 && g_text_size && g_seen_in == looked_at() && desk_known(g_seen_in)) return CTL_OK;
@@ -411,7 +427,9 @@ uint32_t see_look(int32_t how) {
         text_free();
         ULONGLONG spent = GetTickCount64() - begin;
         // Browsers and the programs built from them only describe their pages once somebody asks, and need a moment for it.
-        bool thin = found < 14 && spent < 1500;
+        // Any other window may still be opening, and many just have little in them.
+        bool little = found < 14 && g_seen_in != bare, web = little && is_web(g_seen_in), thin = little && spent < (web ? 1500 : 400);
+        if (little && !thin && !web) bare = g_seen_in;
         // A page from the web takes a while to come. Until then everything looks as it did before.
         bool late = how == 1 && now == last && spent < 1500;
         if (late) { if (!desk_settle()) return CTL_STOPPED; continue; }

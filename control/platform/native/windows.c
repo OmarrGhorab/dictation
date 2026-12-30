@@ -938,10 +938,36 @@ static HWINEVENTHOOK g_changes;
 static HWND g_changes_in;           // the window whose changes are reported
 static ULONGLONG g_changed, g_first_change, g_look_at; // the last change, the first one since the last look, and that look
 
+// Whether this is something that changes again and again, such as the time in a video that plays. Waiting for that to stand still
+// would take for ever, and it is no news. What comes, goes or moves to another place in the window always is.
+static bool restless(DWORD event, HWND w, LONG object, LONG child) {
+    enum { OFTEN = 3, SOON_MS = 3000 };
+    static struct { HWND w; LONG object, child; int times; ULONGLONG at; } all[24];
+    enum { N = sizeof all / sizeof *all };
+    if (event < EVENT_OBJECT_STATECHANGE || event > EVENT_OBJECT_VALUECHANGE) return false;
+    ULONGLONG now = GetTickCount64();
+    int oldest = 0;
+    for (int i = 0; i < N; i++) {
+        if (all[i].w == w && all[i].object == object && all[i].child == child) {
+            all[i].times = now - all[i].at < SOON_MS ? all[i].times + 1 : 1;
+            all[i].at = now;
+            return all[i].times > OFTEN;
+        }
+        if (all[i].at < all[oldest].at) oldest = i;
+    }
+    all[oldest].w = w;
+    all[oldest].object = object;
+    all[oldest].child = child;
+    all[oldest].times = 1;
+    all[oldest].at = now;
+    return false;
+}
+
 static void CALLBACK on_change(HWINEVENTHOOK h, DWORD event, HWND w, LONG object, LONG child, DWORD thread, DWORD time) {
-    (void)h, (void)event, (void)child, (void)thread, (void)time;
+    (void)h, (void)thread, (void)time;
     if (object == OBJID_CURSOR || object == OBJID_CARET || object == OBJID_ALERT) return;
     if (w && GetAncestor(w, GA_ROOT) != g_changes_in && GetWindow(GetAncestor(w, GA_ROOT), GW_OWNER) != g_changes_in) return;
+    if (w && restless(event, w, object, child)) return;
     g_changed = GetTickCount64();
     if (!g_first_change) g_first_change = g_changed;
 }
@@ -1074,6 +1100,8 @@ uint64_t ctl_front(uint8_t *out, size_t cap) {
 }
 
 // ---- Start and stop ----
+
+void ctl_wake(void) { blood_win_wake_ui(); }
 
 uint32_t ctl_works(void) { return 1; }
 

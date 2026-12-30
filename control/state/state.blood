@@ -14,6 +14,9 @@ pub struct Entry {
     /// The language model's own words for what a free request was after, once that is done.
     pub plan: str = ""
     pub ms: u64 = 0u64
+    /// How much of that went into waiting for a model, and how often one was asked.
+    pub thought_ms: u64 = 0u64
+    pub thoughts: u64 = 0u64
 }
 
 /// Something to hand to the computer.
@@ -56,6 +59,8 @@ pub struct State {
     judged: str = ""
     heard: str = ""
     meant: Option<bool> = .None
+    /// What was heard goes on from words that were for the computer.
+    starts_so: bool = false
     pub ask_who: Option<str> = .None
     /// The last command whose outcome was told.
     told: u32 = 0u32
@@ -71,6 +76,9 @@ pub struct State {
     went_far: bool = false
     who_far: bool = false
     eyes_far: bool = false
+    /// The question is the next step of the last one, and it is worth thinking before it's answered.
+    goes_on: bool = false
+    thinks_first: bool = false
     /// News about fetching it.
     pub got: Option<control.platform.Got> = .None
     /// The request the language model is working on.
@@ -103,6 +111,7 @@ pub struct State {
     pub watching: control.state.Watch = .Off
     /// The screen the model has read, and when it read ahead last.
     read: str = ""
+    read_sight: control.mind.Sight = control.mind.Sight {}
     read_at: u64 = 0u64
     reading: bool = false
     /// The request as it was heard before the last word was sure, and what the model already said to it.
@@ -187,8 +196,18 @@ fn State.add(mut s: control.state.State, move goal: control.words.Goal, stage: c
     if s.list.len() > 60u64 && s.list[0].stage != .Waiting && s.list[0].stage != .Working { let _ = try s.list.remove(0u64) }
 }
 
+/// Whether this is surely a known command. One that only sounds like it isn't, when the words are a key or a name on the screen.
+fn State.certain(s: control.state.State, read: control.words.Reading, text: str) -> bool {
+    if !read.sure(text) { return false }
+    for step in read.steps { if !step.exact { return !control.mind.presses(text) && control.mind.direct(text) is .None && s.by_name(text) is .None } }
+    true
+}
+
 /// Whether every step of a request is known without the language model.
 fn State.clear(s: control.state.State, text: str) -> bool { if control.mind.direct(text) is .Some(t) { !t.steps.contains(.Look) } else { false } }
+
+/// Whether there is something to try: a model can think about it, or it names a key or something on the screen, which needs none.
+fn State.can_try(s: control.state.State, text: str) -> bool { s.thinks() || s.clear(text) || control.mind.presses(text) }
 
 fn State.unknown(s: control.state.State) -> str {
     if s.far && !s.asks_far() { return s.far_trouble() }
@@ -201,7 +220,7 @@ pub fn State.ask(mut s: control.state.State, text: str) {
     s.used_at = .Some(s.ms)
     if s.answered(text) { return }
     let read = s.book.read(text, true)
-    if !read.sure(text) && (s.thinks() || s.clear(text)) { s.wish(text, []); return }
+    if !s.certain(read, text) && s.can_try(text) { s.wish(text, []); return }
     for step in read.steps { s.take(step.goal.clone()) }
     if !read.lost.is_empty() { s.add(.Refused { words: read.lost }, .Failed, s.unknown()) }
 }
@@ -232,6 +251,7 @@ pub fn State.overhear(mut s: control.state.State) {
     s.used_at = used
     s.peek = false
     s.open = true
+    s.starts_so = false
 }
 
 /// Whether words heard without a key are worth a thought. A single word is only ever a command, and while it waits for a yes
@@ -250,12 +270,12 @@ pub fn State.listen(mut s: control.state.State, text: str, how: control.platform
     let last = how == .Last
     if s.asking() { if !last { return }; if s.answered(text) { s.drop(); return } }
     let read = s.book.read(text, last)
-    if !last && s.open && s.worth(text) && !s.book.read(text, true).sure(text) {
+    if !last && s.open && s.worth(text) && !s.certain(s.book.read(text, true), text) {
         s.judge(text)
         if s.sight_old() && s.errand is .None { s.peek = true }
     }
     if !last { s.think_ahead(text) }
-    if last && s.open && !read.sure(text) {
+    if last && s.open && !s.certain(read, text) {
         if !s.worth(text) || !s.early.is_empty() { s.drop(); return }
         // It waits for the model to say whom it was meant for.
         s.judge(text)
@@ -268,7 +288,7 @@ pub fn State.listen(mut s: control.state.State, text: str, how: control.platform
     for i in 0..read.steps.len() { if done < s.early.len() && read.steps[i].goal == s.early[done] { done += 1u64; from = i + 1u64 } }
     // The words of a command that was carried out may have changed since. What stands in its place isn't a new one.
     if done < s.early.len() { from = std.num.max(from, s.early.len()) }
-    if last && (s.thinks() || s.clear(text)) && !text.trim().is_empty() && !read.sure(text) {
+    if last && s.can_try(text) && !text.trim().is_empty() && !s.certain(read, text) {
         let did: Vec<str> = []
         for goal in s.early { did.push(control.state.wish(goal)) }
         s.wish(text, did)
@@ -319,6 +339,7 @@ fn State.sight_old(s: control.state.State) -> bool { s.look_at || !s.untouched |
 fn State.judge(mut s: control.state.State, text: str) {
     let words = control.words.plain(text)
     if words == s.judged { return }
+    s.starts_so = s.surely() && !s.judged.is_empty() && control.words.after(words, s.judged) is .Some(_)
     s.judged = words
     s.heard = text.clone()
     // Without a model only what is certain gets here.
@@ -331,6 +352,7 @@ fn State.judge(mut s: control.state.State, text: str) {
 /// The model said whom the words were meant for, or it couldn't.
 pub fn State.judge_said(mut s: control.state.State, body: Option<str>) {
     s.meant = .Some(if body is .Some(b) { control.mind.is_meant(b) } else { false })
+    if s.meant == .Some(false) { s.starts_so = false }
     s.look_closer()
     if s.meant == .Some(true) && s.talking && s.asks_far() { let heard = s.heard.clone(); s.think_ahead(heard) }
 }
@@ -430,7 +452,7 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
     // A look while the person still speaks. The request itself is then answered sooner.
     if s.peek {
         s.peek = false
-        if s.errand is .None && s.thinks() { s.now = .Some(control.state.PEEK); s.untouched = true; return .Some(control.state.Task { number: control.state.PEEK, job: .Look, n: 2i32 }) }
+        if s.errand is .None { s.now = .Some(control.state.PEEK); s.untouched = true; return .Some(control.state.Task { number: control.state.PEEK, job: .Look, n: 2i32 }) }
     }
     if s.eyes == .Wanted { s.now = .Some(control.state.PICTURE); return .Some(control.state.Task { number: control.state.PICTURE, job: .Picture, n: if s.watched { 1i32 } else { 0i32 } }) }
     for i in 0..s.list.len() {

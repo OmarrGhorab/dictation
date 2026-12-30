@@ -12,7 +12,16 @@ pub fn State.thinks(s: control.state.State) -> bool { s.mind == .Ready || s.asks
 fn State.tells_whom(s: control.state.State) -> bool { s.mind == .Ready || (s.mind == .Missing && s.asks_far()) }
 
 /// Whether what is being said is surely for the computer: a key was pressed for it, or somebody told whom it is meant for.
-pub fn State.surely(s: control.state.State) -> bool { !s.open || s.meant == .Some(true) }
+/// The start of a sentence counts: "open YouTube" stays one for the computer when "and find cats" follows. Nothing is done before
+/// the whole of it was judged.
+pub fn State.surely(s: control.state.State) -> bool { !s.open || s.meant == .Some(true) || s.starts_so }
+
+/// Whether a question may come soon, so that the connection for it should be open by then.
+fn State.soon_asks(s: control.state.State) -> bool { if s.talking || s.errand is .Some(_) { return true }; if s.used_at is .Some(at) { s.ms - at < control.state.SOON_MS } else { false } }
+const SOON_MS: u64 = 120000u64
+
+/// Whether something in this request didn't work, so that it is worth thinking first.
+fn State.went_badly(s: control.state.State) -> bool { if s.errand is .Some(e) { e.slips > 0u64 || e.stuck } else { false } }
 
 /// Whether everything that is heard goes to ChatGPT as text, because nothing on this computer can tell whom it was meant for.
 pub fn State.shares_talk(s: control.state.State) -> bool { s.far && s.mind == .Missing }

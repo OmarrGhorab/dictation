@@ -63,7 +63,7 @@ fn say(words: [str]) -> u8 needs { std.sys.Host, control.platform.Computer } {
         let before = s.last_number
         let answers = s.asking()
         // Somebody who talks takes a few seconds, in which it looks and reads. That isn't part of what they wait for.
-        if s.mind == .Ready && !answers && !s.book.read(one, true).sure(one) && control.mind.direct(one) is .None {
+        if (s.mind == .Ready || control.mind.presses(one)) && !answers && !s.book.read(one, true).sure(one) && control.mind.direct(one) is .None {
             let began = std.sys.Clock.now()
             s.ms = (began - from) / 1000000u64
             s.talk()

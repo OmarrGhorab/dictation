@@ -19,8 +19,17 @@ pub fn State.can_command(s: dictation.state.State) -> bool { s.controls && s.set
 /// How long something took, to stand behind what came of it: " · 0.8 s". Only for what was done.
 pub fn took(e: control.state.Entry) -> str {
     if e.stage != .Done { return "" }
-    if e.ms < 1000u64 { " · ${e.ms} ms" } else { " · ${e.ms / 1000u64}.${e.ms % 1000u64 / 100u64} s" }
+    // Most of it is spent waiting for a model, and that is another matter than how fast the computer does it.
+    " · ${dictation.state.span(e.ms)}${if e.thoughts > 0u64 { ", ${dictation.state.span(e.thought_ms)} thinking" } else { "" }}"
 }
+
+/// What came of it and how long it took, short enough for one line beside what was asked.
+pub fn outcome(e: control.state.Entry) -> str {
+    let took = dictation.state.took(e)
+    "${dictation.words.beginning(e.note, if took.contains("thinking") { 34u64 } else { 60u64 })}$took"
+}
+
+fn span(ms: u64) -> str { if ms < 1000u64 { "$ms ms" } else { "${ms / 1000u64}.${ms % 1000u64 / 100u64} s" } }
 
 /// "1.2 of 3.4 GB".
 pub fn State.mind_so_far(s: dictation.state.State) -> str {

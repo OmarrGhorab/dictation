@@ -209,3 +209,25 @@ test "a project on GitHub has pages of its own" {
     assert control.mind.results("github", "fast json parser") == "https://github.com/search?q=fast+json+parser"
     assert control.mind.results("github", "and/or logic") == "https://github.com/search?q=and%2For+logic"
 }
+
+fn by_name(text: str, s: control.mind.Sight) -> str { if control.mind.on_screen(text, s) is .Some(t) { control.mind.told(t.steps[0], s) } else { "think" } }
+
+test "a name or a key that is said is found without a model" {
+    let s = control.mind.sight("Video\nVideo\nbutton\tSubscribe to Fireship\t\t\nedit\tSearch\t\t\nbutton\tSearch\t\t\ntab\tVideos\t\t\nlink\tMy first day at work\t\t\nbutton\tShow more\t\t\nlink\tCats\t\t\nlink\tCats\t\t\nbutton\tShare\t\tgreyed out\nlink\tHow Pistons Work 11 minutes\t\t\nbutton\tتسجيل الدخول\t\t")
+    for (say, does) in [
+        ("click subscribe", "click “Subscribe to Fireship”"), ("Click on the search bar.", "click “Search”"), ("press the search button", "click “Search”"), ("open the videos tab", "click “Videos”"), ("go to videos", "click “Videos”"),
+        ("show more", "click “Show more”"), ("play how pistons work", "click “How Pistons Work 11 minutes”"), ("اضغط على تسجيل الدخول", "click “تسجيل الدخول”"),
+        ("press enter", "key enter"), ("press the escape key", "key escape"), ("press control c", "key ctrl+c"), ("hit alt f4", "key alt+f4"), ("press f5", "key f5"), ("press down arrow", "key down"),
+    ] { assert control.mind.by_name(say, s) == does }
+    assert control.mind.on_screen("click on the search bar", s) == control.mind.on_screen("click the search box", s)
+    for hard in ["click the first video", "click cats", "click share", "open pistons", "play some music for me", "select the second one", "what is on the screen", "press on", "click"] { assert control.mind.by_name(hard, s) == "think" }
+    for (say, does) in [("Copy that.", "key ctrl+c"), ("undo", "key ctrl+z"), ("save the file please", "key ctrl+s"), ("احفظ", "key ctrl+s")] { assert control.mind.at_once(say) == does }
+}
+
+test "the same name twice is only trusted when nothing has moved" {
+    let old = control.mind.sight("Shop\nShop\nlink\tLamp\t\t\nbutton\tAdd to cart\t\t\nlink\tChair\t\t\nbutton\tAdd to cart\t\t")
+    let t = control.mind.read("goal \"Buy a chair\"\nclick \"Add to cart\" 4\ndone", old)
+    assert control.mind.moved(t, old, control.mind.sight("Shop\nShop\nlink\tLamp\t\t\nbutton\tAdd to cart\t\t\nlink\tChair\t\t\nbutton\tAdd to cart\t\t\ntext\t12:01")) is .None
+    assert control.mind.moved(t, old, control.mind.sight("Shop\nShop\nlink\tNew\t\t\nbutton\tAdd to cart\t\t\nlink\tLamp\t\t\nbutton\tAdd to cart\t\t\nlink\tChair\t\t\nbutton\tAdd to cart\t\t")) is .None
+    assert control.mind.moved(t, old, old) is .Some(_)
+}

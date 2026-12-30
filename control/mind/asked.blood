@@ -3,12 +3,14 @@
 namespace control.mind
 
 const ASSISTANT: str = "You turn what a person says into actions on their computer. You never talk about it."
+/// The person waits for every line, and for every new screen it has to be shown.
+const FEW_LOOKS: str = "The person waits while you answer, so keep the goal and the note to six words each, and leave the note out when it is plain what to do.\nEvery look costs them seconds. When you know the program well enough to know what the next screen has, go on without a look, with \"then\" before click or fill and no number:\nthen click \"name\" - press the control with this name on the next screen\nthen fill \"name\" \"text\" - put this text in the edit control with this name on the next screen\nWhen the next screen has no control or several with that name, you get to see it instead, so this can't go wrong. Example:\nSaid: put on some jazz in spotify\ngoal \"Play jazz in Spotify\"\nopen \"Spotify\"\nthen fill \"What do you want to play?\" \"jazz\"\nkey enter\nlook"
 const ONLY_LINES: str = "Answer with these lines and nothing else: goal, note, the actions, and the last line. No Markdown, no other words. Use the language the person speaks inside the quotation marks of goal, ask and say."
 
 /// What it is and what its work is, for each kind of question.
 pub fn told_first(line: control.cloud.Line) -> (str, str) {
     match line {
-        .Request => (control.mind.ASSISTANT.clone(), "${control.mind.lines(control.mind.RULES)}\n\n${control.mind.ONLY_LINES}")
+        .Request => (control.mind.ASSISTANT.clone(), "${control.mind.lines(control.mind.RULES)}\n\n${control.mind.FEW_LOOKS}\n\n${control.mind.ONLY_LINES}")
         .Whom => ("You tell who a sentence is for.", "${control.mind.lines(control.mind.WHO)}\nAnswer with one word: computer or people.")
         .Picture => ("You find things in pictures of a computer screen.", "Answer with the point to click, in pixels of the picture, as JSON: {\"point_2d\": [x, y]}. When it isn’t in the picture, answer none.")
     }
@@ -17,7 +19,7 @@ pub fn told_first(line: control.cloud.Line) -> (str, str) {
 /// A request, with what is on the screen.
 pub fn asked(s: control.mind.Sight, words: str, done: [str], eyes: bool) -> str {
     let more = if s.points(eyes) { "\n${control.mind.POINTS}\nWhat has no number here may be in the picture, so use point for it." } else { "" }
-    let so_far = if done.is_empty() { "" } else { "\nDone so far for this:\n${control.mind.lines(done)}" }
+    let so_far = if done.is_empty() { "" } else { "\nDone so far for this, and this is the screen now:\n${control.mind.lines(done)}" }
     "${s.show()}$more$so_far\n\nThe person said: $words"
 }
 

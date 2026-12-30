@@ -25,6 +25,8 @@ Before anything is sent, bought or deleted, it asks, and waits for a yes. That i
 | Keeps up with the screen | Windows reports what changes. For five minutes after the last request the window is looked at again when it has changed and stands still, never in full screen. |
 | Learns an icon once | What was found in a picture gets a small gray print and its name, in `icons.txt` beside the model. "No, not that one" forgets it. |
 | Looks only when something changed | A look or a picture that would show the same as the last one is skipped. |
+| Plain things need no model | A shortcut ("copy that"), a key ("press enter") or a name that stands on the screen once ("click subscribe") is done at once (`mind/direct.blood`). |
+| Doesn't wait for what never stands still | A clock or a video that plays changes again and again, and is left out when it waits for the window to be ready. |
 | Reads words in games and drawings | Windows' own text reader, when a window says little about itself. |
 
 ## With a ChatGPT account
@@ -34,7 +36,9 @@ The person can choose "ChatGPT" on the page. Then the third and fourth step go t
 - **Codex has the sign-in.** Voice control starts [Codex](https://learn.chatgpt.com/docs/codex/cli), OpenAI's own program, as `codex app-server` and talks with it over its input and output. Somebody who is signed in to Codex has nothing to do. "Continue with ChatGPT" lets Codex open OpenAI's page in the browser. Voice control never sees a password or a token, and doesn't read Codex's files.
 - **What OpenAI gets:** the request in words, the list of what is in the window, and a picture of the window when the model asks where something is. Never the sound of a voice.
 - **What it doesn't get:** without a key, the model on this computer still decides whom words were meant for, if it was downloaded. Without it, every sentence that is heard goes to OpenAI as text, and the page says that too.
-- **What Codex gets to do:** nothing. Each question is a thread of its own without tools, without the person's settings, and without a record.
+- **What Codex gets to do:** nothing. Each request is a thread of its own without tools, without the person's settings, and without a record.
+- **Why it is quick enough:** the model is asked to answer without thinking first, and only thinks when a step didn't work or it can't do without. The steps of one request stay in one thread, so the connection is there already and only the new screen is sent. Two threads are kept ready while somebody talks. An answer may also say what to press on the screens that come after (`then click "Play"`); that is done without asking again when exactly that is there, and still asks for a yes where one is needed.
+- Codex is ended after half an hour without a request.
 - When the plan is used up or OpenAI can't be reached, the model on this computer takes over if it runs. Otherwise the list says why nothing was done.
 - What needs a yes is still decided in code here, whatever model it was.
 

@@ -44,6 +44,7 @@ pub fn direct(text: str) -> Option<control.mind.Thought> {
     let s = control.words.plain(text)
     while control.mind.past(s, control.mind.POLITE) is .Some(rest) { s = rest }
     if s.ends_with(" please") { s = s[0u64..s.len() - 7u64].trim().clone() }
+    for (say, keys) in control.mind.SHORTCUTS { if s == say || control.words.letters(text) == say { return .Some(control.mind.Thought { goal: "Press $keys", steps: [.Keys { keys: keys.clone() }, .Done] }) } }
     // The way to the next page of a list is at its end, where nobody sees it before going there.
     if control.words.plain(control.mind.past(s, control.mind.GOES) ?? s).replace("the ", "") == "next page" { return .Some(control.mind.Thought { goal: "Go to the next page", steps: [.Scroll { n: 2i32 }, .Look] }) }
     if control.mind.past(s, control.mind.FINDS) is .Some(what) {
@@ -67,6 +68,83 @@ pub fn direct(text: str) -> Option<control.mind.Thought> {
         let page = name.ends_with(" settings") && name.split(" ").len() <= 3u64 && control.mind.known(name) is .Some(_)
         if !folder { if control.mind.theirs(name) is .Some(theirs) { return .Some(control.mind.Thought { goal: "Open $name", steps: [.Open { name: theirs }, .Done] }) } }
         if folder || page { return .Some(control.mind.Thought { goal: "Open ${control.mind.site_named(name)}", steps: [.Open { name }, .Done] }) }
+    }
+    .None
+}
+
+// ---- Keys and names ----
+
+/// Said just like this, it is a key.
+const SHORTCUTS: [(str, str); 44] = [
+    ("copy", "ctrl+c"), ("copy it", "ctrl+c"), ("copy that", "ctrl+c"), ("copy this", "ctrl+c"), ("paste", "ctrl+v"), ("paste it", "ctrl+v"), ("paste that", "ctrl+v"), ("paste it here", "ctrl+v"), ("paste here", "ctrl+v"),
+    ("undo", "ctrl+z"), ("undo that", "ctrl+z"), ("undo it", "ctrl+z"), ("redo", "ctrl+y"), ("redo that", "ctrl+y"), ("select all", "ctrl+a"), ("select everything", "ctrl+a"),
+    ("save", "ctrl+s"), ("save it", "ctrl+s"), ("save this", "ctrl+s"), ("save the file", "ctrl+s"), ("save the document", "ctrl+s"), ("print this", "ctrl+p"), ("find on this page", "ctrl+f"),
+    ("zoom in", "ctrl+plus"), ("make it bigger", "ctrl+plus"), ("zoom out", "ctrl+minus"), ("make it smaller", "ctrl+minus"), ("maximize", "win+up"), ("maximize the window", "win+up"), ("maximize this window", "win+up"),
+    ("show the desktop", "win+d"), ("show desktop", "win+d"), ("switch window", "alt+tab"), ("switch windows", "alt+tab"), ("reopen the tab", "ctrl+shift+t"), ("reopen the last tab", "ctrl+shift+t"),
+    ("close this window", "alt+f4"), ("close the window", "alt+f4"), ("close window", "alt+f4"), ("take a screenshot", "win+printscreen"),
+    ("انسخ", "ctrl+c"), ("الصق", "ctrl+v"), ("تراجع", "ctrl+z"), ("احفظ", "ctrl+s"),
+]
+
+/// What presses something, and what opens it. For opening, the name has to be just that, because it may be meant for elsewhere.
+const PRESSES: [str; 20] = ["click on", "click", "press on", "press", "tap on", "tap", "hit", "push", "select", "choose", "pick", "tick", "اضغط علي", "اضغط", "دوس علي", "دوس", "اختار", "اختر", "انقر علي", "انقر"]
+const OPENS: [str; 8] = ["open up", "open", "go to", "switch to", "show me", "show", "افتح", "روح علي"]
+/// What people add to the name of a thing, and which kinds that leaves.
+const SORTS: [(str, str); 12] = [("button", "button"), ("link", "link"), ("tab", "tab"), ("menu", ""), ("icon", ""), ("option", ""), ("checkbox", "checkbox"), ("box", "edit"), ("bar", "edit"), ("field", "edit"), ("video", "link"), ("channel", "link")]
+
+const KEYS: [(str, str); 30] = [
+    ("enter", "enter"), ("return", "enter"), ("escape", "escape"), ("esc", "escape"), ("tab", "tab"), ("space", "space"), ("space bar", "space"), ("spacebar", "space"), ("backspace", "backspace"), ("delete", "delete"),
+    ("up", "up"), ("down", "down"), ("left", "left"), ("right", "right"), ("arrow up", "up"), ("arrow down", "down"), ("arrow left", "left"), ("arrow right", "right"), ("up arrow", "up"), ("down arrow", "down"),
+    ("left arrow", "left"), ("right arrow", "right"), ("page up", "pageup"), ("page down", "pagedown"), ("home", "home"), ("end", "end"), ("control", "ctrl"), ("ctrl", "ctrl"), ("alt", "alt"), ("shift", "shift"),
+]
+
+/// The key with this name, or the keys that are held together: "control c", "alt f4".
+fn keys_named(said: str) -> Option<str> {
+    for end in [" key", " button"] { if said.ends_with(end) { return control.mind.keys_named(said[0u64..said.len() - end.len()].clone()) } }
+    for (say, key) in control.mind.KEYS { if said == say { return if key == "ctrl" || key == "alt" || key == "shift" { .None } else { .Some(key.clone()) } } }
+    let words = said.split(" ")
+    if words.len() == 1u64 { let f = if said.starts_with("f") { std.num.parse_i64(said[1u64..said.len()].clone()) ?? 0i64 } else { 0i64 }; return if f >= 1i64 && f <= 12i64 { .Some(said.clone()) } else { .None } }
+    let out = ""
+    for i in 0u64..words.len() {
+        let last = i + 1u64 == words.len()
+        let one: Option<str> = .None
+        for (say, key) in control.mind.KEYS { if words[i] == say && last != (key == "ctrl" || key == "alt" || key == "shift") { one = .Some(key.clone()) } }
+        if last && one is .None { one = if words[i].len() == 1u64 { .Some(words[i].clone()) } else { control.mind.keys_named(words[i]) } }
+        if one is .Some(key) { out = if out.is_empty() { key } else { "$out+$key" } } else { return .None }
+    }
+    .Some(out)
+}
+
+/// Whether this asks to press something, whatever that is.
+pub fn presses(text: str) -> bool {
+    let said = control.words.letters(text)
+    while control.mind.past(said, control.mind.POLITE) is .Some(rest) { said = rest }
+    control.mind.past(said, control.mind.PRESSES) is .Some(_)
+}
+
+/// The steps for a request that names something on the screen, or a key: "click Subscribe", "press enter". None when it isn't there,
+/// or is there more than once. A model would come to the same, seconds later.
+pub fn on_screen(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    let said = control.words.letters(text)
+    while control.mind.past(said, control.mind.POLITE) is .Some(rest) { said = rest }
+    if said.ends_with(" please") { said = said[0u64..said.len() - 7u64].trim().clone() }
+    let presses = control.mind.past(said, control.mind.PRESSES)
+    let opens = control.mind.past(said, control.mind.OPENS)
+    let plays = control.mind.past(said, ["play", "watch", "شغل"])
+    let what = presses ?? opens ?? plays ?? ""
+    // What a button says, said out loud: "sign in", "show more".
+    if s.thing(s.only(said, "", false)) is .Some(t) { if control.mind.is_button(t.kind) || t.kind == "tab" || t.kind == "checkbox" { return .Some(control.mind.Thought { goal: "Press “${t.name}”", steps: [.Press { n: t.number }, .Done] }) } }
+    if what.is_empty() { return .None }
+    if presses is .Some(_) { if control.mind.keys_named(control.mind.past(what, ["the"]) ?? what) is .Some(keys) { return .Some(control.mind.Thought { goal: "Press $keys", steps: [.Keys { keys }, .Done] }) } }
+    for name in [what.clone(), control.mind.past(what, ["the", "my", "on the", "on"]) ?? what.clone()] {
+        // "Click the first one" is about an order, and not about a name with "first" in it.
+        let part = opens is .None && (presses is .Some(_) || name.split(" ").len() > 1u64)
+        for word in name.split(" ") { for which in control.mind.WHICH { if word == which && name.split(" ").len() < 4u64 { part = false } } }
+        let n = s.only(name, "", part)
+        for (say, kind) in control.mind.SORTS {
+            if n != 0i32 { break }
+            if name.ends_with(" $say") { n = s.only(name[0u64..name.len() - say.len() - 1u64].clone(), kind, part) }
+        }
+        if s.thing(n) is .Some(t) { return .Some(control.mind.Thought { goal: "Press “${t.name}”", steps: [.Press { n }, .Done] }) }
     }
     .None
 }

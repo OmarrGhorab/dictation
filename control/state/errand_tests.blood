@@ -491,16 +491,16 @@ test "the answer is there sooner when the last word was no news" {
     s.read_ahead()
     let _ = s.ask_mind.take()
     s.think(.Some("{\"content\":\"\"}"))
-    s.listen("show me the", .Steady)
-    assert (s.ask_mind.take() ?? "").contains("The person said: show me the<")
-    s.listen("show me the memes please", .Steady)
-    assert (s.ask_mind.take() ?? "").contains("The person said: show me the memes please")
-    s.listen("show me the memes please", .Steady)
+    s.listen("take me to the", .Steady)
+    assert (s.ask_mind.take() ?? "").contains("The person said: take me to the<")
+    s.listen("take me to the memes please", .Steady)
+    assert (s.ask_mind.take() ?? "").contains("The person said: take me to the memes please")
+    s.listen("take me to the memes please", .Steady)
     assert s.ask_mind is .None
     s.think(control.state.says("goal \"Open memes\"\nclick \"memes\" 1\ndone"))
     // Nothing happens before the words are sure.
     assert s.does() == "nothing"
-    s.listen("Show me the memes, please.", .Last)
+    s.listen("Take me to the memes, please.", .Last)
     assert s.ask_mind is .None
     assert s.does() == "Press 1 memes"
 }
@@ -512,9 +512,124 @@ test "an answer to other words counts for nothing" {
     s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" })
     s.see(control.state.CHAT)
     s.read_ahead()
-    s.listen("show me the memes", .Steady)
+    s.listen("take me to the memes", .Steady)
     s.think(control.state.says("goal \"Open memes\"\nclick \"memes\" 1\ndone"))
-    s.listen("show me the memes in the other channel", .Last)
+    s.listen("take me to the memes in the other channel", .Last)
     assert s.does() == "nothing"
     assert (s.ask_mind.take() ?? "").contains("in the other channel")
+}
+
+/// Somebody has begun to speak, and this is on the screen.
+fn speaking(screen: str) -> control.state.State {
+    let s = control.state.thinking()
+    s.talk()
+    let _ = s.does()
+    s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" })
+    s.see(screen)
+    s.read_ahead()
+    let _ = s.ask_mind.take()
+    s.think(.Some("{\"content\":\"\"}"))
+    s
+}
+
+test "what is asked for by its name is pressed without asking a model" {
+    let s = control.state.speaking(control.state.CHAT)
+    s.listen("Click on mute.", .Steady)
+    assert s.ask_mind is .None
+    s.listen("Click on mute.", .Last)
+    assert s.does() == "Press 3 Mute" && s.ask_mind is .None
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.note() == "Done" && s.list[0].thoughts == 0u64
+    // Typed words come before there was a look.
+    let t = control.state.thinking()
+    t.ask("press the memes link")
+    assert !t.looks(control.state.CHAT)
+    assert t.does() == "Press 1 memes"
+}
+
+test "what sends something still asks first when it is asked for by its name" {
+    let s = control.state.speaking("Mail\t000\nMail\nedit\tMessage\t\tcursor here\nbutton\tSend\t\t\nbutton\tSend later\t\t")
+    s.listen("click send", .Last)
+    assert s.does() == "nothing" && s.asking()
+    s.agree(true)
+    assert s.does() == "Press 2 Send"
+    let t = control.state.speaking("Mail\t000\nMail\nedit\tMessage\t\tcursor here\nbutton\tSend\t\t")
+    t.listen("press enter", .Last)
+    assert t.does() == "nothing" && t.asking()
+}
+
+test "a clock on the screen doesn't throw away what was asked early" {
+    let s = control.state.speaking("Film\t000\nFilm\nbutton\t0:41\t\t\nlink\tCats\t\t\nlink\tDogs\t\t")
+    s.listen("the one with the barking animal", .Steady)
+    assert s.ask_mind.take() is .Some(_)
+    s.see("Film\t000\nFilm\nbutton\tSkip\t\t\nbutton\t0:42\t\t\nlink\tCats\t\t\nlink\tDogs\t\t")
+    s.think(control.state.says("goal \"Open Dogs\"\nclick \"Dogs\" 3\ndone"))
+    s.listen("the one with the barking animal", .Last)
+    // It has another number by now.
+    assert s.does() == "Press 4 Dogs"
+    // What isn't there any more is asked about again.
+    let t = control.state.speaking("Film\t000\nFilm\nlink\tCats\t\t\nlink\tDogs\t\t")
+    t.listen("the one with the barking animal", .Steady)
+    let _ = t.ask_mind.take()
+    t.see("Film\t000\nFilm\nlink\tCats\t\t\nlink\tBirds\t\t")
+    t.think(control.state.says("goal \"Open Dogs\"\nclick \"Dogs\" 2\ndone"))
+    t.listen("the one with the barking animal", .Last)
+    assert t.does() == "nothing" && (t.ask_mind.take() ?? "").contains("Birds")
+}
+
+test "a step that was foreseen is done on the next screen without asking" {
+    let s = control.state.thinking()
+    s.ask("put on some jazz in the music app")
+    assert s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Play jazz\"\nopen \"Spotify\"\nthen fill \"What do you want to play?\" \"jazz\"\nkey enter\nlook"))
+    assert s.does().starts_with("App 0")
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.does() == "Look 1"
+    s.finish(.Done)
+    s.see("Spotify\t000\nSpotify\nbutton\tHome\t\t\ncombobox\tWhat do you want to play?\t\t")
+    assert s.ask_mind is .None
+    assert s.does() == "Fill 2 jazz"
+    s.finish(.Done)
+    assert s.does() == "Keys 0 enter"
+}
+
+test "Enter still needs a yes when a foreseen step has written to somebody" {
+    let s = control.state.thinking()
+    s.ask("let the others know I am late")
+    assert s.looks("Desktop\t000\nDesktop\nlist item\tBin\t\t")
+    s.think(control.state.says("goal \"Tell them I’m late\"\nopen \"Discord\"\nthen fill \"Message #general\" \"I’m late\"\nkey enter\ndone"))
+    let _ = s.does()
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.does() == "Look 1"
+    s.finish(.Done)
+    s.see(control.state.CHAT)
+    assert s.does() == "Fill 2 I’m late"
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.asking()
+}
+
+test "when the next screen isn't as it was thought to be, the model gets to see it" {
+    let s = control.state.thinking()
+    s.ask("put on some jazz in the music app")
+    assert s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Play jazz\"\nopen \"Spotify\"\nthen click \"Play\"\ndone"))
+    let _ = s.does()
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.does() == "Look 1"
+    s.finish(.Done)
+    s.see("Spotify\t000\nSpotify\nbutton\tPlay\t\t\nbutton\tPlay\t\t")
+    let q = s.ask_mind.take() ?? ""
+    assert q.contains("Done so far for this") && q.contains("2 button Play")
+}
+
+test "naming something on the screen works without any model" {
+    let s = control.state.fresh()
+    s.ask("click mute")
+    assert !s.looks(control.state.CHAT)
+    assert s.does() == "Press 3 Mute"
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.note() == "Done"
+    s.ask("click the thing beside it")
+    assert !s.looks(control.state.CHAT)
+    assert s.does() == "nothing" && s.note() == "I don’t see that on the screen"
 }
