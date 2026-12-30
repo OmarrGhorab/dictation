@@ -75,7 +75,7 @@ void ctl_do(uint32_t number, uint32_t job, int32_t n, const uint8_t *a, size_t a
 void ctl_halt(void);      // stops the job that runs and forgets the ones that wait
 uint64_t ctl_apps(uint8_t *out, size_t cap);  // installed programs, one per line; returns the size it needs
 uint64_t ctl_front(uint8_t *out, size_t cap); // the window commands go to: its app, a line break, its title
-// What the last look saw. First line: the title of the window in front, a tab, and how many things in it have no name. Second line: the titles of all windows, with tabs
+// What the last look saw. First line, with tabs: the title of the window in front, how many things in it have no name, and 1 when a picture says more than the list. Second line: the titles of all windows, with tabs
 // between them. Then one thing per line: kind, name, what is in it, how it is. All but "text" have a number, from 1.
 uint64_t ctl_sight(uint8_t *out, size_t cap);
 void ctl_watch(uint32_t how); // 0: leaves the screen alone, 1: notes when Windows says that the window in front has changed, 2: also looks again by itself then

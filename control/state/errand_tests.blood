@@ -190,7 +190,7 @@ test "the same again on the same screen is no use" {
     assert s.note() == "I got stuck there"
 }
 
-const DRAWING: str = "Paint\t000\nPaint\nbutton\tFile\t\t"
+const DRAWING: str = "Paint\t000\t1\nPaint\nbutton\tFile\t\t"
 
 fn seeing() -> control.state.State {
     let s = control.state.fresh()
@@ -301,7 +301,7 @@ test "a picture that shows nothing new isn't read again" {
     s.talk()
     assert s.does() == "Look 2"
     s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" })
-    s.see("Drawing\t009\nDrawing\n")
+    s.see("Drawing\t009\t1\nDrawing\n")
     assert s.does() == "Picture 0"
     s.hear(.Finished { number: control.state.PICTURE, answer: .Done, ms: 9u64, app: "" })
     assert s.ask_eyes.take() is .Some(_)
@@ -335,4 +335,41 @@ test "what was found in a picture is remembered when it was right, and forgotten
     s.ms = 200000u64
     s.ask("No idea, open the brush thing")
     assert s.learn.take() == .Some(.Begin)
+}
+
+test "the answer is there sooner when the last word was no news" {
+    let s = control.state.thinking()
+    s.talk()
+    assert s.does() == "Look 2"
+    s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" })
+    s.see(control.state.CHAT)
+    s.read_ahead()
+    let _ = s.ask_mind.take()
+    s.think(.Some("{\"content\":\"\"}"))
+    s.listen("show me the", .Steady)
+    assert (s.ask_mind.take() ?? "").contains("The person said: show me the<")
+    s.listen("show me the memes please", .Steady)
+    assert (s.ask_mind.take() ?? "").contains("The person said: show me the memes please")
+    s.listen("show me the memes please", .Steady)
+    assert s.ask_mind is .None
+    s.think(control.state.says("goal \"Open memes\"\nclick \"memes\" 1\ndone"))
+    // Nothing happens before the words are sure.
+    assert s.does() == "nothing"
+    s.listen("Show me the memes, please.", .Last)
+    assert s.ask_mind is .None
+    assert s.does() == "Press 1 memes"
+}
+
+test "an answer to other words counts for nothing" {
+    let s = control.state.thinking()
+    s.talk()
+    let _ = s.does()
+    s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" })
+    s.see(control.state.CHAT)
+    s.read_ahead()
+    s.listen("show me the memes", .Steady)
+    s.think(control.state.says("goal \"Open memes\"\nclick \"memes\" 1\ndone"))
+    s.listen("show me the memes in the other channel", .Last)
+    assert s.does() == "nothing"
+    assert (s.ask_mind.take() ?? "").contains("in the other channel")
 }

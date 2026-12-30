@@ -69,13 +69,14 @@ function Ask($name, [string[]]$words, $check) {
     $lines = & $Program @words | Out-String -Stream | Where-Object { $_ }
     $lines | ForEach-Object { Write-Host "   $_" }
     $took = if ("$lines" -match '\| (\d+) ms(?!.*\| \d+ ms)') { [int]$Matches[1] } else { 0 }
+    $read = if ("$lines" -match 'read ahead in (\d+) ms') { "$([Math]::Round([int]$Matches[1] / 1000, 1)) s" } else { "" }
     Start-Sleep 3
     $now = @{ Title = [Win]::Front(); Address = (Address) }
     $ok = [bool](& $check $was $now)
     $script:asked++
     if ($ok) { $script:right++ }
     Write-Host "$(if ($ok) { '   RIGHT' } else { '::warning::WRONG' }): $name | $($now.Title) | $($now.Address)"
-    $script:rows += "| $($words -join ', ') | $(if ($ok) { 'yes' } else { 'no' }) | $([Math]::Round($took / 1000, 1)) s |"
+    $script:rows += "| $($words -join ', ') | $(if ($ok) { 'yes' } else { 'no' }) | $read | $([Math]::Round($took / 1000, 1)) s |"
     Picture $name
 }
 $newVideo = { param($was, $now) $now.Address -like "*/watch?v=*" -and $now.Address -ne $was.Address }
@@ -104,6 +105,8 @@ Ask "tab-again" @("go back to the wikipedia tab") { param($was, $now) $now.Addre
 # ---- Wikipedia ----
 
 Ask "wiki-find" @("find red pandas on wikipedia") { param($was, $now) $now.Address -match "wikipedia.org/wiki/Red_panda" }
+# Wikipedia turns searches from the machines of a cloud away. The article itself comes.
+if ([Win]::Front() -notlike "*Red panda*") { Go "wiki-" "https://en.wikipedia.org/wiki/Red_panda" }
 Ask "wiki-section" @("jump to the part about their diet") { param($was, $now) $now.Address -like "*#*" }
 Ask "wiki-link" @("open the article about giant pandas") { param($was, $now) $now.Address -like "*iant_panda*" }
 Ask "wiki-history" @("who edited this page last, show me the history") { param($was, $now) $now.Address -like "*action=history*" }
@@ -132,5 +135,5 @@ Ask "map" @("how do I get from Cairo to Alexandria by car") { param($was, $now) 
 
 $say = "$script:right of $script:asked right"
 Write-Host "==== $say"
-if ($env:GITHUB_STEP_SUMMARY) { @("### Real websites, ${Part}: $say", "", "| Asked for | Right | Took |", "|---|---|---|") + $script:rows | Add-Content $env:GITHUB_STEP_SUMMARY }
+if ($env:GITHUB_STEP_SUMMARY) { @("### Real websites, ${Part}: $say", "", "| Asked for | Right | Read while they talk | Took after the last word |", "|---|---|---|---|") + $script:rows | Add-Content $env:GITHUB_STEP_SUMMARY }
 if ($script:right -lt $script:asked / 2) { exit 1 }

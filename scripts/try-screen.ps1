@@ -36,13 +36,14 @@ Look "Notepad" | Out-Null
 <!doctype html><meta charset=utf-8><title>Drawing</title><canvas id=c width=1400 height=700></canvas>
 <script>let g=c.getContext('2d');g.fillStyle='#234';g.fillRect(0,0,1400,700);g.font='30px Segoe UI';g.fillStyle='#fff'
 g.fillText('Start game',120,120);g.fillText('Options',120,200);g.fillText('Leave the castle',120,280);g.fillStyle='#d22';g.beginPath();g.arc(900,300,80,0,7);g.fill()
-let k=0;setInterval(()=>{if(++k==20)document.title='Drawing changed'},500)</script>
+let k=0;setInterval(()=>{document.title='Drawing '+(++k)},2500)</script>
 '@ | Set-Content "$env:TEMP\drawing.html" -Encoding utf8
 Start-Process "file:///$("$env:TEMP\drawing.html".Replace('\','/'))"
 Start-Sleep 5
 $seen = Look "A drawing in Edge"
 Must $seen "words\tStart game" "The words in the drawing weren't read"
 Must $seen "words\tLeave the castle" "Words that belong together weren't kept together"
+Must $seen "looked again by itself" "It didn't notice that the title changed"
 
 Start-Process msedge "https://en.wikipedia.org/wiki/Red_panda"
 Start-Sleep 8

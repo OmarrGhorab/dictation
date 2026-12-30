@@ -27,7 +27,7 @@ fn State.look_away(mut s: control.state.State) {
 }
 
 /// Takes a picture ahead of time where the list says little. The model can take it in while the person still talks.
-fn State.look_closer(mut s: control.state.State) { if s.eyes == .Shut && s.sight.poor() && (s.talking || s.errand is .Some(_)) { s.eyes = .Wanted } }
+fn State.look_closer(mut s: control.state.State) { if s.eyes == .Shut && s.sight.poor && (s.talking || s.errand is .Some(_)) { s.eyes = .Wanted } }
 
 fn State.picture_taken(mut s: control.state.State, answer: control.platform.Answer) {
     match answer {

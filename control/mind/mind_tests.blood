@@ -92,8 +92,8 @@ test "a place in a picture" {
     assert control.mind.only_watched("{\"content\":\"\"}")
     // It is only told about pointing when it has eyes.
     let s = control.mind.sight(control.mind.SCREEN)
-    assert control.mind.question(s, "x", [], true).contains("point \\\"what\\\"")
-    assert !control.mind.question(s, "x", [], false).contains("point \\\"what\\\"")
+    assert control.mind.question(s, "x", [], true).contains("point \\\"the gear")
+    assert !control.mind.question(s, "x", [], false).contains("point \\\"the gear")
     // A picture of the screen as it is now says nothing about what comes after a press.
     let t = control.mind.mend(control.mind.read("click 1\npoint \"the red one\"\ndone", control.mind.Sight {}), s)
     assert t.steps == [.Press { n: 1i32 }, .Look]

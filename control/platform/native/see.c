@@ -142,7 +142,32 @@ static IUIAutomationCondition *useful(void) {
     return both;
 }
 
-typedef struct { int words, tabs, nameless; RECT room, bare[BARE]; wchar_t last[NAME]; } Listing;
+// `page`: the largest document, such as the page in a browser. `line`: where the last line of text begins, and `text` where it
+// stands on the screen, as long as nothing else came after it. `item`: where the last thing begins, and `holds` when it can hold others.
+typedef struct { int words, tabs, nameless; RECT room, page, bare[BARE], text; size_t line, item; bool poor, holds; wchar_t last[NAME]; } Listing;
+
+static LONG size_of(RECT r) { return (r.right - r.left) * (r.bottom - r.top); }
+
+// Text comes in pieces, a new one for every link and every word in italics. What stands together is one line in the list.
+static void list_text(Listing *l, const wchar_t *text, RECT r) {
+    bool letters = false;
+    for (const wchar_t *c = text; *c && !letters; c++) letters = IsCharAlphaNumericW(*c) || *c > 0x2100;
+    bool joins = l->line && r.top <= l->text.bottom && r.bottom >= l->text.top && g_text_size - l->line < 160;
+    if (joins) {
+        g_text_size--; // the line goes on
+        if (letters) say(" ");
+        say_wide(text);
+        say("\n");
+        UnionRect(&l->text, &l->text, &r);
+        return;
+    }
+    if (!letters || ++l->words > WORDS) return;
+    l->line = g_text_size;
+    l->text = r;
+    say("text\t");
+    say_wide(text);
+    say("\n");
+}
 
 // Adds what one window holds to the list, in the order it's read.
 static void list_window(HWND w, IUIAutomationCacheRequest *cache, IUIAutomationCondition *which, Listing *l) {
@@ -164,7 +189,10 @@ static void list_window(HWND w, IUIAutomationCacheRequest *cache, IUIAutomationC
         bool writes = type == UIA_EditControlTypeId || type == UIA_DocumentControlTypeId || type == UIA_ComboBoxControlTypeId, focus = prop_int(e, UIA_HasKeyboardFocusPropertyId, 0);
         bool keep = kind && r.right - r.left > 3 && r.bottom - r.top > 3 && IntersectRect(&shown, &r, &l->room);
         // A page is a document too. Only one that can be written in is something to fill in.
-        if (type == UIA_DocumentControlTypeId && prop_int(e, UIA_ValueIsReadOnlyPropertyId, 1)) keep = false;
+        if (type == UIA_DocumentControlTypeId && prop_int(e, UIA_ValueIsReadOnlyPropertyId, 1)) {
+            if (keep && size_of(shown) > size_of(l->page)) l->page = shown;
+            keep = false;
+        }
         if (type == UIA_TabItemControlTypeId && ++l->tabs > TABS && !prop_int(e, UIA_SelectionItemIsSelectedPropertyId, 0)) keep = false;
         if (keep && writes && !prop_int(e, UIA_IsPasswordPropertyId, 0)) prop_text(e, UIA_ValueValuePropertyId, value, NAME);
         if (keep && !name[0]) prop_text(e, UIA_HelpTextPropertyId, name, NAME);
@@ -172,13 +200,32 @@ static void list_window(HWND w, IUIAutomationCacheRequest *cache, IUIAutomationC
             if (type != UIA_TextControlTypeId) { if (l->nameless < BARE) l->bare[l->nameless] = shown; l->nameless++; }
             keep = false;
         }
-        if (keep && !wcscmp(name, l->last) && !writes) keep = false; // a picture and its title, one inside the other
+        size_t letters = wcslen(name);
+        bool inner = l->holds && (type == UIA_HyperlinkControlTypeId || type == UIA_ButtonControlTypeId) && letters * 3 >= min(wcslen(l->last), 40) && !wcsncmp(name, l->last, min(letters, NAME - 4));
+        if (keep && !inner && !wcscmp(name, l->last) && !writes) keep = false; // a picture and its title, one inside the other
         if (keep && type == UIA_TextControlTypeId) {
-            if (wcsstr(l->last, name) || ++l->words > WORDS) keep = false;
-            if (keep) { say("text\t"); say_wide(name); say("\n"); }
+            if (!wcsstr(l->last, name)) list_text(l, name, r);
             keep = false; // to be read, and not to be used
         }
         if (!keep) { IUIAutomationElement_Release(e); continue; }
+        if (type == UIA_TabItemControlTypeId) { wchar_t *more = wcsstr(name, L" - Memory usage - "); if (more) *more = 0; } // Edge says it, and it changes all the time
+        // The title of a link comes before it as a text of its own.
+        if (l->line && name[0]) {
+            char same[NAME * 4 + 8] = "text\t";
+            desk_narrow(name, same + 5, sizeof same - 6);
+            strcat(same, "\n");
+            if (!strcmp(g_text + l->line, same)) { g_text_size = l->line; g_text[g_text_size] = 0; l->words--; }
+        }
+        l->line = 0;
+        // An entry of a list on a page is often only the frame around a link. The link is what can be pressed.
+        if (inner) {
+            g_seen_count--;
+            IUIAutomationElement_Release(g_seen[g_seen_count].at);
+            g_text_size = l->item;
+            g_text[g_text_size] = 0;
+        }
+        l->holds = type == UIA_ListItemControlTypeId || type == UIA_DataItemControlTypeId || type == UIA_TreeItemControlTypeId;
+        l->item = g_text_size;
         wcscpy_s(l->last, NAME, name);
         Seen *s = &g_seen[g_seen_count++];
         *s = (Seen){ .at = e, .type = type, .where = r };
@@ -232,9 +279,9 @@ static void list_drawn(HWND w, Listing *l) {
     static Words found[DRAWN];
     wchar_t app[64] = L"";
     desk_program(w, app);
-    bool poor = g_seen_count < 12 || l->nameless * 3 > g_seen_count, known = icons_any(app);
+    bool known = icons_any(app);
     Shot s;
-    if ((!poor && !(known && l->nameless)) || IsIconic(w) || !picture_shot(w, &s)) return;
+    if ((!l->poor && !(known && l->nameless)) || IsIconic(w) || !picture_shot(w, &s)) return;
     int bare = min(l->nameless, BARE), before = g_seen_count;
     for (int i = 0; known && i < bare; i++) {
         RECT r = l->bare[i];
@@ -247,7 +294,7 @@ static void list_drawn(HWND w, Listing *l) {
     }
     int n = known ? icons_there(&s, app, found, DRAWN) : 0;
     for (int i = 0; i < n; i++) if (!listed(&found[i], before)) list_spot("icon", &found[i]);
-    n = poor ? words_read(&s, found, DRAWN) : 0;
+    n = l->poor ? words_read(&s, found, DRAWN) : 0;
     for (int i = 0; i < n; i++) if (wcslen(found[i].text) > 1 && !listed(&found[i], before)) list_spot("words", &found[i]);
     picture_drop(&s);
 }
@@ -286,7 +333,8 @@ static bool on_desktop(HWND w) {
     return !wcscmp(class, L"Progman") || !wcscmp(class, L"WorkerW");
 }
 
-// First line: the title of the window in front and how many things in it have no name. Second: the titles of all open windows. Then what is in it, one per line.
+// First line: the title of the window in front, how many things in it have no name, and whether it says so little about itself
+// that a picture is needed. Second: the titles of all open windows. Then what is in it, one per line.
 static void take_in(HWND w) {
     wchar_t title[256] = L"", name[NAME];
     desk_looked();
@@ -298,7 +346,7 @@ static void take_in(HWND w) {
     clean(on_desktop(w) ? L"Desktop" : title, name, NAME);
     say_wide(name);
     size_t count_at = g_text_size + 1;
-    say("\t000\n");
+    say("\t000\t0\n");
     Others o = { 0 };
     EnumWindows(name_window, (LPARAM)&o);
     say("\n");
@@ -311,7 +359,16 @@ static void take_in(HWND w) {
         EnumWindows(find_popup, (LPARAM)&p);
         for (int i = 0; i < p.count; i++) list_window(p.found[i], cache, which, &l);
         list_window(w, cache, which, &l);
+        // A browser has buttons of its own around a page that may say nothing. Every window has three to close it and the like.
+        bool page = size_of(l.page) > size_of(l.room) / 4;
+        int own = page ? 0 : max(0, g_seen_count - 3);
+        for (int i = 0; page && i < g_seen_count; i++) {
+            RECT r = g_seen[i].where;
+            own += PtInRect(&l.page, (POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 });
+        }
+        l.poor = (own < 8 && l.words < 12) || l.nameless * 3 > own;
         list_drawn(w, &l);
+        if (l.poor) g_text[count_at + 4] = '1';
         int n = min(l.nameless, 999);
         for (int i = 2; i >= 0; i--, n /= 10) g_text[count_at + (size_t)i] = (char)('0' + n % 10);
     }
@@ -345,7 +402,7 @@ uint32_t see_look(int32_t how) {
     if (how == 2 && g_text_size && g_seen_in == looked_at() && desk_known(g_seen_in)) return CTL_OK;
     if (how == 1 && !desk_settle()) return CTL_STOPPED;
     ULONGLONG begin = GetTickCount64();
-    uint32_t before = 0;
+    uint32_t before = 0, last = sum(g_text, g_text_size);
     for (int i = 0;; i++) {
         text_lock();
         take_in(looked_at());
@@ -355,6 +412,9 @@ uint32_t see_look(int32_t how) {
         ULONGLONG spent = GetTickCount64() - begin;
         // Browsers and the programs built from them only describe their pages once somebody asks, and need a moment for it.
         bool thin = found < 14 && spent < 1500;
+        // A page from the web takes a while to come. Until then everything looks as it did before.
+        bool late = how == 1 && now == last && spent < 1500;
+        if (late) { if (!desk_settle()) return CTL_STOPPED; continue; }
         if ((!settle && !thin) || (i && now == before && !thin) || spent > 4000) return CTL_OK;
         before = now;
         if (!desk_rest(180)) return CTL_STOPPED;

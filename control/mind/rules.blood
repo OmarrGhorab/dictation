@@ -112,7 +112,7 @@ const RULES: [str; 107] = [
 ]
 
 /// Comes after `fill` when the model can also look at a picture of the window.
-const POINTS: str = "point \"what\" - press something that isn't in the list, such as an icon without a name or something in a picture, a drawing or a game. Say what it is and where"
+const POINTS: str = "point \"the gear at the top right\" - press something that isn't in the list, such as an icon without a name or something in a picture, a drawing or a game. Say in words what it is and where"
 const POINTS_SHAPE: str = "step ::= \"point \" str | "
 
 /// llama.cpp's grammar: an answer that isn't a goal and a list of actions can't be written.

@@ -87,6 +87,9 @@ pub struct State {
     read: str = ""
     read_at: u64 = 0u64
     reading: bool = false
+    /// The request as it was heard before the last word was sure, and what the model already said to it.
+    guess: str = ""
+    guessed: Option<str> = .None
     /// The last request was typed into the program's own window. That window comes back for the next one.
     pub typed: bool = false
     /// What the computer was handed last, in a few words, and where it does it. The place is news until somebody takes it.
@@ -190,6 +193,8 @@ pub fn State.talk(mut s: control.state.State) {
     s.used_at = .Some(s.ms)
     s.typed = false
     s.early = []
+    s.guess = ""
+    s.guessed = .None
     s.peek = true
 }
 
@@ -203,6 +208,7 @@ pub fn State.listen(mut s: control.state.State, text: str, how: control.platform
     let last = how == .Last
     if s.asking() { if !last { return }; if s.answered(text) { s.drop(); return } }
     let read = s.book.read(text, last)
+    if !last { s.think_ahead(text) }
     let done = 0u64
     let from = 0u64
     for i in 0..read.steps.len() { if done < s.early.len() && read.steps[i].goal == s.early[done] { done += 1u64; from = i + 1u64 } }

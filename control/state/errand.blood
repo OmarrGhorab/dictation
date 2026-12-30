@@ -53,7 +53,31 @@ fn State.wish(mut s: control.state.State, words: str, done: Vec<str>) {
     s.add(.Wish { words: words.clone() }, .Waiting, "Thinking")
     let e = control.state.Errand { number: s.last_number, words: words.clone(), done: done.clone(), began: s.ms }
     if done.is_empty() { if control.mind.direct(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting } }
+    let fresh = done.is_empty() && e.phase == .Looking
     s.errand = .Some(e)
+    if fresh { let _ = s.take_guess(words) } else { s.guess = ""; s.guessed = .None }
+}
+
+/// Asks the model while the person still talks, once the words stand still. If those were all of them, the answer is there sooner.
+/// Nothing is done before they are sure.
+fn State.think_ahead(mut s: control.state.State, text: str) {
+    let known = s.untouched && !s.look_at && s.now is .None && s.read == s.saw && !s.saw.is_empty()
+    if !known || s.mind != .Ready || s.errand is .Some(_) || !s.early.is_empty() || control.words.plain(text).split(" ").len() < 3u64 { return }
+    if control.words.plain(text) == control.words.plain(s.guess) || s.book.read(text, true).sure(text) || control.mind.direct(text) is .Some(_) { return }
+    s.put(control.mind.question(s.sight, text, [], s.eyes != .None))
+    s.reading = false
+    s.guess = text.clone()
+    s.guessed = .None
+}
+
+/// Goes on with the answer to what was heard early. False when that was something else, or the screen isn't the same any more.
+fn State.take_guess(mut s: control.state.State, words: str) -> bool {
+    let same = !s.guess.is_empty() && control.words.plain(words) == control.words.plain(s.guess) && s.untouched && !s.look_at && s.read == s.saw
+    s.guess = ""
+    if !same { s.guessed = .None; return false }
+    if s.errand.take() is .Some(e) { e.looks = 1u64; e.phase = .Thinking; s.errand = .Some(move e) }
+    if s.guessed.take() is .Some(body) { s.think(.Some(body)) }
+    true
 }
 
 /// Ends the errand, well or not.
@@ -93,7 +117,7 @@ pub fn State.agree(mut s: control.state.State, yes: bool) {
 
 /// Takes in what is on the screen, and says what to ask the model.
 pub fn State.see(mut s: control.state.State, text: str) {
-    if text != s.saw { s.look_away(); s.sight = control.mind.sight(text); s.saw = text.clone() }
+    if text != s.saw { s.look_away(); s.sight = control.mind.sight(text); s.saw = text.clone(); s.guess = ""; s.guessed = .None }
     if s.errand is .Some(e) { s.trail.push("${s.ms - e.began} ms | saw ${s.sight.things.len()} things in “${s.sight.title}”${s.sight.drawn()}") }
     s.seen_at = s.ms
     s.look_at = false
@@ -122,6 +146,8 @@ pub fn State.read_ahead(mut s: control.state.State) {
 /// Takes in what the model answered. Nothing when it only read along.
 pub fn State.think(mut s: control.state.State, body: Option<str>) {
     s.reading = false
+    // It read along, or it answers what was heard so far.
+    if s.errand is .None { if body is .Some(b) { if !s.guess.is_empty() && !control.mind.only_watched(b) { s.guessed = body.clone() } }; return }
     if s.errand.take() is .Some(e) {
         let number = e.number
         if e.phase != .Thinking { s.errand = .Some(move e); return }

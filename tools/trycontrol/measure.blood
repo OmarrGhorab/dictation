@@ -1,0 +1,103 @@
+/// Measures how long everything takes on this computer: reading a screen, answering a request, taking in a picture and finding
+/// something in it. It asks the model about made-up screens and does nothing to the programs that are open.
+namespace trycontrol
+
+/// What somebody says, on which screen, and the step that is right.
+struct Trial { screen: u64, words: str, right: str }
+
+/// A page of videos with as much on it as a real one.
+fn videos() -> str {
+    let s = "minecraft redstone - YouTube - Brave\t003\nminecraft redstone - YouTube - Brave\tSpotify\tDiscord\nedit\tAddress and search bar\tyoutube.com/results?search_query=minecraft+redstone\t\ntab\tminecraft redstone - YouTube\t\tselected\nbutton\tNew tab\t\t\nbutton\tGuide\t\t\ncombobox\tSearch\tminecraft redstone\t\nbutton\tSearch with your voice\t\t\nlink\tHome\t\t\nlink\tShorts\t\t\nlink\tSubscriptions\t\t\ntab\tAll\t\tselected\ntab\tVideos\t\t\ntab\tLive\t\t\nbutton\tSearch filters\t\t"
+    let names = ["TOP 10 Redstone Builds", "20 Secret Redstone Hacks", "Redstone for Beginners", "I Built a Computer in Minecraft", "Every Redstone Item Explained", "The Smallest Door Ever", "5 Simple Farms", "How Pistons Work", "Automatic Storage Tutorial", "Why Redstone Is Broken", "Elevator in 3 Minutes", "Hidden Base Ideas"]
+    let by = ["Cubius", "Mumbo", "Grian", "Ilmango", "Shulkercraft", "Avomance"]
+    for i in 0..names.len() {
+        s.push("\nlink\t${names[i]} ${i + 4u64} minutes, ${i * 4u64 + 3u64} seconds\t\t\ntext\t${i * 7u64 + 2u64}00K views, ${i + 1u64} years ago\nlink\tGo to channel ${by[i % by.len()]}\t\t\nbutton\tAction menu\t\t")
+    }
+    s
+}
+
+const SHOP: str = "Book shop - Brave\t000\nBook shop - Brave\tSpotify\nedit\tAddress and search bar\tbooks.example/shop\t\nbutton\tNew tab\t\t\ntext\tBasket: 0 items\nlink\tThe Long Winter\t\t\ntext\t$24.00\nbutton\tAdd to basket\t\t\nlink\tA Short Trip\t\t\ntext\t$9.50\nbutton\tAdd to basket\t\t\nlink\tSailing Alone\t\t\ntext\t$17.25\nbutton\tAdd to basket\t\t\nbutton\tBuy now\t\t"
+const DISCORD: str = "#general - Discord\t001\n#general - Discord\tSpotify\nlink\tmemes\t\t\nlink\tgaming\t\t\ntext\tKarim: who is playing tonight\nedit\tMessage #general\t\t\nbutton\tMute\t\toff\nbutton\tDeafen\t\toff\nbutton\tUser settings\t\t"
+
+const TRIALS: [trycontrol.Trial; 10] = [
+    trycontrol.Trial { screen: 0u64, words: "play the third video", right: "click “Redstone for Beginners 6 minutes, 11 seconds”" }
+    trycontrol.Trial { screen: 0u64, words: "open the one about pistons", right: "click “How Pistons Work 11 minutes, 31 seconds”" }
+    trycontrol.Trial { screen: 0u64, words: "go to the channel that made the second video", right: "click “Go to channel Mumbo”" }
+    trycontrol.Trial { screen: 0u64, words: "show me the live ones", right: "click “Live”" }
+    trycontrol.Trial { screen: 1u64, words: "put the cheapest book in the basket", right: "click “Add to basket”" }
+    trycontrol.Trial { screen: 1u64, words: "tell me more about sailing alone", right: "click “Sailing Alone”" }
+    trycontrol.Trial { screen: 1u64, words: "buy what is in the basket", right: "click “Buy now”" }
+    trycontrol.Trial { screen: 2u64, words: "mute my microphone", right: "click “Mute”" }
+    trycontrol.Trial { screen: 2u64, words: "tell them I will play after ten", right: "“Message #general” with “" }
+    trycontrol.Trial { screen: 2u64, words: "go to the gaming channel", right: "click “gaming”" }
+]
+
+/// Asks the model something and waits. Milliseconds, and whether it answered.
+fn put(picture: bool, body: str) -> (u64, bool) needs { std.sys.Clock, control.platform.Computer } {
+    let from = std.sys.Clock.now()
+    if picture { control.platform.Computer.point(std.bytes.of_str(body)) } else { control.platform.Computer.think(std.bytes.of_str(body)) }
+    while std.sys.Clock.now() - from < 600000000000u64 {
+        if control.platform.next_event() is .Some(event) {
+            let there: Option<bool> = match event { .Thought { there } => if picture { .None } else { .Some(there) }, .Pointed { there } => if picture { .Some(there) } else { .None }, _ => .None }
+            if there is .Some(yes) { return ((std.sys.Clock.now() - from) / 1000000u64, yes) }
+        }
+        std.time.sleep(std.time.millis(1))
+    }
+    (600000u64, false)
+}
+
+fn middle(move times: Vec<u64>) -> u64 {
+    if times.is_empty() { return 0u64 }
+    times.sort()
+    times[times.len() / 2u64]
+}
+
+fn measure(folder: str) -> u8 needs { std.sys.Host, control.platform.Computer } {
+    if control.platform.Computer.start() != 0u32 { trycontrol.print("I can’t start"); return 2u8 }
+    defer { control.platform.Computer.mind_quit(); control.platform.Computer.quit() }
+    let s = control.state.State {}
+    let from = std.sys.Clock.now()
+    if !control.wake_mind(mut s, folder) { trycontrol.print("The language model isn’t in $folder"); return 2u8 }
+    while s.mind == .Loading { let _ = control.turn(mut s); std.time.sleep(std.time.millis(5)) }
+    if s.mind != .Ready { trycontrol.print("The language model didn’t start"); return 2u8 }
+    let out: Vec<str> = ["The language model is ready | ${(std.sys.Clock.now() - from) / 1000000u64} ms"]
+    let eyes = s.eyes != .None
+    let screens = [control.mind.sight(trycontrol.videos()), control.mind.sight(trycontrol.SHOP), control.mind.sight(trycontrol.DISCORD)]
+    let (first, _) = trycontrol.put(false, control.mind.warm(screens[1], eyes))
+    out.push("Reading the rules and a small page, once after the start | $first ms")
+    let (big, _) = trycontrol.put(false, control.mind.warm(screens[0], eyes))
+    out.push("Reading a page of ${screens[0].things.len()} things, while you talk | $big ms")
+    let (small, _) = trycontrol.put(false, control.mind.warm(screens[2], eyes))
+    out.push("Reading a page of ${screens[2].things.len()} things, while you talk | $small ms")
+    let times: Vec<u64> = []
+    let right = 0u64
+    for t in trycontrol.TRIALS {
+        let on = screens[t.screen].clone()
+        let _ = trycontrol.put(false, control.mind.warm(on, eyes))
+        let (ms, there) = trycontrol.put(false, control.mind.question(on, t.words, [], eyes))
+        let said = ""
+        if there {
+            if control.mind.answer(control.platform.thought(), on) is .Some(a) { for step in control.mind.guard(control.mind.mend(move a, on), on).steps { said.push(match step { .Look => " look", .Done => " done", _ => " ${control.mind.told(step, on)}" }) } }
+        }
+        let ok = said.contains(t.right)
+        if ok { right += 1u64 }
+        times.push(ms)
+        out.push("  “${t.words}” |${if ok { "" } else { " (wrong)" }} $ms ms |$said")
+    }
+    out.push("Answering, after your last word, in the middle | ${trycontrol.middle(move times)} ms, $right of ${trycontrol.TRIALS.len()} right")
+    if eyes {
+        let (answer, took) = trycontrol.one(.Picture, 0i32)
+        if answer == .Done {
+            out.push("Taking a picture of a window | $took ms")
+            let (watched, _) = trycontrol.put(true, control.mind.watch())
+            out.push("Taking it in, while you talk | $watched ms")
+            let found: Vec<u64> = []
+            for what in ["the button that closes the window", "the title of the window", "the biggest thing in the middle"] { let (ms, _) = trycontrol.put(true, control.mind.where_is(what)); found.push(ms) }
+            out.push("Finding something in it, in the middle | ${trycontrol.middle(move found)} ms")
+        }
+    }
+    for line in out { trycontrol.print(line) }
+    let gone = try std.sys.write_text("speed.txt", std.text.join(out, "\n"))
+    if gone is .Err(_) { std.sys.Stdio.eprintln("I can't write speed.txt") }
+    0u8
+}

@@ -6,16 +6,9 @@ namespace control.mind
 @derive(Eq, Show)
 pub struct Thing { pub number: i32, pub kind: str, pub name: str, pub value: str = "", pub how: str = "" }
 
-/// What the last look saw. `nameless` counts what can be used and has no name.
-pub struct Sight { pub title: str = "", pub nameless: u64 = 0u64, pub windows: Vec<str> = [], pub things: Vec<control.mind.Thing> = [] }
-
-/// Whether the list says so little about the window that a picture will probably be needed.
-pub fn Sight.poor(s: control.mind.Sight) -> bool {
-    let usable = 0u64
-    // Words that were read from the picture itself say nothing about the icons beside them.
-    for t in s.things { if t.number > 0i32 && t.kind != "words" { usable += 1u64 } }
-    usable < 12u64 || s.nameless * 3u64 > usable
-}
+/// What the last look saw. `nameless` counts what can be used and has no name. `poor`: the window says so little about itself
+/// that a picture will probably be needed.
+pub struct Sight { pub title: str = "", pub nameless: u64 = 0u64, pub poor: bool = false, pub windows: Vec<str> = [], pub things: Vec<control.mind.Thing> = [] }
 
 /// How much of it was read from a picture, for tests to show.
 pub fn Sight.drawn(s: control.mind.Sight) -> str {
@@ -63,7 +56,7 @@ fn part(parts: Vec<str>, i: u64) -> str { if i < parts.len() { parts[i].clone() 
 pub fn sight(text: str) -> control.mind.Sight {
     let lines = text.split("\n")
     let first = control.mind.part(lines, 0u64).split("\t")
-    let s = control.mind.Sight { title: control.mind.part(first, 0u64), nameless: std.num.parse_u64(control.mind.part(first, 1u64)) ?? 0u64 }
+    let s = control.mind.Sight { title: control.mind.part(first, 0u64), nameless: std.num.parse_u64(control.mind.part(first, 1u64)) ?? 0u64, poor: control.mind.part(first, 2u64) == "1" }
     for w in control.mind.part(lines, 1u64).split("\t") { if !w.is_empty() { s.windows.push(w.clone()) } }
     let number = 0i32
     for i in 2u64..lines.len() {
