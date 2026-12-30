@@ -11,6 +11,7 @@ def turn(p, u):
     said = x.split('The person said:')[-1]
     a = 'computer' if x.startswith('Sentence:') else 'goal "Seven times eight"\nopen "Calculator"\nthen click "7"\nthen click "Multiply"\nthen click "8"\nthen click "Equals"\ndone' if 'seven' in said else 'goal "Write a shopping list"\nopen "Notepad"\nthen fill "Text Editor" "Shopping:\\nmilk\\neggs"\ndone' if 'shopping' in said else 'goal "Nothing"\ndone'
     time.sleep((1.35 if e == 'none' else 1.85) + len(a) / 4 / 77)
+    log.write('   on the screen: %s\n' % [y.strip() for y in x.split('\n') if 'isplay' in y or 'xpression' in y])
     log.write('stand-in: effort %s, picture %s, %r\n' % (e, any(i['type'] == 'image' for i in p['input']), a)); log.flush()
     out({'method': 'item/completed', 'params': {'threadId': t, 'turnId': u, 'item': {'type': 'agentMessage', 'id': 'm', 'text': a, 'phase': None}}})
     out({'method': 'turn/completed', 'params': {'threadId': t, 'turn': {'id': u, 'status': 'completed', 'error': None}}})
