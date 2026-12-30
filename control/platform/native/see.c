@@ -413,10 +413,10 @@ static bool is_web(HWND w) {
 
 uint32_t see_look(int32_t how) {
     static HWND bare; // there is little in this window, and it was waited for before
-    bool settle = how == 1 && !desk_reports();
+    bool after = how == 1 || how == 3, settle = after && !desk_reports(); // something was done
     if (!ready()) return CTL_FAILED;
     if (how == 2 && g_text_size && g_seen_in == looked_at() && desk_known(g_seen_in)) return CTL_OK;
-    if (how == 1 && !desk_settle()) return CTL_STOPPED;
+    if (after && !desk_settle()) return CTL_STOPPED;
     ULONGLONG begin = GetTickCount64();
     uint32_t before = 0, last = sum(g_text, g_text_size);
     for (int i = 0;; i++) {
@@ -430,8 +430,9 @@ uint32_t see_look(int32_t how) {
         // Any other window may still be opening, and many just have little in them.
         bool little = found < 14 && g_seen_in != bare, web = little && is_web(g_seen_in), thin = little && spent < (web ? 1500 : 400);
         if (little && !thin && !web) bare = g_seen_in;
-        // A page from the web takes a while to come. Until then everything looks as it did before.
-        bool late = how == 1 && now == last && spent < 1500;
+        // A page from the web takes a while to come. Until then everything looks as it did before. Other windows show at once what a
+        // step does, so when nothing has changed after a moment nothing will.
+        bool late = after && now == last && spent < (how == 1 && is_web(g_seen_in) ? 1500 : 300);
         if (late) { if (!desk_settle()) return CTL_STOPPED; continue; }
         if ((!settle && !thin) || (i && now == before && !thin) || spent > 4000) return CTL_OK;
         before = now;

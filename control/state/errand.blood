@@ -42,6 +42,8 @@ pub struct Errand {
     began: u64 = 0u64
     /// The screen is being looked at for a step that was foreseen, and not to ask about it.
     hopes: bool = false
+    /// The last step may bring another page, which takes a moment to come.
+    leads_on: bool = false
     /// Since when it waits for the model, how long it has waited so far, and how often.
     waits_from: u64 = 0u64
     thought_ms: u64 = 0u64
@@ -301,7 +303,7 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
             }
             e.looks += 1u64
             // What was done shows after a moment. At the start only what isn't known yet is looked at.
-            let settle = if e.looks > 1u64 { 1i32 } else { 2i32 }
+            let settle = if e.looks <= 1u64 { 2i32 } else if e.leads_on { 1i32 } else { 3i32 }
             s.now = .Some(number)
             s.errand = .Some(move e)
             return .Some(control.state.Task { number, job: .Look, n: settle })
@@ -310,6 +312,7 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
         if e.at >= e.steps.len() { e.steps = [.Look]; e.at = 0u64 }
         let step = e.steps[e.at].clone()
         e.at += 1u64
+        if !(step is .Look || step is .Then { .. }) { e.leads_on = control.mind.leads_on(step, s.sight) }
         let task: Option<control.state.Task> = match step {
             .Press { n } => .Some(control.state.Task { number, job: .Press, n, a: if s.sight.thing(n) is .Some(t) { t.name } else { "" } })
             .Point { what } => {

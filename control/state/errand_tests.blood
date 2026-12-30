@@ -633,3 +633,20 @@ test "naming something on the screen works without any model" {
     assert !s.looks(control.state.CHAT)
     assert s.does() == "nothing" && s.note() == "I don’t see that on the screen"
 }
+
+test "only a step that may bring another page is waited for longer" {
+    let s = control.state.thinking()
+    let shop = "Shop\t000\nShop\nlink\tNew today\t\t\nedit\tSearch\t\t\nbutton\tMenu\t\t"
+    s.ask("i want to laugh about something")
+    assert s.looks(shop)
+    s.think(control.state.says("goal \"Ask for jokes\"\nfill 2 \"jokes\"\nlook"))
+    assert s.does() == "Fill 2 jokes"
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.does() == "Look 3"
+    s.finish(.Done)
+    s.see(shop)
+    s.think(control.state.says("goal \"Ask for jokes\"\nclick 1\nlook"))
+    assert s.does() == "Press 1 New today"
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.does() == "Look 1"
+}

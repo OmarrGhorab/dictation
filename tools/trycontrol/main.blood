@@ -1,5 +1,5 @@
 /// Carries out commands without the app: `trycontrol "open youtube" "until: YouTube" "scroll down"`. The language model has its
-/// say too when `DICTATION_MIND` names its folder. `trycontrol --get <folder>` fetches the model into a folder, and
+/// say too when `DICTATION_MIND` names its folder, or a model in the ChatGPT account when `DICTATION_CHATGPT` is set. `trycontrol --get <folder>` fetches the model into a folder, and
 /// `trycontrol --screen` shows what is seen of the window in front and how long looking takes. `trycontrol --measure <folder>`
 /// times the model that lies there, and `trycontrol --chatgpt [model]` one in the ChatGPT account that Codex is signed in to.
 namespace trycontrol
@@ -49,6 +49,12 @@ fn say(words: [str]) -> u8 needs { std.sys.Host, control.platform.Computer } {
     let _ = control.wake_mind(mut s, std.sys.Env.var("DICTATION_MIND") ?? "")
     let woke = std.sys.Clock.now()
     while s.mind == .Loading { let _ = control.turn(mut s, "."); std.time.sleep(std.time.millis(10)) }
+    if std.sys.Env.var("DICTATION_CHATGPT") is .Some(_) {
+        s.far = true
+        s.cloud.wanted = true
+        while (s.cloud.stage == .Off || s.cloud.stage == .Starting) && std.sys.Clock.now() - woke < 30000000000u64 { s.ms = (std.sys.Clock.now() - from) / 1000000u64; let _ = control.turn(mut s, "."); std.time.sleep(std.time.millis(5)) }
+        trycontrol.print("     | ChatGPT: ${s.cloud.stage} after ${(std.sys.Clock.now() - woke) / 1000000u64} ms")
+    }
     if s.mind == .Ready { trycontrol.print("     | the language model was ready after ${(std.sys.Clock.now() - woke) / 1000000u64} ms") }
     let bad = 0u64
     let keep = std.sys.Env.var("DICTATION_QUESTIONS") ?? ""
@@ -63,7 +69,7 @@ fn say(words: [str]) -> u8 needs { std.sys.Host, control.platform.Computer } {
         let before = s.last_number
         let answers = s.asking()
         // Somebody who talks takes a few seconds, in which it looks and reads. That isn't part of what they wait for.
-        if (s.mind == .Ready || control.mind.presses(one)) && !answers && !s.book.read(one, true).sure(one) && control.mind.direct(one) is .None {
+        if (s.mind == .Ready || s.far || control.mind.presses(one)) && !answers && !s.book.read(one, true).sure(one) && control.mind.direct(one) is .None {
             let began = std.sys.Clock.now()
             s.ms = (began - from) / 1000000u64
             s.talk()

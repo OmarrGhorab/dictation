@@ -419,6 +419,16 @@ fn is_talk(t: control.mind.Thing) -> bool {
 
 fn takes_text(kind: str) -> bool { kind == "edit" || kind == "combobox" }
 
+/// Whether another page may come after this step. Typing, scrolling and ticking a box show at once what they do, or do nothing.
+pub fn leads_on(step: control.mind.Step, s: control.mind.Sight) -> bool {
+    match step {
+        .Press { n } => if s.thing(n) is .Some(t) { !(control.mind.takes_text(t.kind) || t.kind == "checkbox" || t.kind == "option" || t.kind == "slider") } else { true }
+        .Keys { keys } => keys == "enter" || keys.contains("+")
+        .Fill { .. } | .Write { .. } | .Scroll { .. } => false
+        _ => true
+    }
+}
+
 /// Words belong into a page's own search, and only addresses into the browser's bar.
 fn Sight.field_for(s: control.mind.Sight, n: i32, text: str) -> i32 {
     let bar = if s.thing(n) is .Some(t) { control.mind.says(t.name, control.mind.BARS) } else { false }
