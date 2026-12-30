@@ -4,7 +4,7 @@ import sys, json, time, os, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 T0 = float(os.environ.get('TRY_T0', '0'))
 log = open(os.path.join(tempfile.gettempdir(), 'standin.log'), 'a', encoding='utf-8')
-QUICK = [('seven', 'open "Calculator"'), ('shopping', 'open "Notepad"')]
+QUICK = [('seven', ['open "Calculator"']), ('shopping', ['open "Notepad"']), ('panda', ['search "wikipedia" "red panda"', 'click "View history" 1', 'click "Talk" 1'])]
 FULL = [
     ('seven', 'goal "Seven times eight"\nnote "The calculator can do it"\nopen "Calculator"\nthen click "7"\nthen click "Multiply"\nthen click "8"\nthen click "Equals"\ndone'),
     ('shopping', 'goal "Write a shopping list"\nnote "Notepad is for that"\nopen "Notepad"\nthen fill "Text Editor" "Shopping:\\nmilk\\neggs"\ndone'),
@@ -28,7 +28,9 @@ class H(BaseHTTPRequestHandler):
         time.sleep(new / 900)
         marks[q['id_slot']] = kept[-3:] + [p]
         a = ''
-        if kind == 'first': a = next((a for w, a in QUICK if w in said), 'think')
+        if kind == 'first':
+            did = len(p.split('Done so far for this:\n')[-1].split('\nThe person said: ')[0].split('\n')) if 'Done so far for this:' in p else 0
+            a = next((a[did] for w, a in QUICK if w in said and did < len(a)), 'done' if did else 'think')
         if kind == 'whom': a = 'computer'; log.write('          whom: %r\n' % p.split('Sentence: ')[-1].split('\n')[0]); log.flush()
         if kind == 'all': a = 'goal "Nothing"\nnote "x"\ndone' if 'Done so far' in p else next((a for w, a in FULL if w in said), 'goal "Nothing"\nnote "x"\ndone')
         try:

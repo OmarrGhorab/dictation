@@ -63,6 +63,7 @@ struct Talk {
     twin: str = ""
     twin_turn: str = ""
     twice: bool = false
+    twin_at: u64 = 0u64
     /// The thread of the last question, and whether it is done with that. The next step of the same request goes into it: the
     /// connection to OpenAI is open there, and it knows what it said before.
     kept: str = ""
@@ -515,6 +516,7 @@ fn Cloud.ask_twice(mut c: control.cloud.Cloud) {
     if (try c.talks[i].spare.pop()) is .Ok(one) {
         let (thread, _) = one
         c.talks[i].twice = true
+        c.talks[i].twin_at = c.ms
         c.talks[i].twin = thread.clone()
         c.talks[i].twin_turn = ""
         c.put_turn(.Request, thread, control.cloud.AT_ONCE)
@@ -526,7 +528,7 @@ fn Cloud.take_first(mut c: control.cloud.Cloud, thread: str) {
     let i = control.cloud.Line.Request.at()
     if !c.talks[i].busy || thread.is_empty() || !(thread == c.talks[i].thread || thread == c.talks[i].twin) { return }
     if c.talks[i].so_far.is_empty() {
-        c.waits.push(c.ms - c.talks[i].begun)
+        c.waits.push(c.ms - (if thread == c.talks[i].twin { c.talks[i].twin_at } else { c.talks[i].begun }))
         if c.waits.len() > 9u64 { let _ = try c.waits.remove(0u64) }
     }
     if thread == c.talks[i].twin {

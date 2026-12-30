@@ -75,8 +75,10 @@ pub struct Errand {
     wrote: u64 = 0u64
     first: Option<control.mind.Step> = .None
     base: control.mind.Sight = control.mind.Sight {}
-    /// The first step came from the model on this computer, and ChatGPT hasn't answered yet (`State.begin_quickly`).
+    /// What was done so far came from the model on this computer, and ChatGPT hasn't answered yet (`State.begin_quickly`). `led`:
+    /// the screen that each of these steps was done on.
     quick: bool = false
+    led: Vec<control.mind.Sight> = []
     /// The screen is being looked at although nobody knows yet what comes next, so that it can follow at once. `ahead`: that was
     /// done after the first step, and `base` is that screen. `fresh`: nothing was done since.
     peeks: bool = false
@@ -269,6 +271,7 @@ pub fn State.see(mut s: control.state.State, text: str) {
                 e.fresh = true
                 e.phase = .Acting
                 s.errand = .Some(move e)
+                s.ask_next()
                 return
             }
         }
@@ -345,7 +348,7 @@ fn Errand.come_true(mut e: control.state.Errand, s: control.mind.Sight) -> bool 
         let steps: Vec<control.mind.Step> = [one.clone()]
         for k in e.at + 1u64..e.steps.len() { steps.push(e.steps[k].clone()) }
         // Nothing before a foreseen step changes how many come after it.
-        if e.streams { e.from = e.wrote - steps.len(); e.first = .Some(one.clone()); e.base = s.clone(); e.ahead = false }
+        if e.streams { e.from = e.wrote - steps.len(); e.first = .Some(one.clone()); e.base = s.clone(); e.ahead = false; e.led = [] }
         e.steps = e.made_of(steps, s)
         e.at = 0u64
         e.phase = .Acting
@@ -696,7 +699,16 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
             }
         }
         // What the model on this computer thought of didn't work, and ChatGPT is about to say something better.
-        if answer != .Done && e.quick { e.quick = false; e.streams = false; e.steps = []; e.at = 0u64; e.phase = .Thinking; s.errand = .Some(move e); return }
+        // The steps before it still count.
+        if answer != .Done && e.quick && e.led.len() > 1u64 {
+            let _ = try e.steps.remove(e.steps.len() - 1u64)
+            let _ = try e.led.remove(e.led.len() - 1u64)
+            e.at -= 1u64
+            e.ahead = true
+            s.errand = .Some(move e)
+            return
+        }
+        if answer != .Done && e.quick { e.quick = false; e.led = []; e.streams = false; e.steps = []; e.at = 0u64; e.phase = .Thinking; s.errand = .Some(move e); return }
         if answer != .Done {
             e.slips += 1u64
             e.streams = false

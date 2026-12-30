@@ -5,10 +5,19 @@ namespace control.mind
 
 const FIRST: str = "Answer with one line: only the first action, without goal and note. When you have to compare, count or calculate, when they ask a question or want a message written, or when you aren't sure, answer only: think"
 
+/// The same after something was done, when nobody knows yet whether that was all.
+const NEXT: str = "Answer with one line: only the first action, without goal and note. When you have to compare, count or calculate, when they ask a question or want a message written, or when you aren't sure, answer only: think. When nothing they asked for is left to do, answer only: done"
+
 /// How likely its first word has to be, and every other one, as natural logarithms: 0.75 and 0.6. With 0.5 for both, a fifth of what
 /// it did was wrong, such as "Add to cart" for "open the cheaper lamp".
 const SURE: f64 = -0.2877
 const RATHER: f64 = -0.5108
+
+/// The same for a step after the first: 0.8 and 0.75. When all of it is done already, one more step would undo it, such as "Back"
+/// for "go back to my documents".
+const SURE_NEXT: f64 = -0.2231
+const RATHER_NEXT: f64 = -0.2877
+const UNDOES: [str; 8] = ["back", "close", "cancel", "undo", "up to", "previous", "رجوع", "اغلاق"]
 
 /// What rings at somebody else's place isn't pressed on a guess.
 const RINGS: [str; 6] = ["call", "join", "video chat", "start meeting", "اتصال", "مكالمة"]
@@ -33,25 +42,26 @@ struct Chance { token: str, logprob: f64 }
 @derive(std.Json)
 struct QuickReply { content: str, completion_probabilities: Vec<control.mind.Chance> }
 
-/// The question for the next action. It begins as the question for all of it does, so that nothing is read twice.
-pub fn first(s: control.mind.Sight, words: str, done: [str], eyes: bool) -> str {
+/// The question for the next action. It begins as the question for all of it does, so that nothing is read twice. `may_end`: it may
+/// be that nothing is left to do.
+pub fn first(s: control.mind.Sight, words: str, done: [str], eyes: bool, may_end: bool) -> str {
     let so_far = if done.is_empty() { "" } else { "Done so far for this:\n${control.mind.lines(done)}\n" }
-    let shape: Vec<str> = ["root ::= \"think\" | step"]
+    let shape: Vec<str> = [if may_end { "root ::= \"think\" | \"done\" | step" } else { "root ::= \"think\" | step" }]
     for line in control.mind.SHAPE { if !line.starts_with("root") && !line.starts_with("last") && !line.starts_with("note") { shape.push(line.clone()) } }
-    let prompt = "${control.mind.before(s, eyes)}\n${so_far}The person said: $words\n${control.mind.FIRST}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    let prompt = "${control.mind.before(s, eyes)}\n${so_far}The person said: $words\n${if may_end { control.mind.NEXT } else { control.mind.FIRST }}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
     std.json.encode(control.mind.Quick { prompt, n_predict: 48u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: std.text.join(shape, "\n"), n_probs: 1u64 })
 }
 
 /// The step in that answer, if it was sure of it and nobody minds when it is done. Pressing, opening and searching are. Keys aren't,
 /// because it takes the sound of the whole computer for the microphone of a call.
-pub fn first_step(body: str, words: str, s: control.mind.Sight) -> Option<control.mind.Step> {
+pub fn first_step(body: str, words: str, s: control.mind.Sight, next: bool) -> Option<control.mind.Step> {
     let r = match try std.json.decode<control.mind.QuickReply>(body) { .Ok(r) => r, .Err(_) => return .None }
-    if r.completion_probabilities.is_empty() || r.completion_probabilities[0u64].logprob < control.mind.SURE { return .None }
-    for one in r.completion_probabilities { if one.logprob < control.mind.RATHER { return .None } }
+    if r.completion_probabilities.is_empty() || r.completion_probabilities[0u64].logprob < (if next { control.mind.SURE_NEXT } else { control.mind.SURE }) { return .None }
+    for one in r.completion_probabilities { if one.logprob < (if next { control.mind.RATHER_NEXT } else { control.mind.RATHER }) { return .None } }
     if control.mind.step(r.content.trim(), s) is .Some(step) {
         let good = match step {
             // Going into a box alone is nothing. What to write there is left to ChatGPT.
-            .Press { n } => if s.thing(n) is .Some(t) { !control.mind.takes_text(t.kind) && !control.mind.says(t.name, control.mind.RINGS) } else { false }
+            .Press { n } => if s.thing(n) is .Some(t) { !control.mind.takes_text(t.kind) && !control.mind.says(t.name, control.mind.RINGS) && !(next && control.mind.says(t.name, control.mind.UNDOES)) } else { false }
             .Open { .. } | .Search { .. } => true
             _ => false
         }
@@ -61,11 +71,11 @@ pub fn first_step(body: str, words: str, s: control.mind.Sight) -> Option<contro
     .None
 }
 
-/// Whether both do the same, in other words perhaps.
-pub fn alike(did: control.mind.Step, said: control.mind.Step, s: control.mind.Sight) -> bool {
-    if did == said { return true }
+/// Whether both do the same, in other words perhaps. The one was done on the screen `on`, and the other is said about `s`.
+pub fn alike(did: control.mind.Step, on: control.mind.Sight, said: control.mind.Step, s: control.mind.Sight) -> bool {
+    if said is .Then { line } { return if control.mind.came_true(line, on) is .Some(step) { step == did } else { false } }
     match did {
-        .Press { n } => if said is .Press { n: other } { if s.thing(n) is .Some(a) { if s.thing(other) is .Some(b) { a.name == b.name && a.kind == b.kind } else { false } } else { false } } else { false }
+        .Press { n } => if said is .Press { n: other } { if on.thing(n) is .Some(a) { if s.thing(other) is .Some(b) { a.name == b.name && a.kind == b.kind } else { false } } else { false } } else { false }
         .Open { name } => if said is .Open { name: other } { control.words.plain(name) == control.words.plain(other) } else { false }
         .Search { site, .. } => if said is .Search { site: other, .. } { control.words.plain(site) == control.words.plain(other) } else { false }
         _ => false

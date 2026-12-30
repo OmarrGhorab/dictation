@@ -1,6 +1,7 @@
 /// While ChatGPT thinks about a request, the model on this computer says what comes first (`control.mind.first`). What it is sure of
 /// is done right away, as if ChatGPT had written that line already, and ChatGPT's own answer goes on from there. When the two don't
-/// agree, ChatGPT sees what was done and what the screen looks like now. Without ChatGPT the model here is asked for the first step
+/// agree, ChatGPT sees what was done and what the screen looks like now. After each such step the model here is asked for the next one
+/// on the new screen, for as long as ChatGPT hasn't written anything. Without ChatGPT the model here is asked for the first step
 /// alone, and right after that for all of it.
 namespace control.state
 
@@ -41,7 +42,22 @@ fn State.ask_first(mut s: control.state.State, words: str, done: [str]) {
     if s.mind != .Ready || !more || s.shows || s.saw.is_empty() || words.contains("\n") || control.mind.is_question(words) { return }
     s.quick_for = words.clone()
     s.quick_read = s.saw.clone()
-    s.ask_quick = .Some(control.mind.first(s.sight, words, done, s.eyes != .None))
+    s.quick_sight = s.sight.clone()
+    s.ask_quick = .Some(control.mind.first(s.sight, words, done, s.eyes != .None, false))
+}
+
+/// So many steps are done before ChatGPT says anything, at most.
+const LED: u64 = 4u64
+
+/// A step is done, the screen after it is known, and ChatGPT still hasn't written anything. Asks for the next one.
+fn State.ask_next(mut s: control.state.State) {
+    if s.errand is .Some(e) {
+        if !e.quick || e.at < e.steps.len() || e.led.len() >= control.state.LED || s.mind != .Ready || !s.went_far { return }
+        s.quick_for = e.words.clone()
+        s.quick_read = s.saw.clone()
+        s.quick_sight = s.sight.clone()
+        s.ask_quick = .Some(control.mind.first(s.sight, e.words, e.done, s.eyes != .None, true))
+    }
 }
 
 /// Lets the model on this computer read the screen, so that it can answer at once when something is asked.
@@ -61,34 +77,36 @@ pub fn State.quick_said(mut s: control.state.State, body: Option<str>) {
     let words = s.quick_for.clone()
     s.quick_for = ""
     if words.is_empty() { return }
-    if body is .Some(b) { s.quick_step = control.mind.first_step(b, words, s.read_sight) }
+    if body is .Some(b) { s.quick_step = control.mind.first_step(b, words, s.quick_sight, if s.errand is .Some(e) { e.quick } else { false }) }
     s.begin_quickly()
     if s.then_all.take() is .Some(all) { s.ask_mind = .Some(all) }
 }
 
-/// Does that first step, when there is one and ChatGPT hasn't begun to answer.
+/// Does that step, when there is one and ChatGPT hasn't begun to answer.
 fn State.begin_quickly(mut s: control.state.State) {
     if s.errand.take() is .Some(e) {
-        if e.phase == .Thinking && !e.streams {
+        let first = e.phase == .Thinking && !e.streams
+        if first || (e.quick && e.ahead && e.phase == .Acting && e.at >= e.steps.len() && s.now is .None) {
             if s.quick_step.take() is .Some(step) {
-                let t = control.mind.Thought { goal: e.words.clone(), steps: [step] }
-                if s.read != s.saw { t = control.mind.moved(t, s.read_sight, s.sight) ?? control.mind.Thought {} }
+                let t = control.mind.moved(control.mind.Thought { goal: e.words.clone(), steps: [step] }, s.quick_sight, s.sight) ?? control.mind.Thought {}
                 let told = if t.steps.is_empty() { "" } else { control.mind.told(t.steps[0u64], s.sight) }
                 // The same once more leads nowhere.
-                let twice = !e.done.is_empty() && (e.done[e.done.len() - 1u64] == told || e.plan.starts_with(told))
+                let twice = !e.done.is_empty() && e.plan.starts_with(told)
+                for line in e.done { if line.starts_with(told) { twice = true } }
                 if !t.steps.is_empty() && !twice {
-                    e.goal = t.goal.clone()
-                    e.steps = t.steps.clone()
-                    e.at = 0u64
+                    if first { e.steps = []; e.led = []; e.at = 0u64; e.goal = t.goal.clone() }
+                    e.steps.push(t.steps[0u64].clone())
+                    e.led.push(s.sight.clone())
                     e.from = 0u64
-                    e.wrote = 1u64
+                    e.wrote = e.steps.len()
                     e.first = .None
                     e.base = s.sight.clone()
                     e.saw = s.saw.clone()
                     e.phase = .Acting
                     e.streams = true
                     e.quick = true
-                    s.trail.push("${s.ms - e.began} ms | first, from the model on this computer: $told")
+                    e.ahead = false
+                    s.trail.push("${s.ms - e.began} ms | ${if first { "first" } else { "next" }}, from the model on this computer: $told")
                 }
             }
         }

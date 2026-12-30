@@ -5,29 +5,30 @@ on:
     paths: [.github/workflows/try-once.yml]
 permissions:
   contents: read
-  actions: read
 jobs:
   try:
     runs-on: windows-2025
     timeout-minutes: 15
     env:
-      GH_TOKEN: ${{ github.token }}
+      BLOOD_CPU: x86-64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Install the app
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Build the app
         shell: bash
         run: |
-          gh run download 52862704992 -R "$GITHUB_REPOSITORY" -n Dictation-windows-x64-setup.exe -D download
-          MSYS_NO_PATHCONV=1 download/Dictation-windows-x64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+          mkdir -p dist
+          blood build dictation.main --target windows-x64 -o dist/dictation.exe
           pip install -q imageio-ffmpeg
       - name: Speak to it
         shell: pwsh
         timeout-minutes: 6
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
-          python scripts/try-once-app.py "$env:LOCALAPPDATA\Programs\Dictation\Dictation.exe" seen
+          python scripts/try-once-app.py dist\dictation.exe seen
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
