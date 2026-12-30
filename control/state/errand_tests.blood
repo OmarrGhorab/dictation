@@ -416,7 +416,7 @@ test "what the person wants tells which page of Windows' settings it takes" {
 test "the screen is followed for a while after it was used" {
     let s = control.state.thinking()
     s.ms = 1000u64
-    assert s.watch() == .Off
+    assert s.watch() == .Notes
     s.ask("Show me the memes, will you?")
     // What it does itself changes the screen too. That is no news.
     assert s.watch() == .Notes
@@ -426,18 +426,24 @@ test "the screen is followed for a while after it was used" {
     s.hear(.Seen)
     assert s.look_at
     s.see(control.state.CHAT)
+    // Another window is read at once, and what changes in it only now and then.
+    s.read_ahead()
+    assert (s.ask_mind.take() ?? "").contains("\"n_predict\":0")
+    s.think(.None)
+    s.see("${control.state.CHAT}\nlink\tNew\t\t")
     s.read_ahead()
     assert s.ask_mind is .None
     s.ms = 6000u64
     s.read_ahead()
     assert (s.ask_mind.take() ?? "").contains("\"n_predict\":0")
+    s.think(.None)
     // The same screen isn't read twice.
     s.ms = 12000u64
-    s.see(control.state.CHAT)
+    s.see("${control.state.CHAT}\nlink\tNew\t\t")
     s.read_ahead()
     assert s.ask_mind is .None
     s.ms = 400000u64
-    assert s.watch() == .Off
+    assert s.watch() == .Notes
 }
 
 test "a picture that shows nothing new isn't read again" {
@@ -670,4 +676,48 @@ test "a program that ChatGPT names in Arabic or with too many words is still ope
     for name in ["Claude", "Claude Desktop", "the Claude app", "كلود", "كلود ديسكتوب"] { let t = s.open_named(1u32, name); assert "$name: ${t.job} ${t.a}" == "$name: ${control.platform.Job.App} Claude" }
     s.ask("open the desktop")
     assert s.does() == "App 0 shell:Desktop"
+}
+
+const SLOW: str = "Red panda - Browser\nBrowser\nedit\tSearch\t\t\nlink\tMain page\t\t"
+const THERE: str = "Red panda - Browser\nBrowser\nedit\tSearch\t\t\nlink\tMain page\t\t\nlink\tView history\t\t\nlink\tTalk\t\t"
+
+/// It has searched, and the button it needs next wasn't on the page yet, so the model was asked.
+fn too_soon() -> control.state.State {
+    let s = control.state.thinking()
+    s.ask("get the red panda and its past, will you?")
+    assert s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Its past\"\nsearch \"wikipedia\" \"red panda\"\nthen click \"View history\"\nthen click \"Talk\"\ndone"))
+    let _ = s.does()
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.SLOW)
+    assert (s.ask_mind.take() ?? "").contains("red panda") && s.watch() == .Looks
+    s
+}
+
+test "a page that comes while the model is asked about it saves the answer" {
+    let s = control.state.too_soon()
+    s.hear(.Seen)
+    s.see(control.state.THERE)
+    assert s.ask_mind == .Some("")
+    assert s.does() == "Press 3 View history"
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.THERE)
+    assert s.does() == "Press 4 Talk"
+    s.finish(.Done)
+    assert s.does() == "nothing" && !s.busy() && s.note() == "Done"
+}
+
+test "what the model says first counts, and another change of the page doesn't" {
+    let s = control.state.too_soon()
+    s.hear(.Seen)
+    s.see("${control.state.SLOW}\nlink\tHelp\t\t")
+    assert s.ask_mind is .None && s.does() == "nothing"
+    s.think(control.state.says("goal \"Its past\"\nclick \"Main page\" 2\ndone"))
+    assert s.does() == "Press 2 Main page"
+    s.hear(.Seen)
+    assert !s.look_at
 }

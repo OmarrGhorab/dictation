@@ -22,13 +22,15 @@ bool desk_settle(void);               // waits until what was done shows and sta
 bool desk_calm(DWORD starts, DWORD still); // the same for a program that shows at once what it does, and with other times
 bool desk_changed(void);              // something may have changed in the window in front since the last look
 bool desk_reports(void);              // whether Windows reports what changes, so that waiting for it says enough
+void desk_seen(bool other);           // ctl_sight has news, and `other`: of another window or tab
+bool desk_waits(void);                // a job waits, so whatever only keeps up with the screen can come later
 void desk_spot(int32_t x, int32_t y, int32_t how); // says where something is about to be done, with a CTL_SPOT_... number
 void desk_narrow(const wchar_t *s, char *out, int cap);
 void desk_program(HWND w, wchar_t out[64]); // the program's file name, without its ending
 
 // see.c: what is on the screen, and working it.
 uint32_t see_look(int32_t how, const wchar_t *next, bool had); // takes in the window in front; all as with CTL_LOOK
-bool see_again(void);                 // takes it in once more; true when there is something else to see
+bool see_again(bool anyway);          // takes it in once more and says so when there is something else to see, or `anyway`; true when there was
 uint32_t see_press(int32_t n, const wchar_t *name);
 uint32_t see_fill(int32_t n, const wchar_t *text);
 uint32_t see_picture(int32_t how);    // takes a picture of the window in front; `how` as with CTL_PICTURE

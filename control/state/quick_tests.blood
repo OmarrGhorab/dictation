@@ -363,3 +363,48 @@ test "when a step after the first doesn't work, the first one isn't done again" 
     s.see(control.state.DISPLAY)
     assert s.does() == "Press 3 Night light"
 }
+
+/// Somebody has said this without a key, on a screen that is known, and nobody has told yet whom it is meant for.
+fn overheard(words: str) -> control.state.State {
+    let s = control.state.with_chatgpt(true)
+    s.overhear()
+    s.listen("could you show", .Steady)
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.SHOP)
+    s.ask_who = .None
+    s.ask_quick = .None
+    s.meant = .None
+    s.listen(words, .Last)
+    assert (s.ask_who.take() ?? "").contains(words) && (s.ask_quick.take() ?? "").contains("$words\\nAnswer with one line") && s.ask_mind is .None
+    s
+}
+
+test "whom the words are for and what comes first are asked at the same moment" {
+    let words = "could you show me what I am about to buy"
+    // Whichever of the two is known first, the step is done once both are.
+    let s = control.state.overheard(words)
+    s.quick_said(control.state.sure("click \"Open basket\" 4", -0.05))
+    assert !s.take_up() && s.does() == "nothing"
+    s.judge_said(control.state.says("computer"))
+    assert s.take_up() && s.does() == "nothing" && s.goes_on() && s.does() == "Press 4 Open basket"
+    assert (s.ask_mind.take() ?? "").contains(words) && s.ask_quick is .None && s.went_far
+    let t = control.state.overheard(words)
+    t.judge_said(control.state.says("computer"))
+    assert t.take_up() && t.does() == "nothing" && t.ask_quick is .None && (t.ask_mind.take() ?? "").contains(words)
+    t.quick_said(control.state.sure("click \"Open basket\" 4", -0.05))
+    assert t.does() == "Press 4 Open basket"
+}
+
+test "what was said to somebody else is forgotten, and never leaves this computer" {
+    let s = control.state.overheard("could you show me what I am about to buy")
+    s.quick_said(control.state.sure("click \"Open basket\" 4", -0.05))
+    s.judge_said(control.state.says("people"))
+    assert !s.take_up() && s.does() == "nothing" && s.ask_mind is .None && !s.busy()
+    // Nor is it done for the next one.
+    s.overhear()
+    s.listen("please open the menu over there", .Last)
+    s.ask_quick = .None
+    s.judge_said(control.state.says("computer"))
+    assert s.take_up() && s.does() == "nothing"
+}

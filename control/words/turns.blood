@@ -7,9 +7,9 @@ const FEW_ARABIC: [str; 18] = ["لا", "نعم", "ايوه", "وقف", "توقف
 
 /// The same while there are numbers on the screen, and while it plays a game.
 const COUNTS: [str; 12] = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
-const COUNTS_ARABIC: [str; 12] = ["واحد", "اتنين", "تلاته", "اربعه", "خمسه", "سته", "سبعه", "تمانيه", "تسعه", "عشره", "حداشر", "اتناشر"]
+const COUNTS_ARABIC: [str; 15] = ["واحد", "اتنين", "اثنان", "تلاته", "ثلاثه", "اربعه", "خمسه", "سته", "سبعه", "تمانيه", "ثمانيه", "تسعه", "عشره", "حداشر", "اتناشر"]
 const MOVES: [str; 7] = ["left", "right", "jump", "faster", "slower", "up", "down"]
-const MOVES_ARABIC: [str; 7] = ["يمين", "شمال", "فوق", "تحت", "نط", "اسرع", "ابطا"]
+const MOVES_ARABIC: [str; 8] = ["يمين", "شمال", "يسار", "فوق", "تحت", "نط", "اسرع", "ابطا"]
 
 /// The short words of a language that mean something now, one per line.
 pub fn few(language: str, counts: bool, moves: bool) -> str {

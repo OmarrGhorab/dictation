@@ -22,24 +22,54 @@ static const GUID IS_CHOICE = { 0xa8efa66a, 0x0fda, 0x421a, { 0x91, 0x94, 0x38, 
 static const GUID IS_OPENING = { 0x619be086, 0x1f4e, 0x4ee4, { 0xba, 0xfa, 0x21, 0x01, 0x28, 0x73, 0x87, 0x30 } }; // ExpandCollapse
 static const GUID IS_TEXT = { 0x32eba289, 0x3583, 0x42c9, { 0x9c, 0x59, 0x3b, 0x6d, 0x9a, 0x1e, 0x9b, 0x6a } }; // IID_IUIAutomationTextPattern
 
-enum { SEEN = 200, ON_BAR = 40 /* of those, for the taskbar */, NAME = 100, WORDS = 48, TABS = 14, WINDOWS = 12, BARE = 40, DRAWN = 60, READ = 300, NUMBERS = 200, FIRST_NUMBER = 1000, CHOSEN = 4000 };
+enum { SEEN = 200, ON_BAR = 40 /* of those, for the taskbar */, NAME = 100, WORDS = 48, TABS = 14, WINDOWS = 12, BARE = 40, DRAWN = 60, READ = 300, NUMBERS = 200, FIRST_NUMBER = 1000, CHOSEN = 4000, BAR_TEXT = 8192 };
 
 typedef struct { IUIAutomationElement *at; CONTROLTYPEID type; RECT where; wchar_t name[NAME]; HWND in; /* only for the taskbar */ } Seen;
 
 static IUIAutomation2 *g_ui;
-static Seen g_seen[SEEN];
-static int g_in_window; // how many of them the window in front has
-static int g_seen_count;
-static RECT g_bare[BARE], g_read[READ]; // what can be used and has no name, and where text stands, at the last look
-static int g_bare_count, g_read_count;
+
+// What one look saw. The lists of the windows and tabs that were used last are kept, so that one is there at once when somebody goes
+// back to it, and is only looked at again to be sure.
+typedef struct {
+    HWND in;
+    wchar_t title[256];
+    ULONGLONG at;              // when it was last in front
+    int in_window, seen_count; // how many of them the window in front has, and with the taskbar
+    int bare_count, read_count;
+    size_t text_size, bar_text; // `bar_text`: where the taskbar begins
+    uint32_t windows;           // the titles of all windows, added up
+    Seen seen[SEEN];
+    RECT bare[BARE], read[READ]; // what can be used and has no name, and where text stands
+    char text[32768];
+} Scene;
+enum { SCENES = 11 }; // eight to go back to, the one in front, the one that was handed out, and the one that is being written
+static Scene g_scenes[SCENES];
+// Only the thread that does the jobs writes one, and only while nobody has it. S is the one it works with.
+static Scene *S = &g_scenes[0];
+static Scene *g_shown = &g_scenes[0]; // the newest one. Guarded by g_text_lock, as is:
+static Scene *g_told = &g_scenes[0];  // the one ctl_sight gave out last. The numbers in a job mean this one, whatever was seen since
+#define g_seen (S->seen)
+#define g_in_window (S->in_window)
+#define g_seen_count (S->seen_count)
+#define g_bare (S->bare)
+#define g_read (S->read)
+#define g_bare_count (S->bare_count)
+#define g_read_count (S->read_count)
+#define g_seen_in (S->in)
+#define g_text (S->text)
+#define g_text_size (S->text_size)
+
 static struct { RECT where; wchar_t name[NAME]; int32_t colour; } g_numbers[NUMBERS];
 static int g_numbers_count; // guarded by g_text_lock
-static HWND g_seen_in;
 static char g_chosen[CHOSEN * 3 + 1]; // the text that is selected where the keyboard is
 static CRITICAL_SECTION g_text_lock;
 static INIT_ONCE g_text_once = INIT_ONCE_STATIC_INIT;
-static char g_text[32768];
-static size_t g_text_size;
+
+static uint32_t sum(const char *s, size_t n) { // FNV-1a
+    uint32_t h = 2166136261u;
+    while (n--) h = (h ^ (uint8_t)*s++) * 16777619u;
+    return h;
+}
 
 static BOOL CALLBACK make_lock(PINIT_ONCE once, PVOID p, PVOID *q) { (void)once, (void)p, (void)q; InitializeCriticalSection(&g_text_lock); return TRUE; }
 static void text_lock(void) { InitOnceExecuteOnce(&g_text_once, make_lock, NULL, NULL); EnterCriticalSection(&g_text_lock); }
@@ -58,10 +88,32 @@ static const char *kind_of(CONTROLTYPEID type) {
     return NULL;
 }
 
-static void forget(void) {
-    for (int i = 0; i < g_seen_count; i++) if (g_seen[i].at) IUIAutomationElement_Release(g_seen[i].at);
-    g_seen_count = 0;
+static void forget(Scene *s) {
+    for (int i = 0; i < s->seen_count; i++) if (s->seen[i].at) IUIAutomationElement_Release(s->seen[i].at);
+    s->seen_count = 0;
+    s->text_size = 0;
+    s->in = NULL;
 }
+
+// The one that is written next: the one that was in front the longest ago, or shows the same window with the same title.
+static Scene *spare(HWND w, const wchar_t *title) {
+    Scene *old = NULL;
+    text_lock();
+    for (int i = 0; i < SCENES; i++) {
+        Scene *s = &g_scenes[i];
+        if (s == g_shown || s == g_told) continue;
+        if (s->in == w && w && !wcscmp(s->title, title)) { old = s; break; }
+        if (!old || (s->in ? s->at : 0) < (old->in ? old->at : 0)) old = s;
+    }
+    text_free();
+    return old;
+}
+
+static void show(Scene *s) { s->at = GetTickCount64(); text_lock(); g_shown = s; text_free(); }
+
+// The jobs that do something to a thing with a number mean the list that was read.
+static void as_told(void) { text_lock(); S = g_told; text_free(); }
+static void as_shown(void) { S = g_shown; } // only this thread changes it
 
 static bool ready(void) {
     if (g_ui) return true;
@@ -73,7 +125,7 @@ static bool ready(void) {
 }
 
 void see_quit(void) {
-    forget();
+    for (int i = 0; i < SCENES; i++) forget(&g_scenes[i]);
     if (g_ui) IUIAutomation2_Release(g_ui);
     g_ui = NULL;
 }
@@ -94,7 +146,7 @@ static void clean(const wchar_t *from, wchar_t *to, int cap) {
 
 static void say(const char *text) {
     size_t n = strlen(text);
-    if (g_text_size + n < sizeof g_text) { memcpy(g_text + g_text_size, text, n + 1); g_text_size += n; }
+    if (g_text_size + n < sizeof g_text - BAR_TEXT) { memcpy(g_text + g_text_size, text, n + 1); g_text_size += n; }
 }
 
 static void say_wide(const wchar_t *text) {
@@ -283,29 +335,31 @@ static bool listed(const Words *w, int count) {
     return false;
 }
 
-// What a window doesn't say about itself is read from a picture of it: words, and icons that were found there before.
-static void list_drawn(HWND w, Listing *l) {
-    static Words found[DRAWN];
+// What a window doesn't say about itself is read from a picture of it: words, and icons that were found there before. `shown`: the
+// list is in use already.
+static void list_drawn(HWND w, Listing *l, bool shown) {
+    static Words found[DRAWN], read[DRAWN], bare[BARE];
     wchar_t app[64] = L"";
     desk_program(w, app);
     bool known = icons_any(app);
     Shot s;
     if ((!l->poor && !(known && l->nameless)) || IsIconic(w) || !picture_shot(w, &s)) return;
-    int bare = min(l->nameless, BARE), before = g_seen_count;
-    for (int i = 0; known && i < bare; i++) {
+    int many = min(l->nameless, BARE), before = g_seen_count, named = 0;
+    for (int i = 0; known && i < many; i++) {
         RECT r = l->bare[i];
         const wchar_t *name = icons_name(&s, app, (POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 });
         if (!name) continue;
-        Words one = { .where = r };
-        wcscpy_s(one.text, WORDS_LONG, name);
-        list_spot("icon", &one);
-        l->nameless--;
+        bare[named] = (Words){ .where = r };
+        wcscpy_s(bare[named++].text, WORDS_LONG, name);
     }
-    int n = known ? icons_there(&s, app, found, DRAWN) : 0;
-    for (int i = 0; i < n; i++) if (!listed(&found[i], before)) list_spot("icon", &found[i]);
-    n = l->poor ? words_read(&s, found, DRAWN) : 0;
-    for (int i = 0; i < n; i++) if (wcslen(found[i].text) > 1 && !listed(&found[i], before)) list_spot("words", &found[i]);
+    int icons = known ? icons_there(&s, app, found, DRAWN) : 0, words = l->poor ? words_read(&s, read, DRAWN) : 0;
     picture_drop(&s);
+    if (shown) text_lock();
+    for (int i = 0; i < named; i++) list_spot("icon", &bare[i]);
+    l->nameless -= named;
+    for (int i = 0; i < icons; i++) if (!listed(&found[i], before)) list_spot("icon", &found[i]);
+    for (int i = 0; i < words; i++) if (wcslen(read[i].text) > 1 && !listed(&read[i], before)) list_spot("words", &read[i]);
+    if (shown) text_free();
 }
 
 typedef struct { HWND main; DWORD thread; HWND found[4]; int count; } Popups;
@@ -347,36 +401,71 @@ static bool tells_time(const wchar_t *name) {
     return false;
 }
 
-// The programs and buttons on the taskbar, which belongs to no window. Its clock is left out, because it changes by itself.
-static void list_taskbar(void) {
+// The programs and buttons on the taskbar, which belongs to no window. Its clock is left out, because it changes by itself. Reading
+// it takes as long as reading a small window and it seldom changes, so what it had is kept.
+static struct { Seen seen[ON_BAR]; int count; char text[BAR_TEXT]; size_t size; uint32_t windows; ULONGLONG at; } g_bar;
+
+// True when it isn't what it was.
+static bool read_taskbar(uint32_t windows) {
+    static char text[sizeof g_bar.text];
     HWND bar = FindWindowW(L"Shell_TrayWnd", NULL);
-    IUIAutomationCacheRequest *cache = bar && bar != g_seen_in && IsWindowVisible(bar) ? wanted() : NULL;
+    IUIAutomationCacheRequest *cache = bar && IsWindowVisible(bar) ? wanted() : NULL;
     IUIAutomationCondition *buttons = NULL;
     IUIAutomationElement *top = NULL;
     IUIAutomationElementArray *all = NULL;
     VARIANT v = { .vt = VT_I4, .lVal = UIA_ButtonControlTypeId };
     int count = 0;
+    size_t size = 0;
     if (cache && SUCCEEDED(IUIAutomation2_CreatePropertyCondition(g_ui, UIA_ControlTypePropertyId, v, &buttons)) && SUCCEEDED(IUIAutomation2_ElementFromHandle(g_ui, bar, &top)) && top
         && SUCCEEDED(IUIAutomationElement_FindAllBuildCache(top, TreeScope_Descendants, buttons, cache, &all)) && all) IUIAutomationElementArray_get_Length(all, &count);
-    for (int i = 0; i < count && g_seen_count < SEEN; i++) {
+    for (int i = 0; i < g_bar.count; i++) IUIAutomationElement_Release(g_bar.seen[i].at);
+    g_bar.count = 0;
+    for (int i = 0; i < count && g_bar.count < ON_BAR; i++) {
         IUIAutomationElement *e = NULL;
         if (FAILED(IUIAutomationElementArray_GetElement(all, i, &e)) || !e) continue;
         wchar_t name[NAME];
+        char line[NAME * 4 + 16] = "taskbar\t";
         RECT r = { 0 };
         prop_text(e, UIA_NamePropertyId, name, NAME);
         IUIAutomationElement_get_CachedBoundingRectangle(e, &r);
         if (!name[0] || tells_time(name) || r.right - r.left < 4 || r.bottom - r.top < 4) { IUIAutomationElement_Release(e); continue; }
-        Seen *s = &g_seen[g_seen_count++];
+        desk_narrow(name, line + 8, sizeof line - 12);
+        strcat(line, "\t\t\n");
+        size_t n = strlen(line);
+        if (size + n >= sizeof text) { IUIAutomationElement_Release(e); break; }
+        memcpy(text + size, line, n);
+        size += n;
+        Seen *s = &g_bar.seen[g_bar.count++];
         *s = (Seen){ .at = e, .type = UIA_ButtonControlTypeId, .where = r, .in = bar };
         wcscpy_s(s->name, NAME, name);
-        say("taskbar\t");
-        say_wide(name);
-        say("\t\t\n");
     }
     if (all) IUIAutomationElementArray_Release(all);
     if (top) IUIAutomationElement_Release(top);
     if (buttons) IUIAutomationCondition_Release(buttons);
     if (cache) IUIAutomationCacheRequest_Release(cache);
+    bool other = size != g_bar.size || memcmp(text, g_bar.text, size);
+    memcpy(g_bar.text, text, size);
+    g_bar.size = size;
+    g_bar.windows = windows;
+    g_bar.at = GetTickCount64();
+    return other;
+}
+
+// Puts what the taskbar has behind what the window has, in place of what was there. With the lock when the list was shown already.
+static void add_taskbar(void) {
+    for (int i = g_in_window; i < g_seen_count; i++) if (g_seen[i].at) IUIAutomationElement_Release(g_seen[i].at);
+    g_seen_count = g_in_window;
+    g_text_size = S->bar_text;
+    g_text[g_text_size] = 0;
+    if (g_bar.count && g_bar.seen[0].in == g_seen_in) return;
+    for (int i = 0; i < g_bar.count && g_seen_count < SEEN; i++) {
+        g_seen[g_seen_count] = g_bar.seen[i];
+        IUIAutomationElement_AddRef(g_bar.seen[i].at);
+        g_seen_count++;
+    }
+    memcpy(g_text + g_text_size, g_bar.text, g_bar.size);
+    g_text_size += g_bar.size;
+    g_text[g_text_size] = 0;
 }
 
 // First line: the title of the window in front, how many things in it have no name, and whether it says so little about itself
@@ -389,32 +478,34 @@ static double trace_ms(void) { LARGE_INTEGER f, c; QueryPerformanceFrequency(&f)
 #define TRACE(what) (void)0
 #endif
 
-static void take_in(HWND w) {
-    TRACE("look begins");
+// `early`: says so as soon as there is something to read, when the rest takes longer.
+static void take_in(HWND w, bool early) {
     wchar_t title[256] = L"", name[NAME];
+    TRACE("look begins");
     desk_looked();
-    forget();
-    g_text_size = 0;
+    if (w) GetWindowTextW(w, title, 256);
+    S = spare(w, title);
+    forget(S);
     g_text[0] = 0;
     g_seen_in = w;
-    if (w) GetWindowTextW(w, title, 256);
+    wcscpy_s(S->title, 256, title);
     clean(on_desktop(w) ? L"Desktop" : title, name, NAME);
     say_wide(name);
     size_t count_at = g_text_size + 1;
     say("\t000\t0\n");
+    size_t names_at = g_text_size;
     Others o = { 0 };
     EnumWindows(name_window, (LPARAM)&o);
     say("\n");
+    uint32_t windows = sum(g_text + names_at, g_text_size - names_at);
     g_in_window = g_bare_count = g_read_count = 0;
-    if (!w) { list_taskbar(); return; }
-    IUIAutomationCacheRequest *cache = wanted();
-    IUIAutomationCondition *which = useful();
+    IUIAutomationCacheRequest *cache = w ? wanted() : NULL;
+    IUIAutomationCondition *which = w ? useful() : NULL;
     if (cache && which) {
         Listing l = { 0 };
         Popups p = { .main = w, .thread = GetWindowThreadProcessId(w, NULL) };
         EnumWindows(find_popup, (LPARAM)&p);
         for (int i = 0; i < p.count; i++) list_window(p.found[i], cache, which, &l);
-        TRACE("popups");
         list_window(w, cache, which, &l);
         TRACE("window listed");
         // A browser has buttons of its own around a page that may say nothing. Every window has three to close it and the like.
@@ -427,17 +518,46 @@ static void take_in(HWND w) {
         g_bare_count = min(l.nameless, BARE);
         memcpy(g_bare, l.bare, sizeof g_bare);
         l.poor = (own < 8 && l.words < 12) || l.nameless * 3 > own;
-        list_drawn(w, &l);
-        TRACE("drawn listed");
         if (l.poor) g_text[count_at + 4] = '1';
-        int n = min(l.nameless, 999);
-        for (int i = 2; i >= 0; i--, n /= 10) g_text[count_at + (size_t)i] = (char)('0' + n % 10);
-    }
+        for (int i = 2, n = min(l.nameless, 999); i >= 0; i--, n /= 10) g_text[count_at + (size_t)i] = (char)('0' + n % 10);
+        if (early && l.poor && g_bar.at) {
+            g_in_window = g_seen_count;
+            S->bar_text = g_text_size;
+            add_taskbar();
+            show(S);
+            desk_seen(true);
+            text_lock(); // the words follow, and then the taskbar once more
+            for (int i = g_in_window; i < g_seen_count; i++) IUIAutomationElement_Release(g_seen[i].at);
+            g_seen_count = g_in_window;
+            g_text_size = S->bar_text;
+            g_text[g_text_size] = 0;
+            text_free();
+        } else early = false;
+        list_drawn(w, &l, early);
+        TRACE("drawn listed");
+        for (int i = 2, n = min(l.nameless, 999); i >= 0; i--, n /= 10) g_text[count_at + (size_t)i] = (char)('0' + n % 10);
+    } else early = false;
     if (cache) IUIAutomationCacheRequest_Release(cache);
     if (which) IUIAutomationCondition_Release(which);
+    if (!g_bar.at) read_taskbar(windows);
+    if (early) text_lock();
     g_in_window = g_seen_count;
-    list_taskbar();
+    S->bar_text = g_text_size;
+    add_taskbar();
+    if (early) text_free();
+    S->windows = windows;
+    show(S);
+    TRACE("shown");
+}
+
+// The taskbar changes when a window comes or goes, and now and then by itself.
+static bool bar_old(void) { enum { BAR_MS = 3000 }; return S->windows != g_bar.windows || GetTickCount64() - g_bar.at > BAR_MS; }
+
+static bool renew_taskbar(void) {
+    bool other = read_taskbar(S->windows);
     TRACE("taskbar listed");
+    if (other) { text_lock(); add_taskbar(); text_free(); }
+    return other;
 }
 
 static void *pattern(IUIAutomationElement *e, PATTERNID id, const GUID *is);
@@ -479,19 +599,39 @@ static HWND looked_at(void) {
     return w && on_desktop(w) ? w : desk_place();
 }
 
-static uint32_t sum(const char *s, size_t n) { // FNV-1a
-    uint32_t h = 2166136261u;
-    while (n--) h = (h ^ (uint8_t)*s++) * 16777619u;
-    return h;
+// The list of this window from when it was in front the last time.
+static Scene *kept(HWND w, const wchar_t *title) {
+    Scene *best = NULL;
+    for (int i = 0; i < SCENES; i++) {
+        Scene *s = &g_scenes[i];
+        if (s != g_shown && s->in == w && !wcscmp(s->title, title) && (!best || s->at > best->at)) best = s;
+    }
+    return best;
 }
 
-bool see_again(void) {
-    uint32_t before = sum(g_text, g_text_size); // only this thread writes it
+bool see_again(bool anyway) {
+    wchar_t title[256] = L"";
     if (!ready()) return false;
-    text_lock();
-    take_in(looked_at());
-    text_free();
-    return sum(g_text, g_text_size) != before;
+    as_shown();
+    HWND w = looked_at();
+    if (w) GetWindowTextW(w, title, 256);
+    bool other = g_seen_in != w || wcscmp(S->title, title);
+    Scene *back = other && w ? kept(w, title) : NULL;
+    if (back) {
+        text_lock();
+        S = back;
+        add_taskbar();
+        text_free();
+        show(S);
+        desk_seen(true);
+        TRACE("kept list shown");
+    }
+    uint32_t before = sum(g_text, g_text_size);
+    take_in(w, other && !back);
+    bool news = sum(g_text, g_text_size) != before;
+    if (news || anyway) desk_seen(other && !back);
+    if (bar_old() && !desk_waits() && renew_taskbar()) { desk_seen(false); news = true; }
+    return news;
 }
 
 static BOOL CALLBACK web_inside(HWND w, LPARAM arg) {
@@ -576,10 +716,8 @@ static uint32_t see_until(const wchar_t *next, bool had, ULONGLONG begin) {
         ULONGLONG now = GetTickCount64();
         if (desk_changed() || now - last >= OFTEN_MS) {
             if (desk_changed()) news = now;
-            text_lock();
-            take_in(looked_at());
+            take_in(looked_at(), false);
             bool there = lists(next);
-            text_free();
             if (there) return CTL_OK;
             last = GetTickCount64();
         }
@@ -594,6 +732,7 @@ static uint32_t look(int32_t how, const wchar_t *next, bool had) {
     enum { PAGE_MS = 1500, SHOWS_MS = 300 };
     bool after = how == 1 || how == 3 || how == 4, settle = after && !desk_reports(); // something was done
     if (!ready()) return CTL_FAILED;
+    as_shown();
     if (how == 2 && g_text_size && g_seen_in == looked_at() && desk_known(g_seen_in)) return CTL_OK;
     ULONGLONG begin = GetTickCount64();
     uint32_t before = 0, last = sum(g_text, g_text_size), page = page_sum(how == 4);
@@ -605,12 +744,11 @@ static uint32_t look(int32_t how, const wchar_t *next, bool had) {
     if (!next[0]) begin = GetTickCount64();
     bool waited = false;
     for (int i = 0;; i++) {
-        text_lock();
-        take_in(looked_at());
+        take_in(looked_at(), false);
+        if (bar_old()) renew_taskbar();
         uint32_t now = sum(g_text, g_text_size);
         int found = g_in_window;
         bool other = page_sum(how == 4) != page;
-        text_free();
         ULONGLONG spent = GetTickCount64() - begin;
         // Browsers and the programs built from them only describe their pages once somebody asks, and need a moment for it.
         // Any other window may still be opening, and many just have little in them.
@@ -640,18 +778,20 @@ uint32_t see_look(int32_t how, const wchar_t *next, bool had) {
 uint64_t ctl_sight(uint8_t *out, size_t cap) {
     static char where[SEEN * 28 + 16];
     text_lock();
+    const Scene *now = g_shown;
     int k = snprintf(where, sizeof where, "places");
-    for (int i = 0; i < g_seen_count; i++) {
-        RECT r = g_seen[i].where;
+    for (int i = 0; i < now->seen_count; i++) {
+        RECT r = now->seen[i].where;
         k += snprintf(where + k, sizeof where - (size_t)k, "\t%ld %ld %ld %ld", (long)r.left, (long)r.top, (long)(r.right - r.left), (long)(r.bottom - r.top));
     }
     static const char CHOSE[] = "selected\t";
-    size_t chosen = strlen(g_chosen), more = chosen ? chosen + sizeof CHOSE : 0, n = g_text_size + more + (size_t)k; // with a line break
+    size_t chosen = strlen(g_chosen), more = chosen ? chosen + sizeof CHOSE : 0, n = now->text_size + more + (size_t)k; // with a line break
     if (n <= cap) {
-        memcpy(out, g_text, g_text_size);
-        out += g_text_size;
+        memcpy(out, now->text, now->text_size);
+        out += now->text_size;
         if (more) { memcpy(out, CHOSE, sizeof CHOSE - 1); memcpy(out + sizeof CHOSE - 1, g_chosen, chosen); out[more - 1] = '\n'; }
         memcpy(out + more, where, (size_t)k);
+        g_told = g_shown;
     }
     text_free();
     return n;
@@ -758,6 +898,7 @@ bool see_caret(POINT *at) {
 }
 
 uint32_t see_press(int32_t n, const wchar_t *name) {
+    as_told();
     Seen *s = still(n, name);
     if (!s) return CTL_GONE;
     if (s->in) { // on the taskbar, which is always in front
@@ -787,6 +928,7 @@ uint32_t see_press(int32_t n, const wchar_t *name) {
 
 uint32_t see_fill(int32_t n, const wchar_t *text) {
     static const WORD ALL[] = { VK_CONTROL, 'A' };
+    as_told();
     Seen *s = still(n, NULL);
     if (!s || !s->at || s->in) return CTL_GONE;
     if (desk_protected(g_seen_in)) return CTL_PROTECTED;
@@ -850,9 +992,10 @@ static int in_order(const void *a, const void *b) { // line by line, as people r
 
 uint32_t see_numbers(void) {
     if (!ready()) return CTL_FAILED;
-    text_lock();
+    as_shown();
     HWND w = looked_at();
-    if (!(g_text_size && g_seen_in == w && desk_known(w))) take_in(w);
+    if (!(g_text_size && g_seen_in == w && desk_known(w))) take_in(w, false);
+    text_lock();
     g_numbers_count = 0;
     for (int i = 0; i < g_in_window; i++) add_number(g_seen[i].where, g_seen[i].name);
     for (int i = 0; i < g_bare_count; i++) add_number(g_bare[i], L"");
@@ -986,6 +1129,7 @@ uint32_t see_grip(const wchar_t *name, const wchar_t *what) {
     POINT at = { 0 }, to = { 0 };
     HWND w = NULL, other = NULL;
     wchar_t *next = (wchar_t *)what;
+    as_told();
     for (int i = 0; i < 4; i++) n[i] = (int32_t)wcstol(next, &next, 10);
     uint32_t ok = end_of(n[1], name, &at, &w);
     if (ok == CTL_OK && n[0] == CTL_GRIP_DRAG) { ok = end_of(n[2], NULL, &to, &other); if (ok == CTL_OK && other != w && n[1] > 0) ok = end_of(n[1], name, &at, &w); }

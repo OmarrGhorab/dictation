@@ -66,7 +66,8 @@ enum {
     CTL_EV_MIND, // a: a CTL_MIND_... number
     CTL_EV_GOT,  // a: a CTL_GOT_... number
     CTL_EV_SPOT = 5, // a, b: the place on the screen, in pixels, where a job is about to do something, c: a CTL_SPOT_... number
-    CTL_EV_SEEN, // while ctl_watch is on: something else is on the screen now, and ctl_sight has it
+    CTL_EV_SEEN, // while ctl_watch is on: something else is on the screen now, and ctl_sight has it. a: 1 when another window or tab is in front.
+                 // There may be several in a row: the list from the last time it was in front, the first one, and the whole one
 };
 
 // The language model: it can be asked, it can't (its files are missing, or it stopped), an answer stands in ctl_thought, or
@@ -96,7 +97,7 @@ uint64_t ctl_front(uint8_t *out, size_t cap); // the window commands go to: its 
 uint64_t ctl_sight(uint8_t *out, size_t cap);
 uint32_t ctl_person(uint32_t follow); // milliseconds since the person moved the mouse or pressed a button on it. It is only followed while this is asked with 1; 0 ends that
 uint64_t ctl_numbers(uint8_t *out, size_t cap); // what CTL_NUMBERS found, one per line in the order it's read: left, top, width, height, the name and the colour as a number (red * 65536 + green * 256 + blue, or -1), with tabs between them
-void ctl_watch(uint32_t how); // 0: leaves the screen alone, 1: notes when Windows says that the window in front has changed, 2: also looks again by itself then
+void ctl_watch(uint32_t how); // 0: leaves the screen alone, 1: notes when Windows says that the window in front has changed, and reads another window or tab at once, 2: reads every change
 
 // The language model, in llama.cpp's server. One question at a time: a new one calls off the one before. Questions about a
 // picture and short ones about words have lines of their own, and all three can be busy together.

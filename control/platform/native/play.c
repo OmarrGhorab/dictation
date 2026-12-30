@@ -10,6 +10,7 @@
 #include <string.h>
 #include "control.h"
 #include "game.h"
+#include "table.h"
 
 enum { FRAME_MS = 8, IDLE_MS = 20000, STILL_MS = 60, SETTLES_MS = 1000, RULES_MS = 1200, SAME_MS = 100, HEAD = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER) };
 
@@ -152,8 +153,55 @@ static bool stands_still(RECT r, DWORD ms) {
     return ok;
 }
 
+static uint32_t milliseconds(void) { return (uint32_t)GetTickCount64(); }
+
+static bool click_there(int x, int y) {
+    HANDS.move(NULL, x, y);
+    if (!desk_rest(12)) return false;
+    HANDS.button(NULL, 0, true);
+    bool ok = desk_rest(12);
+    HANDS.button(NULL, 0, false);
+    return ok && desk_rest(12);
+}
+
+static bool drag_there(const TableMove *m) {
+    enum { STEPS = 8 };
+    HANDS.move(NULL, m->x, m->y);
+    if (!desk_rest(15)) return false;
+    HANDS.button(NULL, 0, true);
+    bool ok = desk_rest(30);
+    for (int i = 1; ok && i <= STEPS; i++) { HANDS.move(NULL, m->x + (m->to_x - m->x) * i / STEPS, m->y + (m->to_y - m->y) * i / STEPS); ok = desk_rest(10); }
+    HANDS.button(NULL, 0, false);
+    return ok;
+}
+
+// Plays a board game to its end, on the thread of the jobs: nothing else has to be done meanwhile, and stopping ends it.
+static uint32_t play_table(const char *what, char *told, size_t cap) {
+    static Table t;
+    size_t size = (size_t)(g_room.right - g_room.left) * (size_t)(g_room.bottom - g_room.top) * 4;
+    uint8_t *pixels = malloc(size);
+    uint32_t ok = pixels ? CTL_OK : CTL_FAILED;
+    table_chess(&t, what, milliseconds());
+    while (ok == CTL_OK && !t.over) {
+        if (!desk_rest(10)) { ok = CTL_STOPPED; break; }
+        RECT now;
+        if (picture_window(&now) != g_window || now.right - now.left != g_room.right - g_room.left || now.bottom - now.top != g_room.bottom - g_room.top) { ok = CTL_GONE; break; }
+        g_room = now;
+        if (!in_front()) { ok = CTL_GONE; break; }
+        if (person_ago() < 900) { table_rests(&t, milliseconds()); continue; } // it goes on when they let go of the mouse
+        TableMove m;
+        if (!live_copy(g_room, pixels, 10, NULL) && !copy_slowly(g_room, pixels)) { ok = CTL_FAILED; break; }
+        if (!table_step(&t, pixels, g_room.right - g_room.left, g_room.bottom - g_room.top, milliseconds, &m)) continue;
+        bool done = m.drag ? drag_there(&m) : click_there(m.x, m.y) && (m.x == m.to_x && m.y == m.to_y ? true : click_there(m.to_x, m.to_y));
+        if (!done) ok = CTL_STOPPED;
+    }
+    free(pixels);
+    snprintf(told, cap, "%s", t.says);
+    return ok;
+}
+
 uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap) {
-    char text[4096], told[128];
+    char text[4096], told[160];
     size_t size = 0;
     RECT r;
     HWND w = picture_window(&r);
@@ -177,6 +225,23 @@ uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap) {
     if (!g_thread) g_thread = CreateThread(NULL, 0, plays, NULL, 0, NULL);
     LeaveCriticalSection(&g_lock);
     free(file);
+    const char *table = strncmp(text, "chess", 5) ? strstr(text, "\nchess") : text;
+    if (table) {
+        SetEvent(g_wake); // the moves before it start the game
+        while (moves) {
+            if (!desk_rest(4)) { free(before); return CTL_STOPPED; }
+            lock();
+            moves = g_plays && !g_lost && game_moves(&g_game, (uint32_t)GetTickCount64());
+            LeaveCriticalSection(&g_lock);
+        }
+        free(before);
+        char line[160] = "";
+        table += *table == '\n' ? 6 : 5;
+        snprintf(line, sizeof line, "%.*s", (int)strcspn(table, "\n"), table);
+        uint32_t went = play_table(line, told, sizeof told);
+        MultiByteToWideChar(CP_UTF8, 0, told, -1, report, cap);
+        return went;
+    }
     SetEvent(g_wake);
     while (moves) {
         if (!desk_rest(4)) { free(before); return CTL_STOPPED; }

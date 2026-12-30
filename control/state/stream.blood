@@ -17,7 +17,7 @@ fn State.flow(mut s: control.state.State, lines: str, whole: bool) {
     if s.errand.take() is .Some(e) {
         let begins = e.phase == .Thinking && !e.streams
         if !begins && !e.streams { s.errand = .Some(move e); return }
-        if begins { e.base = s.sight.clone(); e.from = 0u64; e.first = .None; e.led = [] }
+        if begins { e.base = s.sight.clone(); e.from = 0u64; e.first = .None; e.led = []; e.missing = [] }
         let t = if whole { control.mind.read(lines, s.read_sight) } else { control.mind.read_start(lines, s.read_sight) }
         // Without the goal nobody can tell what needs a yes. What is only in the picture has to be the whole answer.
         let waits = t.goal.is_empty() || t.steps.is_empty()
