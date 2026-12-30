@@ -396,6 +396,7 @@ THREAD_FN(work) {
     float *chunk = malloc(EAR_STEP * sizeof *chunk);
     Ear ear = { 0 };
     bool told = false;
+    size_t late = 0; // what came in while the end was being noticed
     lock(&g_lock);
     while (!g_stop && chunk) {
         if (g_want_load && g_mode != LISTENING && g_mode != FINISHING) {
@@ -419,6 +420,7 @@ THREAD_FN(work) {
         if (active && take != g_take) {
             take = g_take;
             told = false;
+            late = 0;
             bool command = g_commands;
             float room = g_ear ? g_room.db : -90.0f;
             char *names = g_names ? strdup(g_names) : NULL, *few = g_few ? strdup(g_few) : NULL;
@@ -452,6 +454,7 @@ THREAD_FN(work) {
                 lock(&g_lock);
             }
             if (g_ear && take == g_take && g_mode == LISTENING && (!ear.session || ear.fed > TALK || ear_over(&ear))) {
+                late = g_pcm_n > ear.fed ? g_pcm_n - ear.fed : 0;
                 g_mode = FINISHING;
                 g_taken_to = g_room.n;
                 g_room.voice = 0;
@@ -474,7 +477,7 @@ THREAD_FN(work) {
                 if (ear.settled.n) text_add(&g_final, ear.settled.p, ear.settled.n);
             }
             unlock(&g_lock);
-            if (wanted) dict_post(DICT_EV_TEXT, (int32_t)(ear.quiet * 1000 / DICT_RATE), 0);
+            if (wanted) dict_post(DICT_EV_TEXT, (int32_t)((ear.quiet + late) * 1000 / DICT_RATE), 0);
             lock(&g_lock);
             continue;
         }

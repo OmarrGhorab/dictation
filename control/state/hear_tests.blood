@@ -141,3 +141,28 @@ test "a word that only sounds like a short command isn't one" {
     let s = control.state.thinking()
     for word in ["done", "town", "app", "top", "own"] { assert !s.certain(s.book.read(word, true), word) }
 }
+
+test "what is to be opened is opened while the rest is still being said" {
+    let s = control.state.thinking()
+    s.ms = 1000u64
+    s.overhear()
+    s.begin("open notepad")
+    s.begin("open notepad and")
+    assert !s.busy()
+    s.ms += 300u64
+    s.begin("open notepad and write")
+    assert s.does() == "App 0 Notepadnotepad"
+    s.finish(.Done)
+    s.listen("Open Notepad and write a poem about the sea", .Last)
+    s.judge_said(control.state.says("computer"))
+    assert s.take_up() && s.list.len() == 2u64
+    let e = s.errand ?? control.state.Errand { number: 0u32, words: "" }
+    assert e.done == ["Open Notepad"]
+    // A search on YouTube opens YouTube by itself.
+    let t = control.state.thinking()
+    t.overhear()
+    t.begin("open youtube and")
+    t.ms += 300u64
+    t.begin("open youtube and find")
+    assert !t.busy()
+}

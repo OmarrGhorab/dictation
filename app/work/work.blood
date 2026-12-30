@@ -310,7 +310,7 @@ pub fn Work.listen(mut w: dictation.work.Work, mut s: dictation.state.State) -> 
             s.settled = dictation.platform.words(0u32)
             s.unsettled = dictation.platform.words(1u32)
             if s.by_ear { s.control.hears(s.settled, s.unsettled) }
-            if s.commanding { s.control.flinch("${s.settled} ${s.unsettled}") }
+            if s.commanding { s.control.flinch("${s.settled} ${s.unsettled}"); s.control.begin("${s.settled} ${s.unsettled}") }
         }
         changed = true
     }

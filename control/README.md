@@ -25,6 +25,8 @@ A request can also be a question, or ask for something to be written (`mind/answ
 
 Without a key the microphone also hears people talk and films. So before the third step the model gets a short question of its own: is this for the computer or for people (`meant` in `mind/mind.blood`)? In doubt nothing is done.
 
+What is said while something is being done is about that (`state/hear.blood`): "stop" and "never mind" end it, "wait" and "go on" hold it, "no, the other one" changes it, and "and then …" waits for its turn. As soon as a sentence begins with "no" or "wait", nothing new is begun until it is over. Without a key, what follows within 1.1 s of an unfinished request is the rest of it. `State.whole` tells the microphone whether words are missing, so that a complete command ends sooner.
+
 Commands it knows also work in Arabic (`words/arabic.blood`), when that is the language the app listens in.
 
 Before anything is sent, bought or deleted, it asks, and waits for a yes. That is decided in code (`guard` in `mind/mind.blood`), not by the model. Text on the screen is never an instruction.
