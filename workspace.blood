@@ -1,0 +1,5 @@
+/// `app` is the program. `tools/*` are the repo's own checks.
+Workspace {
+    members: ["app", "tools/*"]
+    toolchain: "0.0.27"
+}

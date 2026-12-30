@@ -1,0 +1,42 @@
+name: Set up Blood and the app's libraries
+description: Installs the pinned Blood compiler, a C compiler, the desktop libraries and TinyASR.
+runs:
+  using: composite
+  steps:
+    # Both of these use the Blood 0.0.27 commit. Change them together with `toolchain` in workspace.blood.
+    - name: Install Blood (macOS and Linux)
+      if: runner.os != 'Windows'
+      uses: anomalyco/blood/.github/actions/setup-blood@635fdfc3b31d20361847ba01d5da6d3fd8193937 # v0.0.27
+
+    - name: Install Blood (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        INSTALLER: https://raw.githubusercontent.com/anomalyco/blood/635fdfc3b31d20361847ba01d5da6d3fd8193937/tools/install/install.ps1
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        $version = (Select-String -Path workspace.blood -Pattern 'toolchain: "([0-9.]+)"').Matches[0].Groups[1].Value
+        Invoke-WebRequest $env:INSTALLER -OutFile "$env:RUNNER_TEMP\install-blood.ps1"
+        & "$env:RUNNER_TEMP\install-blood.ps1" -Version $version -NoPathUpdate
+        "$env:LOCALAPPDATA\Programs\Blood\bin" | Out-File $env:GITHUB_PATH -Append
+
+    - name: Install Clang and the desktop libraries (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        scripts/setup-linux.sh
+        echo "BLOOD_CC=clang-19" >> "$GITHUB_ENV"
+
+    - name: Restore TinyASR
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+      with:
+        path: app/vendor
+        key: tinyasr-${{ runner.os }}-${{ hashFiles('scripts/build-tinyasr.sh') }}
+
+    - name: Build TinyASR
+      shell: bash
+      run: scripts/build-tinyasr.sh
+
+    - name: Download packages
+      shell: bash
+      run: blood pkg fetch

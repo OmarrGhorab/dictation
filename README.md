@@ -1,8 +1,29 @@
 # dictation
 
-A desktop dictation app for Windows: speak, and the text appears where you are typing.
+A desktop dictation app for Windows, macOS and Linux: speak, and the text appears where you are typing.
 
-**Status:** design stage. There is no app code here yet.
+**Status:** early. The app opens a window with a title and nothing else.
+
+## Run it
+
+Install [Blood 0.0.27](https://github.com/anomalyco/blood#get-started) and [what its interface library needs](https://github.com/anomalyco/blood/tree/v0.0.27/pkg/ui#add-it-to-a-project) on your system, then:
+
+```shell
+scripts/build-tinyasr.sh   # needs Rust
+blood check
+blood test
+blood run dictation.main
+```
+
+| Folder | What it holds |
+|---|---|
+| `app/kit/` | The app's own components, one for each component in the design |
+| `app/screens/` | Screens, built only from `app/kit/` |
+| `app/main.blood` | State, messages and the window |
+
+On Ubuntu 24.04, `scripts/setup-linux.sh` installs the libraries. Then set `BLOOD_CC=clang-19`.
+
+The interface uses only the app's own components: see [docs/ui-rules.md](docs/ui-rules.md). To publish a version, see [docs/releasing.md](docs/releasing.md).
 
 ## Built with
 

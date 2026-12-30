@@ -1,0 +1,15 @@
+/// `dictation`: the desktop app. Screens live in `screens/` and draw only with the components in `kit/`.
+Package {
+    name: "dictation"
+    version: "0.1.0"
+    entry: "dictation.main"
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+    windows: Windows { icon: "icon.ico", product: "Dictation", description: "Dictation" }
+    ffi: .Some { value: Ffi {
+        symbols: []
+        // Without this, Windows opens a console behind the app.
+        windows: Link { ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
+    } }
+}

@@ -1,0 +1,112 @@
+# Builds the four downloads, then opens each one on a clean machine of its kind.
+name: Package
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.file }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, os: ubuntu-24.04, file: Dictation-linux-x64.AppImage }
+          - { target: macos-arm64, os: macos-15, file: Dictation-macos-arm64.dmg }
+          # Blood doesn't run on Intel Macs, so an Apple Silicon Mac builds for them.
+          - { target: macos-x64, os: macos-15, file: Dictation-macos-x64.dmg }
+          - { target: windows-x64, os: windows-2025, file: Dictation-windows-x64-setup.exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ matrix.target }}
+      FILE: ${{ matrix.file }}
+      # By default Blood needs a CPU with AVX2. This lets the app start on any 64-bit PC.
+      BLOOD_CPU: ${{ endsWith(matrix.target, '-x64') && !startsWith(matrix.target, 'macos') && 'x86-64' || '' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Read the version
+        run: echo "VERSION=$(scripts/version.sh)" >> "$GITHUB_ENV"
+      - name: Build
+        run: |
+          [ -n "$BLOOD_CPU" ] || unset BLOOD_CPU
+          program=dist/dictation
+          if [ "$TARGET" = windows-x64 ]; then program=dist/dictation.exe; fi
+          mkdir -p dist
+          blood build dictation.main --target "$TARGET" -o "$program"
+          echo "PROGRAM=$program" >> "$GITHUB_ENV"
+      - name: Package for Linux
+        if: runner.os == 'Linux'
+        run: packaging/linux/package.sh "$PROGRAM" "dist/$FILE"
+      - name: Package for macOS
+        if: runner.os == 'macOS'
+        run: |
+          lipo -info "$PROGRAM"
+          packaging/macos/package.sh "$PROGRAM" "$VERSION" "dist/$FILE"
+      - name: Package for Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: packaging/windows/package.ps1 -Program $env:PROGRAM -Version $env:VERSION
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.file }}
+          path: dist/${{ matrix.file }}
+          if-no-files-found: error
+          retention-days: 14
+
+  open:
+    name: Open ${{ matrix.file }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, file: Dictation-linux-x64.AppImage }
+          - { os: macos-15, file: Dictation-macos-arm64.dmg }
+          - { os: macos-15-intel, file: Dictation-macos-x64.dmg }
+          - { os: windows-2025, file: Dictation-windows-x64-setup.exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      FILE: ${{ matrix.file }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: ${{ matrix.file }}
+          path: download
+      - name: Open on Linux
+        if: runner.os == 'Linux'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libvulkan1 libwayland-client0 libharfbuzz0b libfontconfig1
+          chmod +x "download/$FILE"
+          xvfb-run -a -s "-screen 0 1280x800x24" scripts/smoke.sh "download/$FILE"
+      - name: Open on macOS
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach -quiet -nobrowse -mountpoint "$RUNNER_TEMP/image" "download/$FILE"
+          cp -R "$RUNNER_TEMP/image/Dictation.app" "$RUNNER_TEMP/"
+          codesign --verify --strict "$RUNNER_TEMP/Dictation.app"
+          scripts/smoke.sh "$RUNNER_TEMP/Dictation.app/Contents/MacOS/dictation"
+      - name: Install and open on Windows
+        if: runner.os == 'Windows'
+        run: |
+          MSYS_NO_PATHCONV=1 "download/$FILE" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+          scripts/smoke.sh "$LOCALAPPDATA/Programs/Dictation/Dictation.exe"
