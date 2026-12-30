@@ -11,6 +11,10 @@ As it comes, everything happens on the computer: the words, the pictures of the 
 3. **Anything else** goes to a small language model, together with a numbered list of what is in the window in front. It answers with what the person wants, a short note, and a few lines such as `click "Add to basket" 14`. If something is left to do, it looks again and goes on.
 4. **What has no name** is found in a picture of the window. The model says where it is, and voice control clicks there.
 
+5. **A game** (`mind/play.blood`): the model gets a picture of the window, writes moves, and gets the next picture, until it is over or they say stop. No model answers in time for a jump, so it also writes rules, such as `when something in 170 480 70 45 then key space`. This computer follows them at every new picture of the screen by itself, also while the model thinks (`native/game.c`). It doesn't play against other people online for them.
+
+"Show numbers" (`mind/numbers.blood`) puts a number on everything that can be pressed, with a name or without. Then the number is enough.
+
 Without a key the microphone also hears people talk and films. So before the third step the model gets a short question of its own: is this for the computer or for people (`meant` in `mind/mind.blood`)? In doubt nothing is done.
 
 Commands it knows also work in Arabic (`words/arabic.blood`), when that is the language the app listens in.
@@ -75,6 +79,9 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 | `see.c` | The list of what is in a window, from UI Automation, and pressing and filling it |
 | `live.c` | The newest picture of the screen, straight from the graphics card |
 | `picture.c`, `words.c`, `icons.c` | Pictures of a window, the words in them, and the icons that were found in them |
+| `hands.c` | The mouse: right and double clicks, dragging, holding, the wheel |
+| `shapes.c` | Finds what stands out in a picture, and moves a click that lies beside a small thing onto it. The same on every system. |
+| `game.c`, `play.c` | Follows the moves and rules of a game, and gives it eyes and hands on a thread of its own |
 | `mind.c` | Starts llama.cpp's server on this computer and talks to it. The same on every system. |
 | `codex.c` | Finds Codex on this computer, starts it, and carries lines to it and back. The same on every system. |
 | `person.c` | When the person last moved the mouse themselves. Input that voice control sends is marked, so it doesn't count. |
