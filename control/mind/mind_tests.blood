@@ -292,6 +292,7 @@ test "the text that is selected is what “this” means" {
     let s = control.mind.sight("Letter\nLetter\nedit\tText editor\t\tcursor here\nselected\tHey you,\x0bsend it now.\nplaces\t1 2 3 4")
     assert s.chosen == "Hey you,\nsend it now." && s.things.len() == 1u64 && s.things[0].place.w == 3i32
     assert control.mind.asked(s, "make this more polite", [], []).contains("in its place:\nHey you,\nsend it now.\n") && control.mind.question(s, "make this more polite", [], false).contains("send it now")
+    assert !s.answer_shape("please make this more polite").contains("answer") && s.answer_shape("what is wrong with it").contains("answer")
     let t = control.mind.mend(control.mind.read("goal \"Make it shorter\"\nfill \"Text editor\" 1 \"Send it, please.\"\ndone", s), s)
     assert t.steps.len() == 1u64 && t.steps[0] == .Insert { text: "Send it, please." }
     assert !control.mind.asked(control.mind.sight("Letter\nLetter\nedit\tText editor\t\t"), "make this more polite", [], []).contains("selected")

@@ -196,6 +196,14 @@ fn only_told(words: str) -> bool {
     s.starts_with("what does ") && (s.ends_with(" mean") || s.ends_with(" say"))
 }
 
+/// Whether they want a text changed: "make this shorter", "replace it with a German version".
+fn rewrites(words: str) -> bool {
+    let s = "${control.words.letters(words)} "
+    while control.mind.past(s, control.mind.POLITE) is .Some(rest) { s = "$rest " }
+    for w in ["make this ", "make it ", "make that ", "replace ", "rewrite ", "rephrase ", "reword ", "fix ", "correct ", "shorten ", "improve ", "صلح ", "صحح ", "خليها ", "خليه ", "غير "] { if s.starts_with(w) { return true } }
+    false
+}
+
 /// Whether they want several fields filled in. Text for where the cursor is would put all of it into one.
 fn Sight.several(s: control.mind.Sight, words: str) -> bool {
     let fields = 0u64
@@ -207,6 +215,8 @@ fn Sight.several(s: control.mind.Sight, words: str) -> bool {
 fn Sight.answer_shape(s: control.mind.Sight, words: str) -> str {
     let shape = control.mind.lines(control.mind.SHAPE)
     if control.mind.only_told(words) { return shape.replace("(step \"\\n\"){0,6} last", "\"answer\\n\" text") }
+    // Words for what is to happen to the selected text itself, and not to be read beside it.
+    if !s.chosen.is_empty() && control.mind.rewrites(words) { shape = shape.replace("(\"answer\"|\"insert\")", "\"insert\"") }
     if s.several(words) { shape = shape.replace("(\"answer\"|\"insert\")", "\"answer\"") }
     shape
 }
