@@ -34,6 +34,7 @@ uint32_t see_touch(int32_t spot, const wchar_t *name); // clicks it, and learns 
 bool see_caret(POINT *at);            // where the keyboard writes now
 void see_quit(void);
 
+uint32_t see_numbers(void);
 uint32_t see_grip(const wchar_t *name, const wchar_t *what); // `what` as with CTL_GRIP
 
 // hands.c: the mouse. 0 is the left button, 1 the right and 2 the middle one.

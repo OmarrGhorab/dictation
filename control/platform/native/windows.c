@@ -936,6 +936,7 @@ static void run(const Job *j) {
         case CTL_PICTURE: answer = see_picture(j->n); break;
         case CTL_AT: answer = see_at(j->n, name, 128); break;
         case CTL_TOUCH: answer = see_touch(j->n, j->a); break;
+        case CTL_NUMBERS: answer = see_numbers(); break;
         case CTL_GRIP: answer = see_grip(j->a, j->b); break;
         case CTL_LEARN: answer = CTL_OK; if (j->n == CTL_LEARN_FILE) icons_file(j->a); else icons_proved(j->n); break;
         default:
