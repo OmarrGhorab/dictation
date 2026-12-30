@@ -60,7 +60,6 @@ pub struct Errand {
     /// What could be pressed when the last step was done, whether that was a press, and whether the one before left all of it there.
     left: str = ""
     pressed: bool = false
-    still: bool = false
     /// How to look at what the last step did (`control.mind.look_after`).
     look: i32 = 1i32
     /// Since when it waits for the model, how long it has waited so far, and how often.
@@ -348,7 +347,6 @@ fn Errand.come_true(mut e: control.state.Errand, s: control.mind.Sight) -> bool 
         e.steps = e.made_of(steps, s)
         e.at = 0u64
         e.phase = .Acting
-        e.still = e.pressed && s.shape() == e.left
         return true
     }
     false
