@@ -244,6 +244,8 @@ fn State.add(mut s: control.state.State, move goal: control.words.Goal, stage: c
 /// Whether this is surely a known command. One that only sounds like it isn't, when the words are a key or a name on the screen.
 fn State.certain(s: control.state.State, read: control.words.Reading, text: str) -> bool {
     if !read.sure(text) { return false }
+    // Which one that is depends on what is on the screen.
+    if s.can_try(text) { for step in read.steps { if step.goal is .Result { .. } { return false } } }
     for step in read.steps { if !step.exact { return !control.mind.presses(text) && control.mind.direct(text) is .None && s.by_name(text) is .None } }
     true
 }

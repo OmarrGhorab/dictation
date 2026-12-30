@@ -220,7 +220,8 @@ test "a name or a key that is said is found without a model" {
         ("press enter", "key enter"), ("press the escape key", "key escape"), ("press control c", "key ctrl+c"), ("hit alt f4", "key alt+f4"), ("press f5", "key f5"), ("press down arrow", "key down"),
     ] { assert control.mind.by_name(say, s) == does }
     assert control.mind.on_screen("click on the search bar", s) == control.mind.on_screen("click the search box", s)
-    for hard in ["click the first video", "click cats", "click share", "open pistons", "play some music for me", "select the second one", "what is on the screen", "press on", "click"] { assert control.mind.by_name(hard, s) == "think" }
+    assert control.mind.by_name("click the first video", s) == "click “How Pistons Work 11 minutes”"
+    for hard in ["click cats", "click share", "open pistons", "play some music for me", "select the second one", "what is on the screen", "press on", "click"] { assert control.mind.by_name(hard, s) == "think" }
     for (say, does) in [("Copy that.", "key ctrl+c"), ("undo", "key ctrl+z"), ("save the file please", "key ctrl+s"), ("احفظ", "key ctrl+s")] { assert control.mind.at_once(say) == does }
 }
 
@@ -276,6 +277,19 @@ test "an English name on the screen is found when it's said in Arabic" {
     let s = control.mind.sight("Video\t0\t0\nVideo\nbutton\tSubscribe\t\t\nbutton\tShare\t\t\nbutton\tDownload\t\t\nlink\tSettings\t\t\nbutton\tLike\t\t\nbutton\tLike\t\t")
     for (text, n) in [("دوس على سبسكرايب", 1i32), ("دوس على زرار شير", 2i32), ("اضغط على داونلود", 3i32), ("اضغط سيتنجز", 4i32)] { assert (if control.mind.on_screen(text, s) is .Some(t) { "$text: ${t.steps[0u64]}" } else { "$text: nothing" }) == "$text: ${control.mind.Step.Press { n }}" }
     for text in ["دوس على لايك", "دوس على الصورة", "دوس على الاشتراك", "دوس على اول واحد"] { assert control.mind.on_screen(text, s) is .None }
+}
+
+const VIDEOS: str = "red pandas - YouTube\nred pandas - YouTube\nlink\tHome\t\t\nlink\tRed Pandas Playing in the Snow 4 minutes, 12 seconds\t\t\nlink\tRed Pandas Playing in the Snow 4 minutes, 12 seconds\t\t\nlink\tGo to channel Smithsonian Zoo\t\t\nbutton\tAction menu\t\t\nlink\tRed Panda Facts for Kids 7 minutes, 3 seconds\t\t\nbutton\tAction menu\t\t\nlink\tWhy They Are Disappearing 1 hour, 2 minutes\t\t\nbutton\tAction menu\t\t"
+
+test "a video is picked by its place in the list" {
+    let s = control.mind.sight(control.mind.VIDEOS)
+    for (say, name) in [("play the second video", "Red Panda Facts for Kids 7 minutes, 3 seconds"), ("open the first one", "Red Pandas Playing in the Snow 4 minutes, 12 seconds"), ("click on the third", "Why They Are Disappearing 1 hour, 2 minutes"), ("play the last video", "Why They Are Disappearing 1 hour, 2 minutes"), ("شغل الفيديو التاني", "Red Panda Facts for Kids 7 minutes, 3 seconds"), ("افتح التالت", "Why They Are Disappearing 1 hour, 2 minutes")] {
+        assert control.mind.by_name(say, s) == "click “$name”"
+    }
+    for hard in ["play the fourth video", "play the second video and mute it", "play the second song by sara", "open the first and the last"] { assert control.mind.by_name(hard, s) == "think" }
+    // A playlist has no running time, and then nobody can be sure which one they count as the second.
+    let mixed = control.mind.sight(control.mind.VIDEOS.replace("link\tRed Panda Facts for Kids 7 minutes, 3 seconds\t\t\n", "link\tMix - Red Pandas\t\t\n"))
+    assert control.mind.by_name("play the first video", mixed).contains("Snow") && control.mind.by_name("play the second video", mixed) == "think"
 }
 
 fn text_of(all: str) -> str { if control.mind.tail(all) is .Some(end) { end.text } else { "(none)" } }

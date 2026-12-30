@@ -119,6 +119,49 @@ test "what was written while the person still spoke is done once they are done" 
     assert s.does() == "Press 3 Mute"
 }
 
+test "what is needed next is looked for the moment it appears, and calmly when there are two of it" {
+    let s = control.state.waiting("put on the first song", control.state.PLAYER)
+    s.think(control.state.says("goal \"Play it\"\nclick \"Play\" 2\nthen click \"First song\"\ndone"))
+    assert s.does() == "Press 2 Play"
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    // It wasn't there before, so once it is the screen is the next one.
+    assert s.does() == "Look 1 First song"
+    s.finish(.Done)
+    s.see("Results - Player\nResults\tPlayer\nbutton\tFirst song\t\t\nbutton\tFirst song\t\t")
+    assert s.ask_mind is .None
+    assert s.does() == "Look 1"
+    s.finish(.Done)
+    s.see(control.state.RESULTS)
+    assert s.does() == "Press 2 First song"
+}
+
+test "what was there before says nothing about the next screen" {
+    let s = control.state.waiting("start over and mute it", control.state.PLAYER)
+    s.think(control.state.says("goal \"Mute\"\nclick \"Play\" 2\nthen click \"Mute\"\ndone"))
+    assert s.does() == "Press 2 Play"
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    assert s.does() == "Look 1 Mutethere"
+}
+
+const KEYPAD: str = "Calculator\nCalculator\nbutton\tZero\t\t\nbutton\tOne\t\t\nbutton\tTwo\t\t\nbutton\tThree\t\t\nbutton\tFour\t\t\nbutton\tFive\t\t\nbutton\tSix\t\t\nbutton\tSeven\t\t\nbutton\tEight\t\t\nbutton\tNine\t\t\nbutton\tMultiply by\t\t\nbutton\tEquals\t\t"
+
+test "the buttons of a keypad follow each other at once, when the first left it as it was" {
+    let s = control.state.waiting("seven times eight", control.state.CHAT)
+    s.think(control.state.says("goal \"Seven times eight\"\nopen \"Calculator\"\nthen click \"7\"\nthen click \"Multiply\"\nthen click \"8\"\nthen click \"Equals\"\ndone"))
+    let did: Vec<str> = []
+    for _ in 0u64..20u64 {
+        if !s.busy() { break }
+        let what = s.does()
+        if what == "nothing" { continue }
+        did.push(what.split(" ")[0u64].clone())
+        s.finish(.Done)
+        if what.starts_with("Look") { s.see(control.state.KEYPAD) }
+    }
+    assert std.text.join(did, " ") == "App Look Press Look Press Press Press" && s.note() == "Done"
+}
+
 test "an answer shows while it's written, and what stands before it is done meanwhile" {
     let s = control.state.waiting("how do I mute this", control.state.PLAYER)
     let said = "goal \"Show how to mute\"\nshow \"Mute\" 3 \"Press this\"\nanswer\nPress Mu"
