@@ -261,3 +261,22 @@ test "a question is never answered with a press" {
     for ask in ["How do I empty the basket?", "what's in the menu", "Show me how to check out", "tell me where the menu is", "ازاي افضي السلة"] { assert control.mind.is_question(ask) }
     for ask in ["open the basket", "Could you empty it?", "show me the memes, will you?", "whatever is new, open it", "island pictures", "افتح السلة"] { assert !control.mind.is_question(ask) }
 }
+
+const NOTE: str = "*Untitled - Notepad\nNotepad\nbutton\tClose tab\t\t\nedit\tText Editor\tShopping: milk, eggs\tcursor here\nbutton\tSettings\t\t\nselected\tShopping: milk, eggs"
+
+test "what was selected is written over at once, although the answer isn't complete yet" {
+    let s = control.state.with_chatgpt(true)
+    s.ask("begin a new shopping note")
+    assert s.looks(control.state.NOTE)
+    s.quick_said(control.state.sure("open \"Notepad\"", -0.05))
+    assert s.does().starts_with("App")
+    s.finish(.Done)
+    assert s.does() == "Look 1"
+    s.finish(.Done)
+    s.see(control.state.NOTE)
+    s.think_start("goal \"Write a shopping list\"\nopen \"Notepad\"\nthen fill \"Text Editor\" \"Shopping: tea\"\n")
+    assert s.does() == "Type 0 Shopping: tea"
+    s.think(control.state.says("goal \"Write a shopping list\"\nopen \"Notepad\"\nthen fill \"Text Editor\" \"Shopping: tea\"\ndone"))
+    s.finish(.Done)
+    assert s.does() == "nothing" && !s.busy() && s.note() == "Done"
+}

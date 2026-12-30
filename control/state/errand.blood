@@ -611,7 +611,7 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
                 if control.mind.wants_advice(e.words) { e.at = e.at - 1u64; e.steps[e.at] = .Answer { text }; s.errand = .Some(move e); return s.errand_next() }
                 s.answer(e.words, text, .Typing)
                 // Without an app that knows the person's box it goes where the cursor is, as any other words.
-                if !s.can_put { e.steps = [.Write { text }, .Done]; e.at = 0u64; s.errand = .Some(move e); return s.errand_next() }
+                if !s.can_put { e.steps = [.Write { text }, .Done]; e.at = 0u64; e.streams = false; s.errand = .Some(move e); return s.errand_next() }
                 // What was opened or clicked for this is where it belongs. Otherwise that is where they began to talk.
                 let knows = s.aimed
                 if !e.done.is_empty() { s.aims = .Some(true); knows = true }
