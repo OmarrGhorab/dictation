@@ -57,8 +57,7 @@ pub struct Errand {
     resumes: bool = false
     /// What it hopes for isn't clear yet, so it waits until the screen stands still.
     calmly: bool = false
-    /// What could be pressed when the last step was done, whether that was a press, and whether the one before left all of it there.
-    left: str = ""
+    /// The last step was a press of a button.
     pressed: bool = false
     /// How to look at what the last step did (`control.mind.look_after`).
     look: i32 = 1i32
@@ -685,7 +684,6 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
             if answer == .Done {
                 let step = e.steps[e.at - 1u64].clone()
                 e.pressed = if step is .Press { n } { if s.sight.thing(n) is .Some(t) { t.kind == "button" } else { false } } else { false }
-                e.left = if e.pressed { s.sight.shape() } else { "" }
                 e.keep(step, s.sight)
             }
         }
