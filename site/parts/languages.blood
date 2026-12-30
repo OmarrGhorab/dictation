@@ -1,0 +1,127 @@
+/// The languages the app can write, and how the first ten say hello.
+/// `languages_tests.blood` keeps this list the same as the app's.
+namespace parts
+
+pub struct Language {
+    pub name: str
+    pub flag: str
+    pub code: str
+    /// Size of its download.
+    pub mb: u64
+}
+
+/// A language shown around the character, with something to say.
+pub struct Greeting {
+    pub name: str
+    pub hello: str
+    pub phrase: str
+    pub rtl: bool = false
+}
+
+pub const GREETINGS: [parts.Greeting; 10] = [
+    Greeting { name: "English", hello: "Hello", phrase: "See you on Thursday." }
+    Greeting { name: "Arabic", hello: "مرحبا", phrase: "أراك يوم الخميس.", rtl: true }
+    Greeting { name: "French", hello: "Bonjour", phrase: "On se voit jeudi." }
+    Greeting { name: "German", hello: "Hallo", phrase: "Wir sehen uns am Donnerstag." }
+    Greeting { name: "Spanish", hello: "Hola", phrase: "Nos vemos el jueves." }
+    Greeting { name: "Hindi", hello: "नमस्ते", phrase: "गुरुवार को मिलते हैं।" }
+    Greeting { name: "Japanese", hello: "こんにちは", phrase: "木曜日に会いましょう。" }
+    Greeting { name: "Turkish", hello: "Merhaba", phrase: "Perşembe günü görüşürüz." }
+    Greeting { name: "Korean", hello: "안녕하세요", phrase: "목요일에 만나요." }
+    Greeting { name: "Italian", hello: "Ciao", phrase: "Ci vediamo giovedì." }
+]
+
+/// In alphabetical order.
+pub const LANGUAGES: [parts.Language; 81] = [
+    Language { name: "Afrikaans", flag: "za", code: "af", mb: 37u64 }
+    Language { name: "Albanian", flag: "al", code: "sq", mb: 35u64 }
+    Language { name: "Amharic", flag: "et", code: "am", mb: 35u64 }
+    Language { name: "Arabic", flag: "eg", code: "ar", mb: 30u64 }
+    Language { name: "Armenian", flag: "am", code: "hy", mb: 35u64 }
+    Language { name: "Assamese", flag: "in", code: "as", mb: 37u64 }
+    Language { name: "Azerbaijani", flag: "az", code: "az", mb: 30u64 }
+    Language { name: "Bashkir", flag: "ru-ba", code: "ba", mb: 36u64 }
+    Language { name: "Belarusian", flag: "by", code: "be", mb: 35u64 }
+    Language { name: "Bengali", flag: "bd", code: "bn", mb: 34u64 }
+    Language { name: "Bosnian", flag: "ba", code: "bs", mb: 35u64 }
+    Language { name: "Bulgarian", flag: "bg", code: "bg", mb: 35u64 }
+    Language { name: "Burmese", flag: "mm", code: "my", mb: 34u64 }
+    Language { name: "Cantonese", flag: "hk", code: "yue", mb: 38u64 }
+    Language { name: "Chinese, Simplified", flag: "cn", code: "zh-Hans", mb: 36u64 }
+    Language { name: "Chinese, Traditional", flag: "tw", code: "zh-Hant", mb: 36u64 }
+    Language { name: "Croatian", flag: "hr", code: "hr", mb: 35u64 }
+    Language { name: "Czech", flag: "cz", code: "cs", mb: 30u64 }
+    Language { name: "Danish", flag: "dk", code: "da", mb: 37u64 }
+    Language { name: "Dutch", flag: "nl", code: "nl", mb: 37u64 }
+    Language { name: "English", flag: "gb", code: "en", mb: 32u64 }
+    Language { name: "Estonian", flag: "ee", code: "et", mb: 36u64 }
+    Language { name: "Finnish", flag: "fi", code: "fi", mb: 36u64 }
+    Language { name: "French", flag: "fr", code: "fr", mb: 31u64 }
+    Language { name: "Georgian", flag: "ge", code: "ka", mb: 35u64 }
+    Language { name: "German", flag: "de", code: "de", mb: 31u64 }
+    Language { name: "Greek", flag: "gr", code: "el", mb: 34u64 }
+    Language { name: "Gujarati", flag: "in", code: "gu", mb: 37u64 }
+    Language { name: "Hebrew", flag: "il", code: "he", mb: 36u64 }
+    Language { name: "Hindi", flag: "in", code: "hi", mb: 30u64 }
+    Language { name: "Hungarian", flag: "hu", code: "hu", mb: 36u64 }
+    Language { name: "Icelandic", flag: "is", code: "is", mb: 37u64 }
+    Language { name: "Indonesian", flag: "id", code: "id", mb: 30u64 }
+    Language { name: "Italian", flag: "it", code: "it", mb: 31u64 }
+    Language { name: "Japanese", flag: "jp", code: "ja", mb: 37u64 }
+    Language { name: "Japanese, Hiragana", flag: "jp", code: "ja-Hira", mb: 37u64 }
+    Language { name: "Japanese, Katakana", flag: "jp", code: "ja-Kana", mb: 37u64 }
+    Language { name: "Kannada", flag: "in", code: "kn", mb: 37u64 }
+    Language { name: "Kazakh", flag: "kz", code: "kk", mb: 36u64 }
+    Language { name: "Khmer", flag: "kh", code: "km", mb: 29u64 }
+    Language { name: "Korean", flag: "kr", code: "ko", mb: 36u64 }
+    Language { name: "Kurdish, Kurmanji", flag: "ku", code: "ku-Kurmanji", mb: 35u64 }
+    Language { name: "Kurdish, Sorani", flag: "ku", code: "ku-Sorani", mb: 35u64 }
+    Language { name: "Kyrgyz", flag: "kg", code: "ky", mb: 36u64 }
+    Language { name: "Lao", flag: "la", code: "lo", mb: 35u64 }
+    Language { name: "Latvian", flag: "lv", code: "lv", mb: 35u64 }
+    Language { name: "Lithuanian", flag: "lt", code: "lt", mb: 35u64 }
+    Language { name: "Macedonian", flag: "mk", code: "mk", mb: 35u64 }
+    Language { name: "Malay", flag: "my", code: "ms", mb: 30u64 }
+    Language { name: "Malayalam", flag: "in", code: "ml", mb: 37u64 }
+    Language { name: "Marathi", flag: "in", code: "mr", mb: 30u64 }
+    Language { name: "Mongolian", flag: "mn", code: "mn", mb: 35u64 }
+    Language { name: "Norwegian Bokmål", flag: "no", code: "no-Bokmål", mb: 37u64 }
+    Language { name: "Norwegian Nynorsk", flag: "no", code: "no-Nynorsk", mb: 37u64 }
+    Language { name: "Odia", flag: "in", code: "or", mb: 37u64 }
+    Language { name: "Persian", flag: "ir", code: "fa", mb: 34u64 }
+    Language { name: "Polish", flag: "pl", code: "pl", mb: 30u64 }
+    Language { name: "Portuguese", flag: "pt", code: "pt", mb: 31u64 }
+    Language { name: "Punjabi", flag: "in", code: "pa", mb: 37u64 }
+    Language { name: "Romanian", flag: "ro", code: "ro", mb: 35u64 }
+    Language { name: "Russian", flag: "ru", code: "ru", mb: 32u64 }
+    Language { name: "Serbian, Cyrillic", flag: "rs", code: "sr", mb: 35u64 }
+    Language { name: "Serbian, Latin", flag: "rs", code: "sr_latn", mb: 35u64 }
+    Language { name: "Sinhala", flag: "lk", code: "si", mb: 37u64 }
+    Language { name: "Slovak", flag: "sk", code: "sk", mb: 30u64 }
+    Language { name: "Slovenian", flag: "si", code: "sl", mb: 35u64 }
+    Language { name: "Spanish", flag: "es", code: "es", mb: 31u64 }
+    Language { name: "Swedish", flag: "se", code: "sv", mb: 37u64 }
+    Language { name: "Tajik", flag: "tj", code: "tg", mb: 35u64 }
+    Language { name: "Tamil", flag: "in", code: "ta", mb: 37u64 }
+    Language { name: "Tatar", flag: "ru-ta", code: "tt", mb: 36u64 }
+    Language { name: "Telugu", flag: "in", code: "te", mb: 37u64 }
+    Language { name: "Thai", flag: "th", code: "th", mb: 35u64 }
+    Language { name: "Turkish", flag: "tr", code: "tr", mb: 30u64 }
+    Language { name: "Turkmen", flag: "tm", code: "tk", mb: 35u64 }
+    Language { name: "Ukrainian", flag: "ua", code: "uk", mb: 32u64 }
+    Language { name: "Urdu", flag: "pk", code: "ur", mb: 30u64 }
+    Language { name: "Uzbek, Cyrillic", flag: "uz", code: "uz-Cyrl", mb: 33u64 }
+    Language { name: "Uzbek, Latin", flag: "uz", code: "uz-Latn", mb: 33u64 }
+    Language { name: "Uzbek, mixed", flag: "uz", code: "uz-Latin-Russian", mb: 33u64 }
+    Language { name: "Vietnamese", flag: "vn", code: "vi", mb: 35u64 }
+]
+
+/// Its place in `LANGUAGES`.
+pub fn language_named(name: str) -> Option<u64> {
+    for i in 0..parts.LANGUAGES.len() {
+        if parts.LANGUAGES[i].name == name { return .Some(i) }
+    }
+    .None
+}
+
+pub fn flag_url(flag: str) -> str { parts.asset("/flags/${flag}.svg") }

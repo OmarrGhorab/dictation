@@ -1,0 +1,69 @@
+/// The searchable list of every language, inside the dialog.
+namespace parts
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct LanguageList {
+    pub search: str = ""
+}
+
+@derive(Eq, Show)
+pub enum LanguageListMsg {
+    Search(str)
+}
+
+pub fn language_list() -> web.App<LanguageList, LanguageListMsg> {
+    web.App.new("languages", draw_language_list, on_language_list)
+}
+
+priv fn on_language_list(mut s: LanguageList, move msg: LanguageListMsg, mut _c: web.Cmds<LanguageListMsg>) {
+    match move msg {
+        .Search(text) => s.search = move text,
+    }
+}
+
+priv fn draw_language_list(s: LanguageList, mut v: web.View<LanguageListMsg>) {
+    v.header { v =>
+        v.el("h4") { v => v.text("All languages") }
+        v.field("q", "Search languages", s.search, placeholder: "Search", autocomplete: "off") { move text => .Search(move text) }
+        v.el("button", class: "btn dark") { v =>
+            v.attr("type", "button")
+            v.attr("commandfor", "dlg")
+            v.attr("command", "close")
+            v.text("Close")
+        }
+    }
+    let found = languages_like(s.search)
+    v.ul(class: "flags", id: "flags") { v =>
+        for i in found {
+            let l = parts.LANGUAGES[i]
+            v.li(key: l.code) { v =>
+                flag(l.flag, mut v)
+                v.text(l.name)
+                v.el("small") { v => v.text("${l.mb} MB") }
+            }
+        }
+    }
+    v.p(class: "none", role: "status") { v =>
+        if found.is_empty() { v.text("I don’t speak that one yet.") }
+    }
+}
+
+/// Places in `LANGUAGES` whose name contains `search`, ignoring capitals and spaces around it.
+pub fn languages_like(search: str) -> Vec<u64> {
+    let want = std.text.ascii_lower_str(search.trim())
+    let found: Vec<u64> = []
+    for i in 0..parts.LANGUAGES.len() {
+        if std.text.ascii_lower_str(parts.LANGUAGES[i].name).contains(want) { found.push(i) }
+    }
+    found
+}
+
+pub fn flag<M: std.Storable>(name: str, mut v: web.View<M>) {
+    v.el("img") { v =>
+        v.attr("src", flag_url(name))
+        v.attr("alt", "")
+        v.attr("width", "32")
+        v.attr("height", "32")
+        v.attr("loading", "lazy")
+    }
+}

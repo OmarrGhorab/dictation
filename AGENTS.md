@@ -22,6 +22,10 @@ Read [docs/ui-rules.md](docs/ui-rules.md) before you touch anything people see. 
 - Every component comes from the design file. Never invent one, and never use a stock or system control.
 - Don't weaken `tools/uilint` or add names to `design/components.txt` to make a check pass.
 
+## Website
+
+The website is in `site/`, a Blood workspace of its own with its own checks: see [site/README.md](site/README.md). The rules for the app's interface don't apply there.
+
 ## Other rules
 
 - System calls go in `app/platform/`.

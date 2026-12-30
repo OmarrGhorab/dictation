@@ -31,6 +31,7 @@ blood run dictation.main
 | `app/platform/` | The microphone, keys, typing and tray icon of each system, in C behind one interface |
 | `app/speech/`, `app/clips/` | Languages, and the character's moving scenes |
 | `app/main.blood` | The windows and the loop |
+| `site/` | The website, in its own workspace. See [site/README.md](site/README.md) |
 | `tools/assets/` | Makes the fonts, icons and scenes in `app/assets/` from the design |
 
 On Ubuntu 24.04, `scripts/setup-linux.sh` installs the libraries. Then set `BLOOD_CC=clang-19`.
