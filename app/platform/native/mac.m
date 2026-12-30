@@ -117,6 +117,7 @@ uint32_t dict_trusted(void) { return AXIsProcessTrusted(); }
 
 bool sys_start(void) {
     if (!unix_start()) return false;
+    [NSApplication sharedApplication]; // the menu bar needs this, and the app's window doesn't exist yet
     g_tray = [DictTray new];
     g_item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     // The mark as a template picture, so the menu bar colors it: three bars of sound and a caret.
