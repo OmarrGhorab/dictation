@@ -2,6 +2,7 @@
 import ctypes, gzip, json, os, pathlib, subprocess, sys, tempfile, time, urllib.request, wave, array
 from ctypes import wintypes as w
 app, out = os.path.abspath(sys.argv[1]), pathlib.Path(sys.argv[2]); out.mkdir(exist_ok=True)
+sys.stdout.reconfigure(encoding='utf-8')
 here = pathlib.Path(__file__).resolve().parent
 SAY = [(9, 'Open Notepad.'), (7, 'Start a shopping note.'), (10, 'Show numbers.'), (7, 'Hide numbers.'), (6, 'Explain why the sky is blue.'), (13, 'Throw the old list away.'), (9, 'Yes.'), (8, 'Where is the file menu?'), (12, 'Press the purple elephant.'), (12, 'Play this game for me.')]
 ssml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US">' + ''.join(f'<break time="{n}s"/>{t}' for n, t in SAY) + '<break time="14s"/></speak>'
