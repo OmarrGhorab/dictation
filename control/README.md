@@ -27,6 +27,7 @@ Before anything is sent, bought or deleted, it asks, and waits for a yes. That i
 | Looks only when something changed | A look or a picture that would show the same as the last one is skipped. |
 | Plain things need no model | A shortcut ("copy that"), a key ("press enter") or a name that stands on the screen once ("click subscribe") is done at once (`mind/direct.blood`). |
 | Doesn't wait for what never stands still | A clock or a video that plays changes again and again, and is left out when it waits for the window to be ready. |
+| Waits for a page only when one may come | After a click or Enter in a browser, until the title or what can be pressed is another. After typing, scrolling, or in other programs it goes on at once. |
 | Reads words in games and drawings | Windows' own text reader, when a window says little about itself. |
 
 ## With a ChatGPT account
