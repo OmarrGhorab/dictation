@@ -656,6 +656,7 @@ void dict_pointer(int32_t *x, int32_t *y) {
     to_points(p, x, y);
 }
 
+void dict_points(int32_t *x, int32_t *y) { to_points((POINT){ *x, *y }, x, y); }
 int32_t dict_origin(int32_t y, int32_t h) { (void)h; return y; }
 
 uint32_t dict_pressed(void) { return down(VK_LBUTTON) || down(VK_RBUTTON); }

@@ -70,6 +70,48 @@ pub struct State {
     pub trail: Vec<str> = []
     /// The person began to speak, so a look at the screen will be needed soon.
     pub peek: bool = false
+    /// The last request was typed into the program's own window. That window comes back for the next one.
+    pub typed: bool = false
+    /// What the computer was handed last, in a few words, and where it does it. The place is news until somebody takes it.
+    label: str = ""
+    pub touch: Option<control.state.Touch> = .None
+}
+
+/// Where voice control does something, for its pointer.
+@derive(Eq, Show)
+pub struct Touch {
+    /// On the screen, in pixels.
+    pub x: i32
+    pub y: i32
+    pub hand: control.platform.Hand
+    pub words: str
+}
+
+/// The keys as they are written on a keyboard: "Ctrl + T".
+fn on_keyboard(keys: str) -> str {
+    let names: Vec<str> = []
+    for key in keys.split("+") { let k = key.trim(); if !k.is_empty() { names.push("${k[0u64..1u64].upper()}${k[1u64..k.len()]}") } }
+    std.text.join(names, " + ")
+}
+
+/// What a task does, in the few words that fit beside the pointer. Empty for what has no place on the screen.
+fn label(t: control.state.Task) -> str {
+    match t.job {
+        .Press | .Fill | .Type => t.a.trim().clone()
+        .Scroll => match t.n { -1i32 => "Scrolling up", 1i32 => "Scrolling down", -2i32 => "To the top", _ => "To the bottom" }
+        .Keys => control.state.on_keyboard(t.a)
+        .Back => "Going back", .Forward => "Going forward", .Refresh => "Refreshing"
+        .NextTab => "Next tab", .PreviousTab => "Previous tab", .NewTab => "New tab", .CloseTab => "Closing the tab"
+        .FullScreen => if t.n == 1i32 { "Full screen" } else { "Leaving full screen" }
+        _ => ""
+    }
+}
+
+/// Remembers what the computer is handed now, and says whether the program's own window has to come back after it. What was
+/// asked for by voice, or was to be opened, stays in front.
+pub fn State.hand(mut s: control.state.State, t: control.state.Task) -> bool {
+    s.label = control.state.label(t)
+    s.typed && s.errand is .None && t.job != .App && t.job != .Page && t.job != .Replace
 }
 
 fn State.entry(s: control.state.State, number: u32) -> Option<u64> {
@@ -86,6 +128,7 @@ fn State.add(mut s: control.state.State, move goal: control.words.Goal, stage: c
 
 /// Takes in everything one sentence asked for.
 pub fn State.ask(mut s: control.state.State, text: str) {
+    s.typed = true
     if s.answered(text) { return }
     let read = s.book.read(text, true)
     if s.mind == .Ready && !read.sure(text) { s.wish(text, []); return }
@@ -103,6 +146,7 @@ fn State.answered(mut s: control.state.State, text: str) -> bool {
 /// Somebody begins to speak to it.
 pub fn State.talk(mut s: control.state.State) {
     s.talking = true
+    s.typed = false
     s.early = []
     s.peek = true
 }
@@ -344,6 +388,7 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
         .Mind { ready } => { s.mind = if ready { .Ready } else { .Missing }; if !ready { if s.errand is .Some(e) { s.end(e.number, false, "The language model stopped") } } }
         .Thought { .. } => {}
         .Got { how } => s.got = .Some(how)
+        .Spot { x, y, hand } => s.touch = .Some(control.state.Touch { x, y, hand, words: s.label.clone() })
     }
 }
 

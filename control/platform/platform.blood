@@ -25,6 +25,9 @@ pub extern service Computer {
 @repr(u32)
 pub enum Job { None, App, Page, Replace, Scroll, Back, Forward, Refresh, NextTab, PreviousTab, NewTab, CloseTab, FullScreen, Media, Sound, Type, Look, Press, Fill, Keys }
 
+/// Added to a job's number: afterwards this program's own window is in front again, when it was before.
+pub const COME_BACK: u32 = 256u32
+
 pub fn Job.number(j: control.platform.Job) -> u32 {
     match j {
         .None => 0u32, .App => 1u32, .Page => 2u32, .Replace => 3u32, .Scroll => 4u32, .Back => 5u32, .Forward => 6u32, .Refresh => 7u32, .NextTab => 8u32
@@ -54,7 +57,13 @@ pub enum Event {
     Thought { there: bool }
     /// Fetching it is over or almost over.
     Got { how: control.platform.Got }
+    /// Something is about to be done at this place on the screen, in pixels.
+    Spot { x: i32, y: i32, hand: control.platform.Hand }
 }
+
+/// What is about to be done at a spot, numbered as in `control.h`: a press, writing, or something for the whole window.
+@derive(Copy, Eq, Show)
+pub enum Hand { Press, Write, Window }
 
 /// How fetching the language model goes, numbered as in `control.h`.
 @derive(Copy, Eq, Show)
@@ -84,6 +93,7 @@ pub fn next_event() -> Option<control.platform.Event> needs { control.platform.C
         2u32 => .Some(.Apps)
         3u32 => .Some(match a { 1i32 => .Mind { ready: true }, 2i32 => .Thought { there: true }, 3i32 => .Thought { there: false }, _ => .Mind { ready: false } })
         4u32 => .Some(.Got { how: match a { 1i32 => .All, 2i32 => .Checking, _ => .Failed } })
+        5u32 => .Some(.Spot { x: a, y: b, hand: match c { 0i32 => .Press, 1i32 => .Write, _ => .Window } })
         _ => .None
     }
 }

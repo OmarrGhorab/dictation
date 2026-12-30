@@ -462,6 +462,7 @@ void dict_screen(int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
     *h = (int32_t)found.size.height;
 }
 
+void dict_points(int32_t *x, int32_t *y) { (void)x, (void)y; } // they are the same here
 int32_t dict_origin(int32_t y, int32_t h) { return (int32_t)main_tall() - y - h; }
 
 void dict_pointer(int32_t *x, int32_t *y) {

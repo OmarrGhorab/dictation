@@ -50,7 +50,7 @@ void ctl_wake_nothing(void) {}
 
 enum { OURS = 0x44494354 /* the same mark as the app's own keys, so that its shortcuts ignore these */, TEXT = 2048, EVENTS = 64, JOBS = 32 };
 
-typedef struct { uint32_t number, job; int32_t n; ULONGLONG asked; wchar_t a[TEXT], b[256]; } Job;
+typedef struct { uint32_t number, job; int32_t n; bool back; ULONGLONG asked; wchar_t a[TEXT], b[256]; } Job;
 typedef struct { uint32_t kind; int32_t a, b, c; char text[256]; } Event;
 typedef struct { wchar_t name[128], id[320], target[MAX_PATH]; } App;
 
@@ -350,6 +350,20 @@ static uint32_t press_named(const wchar_t *keys) {
     return n && desk_press(vk, n) ? CTL_OK : CTL_FAILED;
 }
 
+// A place in the window that no other one covers, as near to its middle as there is. When all of it is covered, the middle.
+static POINT open_spot(HWND w) {
+    static const int STEPS[] = { 0, -1, 1, -2, 2, -3, 3 };
+    enum { N = sizeof STEPS / sizeof *STEPS };
+    RECT r = { 0 };
+    GetWindowRect(w, &r);
+    LONG x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2, along = (r.right - r.left) / 8, down = (r.bottom - r.top) / 8;
+    for (int i = 0; i < N * N; i++) {
+        POINT at = { x + STEPS[i % N] * along, y + STEPS[i / N] * down };
+        if (GetAncestor(WindowFromPoint(at), GA_ROOT) == w) return at;
+    }
+    return (POINT){ x, y };
+}
+
 // Turns the wheel over a window. The pointer stays where it is: when it's somewhere else, the window gets the message itself.
 static bool turn_wheel(HWND w, int notches) {
     int delta = notches * WHEEL_DELTA;
@@ -359,9 +373,7 @@ static bool turn_wheel(HWND w, int notches) {
         INPUT in = { .type = INPUT_MOUSE, .mi = { .mouseData = (DWORD)delta, .dwFlags = MOUSEEVENTF_WHEEL, .dwExtraInfo = OURS } };
         return SendInput(1, &in, sizeof in) == 1;
     }
-    RECT r;
-    GetWindowRect(w, &r);
-    POINT middle = { (r.left + r.right) / 2, (r.top + r.bottom) / 2 };
+    POINT middle = open_spot(w); // browsers pass a wheel on to whatever covers the place it's for
     HWND to = w;
     for (;;) {
         POINT at = middle;
@@ -706,6 +718,15 @@ bool desk_hands_off(void) { return hands_off(); }
 bool desk_write(const wchar_t *text) { return write_text(text); }
 bool desk_protected(HWND w) { return is_protected(w); }
 void desk_narrow(const wchar_t *s, char *out, int cap) { narrow(s, out, cap); }
+void desk_spot(int32_t x, int32_t y, int32_t how) { tell(CTL_EV_SPOT, x, y, how, NULL); }
+
+// The place of a job that is for the whole window: its middle, or where the keyboard writes.
+static void window_spot(HWND w, bool writes) {
+    POINT at;
+    if (writes && see_caret(&at)) { desk_spot(at.x, at.y, CTL_SPOT_WRITE); return; }
+    at = open_spot(w);
+    desk_spot(at.x, at.y, CTL_SPOT_WINDOW);
+}
 
 bool desk_press(const WORD *keys, UINT n) {
     INPUT in[8];
@@ -731,9 +752,11 @@ static uint32_t work_window(const Job *j, HWND w) {
     if (!w) return CTL_NO_WINDOW;
     if ((tabs && !has_tabs(w)) || (pages && !has_pages(w))) return CTL_NOT_THERE;
     if (is_protected(w)) return CTL_PROTECTED;
+    if (j->job == CTL_SCROLL) window_spot(w, false);
     if (j->job == CTL_SCROLL) return turn_wheel(w, j->n == 1 ? -6 : j->n == -1 ? 6 : j->n == 2 ? -240 : 240) ? CTL_OK : CTL_FAILED;
     if (j->job == CTL_FULL_SCREEN && fills_screen(w) == (j->n == 1)) return CTL_OK;
     if (!bring_front(w) || !hands_off()) return stopped() ? CTL_STOPPED : CTL_FAILED;
+    window_spot(w, j->job == CTL_TYPE);
     bool ok = false;
     switch (j->job) {
         case CTL_BACK: ok = press(VK_MENU, VK_LEFT, 0); break;
@@ -769,10 +792,10 @@ static void run(const Job *j) {
     }
     if (stopped()) answer = CTL_STOPPED;
     int32_t took = (int32_t)(GetTickCount64() - j->asked);
-    // Somebody who typed the command wants to type the next one.
+    // Somebody who typed the command wants to type the next one. After a spoken one, what was asked for stays in front.
     // Keys that a program hasn't read yet are lost when its window leaves the front, so it gets time to read them.
     HWND to = GetForegroundWindow();
-    if (from && ours(from) && to != from && j->job < CTL_LOOK) {
+    if (j->back && from && ours(from) && to != from && !IsIconic(from)) {
         DWORD_PTR got;
         rest(j->job == CTL_TYPE ? min(60 + 3 * (DWORD)wcslen(j->a), 1500) : 60);
         SendMessageTimeoutW(to, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 500, &got);
@@ -814,7 +837,7 @@ void ctl_do(uint32_t number, uint32_t job, int32_t n, const uint8_t *a, size_t a
     EnterCriticalSection(&g_lock);
     if (g_job_count < JOBS) {
         Job *j = &g_jobs[(g_job_first + g_job_count++) % JOBS];
-        *j = (Job){ .number = number, .job = job, .n = n, .asked = GetTickCount64() };
+        *j = (Job){ .number = number, .job = job & ~(uint32_t)CTL_COME_BACK, .n = n, .back = (job & CTL_COME_BACK) != 0, .asked = GetTickCount64() };
         wide(a, a_len, j->a, TEXT);
         wide(b, b_len, j->b, 256);
     }

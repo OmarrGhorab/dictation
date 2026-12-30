@@ -84,6 +84,7 @@ void dict_bar(int32_t x, int32_t y, int32_t w, int32_t h);
 // come back as the usable part of the screen nearest to it.
 void dict_screen(int32_t *x, int32_t *y, int32_t *w, int32_t *h);
 void dict_pointer(int32_t *x, int32_t *y);
+void dict_points(int32_t *x, int32_t *y); // turns a place in the screen's pixels into one in points
 int32_t dict_origin(int32_t y, int32_t h); // what Blood calls the place of a small window `h` tall whose upper edge is at y
 uint32_t dict_pressed(void); // a mouse button is down, in any app
 void dict_autostart(uint32_t on);

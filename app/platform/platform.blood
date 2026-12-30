@@ -36,6 +36,7 @@ pub extern service System {
     fn window(action: u32) = "dict_window"
     fn bar(x: i32, y: i32, w: i32, h: i32) = "dict_bar"
     fn screen(mut x: i32, mut y: i32, mut w: i32, mut h: i32) = "dict_screen"
+    fn points(mut x: i32, mut y: i32) = "dict_points"
     fn origin(y: i32, h: i32) -> i32 = "dict_origin"
     fn pointer(mut x: i32, mut y: i32) = "dict_pointer"
     fn pressed() -> u32 = "dict_pressed"

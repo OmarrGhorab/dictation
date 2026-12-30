@@ -219,3 +219,24 @@ test "the outcome is told once, when nothing is left to do" {
     s.finish(.NotFound)
     assert s.news() == .Some((false, "I can’t find Discord on this computer"))
 }
+
+test "the place where something is done is told with a few words about it" {
+    let s = control.state.fresh()
+    s.ask("scroll down")
+    let _ = s.hand(control.state.Task { number: 1u32, job: .Scroll, n: 1i32 })
+    s.hear(.Spot { x: 960i32, y: -20i32, hand: .Window })
+    assert s.touch.take() == .Some(control.state.Touch { x: 960i32, y: -20i32, hand: .Window, words: "Scrolling down" })
+    assert s.touch.is_none()
+    assert control.state.label(control.state.Task { number: 1u32, job: .Press, n: 3i32, a: "Add to basket" }) == "Add to basket"
+    assert control.state.label(control.state.Task { number: 1u32, job: .Keys, a: "ctrl+shift+t" }) == "Ctrl + Shift + T"
+    assert control.state.label(control.state.Task { number: 1u32, job: .Page, a: "https://example.com" }) == ""
+}
+
+test "the program's own window only comes back after something typed into it" {
+    let s = control.state.fresh()
+    s.ask("next tab")
+    assert s.hand(control.state.Task { number: 1u32, job: .NextTab })
+    assert !s.hand(control.state.Task { number: 1u32, job: .App, a: "Notepad" })
+    s.talk()
+    assert !s.hand(control.state.Task { number: 1u32, job: .NextTab })
+}

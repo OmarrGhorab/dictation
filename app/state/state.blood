@@ -263,6 +263,7 @@ pub struct State {
     /// Voice control: whether this system has it, what it was asked and what it does.
     pub controls: bool = false
     pub control: control.state.State = control.state.State {}
+    pub pointer: dictation.state.Pointer = dictation.state.Pointer {}
     /// The words being said are for voice control, and how long they have stood still.
     pub commanding: bool = false
     /// The key to cancel is taken from other apps now.

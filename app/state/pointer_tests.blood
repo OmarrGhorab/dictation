@@ -1,0 +1,49 @@
+namespace dictation.state
+
+const DESK: dictation.state.Area = dictation.state.Area { x: 0.0, y: 0.0, w: 1920.0, h: 1040.0 }
+
+test "the pointer comes from the bar, goes on from where it is, and leaves when nothing is left to do" {
+    let p = dictation.state.Pointer {}
+    assert !p.turn(true, 900u64)
+    p.go(400.0, 300.0, .Press, "Add to basket", DESK, 960.0, 1000.0, 1000u64)
+    assert p.at(1000u64) == (960.0, 1000.0)
+    assert p.shows(1000u64) == (.OnItsWay, 0.0)
+    assert p.at(2000u64) == (400.0, 300.0)
+    // Another place while it is on its way: it turns there and doesn't jump.
+    let half = p.at(1080u64)
+    p.go(1000.0, 500.0, .Write, "Milk", DESK, 0.0, 0.0, 1080u64)
+    assert p.at(1080u64) == half
+    assert p.turn(true, 5000u64)
+    assert p.there
+    assert p.turn(false, 5010u64)
+    assert p.there
+    assert p.turn(false, 5010u64 + STAYS_MS + 1u64)
+    assert !p.there
+}
+
+test "it never takes longer than a third of a second to get anywhere" {
+    let p = dictation.state.Pointer {}
+    p.go(1900.0, 1000.0, .Press, "", DESK, 0.0, 0.0, 1000u64)
+    assert p.at(1330u64) == (1900.0, 1000.0)
+}
+
+test "a press sends out one ring, and after a while it thinks" {
+    let p = dictation.state.Pointer {}
+    p.go(400.0, 300.0, .Press, "Mute", DESK, 400.0, 300.0, 1000u64)
+    let (state, beat) = p.shows(1210u64)
+    assert state == .Pressing && beat > 0.4 && beat < 0.6
+    assert p.shows(1500u64) == (.OnItsWay, 0.0)
+    let (later, _) = p.shows(2500u64)
+    assert later == .Thinking
+}
+
+test "the label stays on the screen" {
+    let p = dictation.state.Pointer {}
+    p.go(400.0, 300.0, .Press, "Close", DESK, 0.0, 0.0, 1000u64)
+    assert !p.left && !p.above
+    p.go(1890.0, 1030.0, .Press, "Close", DESK, 0.0, 0.0, 1000u64)
+    assert p.left && p.above
+    // On a second screen to the left, places are below zero.
+    p.go(-1500.0, 20.0, .Press, "Close", dictation.state.Area { x: -1920.0, y: 0.0, w: 1920.0, h: 1080.0 }, 0.0, 0.0, 1000u64)
+    assert !p.left && !p.above
+}

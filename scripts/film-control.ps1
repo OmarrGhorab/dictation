@@ -66,12 +66,14 @@ function Idle($seconds, $atMost) {
 
 # ---- Filming ----
 
-function Film($name) {
+# `rate`: pictures a second. A model that thinks on the processor needs most of it, so those films have fewer.
+function Film($name, $rate = 30) {
     $start = New-Object Diagnostics.ProcessStartInfo "ffmpeg"
-    $start.Arguments = "-y -loglevel warning -f gdigrab -framerate 30 -draw_mouse 1 -i desktop -c:v libx264 -preset ultrafast -crf 20 -pix_fmt yuv420p `"$Out\$name.mkv`""
+    $start.Arguments = "-y -loglevel warning -f gdigrab -framerate $rate -draw_mouse 1 -i desktop -c:v libx264 -preset ultrafast -crf 20 -pix_fmt yuv420p `"$Out\$name.mkv`""
     $start.RedirectStandardInput = $true
     $start.UseShellExecute = $false
     $script:camera = [Diagnostics.Process]::Start($start)
+    if ($rate -lt 30) { $script:camera.PriorityClass = 'BelowNormal' }
     Start-Sleep 3
     $flash = New-Object Windows.Forms.Form -Property @{ FormBorderStyle = "None"; BackColor = "Lime"; TopMost = $true; WindowState = "Maximized"; ShowInTaskbar = $false }
     $flash.Show()
@@ -135,7 +137,7 @@ Get-Process notepad, msedge, CalculatorApp, win32calc -ErrorAction SilentlyConti
 <style>button{font:20px Segoe UI;padding:8px 18px}</style><script>let k=0;function add(x){n.textContent=++k;what.textContent='In your basket: '+x}</script>
 '@ | Set-Content "$env:TEMP\shop.html" -Encoding utf8
 Start-Sleep 1
-Film "requests"
+Film "requests" 8
 Say "Open Notepad and write buy milk and eggs" 150
 Say "Show me what I downloaded" 150
 Say "I want to change my wallpaper" 150

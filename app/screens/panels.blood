@@ -1,4 +1,4 @@
-/// The app's two small windows: the dictation bar, and the menu of the tray icon.
+/// The app's small windows: the dictation bar, the menu of the tray icon, and voice control's pointer.
 namespace dictation.screens
 
 /// How large the bar's window is. The small bar is always in its middle, and there is room on every side for the largest
@@ -42,4 +42,12 @@ pub fn tray_menu(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, 
             dictation.kit.menu_item(mut v, t, "quit", "Quit Dictation", "", .Quit)
         }
     }
+}
+
+pub const POINTER_W: f32 = dictation.kit.POINTER_W
+pub const POINTER_H: f32 = dictation.kit.POINTER_H
+
+pub fn pointer_window(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
+    let (state, beat) = s.pointer.shows(s.ms)
+    dictation.kit.working_pointer(mut v, state, s.pointer.words, s.pointer.left, s.pointer.above, beat, s.pointer.there)
 }

@@ -370,11 +370,36 @@ static bool point_at(IUIAutomationElement *e) { // puts the keyboard there
     return there;
 }
 
+// Where it is now, which isn't where it was seen when the page has moved since.
+static RECT place_of(const Seen *s) {
+    RECT r = s->where, now;
+    if (SUCCEEDED(IUIAutomationElement_get_CurrentBoundingRectangle(s->at, &now)) && now.right > now.left) r = now;
+    return r;
+}
+
+// Where writing begins: at the left, in the middle of a field and at the top of a page.
+static POINT begin_of(RECT r) {
+    LONG tall = r.bottom - r.top;
+    return (POINT){ r.left + min(24, (r.right - r.left) / 2), tall > 120 ? r.top + 28 : r.top + tall / 2 };
+}
+
+bool see_caret(POINT *at) {
+    IUIAutomationElement *e = NULL;
+    RECT r = { 0 };
+    if (!ready() || FAILED(IUIAutomation2_GetFocusedElement(g_ui, &e)) || !e) return false;
+    bool ok = SUCCEEDED(IUIAutomationElement_get_CurrentBoundingRectangle(e, &r)) && r.right > r.left && r.bottom > r.top;
+    IUIAutomationElement_Release(e);
+    *at = begin_of(r);
+    return ok;
+}
+
 uint32_t see_press(int32_t n, const wchar_t *name) {
     Seen *s = still(n, name);
     if (!s) return CTL_GONE;
     if (desk_protected(g_seen_in)) return CTL_PROTECTED;
     if (GetAncestor(g_seen_in, GA_ROOT) != GetForegroundWindow() && !on_desktop(g_seen_in) && !desk_front(g_seen_in)) return CTL_FAILED;
+    RECT r = place_of(s);
+    desk_spot((r.left + r.right) / 2, (r.top + r.bottom) / 2, CTL_SPOT_PRESS);
     bool ok = false;
     switch (s->type) {
         case UIA_EditControlTypeId: case UIA_DocumentControlTypeId: ok = point_at(s->at) || click_at(s); break;
@@ -392,6 +417,8 @@ uint32_t see_fill(int32_t n, const wchar_t *text) {
     if (!s) return CTL_GONE;
     if (desk_protected(g_seen_in)) return CTL_PROTECTED;
     if (!desk_front(g_seen_in) || !desk_hands_off()) return CTL_FAILED;
+    POINT at = begin_of(place_of(s));
+    desk_spot(at.x, at.y, CTL_SPOT_WRITE);
     if (!point_at(s->at)) { // some fields only take the keyboard after a click
         if (!click_at(s) || !desk_rest(80)) return CTL_FAILED;
     }

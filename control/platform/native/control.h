@@ -21,6 +21,7 @@ enum {
     CTL_PRESS,       // n: a number from the last look, a: its name then
     CTL_FILL,        // n: a number from the last look, a: the text that replaces what is there
     CTL_KEYS,        // a: keys pressed together, such as "ctrl+shift+t"
+    CTL_COME_BACK = 256, // added to any of them: afterwards this program's own window is in front again, when it was before
 };
 
 // Answers.
@@ -44,11 +45,15 @@ enum {
     CTL_EV_APPS, // the list of installed programs is ready
     CTL_EV_MIND, // a: a CTL_MIND_... number
     CTL_EV_GOT,  // a: a CTL_GOT_... number
+    CTL_EV_SPOT, // a, b: the place on the screen, in pixels, where a job is about to do something, c: a CTL_SPOT_... number
 };
 
 // The language model: it can be asked, it can't (its files are missing, or it stopped), an answer stands in ctl_thought, or
 // there won't be one.
 enum { CTL_MIND_MISSING = 0, CTL_MIND_READY, CTL_MIND_THOUGHT, CTL_MIND_FAILED };
+
+// What is about to be done at a spot: a press, writing, or something for the whole window.
+enum { CTL_SPOT_PRESS = 0, CTL_SPOT_WRITE, CTL_SPOT_WINDOW };
 
 // Fetching the language model: it didn't work and can be tried again, everything is there, or it is all here and being checked.
 enum { CTL_GOT_FAILED = 0, CTL_GOT_ALL, CTL_GOT_CHECKING };

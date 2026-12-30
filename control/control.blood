@@ -35,7 +35,8 @@ pub fn turn(mut s: control.state.State) -> bool needs { control.platform.Compute
     if s.halt { s.halt = false; control.platform.Computer.halt() }
     if (s.busy() || s.peek) && s.now is .None {
         if s.next(control.platform.front()) is .Some(task) {
-            control.platform.Computer.work(task.number, task.job.number(), task.n, std.bytes.of_str(task.a), std.bytes.of_str(task.b))
+            let back = if s.hand(task) { control.platform.COME_BACK } else { 0u32 }
+            control.platform.Computer.work(task.number, task.job.number() + back, task.n, std.bytes.of_str(task.a), std.bytes.of_str(task.b))
             changed = true
         }
     }
