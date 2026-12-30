@@ -6,7 +6,7 @@ namespace control.state
 pub enum Phase { Looking, Showing, Thinking, Pointing, Acting, Asking }
 
 /// How often it may look again, and how many steps may go wrong, before it gives up.
-const LOOKS: u64 = 9u64
+const LOOKS: u64 = 30u64
 const SLIPS: u64 = 3u64
 /// How long a look stays good enough to start from. The person speaks meanwhile.
 const FRESH_MS: u64 = 12000u64
@@ -57,6 +57,10 @@ pub struct Errand {
     resumes: bool = false
     /// What it hopes for isn't clear yet, so it waits until the screen stands still.
     calmly: bool = false
+    /// What could be pressed when the last step was done, whether that was a press, and whether the one before left all of it there.
+    left: str = ""
+    pressed: bool = false
+    still: bool = false
     /// How to look at what the last step did (`control.mind.look_after`).
     look: i32 = 1i32
     /// Since when it waits for the model, how long it has waited so far, and how often.
@@ -301,6 +305,7 @@ fn Errand.come_true(mut e: control.state.Errand, s: control.mind.Sight) -> bool 
         e.steps = e.made_of(steps, s)
         e.at = 0u64
         e.phase = .Acting
+        e.still = e.pressed && s.shape() == e.left
         return true
     }
     false
@@ -484,12 +489,14 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
                     e.steps[e.at] = .Then { line: rest }
                     if e.looks > 0u64 { if e.come_true(s.sight) { s.errand = .Some(move e); return s.errand_next() } }
                 }
+                // A keypad stays as it is, whatever is pressed on it, so the next of its buttons can follow at once.
+                if e.still && e.pressed && line.starts_with("click") && s.sight.keypad() { if control.mind.came_true(line, s.sight) is .Some(_) { if e.come_true(s.sight) { s.errand = .Some(move e); return s.errand_next() } } }
                 e.hopes = true
                 e.phase = .Looking
                 .None
             }
             .Look => {
-                if e.looks >= control.state.LOOKS { s.errand = .Some(move e); s.end(number, false, "That takes more steps than I can do"); return .None }
+                if e.thoughts >= control.state.LOOKS { s.errand = .Some(move e); s.end(number, false, "That takes more steps than I can do"); return .None }
                 e.phase = .Looking
                 .None
             }
@@ -569,7 +576,12 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
             e.done.push(line)
             let words = control.state.in_words(e.steps[e.at - 1u64], s.sight)
             if !words.is_empty() { e.past.push(control.state.Bit { words, stand: if answer == .Done { .Done } else { .Failed } }) }
-            if answer == .Done { let step = e.steps[e.at - 1u64].clone(); e.keep(step, s.sight) }
+            if answer == .Done {
+                let step = e.steps[e.at - 1u64].clone()
+                e.pressed = if step is .Press { n } { if s.sight.thing(n) is .Some(t) { t.kind == "button" } else { false } } else { false }
+                e.left = if e.pressed { s.sight.shape() } else { "" }
+                e.keep(step, s.sight)
+            }
         }
         if answer != .Done {
             e.slips += 1u64

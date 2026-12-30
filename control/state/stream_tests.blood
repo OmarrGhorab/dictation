@@ -144,3 +144,20 @@ test "what was there before says nothing about the next screen" {
     assert s.does() == "nothing"
     assert s.does() == "Look 1 Mutethere"
 }
+
+const KEYPAD: str = "Calculator\nCalculator\nbutton\tZero\t\t\nbutton\tOne\t\t\nbutton\tTwo\t\t\nbutton\tThree\t\t\nbutton\tFour\t\t\nbutton\tFive\t\t\nbutton\tSix\t\t\nbutton\tSeven\t\t\nbutton\tEight\t\t\nbutton\tNine\t\t\nbutton\tMultiply by\t\t\nbutton\tEquals\t\t"
+
+test "the buttons of a keypad follow each other at once, when the first left it as it was" {
+    let s = control.state.waiting("seven times eight", control.state.CHAT)
+    s.think(control.state.says("goal \"Seven times eight\"\nopen \"Calculator\"\nthen click \"7\"\nthen click \"Multiply\"\nthen click \"8\"\nthen click \"Equals\"\ndone"))
+    let did: Vec<str> = []
+    for _ in 0u64..20u64 {
+        if !s.busy() { break }
+        let what = s.does()
+        if what == "nothing" { continue }
+        did.push(what.split(" ")[0u64].clone())
+        s.finish(.Done)
+        if what.starts_with("Look") { s.see(control.state.KEYPAD) }
+    }
+    assert std.text.join(did, " ") == "App Look Press Look Press Press Press" && s.note() == "Done"
+}
