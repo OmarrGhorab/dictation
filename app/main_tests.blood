@@ -1,6 +1,9 @@
 namespace dictation
 
-/// Lays a screen out without a window, and says how wide the piece at `path` came out.
+/// The app after its first frame, with everything on its screens.
+fn stage() -> dictation.Stage { dictation.Stage { lit: true } }
+
+/// Lays a screen out without a window, and says how wide the piece with this id came out.
 fn width_of(g: dictation.Stage, id: ui.Id) -> f32 {
     let scene = ui.Scene.open<dictation.state.Msg>(1024, 1160.0, 760.0)
     let shell = ui.Window.headless(.Light)
@@ -9,17 +12,16 @@ fn width_of(g: dictation.Stage, id: ui.Id) -> f32 {
 }
 
 test "every page shows its headline" {
-    let g = dictation.Stage {}
+    let g = dictation.stage()
     g.state.settings.languages = ["en"]
-    let title = ui.key("window").child("title").child("headline")
     for page in [dictation.state.Page.Home, .Dictionary, .Snippets, .Languages, .Settings] {
         g.state.page = page
-        assert dictation.width_of(g, title) > 0.0
+        assert dictation.width_of(g, ui.key("window").child(dictation.screens.name(g.state)).child("title").child("in").child("headline")) > 0.0
     }
 }
 
 test "every step of the first run can be drawn" {
-    let g = dictation.Stage {}
+    let g = dictation.stage()
     let bar = ui.key("window").child("title-bar")
     for step in [dictation.state.Step.Welcome, .Language, .Microphone, .Keys, .Try, .Names, .Ready] {
         g.state.step = step
@@ -28,7 +30,7 @@ test "every step of the first run can be drawn" {
 }
 
 test "every field that can be asked for is where the cursor is sent" {
-    let g = dictation.Stage {}
+    let g = dictation.stage()
     let places: Vec<dictation.state.Place> = []
     assert dictation.width_of(g, dictation.focus_of(.Hello)) > 0.0
     g.state.page = .Dictionary
@@ -47,16 +49,65 @@ test "every field that can be asked for is where the cursor is sent" {
     let _ = places
 }
 
-test "the bar's window is tall enough for what it shows" {
-    let g = dictation.Stage {}
+const BAR: [dictation.kit.BarState; 13] = [.Resting, .PointerOver, .Held, .HandsFree, .LiveWords, .Finishing, .Inserted, .NoTextBox, .BoxGone, .NothingHeard, .MicMissing, .NotReady, .Resting]
+
+test "the bar's window has room for whatever it shows" {
+    let g = dictation.stage()
     g.state.settings.languages = ["en"]
-    for notice in [dictation.kit.BarState.Resting, .Inserted, .NoTextBox, .NothingHeard, .MicMissing, .NotReady] {
-        g.state.notice = notice
-        let (w, h) = dictation.screens.bar_size(notice)
-        let scene = ui.Scene.open<dictation.state.Msg>(256, w, h)
+    g.state.settled = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty and then some more words after all of them until there are five lines of text in the bar, which is more than it ever shows at once, and so the first ones are gone"
+    g.state.mic_lost = "Headset Microphone (A Very Long Name From Its Maker)"
+    g.state.microphones = ["Microphone Array (Another Very Long Name From Its Maker)"]
+    g.state.app = "An app with a name that is much longer than most"
+    g.state.away = true
+    g.bar = dictation.Visit { open: true }
+    g.state.ms = 9000u64
+    for state in dictation.BAR {
+        g.bar_state = state
+        let scene = ui.Scene.open<dictation.state.Msg>(256, dictation.screens.BAR_W, dictation.screens.BAR_H)
         let shell = ui.Window.headless(.Dark)
         let _ = scene.step_with(g, mut shell, ui.OutlineText {}) { g, mut v => dictation.draw(.Bar, g, mut v) }
-        let .Some(r) = scene.rect_of(ui.key("bar-window").child("bar")) else { assert false; return }
-        assert r.w > 0.0 && r.w <= w && r.y >= 0.0 && r.y + r.h <= h
+        let bar = ui.key("bar-window").child("bar")
+        let .Some(r) = scene.rect_of(bar) else { assert false; return }
+        assert r.w > 0.0 && r.x >= 24.0 && r.y >= 24.0 && r.y + r.h <= dictation.screens.BAR_H - 24.0
+        // What it says fits in its shape, which is worked out beforehand.
+        let says = if state.speaking() { bar.child("sound").child("speaking").child("controls").child("sound") } else { bar.child("turn-$state").child("says") }
+        let .Some(inner) = scene.rect_of(says) else { assert false; return }
+        assert inner.x >= r.x + 7.0 && inner.x + inner.w <= r.x + r.w - 7.0
     }
+}
+
+/// Moves the pointer to the middle of the piece with this id, and says what the pointer becomes.
+fn cursor_at(g: dictation.Stage, id: ui.Id) -> ui.PointerCursor {
+    let mine = g.clone()
+    let scene = ui.Scene.open<dictation.state.Msg>(1024, 1160.0, 760.0)
+    let shell = ui.Window.headless(.Light)
+    let _ = scene.step_with(g, mut shell, ui.OutlineText {}) { g, mut v => dictation.draw(.Main, g, mut v) }
+    let .Some(r) = scene.rect_of(id) else { return .ResizeNS }
+    scene.input_with(mut mine, .Move { x: r.x + r.w / 2.0, y: r.y + r.h / 2.0 }, { g, mut v => dictation.draw(.Main, g, mut v) }) { mut _g, move _m, move c => c }
+    dictation.kit.cursor_over(scene)
+}
+
+test "the pointer is a hand over what can be pressed, and only there" {
+    let g = dictation.stage()
+    let window = ui.key("window")
+    assert dictation.cursor_at(g, window.child("side").child("list").child("items").child("Settings")) == .Pointer
+    assert dictation.cursor_at(g, window.child("title-bar").child("handle")) == .Default
+    assert dictation.cursor_at(g, window.child("home").child("title").child("in").child("headline")) == .Default
+    g.state.page = .Dictionary
+    assert dictation.cursor_at(g, dictation.focus_of(.Name)) == .Text
+    g.state.page = .Settings
+    let keys = window.child("settings").child("keys").child("in").child("sheet")
+    assert dictation.cursor_at(g, keys.child("talk").child("keys")) == .Pointer
+    assert dictation.cursor_at(g, keys.child("how").child("choice").child("how").child("choices").index(0u64)) == .Pointer
+    g.state.step = .Welcome
+    assert dictation.cursor_at(g, window.child("title-bar").child("handle")) == .Default
+}
+
+test "a window that comes and goes is there a little longer than it is open" {
+    let p = dictation.Visit {}
+    assert !p.there(5000u64) && !p.turn(false, 5000u64)
+    assert p.turn(true, 5000u64) && p.there(5000u64) && !p.lit(5000u64)
+    assert p.lit(5016u64) && p.turn(true, 5016u64) && !p.turn(true, 6000u64) && p.there(6000u64)
+    assert p.turn(false, 7000u64) && p.there(7100u64) && !p.lit(7100u64)
+    assert !p.there(7400u64)
 }

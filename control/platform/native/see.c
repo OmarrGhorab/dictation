@@ -7,7 +7,7 @@
 #endif
 #include "desk.h"
 #include <ole2.h>
-#include <uiautomation.h>
+#include "uia.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

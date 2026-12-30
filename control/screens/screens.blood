@@ -31,7 +31,7 @@ fn talk(mut v: ui.View<control.state.Msg>, t: dictation.kit.Theme, room: dictati
         _ => match s.notice { .NothingHeard | .Blocked => .Some(.NothingHeard), .NoMicrophone => .Some(.MicMissing), _ => .None }
     }
     if shown is .Some(state) {
-        dictation.kit.bar(mut v, "bar", dictation.kit.BarInfo { state, levels: s.levels, seconds: (s.ms - s.talk_from) / 1000u64, language: "EN" }) { act => .Bar { act } }
+        dictation.kit.bar(mut v, "bar", dictation.kit.BarInfo { state, levels: s.levels, seconds: (s.ms - s.talk_from) / 1000u64, language: "EN" }, true) { act => .Bar { act } }
         return
     }
     if s.notice == .Unsupported { dictation.kit.text(mut v, t, "note", "I can only listen on Windows for now", .Body, .SoftOn { room }); return }

@@ -14,7 +14,7 @@
 #include <mmdeviceapi.h>
 #include <audioclient.h>
 #include <endpointvolume.h>
-#include <uiautomation.h>
+#include "uia.h"
 #include <roapi.h>
 #include <winstring.h>
 #include <stdbool.h>
@@ -896,7 +896,7 @@ void mic_open(void) { ResetEvent(g_mic_off); SetEvent(g_mic_on); }
 void mic_close(void) { SetEvent(g_mic_off); }
 
 // Takes in sound until the key is let go. The microphone is closed the rest of the time.
-static void listen(IMMDeviceEnumerator *devices, HANDLE filled) {
+static void listen_loop(IMMDeviceEnumerator *devices, HANDLE filled) {
     static const float quiet[HEAR_RATE / 10];
     IMMDevice *mic = NULL;
     IAudioClient *client = NULL;
@@ -939,7 +939,7 @@ static DWORD WINAPI mic_thread(void *arg) {
     HRESULT hr = CoCreateInstance(&MAKE_DEVICES, NULL, CLSCTX_ALL, &IS_DEVICES, (void **)&devices);
     HANDLE filled = CreateEventW(NULL, FALSE, FALSE, NULL), wake[2] = { g_quit, g_mic_on };
     while (WaitForMultipleObjects(2, wake, FALSE, INFINITE) != WAIT_OBJECT_0) {
-        if (SUCCEEDED(hr)) listen(devices, filled); else hear_lost(CTL_MIC_NONE);
+        if (SUCCEEDED(hr)) listen_loop(devices, filled); else hear_lost(CTL_MIC_NONE);
     }
     if (devices) IMMDeviceEnumerator_Release(devices);
     CloseHandle(filled);

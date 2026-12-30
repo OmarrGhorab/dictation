@@ -1,19 +1,24 @@
 /// The first run: seven steps, and the moments when something goes wrong. Positions are the design's, at 1120 by 720.
 namespace dictation.screens
 
-fn first_run(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures) {
+fn first_run(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, lit: bool) {
     let x = (s.w - 1120.0) / 2.0
     let y = (s.h - 720.0) / 2.0
-    match s.step {
-        .Welcome => dictation.screens.welcome(mut v, s, p, x, y)
-        .Language => dictation.screens.first_language(mut v, s, p, x, y)
-        .Microphone => dictation.screens.first_microphone(mut v, s, p, x, y)
-        .Keys => dictation.screens.first_keys(mut v, s, p, x, y)
-        .Try => dictation.screens.first_try(mut v, s, p, x, y)
-        .Names => dictation.screens.first_names(mut v, s, p, x, y)
-        .Ready => dictation.screens.ready(mut v, s, p, x, y)
-        .Done => ()
+    if lit {
+        v.scope(dictation.screens.name(s), { move m => m }) { mut v =>
+            match s.step {
+                .Welcome => dictation.screens.welcome(mut v, s, p, x, y)
+                .Language => dictation.screens.first_language(mut v, s, p, x, y)
+                .Microphone => dictation.screens.first_microphone(mut v, s, p, x, y)
+                .Keys => dictation.screens.first_keys(mut v, s, p, x, y)
+                .Try => dictation.screens.first_try(mut v, s, p, x, y)
+                .Names => dictation.screens.first_names(mut v, s, p, x, y)
+                .Ready => dictation.screens.ready(mut v, s, p, x, y)
+                .Done => ()
+            }
+        }
     }
+    dictation.screens.foot(mut v, s)
     dictation.screens.title_bar(mut v, s)
     if s.step == .Language && s.all_languages { dictation.screens.all_languages(mut v, s, p, (s.w - 820.0) / 2.0, 92.0) }
 }
@@ -26,20 +31,34 @@ fn lead(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, key: str,
 
 /// Centered in the window.
 fn middle(mut v: ui.View<dictation.state.Msg>, key: str, y: f32, body: |mut ui.View<dictation.state.Msg>| -> ()) {
-    v.col(key, ui.Box { w: .Fill, h: .Hug, align: .Center, pad: ui.Insets { top: y } }) { mut v => body(mut v) }
+    dictation.kit.place_middle(mut v, key, y) { mut v => body(mut v) }
 }
 
 fn says(mut v: ui.View<dictation.state.Msg>, words: str, x: f32, y: f32, tail: dictation.kit.Tail) {
     dictation.screens.at(mut v, "bubble-$words", x, y) { mut v => dictation.kit.bubble(mut v, "bubble", words, tail) }
 }
 
-/// Back on the left, where we are in the middle, and the way on at the right.
-fn foot(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, on: str, look: dictation.kit.BigButtonLook, dots: bool) {
+/// What the way on is called, or nothing where something else on the screen is the way on.
+fn way_on(s: dictation.state.State) -> str {
+    match s.step {
+        .Welcome => "Let’s go"
+        .Language => if s.get == .Failed { "" } else { "Next" }
+        .Microphone => if s.mic_blocked { "" } else if s.loudest > 0.35 { "You can hear me" } else if s.microphones.is_empty() { "Later" } else { "Say something" }
+        .Try => if !s.answer.is_empty() { "Next" } else if s.quiet && s.phase == .Resting { "" } else { "Skip" }
+        .Ready | .Done => ""
+        _ => "Next"
+    }
+}
+
+/// Back on the left, where we are in the middle, and the way on at the right. It stays while the steps change above it.
+fn foot(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
     let room = dictation.screens.room(s)
     let white = room == .Cobalt || room == .Ink || s.settings.dark
+    let on = dictation.screens.way_on(s)
+    let look: dictation.kit.BigButtonLook = if room == .Cobalt || room == .Ink { .White } else { .Ink }
     v.col("foot", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { left: 28.0, right: 44.0, bottom: 30.0 } }) { mut v =>
         v.stack("row", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 50.0 } }) { mut v =>
-            if dots { v.row("dots", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, pad: ui.Insets { right: 16.0 } }) { mut v => dictation.kit.step_dots(mut v, "steps", s.step.number(), white) } }
+            if !on.is_empty() { v.row("dots", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, pad: ui.Insets { right: 16.0 } }) { mut v => dictation.kit.step_dots(mut v, "steps", s.step.number(), white) } }
             v.row("buttons", ui.Box { w: .Fill, h: .Fill, align: .Center }) { mut v =>
                 if s.step != .Welcome { dictation.kit.room_button(mut v, "back", "Back", white, .Back) }
                 v.spacer("gap", .Fill, ui.Sizing.Fixed { pt: 1.0 })
@@ -60,7 +79,6 @@ fn welcome(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dic
         dictation.kit.typed(mut v, "field", line[0u64..n], 490.0)
     }
     dictation.screens.says(mut v, "“running five minutes late”", 767.0 + x, 120.0 + y, .Left)
-    dictation.screens.foot(mut v, s, "Let’s go", .White, true)
 }
 
 /// Where the coins of the design's ten languages hang, in the order of `dictation.speech.LANGUAGES`.
@@ -74,10 +92,10 @@ fn first_language(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State,
     if s.get == .Failed {
         dictation.screens.middle(mut v, "title", 58.0 + y) { mut v => dictation.kit.text(mut v, t, "text", "The connection dropped.", .Display { size: 60.0 }, ink) }
         dictation.screens.middle(mut v, "sub", 130.0 + y) { mut v => dictation.kit.text(mut v, t, "text", "I kept the first ${dictation.state.got_so_far(s)} of $size of $name.", .Lead, ink) }
-        dictation.screens.actor(mut v, p, x - 20.0, 185.0 + y)
+        let k = s.w / dictation.screens.W
+        dictation.screens.actor(mut v, p, 0.0, 185.0 + y - 183.0 * (k - 1.0), k)
         dictation.screens.says(mut v, "Oh no.", 640.0 + x, 258.0 + y, .Left)
         dictation.screens.middle(mut v, "plug", 566.0 + y) { mut v => dictation.kit.big_button(mut v, "plug", "Plug me back in", .Ink, .Retry) }
-        dictation.screens.foot(mut v, s, "", .Ink, false)
         return
     }
     dictation.screens.middle(mut v, "title", 58.0 + y) { mut v => dictation.kit.text(mut v, t, "text", "What do you speak?", .Display { size: 60.0 }, ink) }
@@ -111,7 +129,6 @@ fn first_language(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State,
             }
         }
     }
-    dictation.screens.foot(mut v, s, "Next", .Ink, true)
 }
 
 fn first_microphone(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, x: f32, y: f32) {
@@ -127,11 +144,12 @@ fn first_microphone(mut v: ui.View<dictation.state.Msg>, s: dictation.state.Stat
                 dictation.kit.big_button(mut v, "again", "Try again", .OutlineWhite, .Listen)
             }
         }
-        dictation.screens.foot(mut v, s, "", .White, false)
         return
     }
     dictation.screens.at(mut v, "title", 54.0 + x, 66.0 + y) { mut v => dictation.screens.headline(mut v, s, "Say anything.", "I’m all ears.", 66.0) }
-    dictation.screens.actor(mut v, p, x - 20.0, 275.0 + y)
+    // The floor runs from one edge of the window to the other.
+    let k = s.w / dictation.screens.W
+    dictation.screens.actor(mut v, p, 0.0, 275.0 + y - 163.0 * (k - 1.0), k)
     let hears = s.loudest > 0.35
     if hears { dictation.screens.says(mut v, "I hear you!", 604.0 + x, 212.0 + y, .Left) }
     dictation.screens.middle(mut v, "microphones", 578.0 + y) { mut v =>
@@ -139,13 +157,12 @@ fn first_microphone(mut v: ui.View<dictation.state.Msg>, s: dictation.state.Stat
             dictation.kit.text(mut v, dictation.screens.theme(s), "none", "I can’t find a microphone. Plug one in and I’ll notice.", .Lead, .On { room: .Ink })
         } else { dictation.screens.microphones(mut v, s, 900.0) }
     }
-    dictation.screens.foot(mut v, s, if hears { "You can hear me" } else if s.microphones.is_empty() { "Later" } else { "Say something" }, .White, true)
 }
 
 fn first_keys(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, x: f32, y: f32) {
     dictation.screens.at(mut v, "title", 54.0 + x, 66.0 + y) { mut v => dictation.screens.headline(mut v, s, "Hold both.", "Then talk.", 66.0) }
-    let names = s.hold_keys()
-    dictation.screens.lead(mut v, s, "how", if s.keys_done { "That is all there is to remember." } else { "Hold ${names[0u64]} and ${names[1u64]} on your keyboard, with me." }, 58.0 + x, 212.0 + y, 360.0)
+    let names = std.text.join(s.keys_of(.Hold), " and ")
+    dictation.screens.lead(mut v, s, "how", if s.keys_done { "That is all there is to remember." } else { "Hold $names on your keyboard, with me." }, 58.0 + x, 212.0 + y, 360.0)
     if s.keys_done {
         dictation.screens.actor(mut v, p, 419.0 + x, 89.0 + y)
         dictation.screens.says(mut v, "That’s it!", 700.0 + x, 128.0 + y, .Left)
@@ -156,7 +173,6 @@ fn first_keys(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: 
         dictation.screens.lead(mut v, s, "trust", "First let me see the keys and type for you, in the system’s privacy settings.", 58.0 + x, 300.0 + y, 330.0)
         dictation.screens.at(mut v, "trust-open", 58.0 + x, 380.0 + y) { mut v => dictation.kit.big_button(mut v, "open", "Open settings", .Ink, .OpenTypingSettings) }
     }
-    dictation.screens.foot(mut v, s, "Next", .Ink, true)
 }
 
 fn first_try(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, x: f32, y: f32) {
@@ -166,14 +182,13 @@ fn first_try(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: d
     if s.quiet && !talking && !done {
         dictation.screens.at(mut v, "title", 54.0 + x, 66.0 + y) { mut v => dictation.screens.headline(mut v, s, "I only heard", "quiet.", 104.0) }
         dictation.screens.lead(mut v, s, "why", "Is the right microphone picked? Hold the keys and try once more.", 62.0 + x, 292.0 + y, 420.0)
-        dictation.screens.keys(mut v, s, s.hold_keys(), 62.0 + x, 386.0 + y, false)
+        dictation.screens.keys(mut v, s, 62.0 + x, 386.0 + y, false)
         dictation.screens.at(mut v, "change", 62.0 + x, 482.0 + y) { mut v => dictation.kit.big_button(mut v, "change", "Change microphone", .OutlineWhite, .ToMicrophone) }
         dictation.screens.actor(mut v, p, 616.0 + x, 297.0 + y)
         dictation.screens.says(mut v, "Hello?", 820.0 + x, 222.0 + y, .Left)
-        dictation.screens.foot(mut v, s, "", .White, false)
         return
     }
-    dictation.screens.at(mut v, "title", 54.0 + x, 66.0 + y) { mut v =>
+    dictation.screens.at(mut v, if done { "title-done" } else { "title" }, 54.0 + x, 66.0 + y) { mut v =>
         if done { dictation.screens.headline(mut v, s, "You just wrote", "by talking.", 60.0) } else { dictation.screens.headline(mut v, s, "Answer Maya.", "", 66.0) }
     }
     if talking { dictation.screens.actor(mut v, p, 139.0 + x, 263.0 + y) } else if done { dictation.screens.actor(mut v, p, 79.0 + x, 266.0 + y) } else { dictation.screens.actor(mut v, p, 83.0 + x, 266.0 + y) }
@@ -189,10 +204,9 @@ fn first_try(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: d
         let typed = n * 3u64 / 2u64 + 1u64
         let said = "$n ${if n == 1u64 { "word" } else { "words" }} in ${tenths / 10u64}.${tenths % 10u64} seconds"
         dictation.screens.lead(mut v, s, "speed", if typed * 10u64 > tenths { "$said. Typing them takes about $typed." } else { "$said, and your hands never touched a letter." }, 94.0 + x, 520.0 + y, 340.0)
-    } else { dictation.screens.keys(mut v, s, s.hold_keys(), 104.0 + x, 512.0 + y, talking) }
+    } else { dictation.screens.keys(mut v, s, 104.0 + x, 512.0 + y, talking) }
     dictation.screens.at(mut v, "chat", 536.0 + x, 74.0 + y) { mut v => dictation.kit.chat(mut v, "maya", p.maya, s.answer, "") }
     if s.phase == .Finishing { dictation.screens.lead(mut v, s, "wait", "One moment.", 44.0 + x, 176.0 + y, 300.0) }
-    dictation.screens.foot(mut v, s, if done { "Next" } else { "Skip" }, .White, true)
     let _ = t
 }
 
@@ -211,7 +225,6 @@ fn first_names(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p:
     for each in s.settings.names { words.push(each.word.clone()) }
     dictation.screens.at(mut v, "known", 56.0 + x, 382.0 + y) { mut v => dictation.kit.word_chips(mut v, t, "chips", words, s.name, 400.0) { ix => .NameChoose { ix } } }
     if !words.is_empty() { dictation.screens.says(mut v, "${words[if s.name < words.len() { s.name } else { 0u64 }]}!", 914.0 + x, 366.0 + y, .Left) }
-    dictation.screens.foot(mut v, s, "Next", .Ink, true)
 }
 
 fn ready(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, x: f32, y: f32) {
@@ -221,6 +234,5 @@ fn ready(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dicta
     dictation.screens.at(mut v, "chat", 404.0 + x, 186.0 + y) { mut v => dictation.kit.app_card(mut v, "card", "Chat", "On my way now.") }
     dictation.screens.at(mut v, "notes", 752.0 + x, 200.0 + y) { mut v => dictation.kit.app_card(mut v, "card", "Notes", "Call the framer.") }
     dictation.screens.actor(mut v, p, 440.0 + x, 605.0 + y)
-    dictation.screens.foot(mut v, s, "", .Ink, false)
     dictation.screens.middle(mut v, "start", 512.0 + y) { mut v => dictation.kit.big_button(mut v, "start", "Start talking", .Ink, .Next) }
 }

@@ -1,5 +1,5 @@
 /// The system, behind one interface: microphone, speech, global keys, typing into other apps, tray icon.
-/// `native/dict.h` says what each call does. Nothing here waits, except typing, which waits for keys to be let go.
+/// `native/dict.h` says what each call does. Nothing here waits: what takes a while is reported as an event.
 namespace dictation.platform
 
 pub extern service System {
@@ -10,6 +10,7 @@ pub extern service System {
     fn shortcut(which: u32, mods: u32, key: u32) = "dict_shortcut"
     fn keys_enabled(on: u32) = "dict_keys_enabled"
     fn keys_down() -> u32 = "dict_keys_down"
+    fn record(on: u32) = "dict_record"
     fn mic_count() -> u32 = "dict_mic_count"
     fn mic_name(i: u32, mut out: [u8]) -> u64 = "dict_mic_name"
     fn mic_choose(name: [u8]) = "dict_mic_choose"
@@ -24,10 +25,14 @@ pub extern service System {
     fn text(part: u32, mut out: [u8]) -> u64 = "dict_text"
     fn save_audio(path: [u8]) -> u32 = "dict_save_audio"
     fn play(path: [u8]) = "dict_play"
-    fn insert(text: [u8]) -> u32 = "dict_insert"
+    fn aim() = "dict_aim"
+    fn aim_drop() = "dict_aim_drop"
+    fn aim_app(mut out: [u8]) -> u64 = "dict_aim_app"
+    fn aim_away() -> u32 = "dict_aim_away"
+    fn insert(text: [u8]) = "dict_insert"
     fn copy(text: [u8]) = "dict_copy"
-    fn front_app(mut out: [u8]) -> u64 = "dict_front_app"
     fn window(action: u32) = "dict_window"
+    fn bar(x: i32, y: i32, w: i32, h: i32) = "dict_bar"
     fn screen(mut w: i32, mut h: i32) = "dict_screen"
     fn pointer(mut x: i32, mut y: i32) = "dict_pointer"
     fn pressed() -> u32 = "dict_pressed"
@@ -57,7 +62,15 @@ pub enum Event {
     Text
     MicLost
     MicBlocked
+    Typed { how: dictation.platform.Typed }
+    /// The person is pressing a new shortcut: the modifiers so far, and then the whole of it.
+    ChordPart { mods: u32 }
+    Chord { mods: u32, key: u32 }
 }
+
+/// How typing went. Words that could not be typed are on the clipboard.
+@derive(Copy, Eq, Show)
+pub enum Typed { Done, NoBox, BoxGone }
 
 /// The app's shortcuts, numbered as in `dict.h`.
 @derive(Copy, Eq, Show)
@@ -94,6 +107,9 @@ pub fn next_event() -> Option<dictation.platform.Event> needs { dictation.platfo
         7u32 => .Some(.Text)
         8u32 => .Some(.MicLost)
         9u32 => .Some(.MicBlocked)
+        10u32 => .Some(.Typed { how: if a == 0i32 { .Done } else if a == 1i32 { .NoBox } else { .BoxGone } })
+        11u32 => .Some(.ChordPart { mods: a.to_u32() })
+        12u32 => .Some(.Chord { mods: a.to_u32(), key: b.to_u32() })
         _ => .None
     }
 }
@@ -135,10 +151,10 @@ pub fn os() -> dictation.platform.Os needs { dictation.platform.System } {
     match dictation.platform.System.system() { 1u32 => .Mac, 2u32 => .Windows, _ => .Linux }
 }
 
-/// The app the person is typing in.
-pub fn front_app() -> str needs { dictation.platform.System } {
+/// The app with the text box that the words go to, or that the last ones went to. Empty when there is none.
+pub fn aim_app() -> str needs { dictation.platform.System } {
     let buf: [u8; 1024] = [0u8; 1024]
-    let n = dictation.platform.System.front_app(mut buf)
+    let n = dictation.platform.System.aim_app(mut buf)
     dictation.platform.read_text(n, buf)
 }
 

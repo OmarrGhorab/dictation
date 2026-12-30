@@ -1,0 +1,141 @@
+/// Shortcuts: what each one does, which keys it has, and which keys it may get.
+/// A key's number is the one Windows gives it, on every system. The other systems' code translates.
+namespace dictation.keys
+
+/// Keys pressed together. `key` 0 is the modifiers alone, and both 0 is no shortcut.
+@derive(Copy, Eq, Show)
+pub struct Chord { pub mods: u32 = 0u32, pub key: u32 = 0u32 }
+
+pub fn Chord.is_none(c: dictation.keys.Chord) -> bool { c.mods == 0u32 && c.key == 0u32 }
+
+/// The shortcuts in the order Settings lists them.
+pub const ALL: [dictation.platform.Key; 6] = [.Hold, .HandsFree, .PasteLast, .Language, .Cancel, .Open]
+
+/// What a shortcut is called in the settings file.
+pub fn saved_as(what: dictation.platform.Key) -> str {
+    match what { .Hold => "talk", .HandsFree => "hands-free", .PasteLast => "paste", .Language => "language", .Cancel => "cancel", .Open => "open" }
+}
+
+/// What a shortcut is called on the screen. `press` is how the person talks: with one press instead of holding.
+pub fn label(what: dictation.platform.Key, press: bool) -> str {
+    match what {
+        .Hold => if press { "Start and stop" } else { "Hold to talk" }
+        .HandsFree => "Talk hands-free"
+        .PasteLast => "Paste the last one"
+        .Language => "Switch language"
+        .Cancel => "Cancel"
+        .Open => "Open this window"
+    }
+}
+
+/// The keys a shortcut has until the person picks others.
+pub fn default(what: dictation.platform.Key, os: dictation.platform.Os) -> dictation.keys.Chord {
+    let hold = dictation.platform.CTRL | (if os == .Mac { dictation.platform.ALT } else { dictation.platform.META })
+    match what {
+        .Hold => dictation.keys.Chord { mods: hold }
+        .HandsFree => dictation.keys.Chord { mods: hold, key: dictation.keys.SPACE }
+        .PasteLast => dictation.keys.Chord { mods: dictation.platform.ALT | dictation.platform.SHIFT, key: 'Z' }
+        .Language => dictation.keys.Chord { mods: dictation.platform.ALT | dictation.platform.SHIFT, key: 'L' }
+        .Cancel => dictation.keys.Chord { key: dictation.keys.ESC }
+        .Open => dictation.keys.Chord { mods: dictation.platform.ALT | dictation.platform.SHIFT, key: 'S' }
+    }
+}
+
+// ---- Names ----
+
+const BACKSPACE: u32 = 0x08u32
+const TAB: u32 = 0x09u32
+const CAPS: u32 = 0x14u32
+const ESC: u32 = 0x1Bu32
+const SPACE: u32 = 0x20u32
+const DELETE: u32 = 0x2Eu32
+const F1: u32 = 0x70u32
+const F4: u32 = 0x73u32
+const F24: u32 = 0x87u32
+const RIGHT_SHIFT: u32 = 0xA1u32
+const RIGHT_CTRL: u32 = 0xA3u32
+const RIGHT_ALT: u32 = 0xA5u32
+const RIGHT_META: u32 = 0x5Cu32
+
+/// Keys that write nothing and move nothing, so they can be a shortcut all by themselves.
+const SILENT: [(u32, str); 4] = [(0x13u32, "Pause"), (0x14u32, "Caps Lock"), (0x2Cu32, "Print Screen"), (0x91u32, "Scroll Lock")]
+const OTHERS: [(u32, str); 32] = [
+    (0x08u32, "Backspace"), (0x09u32, "Tab"), (0x0Du32, "Enter"), (0x1Bu32, "Esc"), (0x20u32, "Space"), (0x21u32, "Page Up"), (0x22u32, "Page Down"), (0x23u32, "End"), (0x24u32, "Home")
+    (0x25u32, "Left"), (0x26u32, "Up"), (0x27u32, "Right"), (0x28u32, "Down"), (0x2Du32, "Insert"), (0x2Eu32, "Delete"), (0x5Du32, "Menu")
+    (0x6Au32, "Num *"), (0x6Bu32, "Num +"), (0x6Du32, "Num -"), (0x6Eu32, "Num ."), (0x6Fu32, "Num /")
+    (0xBAu32, ";"), (0xBBu32, "="), (0xBCu32, ","), (0xBDu32, "-"), (0xBEu32, "."), (0xBFu32, "/"), (0xC0u32, "`"), (0xDBu32, "["), (0xDCu32, "\\"), (0xDDu32, "]"), (0xDEu32, "'")
+]
+
+fn mod_name(mod: u32, os: dictation.platform.Os) -> str {
+    match mod {
+        dictation.platform.CTRL => if os == .Mac { "Control" } else { "Ctrl" }
+        dictation.platform.ALT => if os == .Mac { "Option" } else { "Alt" }
+        dictation.platform.SHIFT => "Shift"
+        _ => match os { .Mac => "Cmd", .Windows => "Win", .Linux => "Super" }
+    }
+}
+
+/// The modifier that a key on the right side is, or 0.
+fn right_side(key: u32) -> u32 {
+    match key { dictation.keys.RIGHT_CTRL => dictation.platform.CTRL, dictation.keys.RIGHT_ALT => dictation.platform.ALT, dictation.keys.RIGHT_SHIFT => dictation.platform.SHIFT, dictation.keys.RIGHT_META => dictation.platform.META, _ => 0u32 }
+}
+
+fn is_silent(key: u32) -> bool {
+    if key >= F1 && key <= F24 { return true }
+    for (code, _) in dictation.keys.SILENT { if code == key { return true } }
+    false
+}
+
+/// What is printed on a key, or nothing for one the app doesn't know.
+pub fn name(key: u32, os: dictation.platform.Os) -> str {
+    if (key >= '0' && key <= '9') || (key >= 'A' && key <= 'Z') { return std.text.from_utf8_slice([key.to_u8()]) ?? "" }
+    if key >= F1 && key <= F24 { return "F${key - F1 + 1u32}" }
+    if key >= 0x60u32 && key <= 0x69u32 { return "Num ${key - 0x60u32}" }
+    if dictation.keys.right_side(key) != 0u32 { return "Right ${dictation.keys.mod_name(dictation.keys.right_side(key), os)}" }
+    for (code, text) in dictation.keys.SILENT { if code == key { return text.clone() } }
+    for (code, text) in dictation.keys.OTHERS { if code == key { return text.clone() } }
+    ""
+}
+
+/// The names of a shortcut's keys, in the order people say them.
+pub fn names(c: dictation.keys.Chord, os: dictation.platform.Os) -> Vec<str> {
+    let all: Vec<str> = []
+    for mod in [dictation.platform.CTRL, dictation.platform.ALT, dictation.platform.SHIFT, dictation.platform.META] { if c.mods & mod != 0u32 { all.push(dictation.keys.mod_name(mod, os)) } }
+    if c.key != 0u32 { all.push(dictation.keys.name(c.key, os)) }
+    all
+}
+
+/// "Ctrl + Win", for a sentence.
+pub fn spoken(c: dictation.keys.Chord, os: dictation.platform.Os) -> str { std.text.join(dictation.keys.names(c, os), " + ") }
+
+// ---- What is allowed ----
+
+/// The modifiers a shortcut needs held, whichever kind of key it is made of.
+pub fn held(c: dictation.keys.Chord) -> u32 { c.mods | dictation.keys.right_side(c.key) }
+
+/// Shortcuts that every app or the system itself needs.
+fn is_taken(c: dictation.keys.Chord, os: dictation.platform.Os) -> bool {
+    let main = if os == .Mac { dictation.platform.META } else { dictation.platform.CTRL }
+    let everywhere: Vec<u32> = ['A', 'C', 'S', 'V', 'X', 'Z']
+    if c.mods == main && everywhere.contains(c.key) { return true }
+    if os == .Mac { return c.mods == dictation.platform.META && (c.key == 'Q' || c.key == 'W' || c.key == TAB || c.key == SPACE) }
+    (c.mods == dictation.platform.CTRL && c.key == 'Y') || (c.mods == dictation.platform.ALT && (c.key == TAB || c.key == F4)) || (c.mods == dictation.platform.META && c.key == 'L') || (c.mods == dictation.platform.CTRL | dictation.platform.SHIFT && c.key == ESC)
+}
+
+/// Why these keys can't be used for `what`, in a few words. Nothing when they can. Clashes are for the caller to find.
+pub fn refusal(what: dictation.platform.Key, c: dictation.keys.Chord, os: dictation.platform.Os) -> str {
+    let talk = what == .Hold
+    if c.key == 0u32 {
+        if !talk { return "Add one more key" }
+        let count = 0u32
+        for mod in [dictation.platform.CTRL, dictation.platform.ALT, dictation.platform.SHIFT, dictation.platform.META] { if c.mods & mod != 0u32 { count += 1u32 } }
+        return if count < 2u32 { "Add a key, or use the right one" } else { "" }
+    }
+    if dictation.keys.name(c.key, os).is_empty() { return "I don’t know that key" }
+    if dictation.keys.right_side(c.key) != 0u32 { return if talk { "" } else { "Add one more key" } }
+    if c.mods & (dictation.platform.CTRL | dictation.platform.ALT | dictation.platform.META) == 0u32 && !dictation.keys.is_silent(c.key) && !(what == .Cancel && c.key == ESC) {
+        return if c.key == ESC { "Esc is for cancelling" } else { "Add ${dictation.keys.mod_name(dictation.platform.CTRL, os)} or ${dictation.keys.mod_name(dictation.platform.ALT, os)} to that" }
+    }
+    if dictation.keys.is_taken(c, os) { return "Other apps need ${dictation.keys.spoken(c, os)}" }
+    ""
+}

@@ -3,7 +3,8 @@ namespace dictation.screens
 fn languages(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, dx: f32, dy: f32) {
     let t = dictation.screens.theme(s)
     let pc = s.computer()
-    dictation.screens.actor(mut v, p, 219.0, 378.0 + dy)
+    let k = dictation.screens.grown(502.0, 328.0, 480.0 + dx, s.h - 432.0)
+    dictation.screens.actor(mut v, p, std.num.max(219.0, 224.0 + (480.0 + dx - 502.0 * k) / 2.0), 706.0 + dy - 328.0 * k, k)
     let name = dictation.speech.LANGUAGES[s.language()].name
     dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "I speak", "$name.", 72.0) }
     dictation.screens.at(mut v, "note", 236.0, 222.0) { mut v =>

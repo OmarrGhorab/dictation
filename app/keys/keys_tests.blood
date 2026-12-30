@@ -1,0 +1,56 @@
+namespace dictation.keys
+
+fn chord(mods: u32, key: u32) -> dictation.keys.Chord { dictation.keys.Chord { mods, key } }
+
+test "keys are called what is printed on them" {
+    let ctrl = dictation.platform.CTRL
+    let win = dictation.platform.META
+    assert dictation.keys.spoken(dictation.keys.default(.Hold, .Windows), .Windows) == "Ctrl + Win"
+    assert dictation.keys.spoken(dictation.keys.default(.Hold, .Mac), .Mac) == "Control + Option"
+    assert dictation.keys.names(dictation.keys.default(.HandsFree, .Linux), .Linux) == ["Ctrl", "Super", "Space"]
+    assert dictation.keys.spoken(dictation.keys.chord(ctrl | win, 0x78u32), .Windows) == "Ctrl + Win + F9"
+    assert dictation.keys.spoken(dictation.keys.chord(0u32, 0xA5u32), .Mac) == "Right Option"
+    assert dictation.keys.spoken(dictation.keys.chord(dictation.platform.SHIFT, '7'), .Windows) == "Shift + 7"
+    assert dictation.keys.names(dictation.keys.Chord {}, .Windows).is_empty()
+}
+
+test "the first shortcuts are allowed and differ" {
+    for os in [dictation.platform.Os.Windows, .Mac, .Linux] {
+        for what in dictation.keys.ALL {
+            assert dictation.keys.refusal(what, dictation.keys.default(what, os), os) == ""
+            for other in dictation.keys.ALL { assert what == other || dictation.keys.default(what, os) != dictation.keys.default(other, os) }
+        }
+    }
+}
+
+test "a shortcut must not take a key away from typing" {
+    let shift = dictation.platform.SHIFT
+    assert dictation.keys.refusal(.PasteLast, dictation.keys.chord(0u32, 'A'), .Windows) == "Add Ctrl or Alt to that"
+    assert dictation.keys.refusal(.PasteLast, dictation.keys.chord(shift, 'A'), .Mac) == "Add Control or Option to that"
+    assert dictation.keys.refusal(.Hold, dictation.keys.chord(0u32, dictation.keys.SPACE), .Windows) != ""
+    assert dictation.keys.refusal(.Open, dictation.keys.chord(0u32, dictation.keys.ESC), .Windows) == "Esc is for cancelling"
+    assert dictation.keys.refusal(.Open, dictation.keys.chord(0u32, 0x78u32), .Windows) == ""
+    assert dictation.keys.refusal(.Hold, dictation.keys.chord(0u32, dictation.keys.CAPS), .Windows) == ""
+    assert dictation.keys.refusal(.Cancel, dictation.keys.chord(0u32, dictation.keys.ESC), .Windows) == ""
+}
+
+test "only talking can be modifiers alone, and never one from the left" {
+    let ctrl = dictation.platform.CTRL
+    let alt = dictation.platform.ALT
+    assert dictation.keys.refusal(.Hold, dictation.keys.chord(ctrl | alt, 0u32), .Windows) == ""
+    assert dictation.keys.refusal(.Hold, dictation.keys.chord(ctrl, 0u32), .Windows) != ""
+    assert dictation.keys.refusal(.Hold, dictation.keys.chord(0u32, dictation.keys.RIGHT_CTRL), .Windows) == ""
+    assert dictation.keys.refusal(.Language, dictation.keys.chord(ctrl | alt, 0u32), .Windows) == "Add one more key"
+    assert dictation.keys.refusal(.Language, dictation.keys.chord(0u32, dictation.keys.RIGHT_CTRL), .Windows) == "Add one more key"
+}
+
+test "what every app needs stays free" {
+    let ctrl = dictation.platform.CTRL
+    let meta = dictation.platform.META
+    assert dictation.keys.refusal(.PasteLast, dictation.keys.chord(ctrl, 'V'), .Windows) == "Other apps need Ctrl + V"
+    assert dictation.keys.refusal(.PasteLast, dictation.keys.chord(ctrl, 'V'), .Mac) == ""
+    assert dictation.keys.refusal(.PasteLast, dictation.keys.chord(meta, 'V'), .Mac) == "Other apps need Cmd + V"
+    assert dictation.keys.refusal(.Open, dictation.keys.chord(meta, 'L'), .Windows) != ""
+    assert dictation.keys.refusal(.Open, dictation.keys.chord(ctrl, 'B'), .Windows) == ""
+    assert dictation.keys.refusal(.Open, dictation.keys.chord(ctrl, 0xFFu32), .Windows) == "I don’t know that key"
+}

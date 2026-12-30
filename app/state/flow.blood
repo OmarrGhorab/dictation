@@ -3,11 +3,13 @@ namespace dictation.state
 
 /// Keys let go sooner than this were pressed by accident.
 const TAP_MS: u64 = 300u64
+/// Typing that takes longer than this has got stuck in the other app.
+const TYPING_MS: u64 = 12000u64
 /// How long both keys are held in onboarding before it counts.
 pub const PRACTICE_MS: u64 = 1200u64
 
 fn State.tell(mut s: dictation.state.State, what: dictation.kit.BarState) {
-    let ms = match what { .Inserted => 3000u64, .NoTextBox => 4000u64, _ => 6000u64 }
+    let ms = match what { .Inserted => 3000u64, .NoTextBox | .BoxGone => 5000u64, _ => 6000u64 }
     s.notice = what
     s.notice_end = s.ms + ms
 }
@@ -25,6 +27,12 @@ fn State.begin(mut s: dictation.state.State, phase: dictation.state.Phase) {
     s.levels = [0.0; 14]
     s.quiet = false
     s.measuring = false
+    s.app = ""
+    s.away = false
+    s.starting = false
+    s.ending = false
+    s.own = s.writes_here()
+    if !s.own { s.job(.Aim) }
     s.job(.Listen { recognize: true })
     s.job(.CancelKey { on: true })
     if s.settings.sounds { s.job(.Chime { done: false }) }
@@ -38,8 +46,10 @@ fn State.finish(mut s: dictation.state.State) {
 }
 
 fn State.stop(mut s: dictation.state.State) {
-    if s.phase == .Resting { return }
+    // Words that are being typed can't be stopped any more.
+    if s.phase == .Resting || s.typing { return }
     s.phase = .Resting
+    s.job(.DropAim)
     s.settled = ""
     s.unsettled = ""
     s.job(.Cancel)
@@ -52,7 +62,13 @@ pub fn State.hear(mut s: dictation.state.State, event: dictation.platform.Event)
         .KeyDown { key } => match key {
             .Hold => {
                 if s.step == .Keys && !s.keys_done { s.held_since = s.ms }
-                if s.phase == .HandsFree { s.finish() } else { s.begin(.Held) }
+                if s.phase == .HandsFree {
+                    // It ends when they are let go: until then they may turn out to be another app's shortcut.
+                    s.ending = true
+                } else {
+                    s.begin(if s.settings.press { .HandsFree } else { .Held })
+                    s.starting = s.phase == .HandsFree
+                }
             }
             .HandsFree => match s.phase {
                 .Held => { s.phase = .HandsFree }
@@ -67,6 +83,14 @@ pub fn State.hear(mut s: dictation.state.State, event: dictation.platform.Event)
         }
         .KeyUp { stolen } => {
             s.held_since = 0u64
+            let ending = s.ending
+            let starting = s.starting
+            s.ending = false
+            s.starting = false
+            if s.phase == .HandsFree {
+                if ending && !stolen { s.finish() }
+                if starting && stolen { s.stop() }
+            }
             if s.phase != .Held { return }
             if stolen || s.heard_ms < dictation.state.TAP_MS { s.stop() } else { s.finish() }
         }
@@ -92,6 +116,13 @@ pub fn State.hear(mut s: dictation.state.State, event: dictation.platform.Event)
             s.stop()
             if s.step == .Done { s.tell(.MicMissing) }
         }
+        .Typed { how } => s.typed(how)
+        .ChordPart { mods } => {
+            s.record_mods = mods
+            // The keys that were refused may still be down, and the reason has to stay on the screen.
+            if mods == 0u32 { s.refused_mods = 0u32 } else if mods & s.refused_mods != mods { s.refusal = "" }
+        }
+        .Chord { mods, key } => s.pressed(dictation.keys.Chord { mods, key })
     }
 }
 
@@ -103,13 +134,14 @@ pub fn State.show(mut s: dictation.state.State) {
 
 /// The words are final. They get the person's names and snippets, then go where the cursor is.
 pub fn State.heard(mut s: dictation.state.State, words: str) {
-    if s.phase != .Finishing { return }
+    if s.phase != .Finishing || s.typing { return }
     s.phase = .Resting
     s.settled = ""
     s.unsettled = ""
     let text = s.polish(words)
     if text.is_empty() {
         s.quiet = true
+        s.job(.DropAim)
         if s.step == .Done || s.step == .Ready { s.tell(.NothingHeard) }
         return
     }
@@ -121,7 +153,7 @@ pub fn State.heard(mut s: dictation.state.State, words: str) {
     }
     let at = s.now
     if !s.history.said.is_empty() && s.history.said[0u64].at >= at { at = s.history.said[0u64].at + 1i64 }
-    let app = if s.writes_here() { "Dictation" } else { s.app.clone() }
+    let app = if s.own { "Dictation" } else { s.app.clone() }
     let sound = s.settings.keep
     let all: Vec<dictation.store.Said> = [dictation.store.Said { at, app, words: text.clone(), sound }]
     for one in s.history.said { all.push(one.clone()) }
@@ -130,7 +162,12 @@ pub fn State.heard(mut s: dictation.state.State, words: str) {
         s.job(.KeepSound { at })
         s.job(.SaveHistory)
     }
-    if s.writes_here() { s.write_here(text) } else { s.job(.Insert { text }) }
+    if s.own { s.write_here(text); return }
+    s.phase = .Finishing
+    s.typing = true
+    s.typing_since = s.ms
+    s.typing_at = at
+    s.job(.Insert { text })
 }
 
 fn State.polish(s: dictation.state.State, words: str) -> str {
@@ -160,12 +197,97 @@ fn State.write_here(mut s: dictation.state.State, text: str) {
     }
 }
 
-/// The words were typed into another app, or put on the clipboard because no text box was selected.
-pub fn State.inserted(mut s: dictation.state.State, typed: bool) { s.tell(if typed { .Inserted } else { .NoTextBox }) }
+// ---- Shortcuts ----
+
+/// Waits for the new keys of a shortcut.
+fn State.record(mut s: dictation.state.State, what: dictation.platform.Key) {
+    if s.phase != .Resting { return }
+    s.recording = .Some(what)
+    s.record_mods = 0u32
+    s.refused_mods = 0u32
+    s.refusal = ""
+    s.job(.Record { on: true })
+}
+
+pub fn State.stop_recording(mut s: dictation.state.State) {
+    if s.recording.is_none() { return }
+    s.recording = .None
+    s.record_mods = 0u32
+    s.refusal = ""
+    s.job(.Record { on: false })
+}
+
+/// The person pressed keys for the shortcut they are replacing.
+fn State.pressed(mut s: dictation.state.State, c: dictation.keys.Chord) {
+    let .Some(what) = s.recording else { return }
+    s.record_mods = 0u32
+    if c.mods == 0u32 && c.key == dictation.keys.ESC && what != .Cancel { s.stop_recording(); return }
+    // Talking without keys would leave nothing to talk with.
+    let erased = c.mods == 0u32 && (c.key == dictation.keys.BACKSPACE || c.key == dictation.keys.DELETE) && what != .Hold
+    let new = if erased { dictation.keys.Chord {} } else { c }
+    let no = if erased { "" } else { dictation.keys.refusal(what, new, s.os) }
+    if no.is_empty() && !erased {
+        for other in dictation.keys.ALL {
+            if other != what && s.in_use(other) && s.chord(other) == new { no = "“${dictation.keys.label(other, s.settings.press)}” has those" }
+        }
+    }
+    if !no.is_empty() {
+        s.refusal = no
+        s.refused_mods = dictation.keys.held(c)
+        s.job(.Record { on: true })
+        return
+    }
+    s.give_keys(what, new)
+    s.stop_recording()
+}
+
+fn State.give_keys(mut s: dictation.state.State, what: dictation.platform.Key, c: dictation.keys.Chord) {
+    let name = dictation.keys.saved_as(what)
+    s.settings.shortcuts.retain { one => one.what != name }
+    if c != dictation.keys.default(what, s.os) { s.settings.shortcuts.push(dictation.store.Shortcut { what: name, mods: c.mods, key: c.key }) }
+    s.job(.Shortcuts)
+    s.job(.SaveSettings)
+}
+
+/// A shortcut gets the keys it came with. Another one that has them now gets its own back too.
+fn State.give_back(mut s: dictation.state.State, what: dictation.platform.Key) {
+    let first = dictation.keys.default(what, s.os)
+    s.give_keys(what, first)
+    for other in dictation.keys.ALL { if other != what && s.chord(other) == first { s.give_back(other) } }
+}
+
+/// How the person talks: while the keys are held, or from one press to the next.
+fn State.talk(mut s: dictation.state.State, press: bool) {
+    if s.settings.press == press { return }
+    s.settings.press = press
+    // Hands-free was put away, and something else may have taken its keys meanwhile.
+    if !press {
+        for other in dictation.keys.ALL { if other != .HandsFree && s.chord(other) == s.chord(.HandsFree) { s.give_keys(.HandsFree, dictation.keys.Chord {}) } }
+    }
+    s.job(.Shortcuts)
+    s.job(.SaveSettings)
+}
+
+/// The words were typed into another app, or put on the clipboard because there was no box to type them in.
+fn State.typed(mut s: dictation.state.State, how: dictation.platform.Typed) {
+    if s.typing {
+        s.typing = false
+        s.phase = .Resting
+        let app = if how == .Done { s.app.clone() } else { "Clipboard" }
+        if s.said(s.typing_at) is .Some(i) {
+            if s.history.said[i].app != app {
+                s.history.said[i].app = app
+                s.job(.SaveHistory)
+            }
+        }
+    }
+    s.tell(match how { .Done => .Inserted, .NoBox => .NoTextBox, .BoxGone => .BoxGone })
+}
 
 pub fn State.paste_last(mut s: dictation.state.State) {
     s.menu = false
     if s.phase != .Resting || s.history.said.is_empty() { return }
+    s.job(.DropAim)
     s.job(.Insert { text: s.history.said[0u64].words.clone() })
 }
 
@@ -193,6 +315,7 @@ pub fn State.pulse(mut s: dictation.state.State, now: i64, ms: u64) -> bool {
     let changed = false
     if s.paused != 0i64 && now >= s.paused { s.paused = 0i64; s.job(.KeysOff { off: false }) }
     if s.notice != .Resting && ms >= s.notice_end { s.notice = .Resting; changed = true }
+    if s.typing && ms - s.typing_since > dictation.state.TYPING_MS { s.typed(.BoxGone); changed = true }
     if s.step == .Keys && !s.keys_done && s.held_since != 0u64 && ms - s.held_since >= dictation.state.PRACTICE_MS {
         s.keys_done = true
         changed = true

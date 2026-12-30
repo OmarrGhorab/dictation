@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>boxes</title>
+<style>body { font: 16px sans-serif } [contenteditable] { border: 1px solid; min-height: 40px; margin: 8px } input, textarea { display: block; margin: 8px }</style>
+<input id="input" placeholder="Type here">
+<textarea id="textarea" aria-label="Notes"></textarea>
+<div id="editable" contenteditable></div>
+<div id="textbox" contenteditable role="textbox" aria-label="Message" aria-multiline="true"><p><br></p></div>
+<input id="combo" role="combobox" aria-expanded="false" aria-label="Search">
+<input id="fixed" readonly value="read only">
+<button id="button">Button</button>
+<select id="select"><option>One<option>Two</select>
+<a id="link" href="#x">Link</a>
+<script>
+// The title tells the test what is in each box, and how many keys were pressed outside of them.
+let stray = 0, ctrl = 0
+const boxes = ["input", "textarea", "editable", "textbox", "combo"]
+const read = id => { const e = document.getElementById(id); return "value" in e ? e.value : e.innerText.trim() }
+const tell = () => { document.title = JSON.stringify([...boxes.map(read), stray, ctrl]) }
+addEventListener("keydown", e => { if (!boxes.includes(document.activeElement.id)) stray++; tell() }, true)
+addEventListener("click", e => { if (e.ctrlKey) ctrl++; tell() }, true)
+addEventListener("contextmenu", e => { ctrl++; e.preventDefault(); tell() }, true) // Control+click on a Mac
+addEventListener("input", tell, true)
+const how = new URLSearchParams(location.search)
+document.getElementById(how.get("focus"))?.focus()
+// A chat app shows another conversation in the same box.
+if (how.has("moves")) addEventListener("keydown", e => { if (e.key == "F8") history.pushState(null, "", "?elsewhere") })
+tell()
+</script>

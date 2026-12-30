@@ -1,6 +1,7 @@
 // Linux: PulseAudio (PipeWire speaks it too) for the microphone, X11 for keys and typing.
 // On Wayland no app may watch keys or type into others, so there the words go to the clipboard.
 // The libraries are opened at run time, so the app starts on systems that lack one of them.
+#include <X11/XKBlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -24,20 +25,24 @@
 
 #define X_FNS(F) F(XOpenDisplay) F(XCloseDisplay) F(XQueryKeymap) F(XKeysymToKeycode) F(XSync) F(XFlush) F(XCreateSimpleWindow) \
     F(XSetSelectionOwner) F(XInternAtom) F(XNextEvent) F(XPending) F(XChangeProperty) F(XSendEvent) F(XGetWindowProperty) F(XFree) \
-    F(XGetClassHint) F(XQueryPointer) F(XIconifyWindow) F(XSetErrorHandler) F(XQueryTree) F(XFetchName) F(XUngrabPointer) F(XGetWindowAttributes)
+    F(XGetClassHint) F(XQueryPointer) F(XIconifyWindow) F(XSetErrorHandler) F(XQueryTree) F(XFetchName) F(XUngrabPointer) F(XGetWindowAttributes) \
+    F(XGrabKeyboard) F(XUngrabKeyboard) F(XkbKeycodeToKeysym) F(XGetSelectionOwner) F(XGetInputFocus)
 #define DECL(n) static __typeof__(&n) p_##n;
 X_FNS(DECL)
 static int (*p_XTestFakeKeyEvent)(Display *, unsigned, int, unsigned long);
+static void (*p_XShapeCombineRectangles)(Display *, Window, int, int, int, XRectangle *, int, int, int);
 
 static Display *g_dpy;  // used by the interface's thread
 static bool g_wayland, g_watching;
-static pthread_t g_keys_thread, g_clip_thread, g_mic_thread;
+static pthread_t g_keys_thread, g_clip_thread, g_mic_thread, g_insert_thread;
+static bool g_inserting;
 static volatile bool g_mic_on;
 static bool g_mic_started;
 static char g_mic_name[256];
 static pthread_mutex_t g_clip_lock = PTHREAD_MUTEX_INITIALIZER;
 static char *g_clip;
 static size_t g_clip_n;
+static volatile unsigned g_clip_reads; // how often an app has asked for the words themselves
 static int g_clip_pipe[2] = { -1, -1 };
 
 static int ignore_error(Display *d, XErrorEvent *e) { (void)d; (void)e; return 0; }
@@ -49,56 +54,172 @@ static bool load_x(void) {
 #define LOAD(n) if (!(p_##n = (__typeof__(p_##n))dlsym(x, #n))) return false;
     X_FNS(LOAD)
     if (t) p_XTestFakeKeyEvent = (__typeof__(p_XTestFakeKeyEvent))dlsym(t, "XTestFakeKeyEvent");
+    void *e = dlopen("libXext.so.6", RTLD_LAZY | RTLD_LOCAL);
+    if (e) p_XShapeCombineRectangles = (__typeof__(p_XShapeCombineRectangles))dlsym(e, "XShapeCombineRectangles");
     return true;
 }
 
 // ---- Keys ----
 
-static bool held(const char *map, KeyCode k) { return k && (map[k / 8] >> (k % 8)) & 1; }
+enum { SHORTCUT_MS = 700, LOOK_MS = 12 };
+static volatile bool g_record;
+
+// Windows' numbers for keys, which the app uses everywhere, and what X11 calls the same keys.
+static const struct { uint32_t vk; KeySym sym; } KEYS[] = {
+    { 0x08, XK_BackSpace }, { 0x09, XK_Tab }, { 0x0D, XK_Return }, { 0x13, XK_Pause }, { 0x14, XK_Caps_Lock }, { 0x1B, XK_Escape }, { 0x20, XK_space },
+    { 0x21, XK_Page_Up }, { 0x22, XK_Page_Down }, { 0x23, XK_End }, { 0x24, XK_Home }, { 0x25, XK_Left }, { 0x26, XK_Up }, { 0x27, XK_Right }, { 0x28, XK_Down },
+    { 0x2C, XK_Print }, { 0x2D, XK_Insert }, { 0x2E, XK_Delete }, { 0x5C, XK_Super_R }, { 0x5D, XK_Menu }, { 0x6A, XK_KP_Multiply }, { 0x6B, XK_KP_Add },
+    { 0x6D, XK_KP_Subtract }, { 0x6E, XK_KP_Decimal }, { 0x6F, XK_KP_Divide }, { 0x91, XK_Scroll_Lock }, { 0xA1, XK_Shift_R }, { 0xA3, XK_Control_R },
+    { 0xA5, XK_Alt_R }, { 0xA5, XK_ISO_Level3_Shift }, { 0xBA, XK_semicolon }, { 0xBB, XK_equal }, { 0xBC, XK_comma }, { 0xBD, XK_minus }, { 0xBE, XK_period },
+    { 0xBF, XK_slash }, { 0xC0, XK_grave }, { 0xDB, XK_bracketleft }, { 0xDC, XK_backslash }, { 0xDD, XK_bracketright }, { 0xDE, XK_apostrophe },
+};
+enum { KEYS_N = sizeof KEYS / sizeof KEYS[0] };
+
+static bool held(const char *map, unsigned k) { return k && (map[k / 8] >> (k % 8)) & 1; }
+
+static bool key_held(Display *d, const char *map, uint32_t vk) {
+    if (vk >= 'A' && vk <= 'Z') return held(map, p_XKeysymToKeycode(d, XK_a + (vk - 'A')));
+    if (vk >= '0' && vk <= '9') return held(map, p_XKeysymToKeycode(d, XK_0 + (vk - '0')));
+    if (vk >= 0x60 && vk <= 0x69) return held(map, p_XKeysymToKeycode(d, XK_KP_0 + (vk - 0x60)));
+    if (vk >= 0x70 && vk <= 0x87) return held(map, p_XKeysymToKeycode(d, XK_F1 + (vk - 0x70)));
+    for (int i = 0; i < KEYS_N; i++) if (KEYS[i].vk == vk && held(map, p_XKeysymToKeycode(d, KEYS[i].sym))) return true;
+    return false;
+}
+
+// The key's number, whichever of the person's keyboard layouts is on. 0xFF: one the app has no name for.
+static uint32_t vk_of(Display *d, KeyCode k) {
+    KeySym pad = p_XkbKeycodeToKeysym(d, k, 0, 1);
+    if (pad >= XK_KP_0 && pad <= XK_KP_9) return 0x60 + (uint32_t)(pad - XK_KP_0);
+    for (unsigned layout = 0; layout < 4; layout++) {
+        KeySym s = p_XkbKeycodeToKeysym(d, k, layout, 0);
+        if (s >= XK_a && s <= XK_z) return 'A' + (uint32_t)(s - XK_a);
+        if (s >= XK_0 && s <= XK_9) return '0' + (uint32_t)(s - XK_0);
+        if (s >= XK_F1 && s <= XK_F24) return 0x70 + (uint32_t)(s - XK_F1);
+        for (int i = 0; i < KEYS_N; i++) if (KEYS[i].sym == s) return KEYS[i].vk;
+    }
+    return 0xFF;
+}
+
+// The two of each kind stand side by side, in the order of DICT_CTRL, DICT_ALT, DICT_SHIFT and DICT_META.
+static const struct { KeySym sym; uint32_t mod, right; } MODS[] = {
+    { XK_Control_L, DICT_CTRL, 0 }, { XK_Control_R, DICT_CTRL, 0xA3 }, { XK_Alt_L, DICT_ALT, 0 }, { XK_Meta_L, DICT_ALT, 0 }, { XK_Alt_R, DICT_ALT, 0xA5 },
+    { XK_ISO_Level3_Shift, DICT_ALT, 0xA5 }, { XK_Shift_L, DICT_SHIFT, 0 }, { XK_Shift_R, DICT_SHIFT, 0xA1 }, { XK_Super_L, DICT_META, 0 }, { XK_Super_R, DICT_META, 0x5C },
+};
+enum { MODS_N = sizeof MODS / sizeof MODS[0] };
 
 static uint32_t mods_of(Display *d, const char *map) {
-    static const struct { KeySym sym; uint32_t mod; } keys[] = {
-        { XK_Control_L, DICT_CTRL }, { XK_Control_R, DICT_CTRL }, { XK_Alt_L, DICT_ALT }, { XK_Alt_R, DICT_ALT }, { XK_Meta_L, DICT_ALT },
-        { XK_Shift_L, DICT_SHIFT }, { XK_Shift_R, DICT_SHIFT }, { XK_Super_L, DICT_META }, { XK_Super_R, DICT_META },
-    };
     uint32_t m = 0;
-    for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++)
-        if (held(map, p_XKeysymToKeycode(d, keys[i].sym))) m |= keys[i].mod;
+    for (int i = 0; i < MODS_N; i++) if (held(map, p_XKeysymToKeycode(d, MODS[i].sym))) m |= MODS[i].mod;
     return m;
 }
 
-uint32_t dict_keys_down(void) {
-    char map[32] = { 0 };
-    if (!g_dpy) return 0;
-    p_XQueryKeymap(g_dpy, map);
-    return mods_of(g_dpy, map);
+// A key that is down and is no modifier, or 0.
+static KeyCode other_key(Display *d, const char *map) {
+    for (unsigned k = 8; k < 256; k++) {
+        bool mod = false;
+        if (!held(map, k)) continue;
+        for (int i = 0; i < MODS_N && !mod; i++) mod = p_XKeysymToKeycode(d, MODS[i].sym) == k;
+        if (!mod) return (KeyCode)k;
+    }
+    return 0;
 }
 
-static KeySym sym_of(uint32_t key) { return key == 27 ? XK_Escape : key == ' ' ? XK_space : key >= 'A' && key <= 'Z' ? XK_a + (key - 'A') : key; }
+static uint32_t keys_down(Display *d) {
+    char map[32] = { 0 };
+    if (!d) return 0;
+    p_XQueryKeymap(d, map);
+    return mods_of(d, map);
+}
+
+uint32_t dict_keys_down(void) { return keys_down(g_dpy); }
+
+// The modifiers that are down while a shortcut is. One on the right can be a shortcut's key.
+static uint32_t mods_with(struct dict_chord c) {
+    for (int i = 0; i < MODS_N; i++) if (c.key && MODS[i].right == c.key) return c.mods | MODS[i].mod;
+    return c.mods;
+}
+
+static bool is_down(Display *d, const char *map, struct dict_chord c, uint32_t mods) {
+    return (c.mods || c.key) && mods == mods_with(c) && (!c.key || key_held(d, map, c.key));
+}
+
+// Takes the keyboard to itself while a new shortcut is pressed. False when that is over and every key is up again.
+static bool record(Display *d, const char *map) {
+    static bool grabbed;
+    static uint32_t was, most, right;
+    static KeyCode used;
+    uint32_t mods = mods_of(d, map);
+    KeyCode key = other_key(d, map);
+    if (!g_record) {
+        if (grabbed && !mods && !key) { p_XUngrabKeyboard(d, CurrentTime); p_XFlush(d); grabbed = false; }
+        was = most = 0;
+        return grabbed;
+    }
+    if (!grabbed) grabbed = p_XGrabKeyboard(d, DefaultRootWindow(d), False, GrabModeAsync, GrabModeAsync, CurrentTime) == GrabSuccess;
+    if (key != used) used = 0;
+    if (key && !used) {
+        used = key;
+        most = 0;
+        was = mods;
+        g_record = false;
+        dict_post(DICT_EV_CHORD, (int32_t)mods, (int32_t)vk_of(d, key));
+        return true;
+    }
+    if (mods & ~was) {
+        most |= mods;
+        right = 0;
+        for (int i = 0; i < MODS_N; i++) if (MODS[i].right && MODS[i].mod == most && held(map, p_XKeysymToKeycode(d, MODS[i].sym))) right = MODS[i].right;
+    }
+    if (mods != was) dict_post(DICT_EV_CHORD_PART, (int32_t)mods, 0);
+    was = mods;
+    if (!mods && most) { // every key is up again, so the modifiers alone are the shortcut
+        g_record = false;
+        dict_post(DICT_EV_CHORD, right ? 0 : (int32_t)most, (int32_t)right);
+        most = 0;
+    }
+    return true;
+}
+
+static void follow(Display *d);
 
 static void *watch_keys(void *arg) {
     Display *d = arg;
-    bool holding = false, was[DICT_KEYS] = { 0 };
-    for (; g_watching; nap(12)) {
+    bool holding = false, spoiled = false, was[DICT_KEYS] = { 0 };
+    int since = 0;
+    for (unsigned turn = 0; g_watching; nap(LOOK_MS), turn++) {
         char map[32];
+        if (turn % 12 == 0) follow(d);
         p_XQueryKeymap(d, map);
+        if (record(d, map) || !g_keys_on) {
+            if (holding) { holding = false; dict_post(DICT_EV_KEY_UP, DICT_KEY_HOLD, 0); }
+            continue;
+        }
         uint32_t mods = mods_of(d, map);
-        if (!g_keys_on) { holding = false; continue; }
         struct dict_chord hold = g_chords[DICT_KEY_HOLD];
-        if (!holding && hold.mods && mods == hold.mods) { holding = true; dict_post(DICT_EV_KEY_DOWN, DICT_KEY_HOLD, 0); }
-        else if (holding && (mods & hold.mods) != hold.mods) { holding = false; dict_post(DICT_EV_KEY_UP, DICT_KEY_HOLD, 0); }
-        for (uint32_t i = 0; i < DICT_KEYS; i++) {
+        bool up = (mods & mods_with(hold)) != mods_with(hold) || (hold.key && !key_held(d, map, hold.key));
+        if (up) spoiled = false;
+        if (!holding && !spoiled && is_down(d, map, hold, mods)) { holding = true; since = 0; dict_post(DICT_EV_KEY_DOWN, DICT_KEY_HOLD, 0); }
+        else if (holding && up) { holding = false; dict_post(DICT_EV_KEY_UP, DICT_KEY_HOLD, 0); }
+        bool ours = false;
+        for (uint32_t i = DICT_KEY_HOLD + 1; i < DICT_KEYS; i++) {
             struct dict_chord c = g_chords[i];
-            bool now = c.key && mods == c.mods && held(map, p_XKeysymToKeycode(d, sym_of(c.key)));
+            // Cancel works while the keys to talk are held, too.
+            bool now = c.key && is_down(d, map, c, holding && i == DICT_KEY_CANCEL ? (mods & ~mods_with(hold)) | mods_with(c) : mods);
             if (now && !was[i]) dict_post(DICT_EV_KEY_DOWN, (int32_t)i, 0);
             was[i] = now;
+            ours |= now;
         }
+        // Another key right after the keys to talk: it is another app's shortcut that starts with the same ones.
+        since += LOOK_MS;
+        KeyCode key = holding && !ours && since < SHORTCUT_MS ? other_key(d, map) : 0;
+        if (key && (!hold.key || vk_of(d, key) != hold.key)) { holding = false; spoiled = true; dict_post(DICT_EV_KEY_UP, DICT_KEY_HOLD, 1); }
     }
     p_XCloseDisplay(d);
     return NULL;
 }
 
 void sys_shortcuts(void) {}
+void dict_record(uint32_t on) { g_record = on && g_watching; }
 
 // ---- Clipboard: on X11 the app that copied hands the text over itself ----
 
@@ -118,9 +239,10 @@ static void *serve_clipboard(void *arg) {
             if (r->target == targets) {
                 Atom list[] = { targets, utf8, XA_STRING };
                 p_XChangeProperty(d, r->requestor, a.xselection.property, XA_ATOM, 32, PropModeReplace, (unsigned char *)list, 3);
-            } else if (r->target == utf8 || r->target == XA_STRING)
+            } else if (r->target == utf8 || r->target == XA_STRING) {
                 p_XChangeProperty(d, r->requestor, a.xselection.property, r->target, 8, PropModeReplace, (unsigned char *)g_clip, (int)g_clip_n);
-            else a.xselection.property = None;
+                g_clip_reads++;
+            } else a.xselection.property = None;
             pthread_mutex_unlock(&g_clip_lock);
             p_XSendEvent(d, r->requestor, False, 0, &a);
         }
@@ -162,6 +284,7 @@ bool sys_start(void) {
 }
 
 void sys_stop(void) {
+    if (g_inserting) { pthread_join(g_insert_thread, NULL); g_inserting = false; }
     if (g_watching) { g_watching = false; pthread_join(g_keys_thread, NULL); }
     if (g_clip_pipe[1] >= 0 && write(g_clip_pipe[1], "q", 1) == 1) pthread_join(g_clip_thread, NULL);
     if (g_dpy) { p_XCloseDisplay(g_dpy); g_dpy = NULL; }
@@ -252,85 +375,230 @@ void sys_mic_close(void) {
 
 // ---- Other apps' windows ----
 
-static bool window_prop(Window w, const char *name, unsigned long *value) {
+static bool window_prop(Display *d, Window w, const char *name, unsigned long *value) {
     Atom type;
     int format;
     unsigned long n = 0, rest;
     unsigned char *data = NULL;
-    if (p_XGetWindowProperty(g_dpy, w, p_XInternAtom(g_dpy, name, False), 0, 1, False, AnyPropertyType, &type, &format, &n, &rest, &data) != Success) return false;
+    if (p_XGetWindowProperty(d, w, p_XInternAtom(d, name, False), 0, 1, False, AnyPropertyType, &type, &format, &n, &rest, &data) != Success) return false;
     bool ok = data && n;
     if (ok) *value = *(unsigned long *)(void *)data;
     if (data) p_XFree(data);
     return ok;
 }
 
-static Window front(void) { unsigned long w = 0; return g_dpy && window_prop(DefaultRootWindow(g_dpy), "_NET_ACTIVE_WINDOW", &w) ? (Window)w : 0; }
-
-uint32_t dict_insert(const uint8_t *text, size_t len) {
+static bool is_ours(Display *d, Window w) {
     unsigned long pid = 0;
-    Window w = front();
-    if (!len) return 1;
-    dict_copy(text, len);
-    if (!w || g_wayland || !p_XTestFakeKeyEvent || (window_prop(w, "_NET_WM_PID", &pid) && pid == (unsigned long)getpid())) return 0;
-    for (int i = 0; i < 60 && dict_keys_down(); i++) nap(10);
-    XClassHint hint = { 0 };
-    bool terminal = false;
-    if (p_XGetClassHint(g_dpy, w, &hint)) terminal = hint.res_class && (strcasestr(hint.res_class, "term") || strcasestr(hint.res_class, "konsole") || strcasestr(hint.res_class, "kitty"));
-    unsigned ctrl = p_XKeysymToKeycode(g_dpy, XK_Control_L), shift = p_XKeysymToKeycode(g_dpy, XK_Shift_L), v = p_XKeysymToKeycode(g_dpy, XK_v);
-    nap(30); // the new clipboard owner has to be known first
-    p_XTestFakeKeyEvent(g_dpy, ctrl, True, 0);
-    if (terminal) p_XTestFakeKeyEvent(g_dpy, shift, True, 0);
-    p_XTestFakeKeyEvent(g_dpy, v, True, 0);
-    p_XTestFakeKeyEvent(g_dpy, v, False, 0);
-    if (terminal) p_XTestFakeKeyEvent(g_dpy, shift, False, 0);
-    p_XTestFakeKeyEvent(g_dpy, ctrl, False, 0);
-    p_XSync(g_dpy, False);
-    return 1;
+    return window_prop(d, w, "_NET_WM_PID", &pid) && pid == (unsigned long)getpid();
 }
 
-uint64_t dict_front_app(uint8_t *out, size_t cap) {
+static Window front(Display *d) {
+    unsigned long w = 0;
+    return window_prop(d, DefaultRootWindow(d), "_NET_ACTIVE_WINDOW", &w) ? (Window)w : 0;
+}
+
+static void tell(Display *d, Window w, const char *type, long a, long b, long c, long e) {
+    XEvent m = { .xclient = { .type = ClientMessage, .window = w, .message_type = p_XInternAtom(d, type, False), .format = 32, .data.l = { a, b, c, e, 1 } } };
+    p_XSendEvent(d, DefaultRootWindow(d), False, SubstructureRedirectMask | SubstructureNotifyMask, &m);
+    p_XFlush(d);
+}
+
+static bool bring_front(Display *d, Window w) {
+    tell(d, w, "_NET_ACTIVE_WINDOW", 2, CurrentTime, 0, 0);
+    for (int i = 0; i < 50 && front(d) != w; i++) nap(10);
+    return front(d) == w;
+}
+
+// ---- Getting words into the window where dictation started ----
+
+// X11 knows windows but not the boxes inside them. In a browser the title at least tells one tab from another.
+typedef struct { Window w; bool web, terminal; char app[128], title[256]; } Aim;
+static Aim g_aim;
+static bool g_aiming, g_away;
+static pthread_mutex_t g_aim_lock = PTHREAD_MUTEX_INITIALIZER; // for these three
+
+static void title_of(Display *d, Window w, char out[256]) {
+    Atom type;
+    int format;
+    unsigned long n = 0, rest;
+    unsigned char *data = NULL;
+    out[0] = 0;
+    if (p_XGetWindowProperty(d, w, p_XInternAtom(d, "_NET_WM_NAME", False), 0, 63, False, AnyPropertyType, &type, &format, &n, &rest, &data) != Success || !data) return;
+    const char *s = (const char *)data;
+    if (s[0] == '(') { // "(3) Inbox": the number of unread letters changes by itself
+        size_t digits = strspn(s + 1, "0123456789+");
+        if (digits && s[digits + 1] == ')') s += digits + 2 + strspn(s + digits + 2, " ");
+    }
+    snprintf(out, 256, "%s", s);
+    p_XFree(data);
+}
+
+static bool is_like(const char *app, const char *const *names) {
+    for (; *names; names++) if (strcasestr(app, *names)) return true;
+    return false;
+}
+
+static bool look(Display *d, Aim *a) {
+    static const char *const WEB[] = { "firefox", "chrom", "brave", "edge", "vivaldi", "opera", "librewolf", "epiphany", NULL }, *const TERMINALS[] = { "term", "konsole", "kitty", "alacritty", NULL };
     XClassHint hint = { 0 };
-    Window w = front();
-    if (!w || !p_XGetClassHint(g_dpy, w, &hint) || !hint.res_class) return 0;
-    size_t n = strlen(hint.res_class);
-    if (n <= cap) memcpy(out, hint.res_class, n);
+    Window w = front(d);
+    *a = (Aim){ 0 };
+    if (!w || g_wayland || is_ours(d, w)) return false;
+    if (p_XGetClassHint(d, w, &hint) && hint.res_class) snprintf(a->app, sizeof a->app, "%s", hint.res_class);
+    if (hint.res_class) p_XFree(hint.res_class);
+    if (hint.res_name) p_XFree(hint.res_name);
+    a->w = w;
+    a->web = is_like(a->app, WEB);
+    a->terminal = is_like(a->app, TERMINALS);
+    if (a->web) title_of(d, w, a->title);
+    return true;
+}
+
+static bool same_page(Display *d, const Aim *a) {
+    char title[256];
+    if (!a->web) return true;
+    title_of(d, a->w, title);
+    return !strcmp(title, a->title);
+}
+
+static void follow(Display *d) {
+    pthread_mutex_lock(&g_aim_lock);
+    if (g_aiming && !g_aim.w) look(d, &g_aim);
+    g_away = g_aiming && g_aim.w && (front(d) != g_aim.w || !same_page(d, &g_aim));
+    pthread_mutex_unlock(&g_aim_lock);
+}
+
+static void aim(bool on) {
+    pthread_mutex_lock(&g_aim_lock);
+    g_aiming = on;
+    g_away = false;
+    g_aim = (Aim){ 0 };
+    if (on && g_dpy) look(g_dpy, &g_aim);
+    pthread_mutex_unlock(&g_aim_lock);
+}
+
+void dict_aim(void) { aim(true); }
+void dict_aim_drop(void) { aim(false); }
+uint32_t dict_aim_away(void) { return g_away; }
+
+uint64_t dict_aim_app(uint8_t *out, size_t cap) {
+    pthread_mutex_lock(&g_aim_lock);
+    size_t n = strlen(g_aim.app);
+    if (n <= cap) memcpy(out, g_aim.app, n);
+    pthread_mutex_unlock(&g_aim_lock);
     return n;
 }
 
-static Window find_titled(Window from, int depth) {
+static void press_paste(Display *d, bool terminal) {
+    unsigned ctrl = p_XKeysymToKeycode(d, XK_Control_L), shift = p_XKeysymToKeycode(d, XK_Shift_L), v = p_XKeysymToKeycode(d, XK_v);
+    p_XTestFakeKeyEvent(d, ctrl, True, 0);
+    if (terminal) p_XTestFakeKeyEvent(d, shift, True, 0);
+    p_XTestFakeKeyEvent(d, v, True, 0);
+    p_XTestFakeKeyEvent(d, v, False, 0);
+    if (terminal) p_XTestFakeKeyEvent(d, shift, False, 0);
+    p_XTestFakeKeyEvent(d, ctrl, False, 0);
+    p_XSync(d, False);
+}
+
+// The window manager names the front window before the window itself can take keys.
+static bool takes_keys(Display *d, Window w) {
+    for (int i = 0; i < 50; i++) {
+        Window at = 0, root, parent, *kids = NULL;
+        unsigned n;
+        int revert;
+        p_XGetInputFocus(d, &at, &revert);
+        for (int up = 0; up < 6 && at > PointerRoot; up++) {
+            if (at == w) return true;
+            if (!p_XQueryTree(d, at, &root, &parent, &kids, &n)) break;
+            if (kids) p_XFree(kids);
+            kids = NULL;
+            at = parent == root ? 0 : parent;
+        }
+        nap(10);
+    }
+    return false;
+}
+
+static int insert(Display *d, Aim *a) {
+    XWindowAttributes attr;
+    if (!d || !p_XTestFakeKeyEvent || (!a->w && !look(d, a))) return DICT_NO_BOX;
+    for (int i = 0; i < 60 && keys_down(d); i++) nap(10);
+    if (!p_XGetWindowAttributes(d, a->w, &attr) || !same_page(d, a)) return DICT_BOX_GONE;
+    Window was = front(d);
+    unsigned long state = 0;
+    bool folded = window_prop(d, a->w, "WM_STATE", &state) && state == IconicState;
+    if (was != a->w && !bring_front(d, a->w)) return DICT_BOX_GONE;
+    // The new clipboard owner has to be known first, and a window that was behind needs a moment to find its text cursor.
+    nap(was == a->w ? 30 : 150);
+    if (!takes_keys(d, a->w)) return DICT_BOX_GONE;
+    unsigned reads = g_clip_reads;
+    press_paste(d, a->terminal);
+    // The app asks for the words when it gets to the key press. One that never does has not typed them.
+    for (int i = 0; i < 80 && g_clip_reads == reads; i++) nap(10);
+    bool typed = g_clip_reads != reads;
+    if (was != a->w) {
+        nap(60);
+        if (folded) p_XIconifyWindow(d, a->w, DefaultScreen(d));
+        if (was) bring_front(d, was);
+    }
+    return typed ? DICT_TYPED : DICT_NO_BOX;
+}
+
+static void *insert_thread(void *arg) {
+    Aim *a = arg;
+    Display *d = p_XOpenDisplay ? p_XOpenDisplay(NULL) : NULL;
+    int how = insert(d, a);
+    pthread_mutex_lock(&g_aim_lock);
+    g_aim = (Aim){ 0 };
+    if (how == DICT_TYPED) snprintf(g_aim.app, sizeof g_aim.app, "%s", a->app);
+    pthread_mutex_unlock(&g_aim_lock);
+    dict_post(DICT_EV_TYPED, how, 0);
+    if (d) p_XCloseDisplay(d);
+    free(a);
+    return NULL;
+}
+
+void dict_insert(const uint8_t *text, size_t len) {
+    if (!len) return;
+    dict_copy(text, len);
+    if (g_inserting) pthread_join(g_insert_thread, NULL);
+    Aim *a = malloc(sizeof *a);
+    pthread_mutex_lock(&g_aim_lock);
+    if (a) *a = g_aim;
+    g_aiming = g_away = false;
+    pthread_mutex_unlock(&g_aim_lock);
+    g_inserting = a && pthread_create(&g_insert_thread, NULL, insert_thread, a) == 0;
+    if (!g_inserting) { free(a); dict_post(DICT_EV_TYPED, DICT_NO_BOX, 0); }
+}
+
+static Window find_titled(const char *title, Window from, int depth) {
     char *name = NULL;
     Window root, parent, *kids = NULL, found = 0;
     unsigned n = 0;
     if (p_XFetchName(g_dpy, from, &name) && name) {
-        unsigned long pid = 0;
-        if (!strcmp(name, APP_TITLE) && window_prop(from, "_NET_WM_PID", &pid) && pid == (unsigned long)getpid()) found = from;
+        if (!strcmp(name, title) && is_ours(g_dpy, from)) found = from;
         p_XFree(name);
     }
     if (found || depth > 4 || !p_XQueryTree(g_dpy, from, &root, &parent, &kids, &n)) return found;
-    for (unsigned i = 0; i < n && !found; i++) found = find_titled(kids[i], depth + 1);
+    for (unsigned i = 0; i < n && !found; i++) found = find_titled(title, kids[i], depth + 1);
     if (kids) p_XFree(kids);
     return found;
 }
 
-static void tell(Window w, const char *type, long a, long b, long c, long d) {
-    XEvent e = { .xclient = { .type = ClientMessage, .window = w, .message_type = p_XInternAtom(g_dpy, type, False), .format = 32, .data.l = { a, b, c, d, 1 } } };
-    p_XSendEvent(g_dpy, DefaultRootWindow(g_dpy), False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
-}
-
 void dict_window(uint32_t action) {
-    Window w = g_dpy ? find_titled(DefaultRootWindow(g_dpy), 0) : 0;
+    Window w = g_dpy ? find_titled(APP_TITLE, DefaultRootWindow(g_dpy), 0) : 0;
     if (!w) return;
     int x = 0, y = 0;
     switch (action) {
         case DICT_WIN_MINIMIZE: p_XIconifyWindow(g_dpy, w, DefaultScreen(g_dpy)); break;
         case DICT_WIN_MAXIMIZE:
-            tell(w, "_NET_WM_STATE", 2, (long)p_XInternAtom(g_dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False), (long)p_XInternAtom(g_dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False), 1);
+            tell(g_dpy, w, "_NET_WM_STATE", 2, (long)p_XInternAtom(g_dpy, "_NET_WM_STATE_MAXIMIZED_VERT", False), (long)p_XInternAtom(g_dpy, "_NET_WM_STATE_MAXIMIZED_HORZ", False), 1);
             break;
-        case DICT_WIN_FRONT: tell(w, "_NET_ACTIVE_WINDOW", 2, CurrentTime, 0, 0); break;
+        case DICT_WIN_FRONT: tell(g_dpy, w, "_NET_ACTIVE_WINDOW", 2, CurrentTime, 0, 0); break;
         case DICT_WIN_DRAG:
             dict_pointer(&x, &y);
             p_XUngrabPointer(g_dpy, CurrentTime);
-            tell(w, "_NET_WM_MOVERESIZE", x, y, 8, 1);
+            tell(g_dpy, w, "_NET_WM_MOVERESIZE", x, y, 8, 1);
             break;
         case DICT_WIN_DRESS: { // ask the window manager to leave out its own title bar
             long hints[5] = { 2, 0, 0, 0, 0 };
@@ -340,6 +608,31 @@ void dict_window(uint32_t action) {
         }
         default: break;
     }
+    p_XFlush(g_dpy);
+}
+
+void dict_bar(int32_t x, int32_t y, int32_t w, int32_t h) {
+    enum { SHAPE_BOUNDING = 0, SHAPE_INPUT = 2, SHAPE_SET = 0 }; // from X11/extensions/shapeconst.h
+    static Window bar;
+    static XRectangle last;
+    static bool moving;
+    char *name = NULL;
+    if (!g_dpy || !p_XShapeCombineRectangles) return;
+    bool same = bar && p_XFetchName(g_dpy, bar, &name) && name && !strcmp(name, "Dictation bar");
+    if (name) p_XFree(name);
+    XRectangle r = { (short)x, (short)y, (unsigned short)w, (unsigned short)h };
+    bool still = same && !memcmp(&r, &last, sizeof r);
+    if (still && !moving) return;
+    moving = !still;
+    if (!same) bar = find_titled("Dictation bar", DefaultRootWindow(g_dpy), 0);
+    if (!bar) return;
+    last = r;
+    p_XShapeCombineRectangles(g_dpy, bar, SHAPE_INPUT, 0, 0, &r, 1, SHAPE_SET, Unsorted);
+    // Without a compositor the rest of the window would be a black box. While the bar grows, the next frame is a little larger.
+    if (moving) r = (XRectangle){ (short)(x - 16), (short)(y - 8), (unsigned short)(w + 32), (unsigned short)(h + 8) };
+    char screen[32];
+    snprintf(screen, sizeof screen, "_NET_WM_CM_S%d", DefaultScreen(g_dpy));
+    if (!p_XGetSelectionOwner(g_dpy, p_XInternAtom(g_dpy, screen, False))) p_XShapeCombineRectangles(g_dpy, bar, SHAPE_BOUNDING, 0, 0, &r, 1, SHAPE_SET, Unsorted);
     p_XFlush(g_dpy);
 }
 
