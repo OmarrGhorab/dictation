@@ -1,0 +1,34 @@
+# What breaks builds, and how not to
+
+The app's C and Objective-C code is in `app/platform/native/`. You write it on one system, and it has to build and start on four kinds of computers. Nearly every build that broke did so for one of the reasons below, and each time the code was fine on the computer where it was written.
+
+## Before you push native code
+
+```shell
+scripts/check-native.py
+```
+
+It takes two seconds and finds everything marked ✔ below. CI runs it too. On Linux it also compiles the Windows code, for which it needs `sudo apt-get install gcc-mingw-w64-x86-64`.
+
+On a Windows PC or a Mac, `scripts/test-aim.sh` compiles that system's code and tries it with real browsers.
+
+## The mistakes
+
+| | What happened | What to do |
+|---|---|---|
+| ✔ | A variable was called `small`. Microsoft's headers turn that word into `char`, and `hyper`, `near`, `far` and `interface` into other things. MinGW's headers don't always, so the code compiled on Linux. | Don't use these words as names. |
+| ✔ | A function was called `send`. A Mac header declares the system's own `send`. | Don't name a function like one of the system's, also when it is `static`. |
+| ✔ | `<initguid.h>` and `<functiondiscoverykeys_devpkey.h>` don't compile as C, and no library holds `IID_…`, `CLSID_…` and `PKEY_…` for C. MinGW has both. | Write the value down, as at the top of `win.c`. |
+| ✔ | `<uiautomation.h>` didn't know the word `interface`, because `WIN32_LEAN_AND_MEAN` leaves out `<ole2.h>`. | Include `win.h` first in every Windows file. Only `win.h` includes `<windows.h>` and `<ole2.h>`. |
+| ✔ | The Mac app built, and crashed when it opened: it made its menu bar icon before AppKit had started. | Call `[NSApplication sharedApplication]` before anything of AppKit's. |
+| ✔ | A function or a file was there for one system only. | Declare it in `dict.h`, write it for Linux, macOS and Windows, and list new files in `app/package.blood`. |
+| | The Windows app needs Microsoft's C++ runtime. The build machines have it and people's PCs may not. | `packaging/windows/package.ps1` ships it. If the app needs another DLL, ship that too. |
+| | Libraries were listed after `--` in a call of `clang`, which took them for files. | Put `--` nowhere before `-l` or `-o`. Write `./*.c` if a file's name could look like an option. |
+| | A program with Rust in it got two C libraries on Windows. Clang links the static one, Rust uses the shared one. | Compile with `-fms-runtime-lib=dll`, link with `-Xlinker -nodefaultlib:libcmt`, and add `-lsynchronization`. |
+| | A test took longer on the build machine than it was given. Those have no graphics card and few processors. | Wait for the thing itself, not for a fixed time, and draw as little as the test needs. |
+
+## When a build breaks anyway
+
+1. Read the logs of every system before you change anything. Often two are broken for different reasons, and a build takes minutes.
+2. Fix them together, and push once.
+3. If the cause isn't in the table, add a line. If a program could have noticed it, teach `scripts/check-native.py` to, and try it on the commit that broke.
