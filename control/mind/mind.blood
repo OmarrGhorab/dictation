@@ -309,6 +309,10 @@ const RISKY: [str; 34] = [
     "format", "reset", "unsubscribe", "block", "report", "restart", "sign out", "log out", "shut down", "dont save", "don t save", "unsaved", "place bid", "confirm purchase", "sell", "bestellen",
 ]
 
+/// When one of these is what the person wants, Enter and the buttons below may be what does it, whatever they are called.
+const GRAVE: [str; 12] = ["buy", "purchase", "pay", "order", "checkout", "donate", "transfer", "send", "delete", "erase", "uninstall", "publish"]
+const AGREES: [str; 9] = ["ok", "okay", "yes", "confirm", "continue", "proceed", "accept", "agree", "place"]
+
 /// In a field with one of these in its name, Enter sends what was written.
 const TALKS: [str; 6] = ["message", "comment", "reply", "chat", "tweet", "post"]
 
@@ -400,13 +404,21 @@ pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind
 /// Puts a question before the first step that needs a yes, whatever the model thought about it.
 pub fn guard(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind.Thought {
     let talks = false
-    for x in s.things { if x.how == "cursor here" && control.mind.is_talk(x) { talks = true } }
+    let grave = control.mind.says(t.goal, control.mind.GRAVE)
+    // Enter in a search only searches.
+    let quiet = false
+    for x in s.things { if x.how == "cursor here" && control.mind.takes_text(x.kind) { if control.mind.is_talk(x) { talks = true } else { quiet = true } } }
     let out: Vec<control.mind.Step> = []
     let asked = false
     for step in t.steps {
         if step is .Ask { .. } { asked = true }
-        if !asked && control.mind.risky(step, s, talks) { out.push(.Ask { what: t.goal.clone() }); asked = true }
-        if step is .Press { n } | .Fill { n, .. } { if s.thing(n) is .Some(x) { if x.kind == "edit" || x.kind == "combobox" { talks = control.mind.is_talk(x) } } }
+        let final = grave && match step {
+            .Keys { keys } => !quiet && (keys == "enter" || keys == "return" || keys == "space")
+            .Press { n } => if s.thing(n) is .Some(x) { control.mind.is_button(x.kind) && x.name.len() < 60u64 && control.mind.says(x.name, control.mind.AGREES) } else { false }
+            _ => false
+        }
+        if !asked && (final || control.mind.risky(step, s, talks)) { out.push(.Ask { what: t.goal.clone() }); asked = true }
+        if step is .Press { n } | .Fill { n, .. } { if s.thing(n) is .Some(x) { if control.mind.takes_text(x.kind) { talks = control.mind.is_talk(x); quiet = !talks } else { quiet = false } } }
         if step is .Point { what } { talks = control.mind.says(what, control.mind.TALKS) }
         out.push(step.clone())
     }

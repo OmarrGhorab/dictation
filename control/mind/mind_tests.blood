@@ -48,6 +48,22 @@ test "nothing is sent, deleted or lost without a yes" {
     assert control.mind.after("${goal}click 1\nkey enter\ndone") == "click “memes”, ask “Tell them”, key enter, done"
 }
 
+/// The same in a shop.
+fn bought(text: str) -> str {
+    let s = control.mind.sight("Shop - Browser\nShop - Browser\nbutton\tAdd to basket\t\t\nbutton\tContinue\t\t\nedit\tSearch books\t\t\nbutton\tMenu\t\t")
+    let out: Vec<str> = []
+    for step in control.mind.guard(control.mind.read(text, s), s).steps { out.push(match step { .Done => "done", _ => control.mind.told(step, s) }) }
+    std.text.join(out, ", ")
+}
+
+test "the last press of buying or deleting needs a yes, whatever it is called" {
+    assert control.mind.bought("goal \"Buy the book\"\nclick 1\nkey enter\ndone") == "click “Add to basket”, ask “Buy the book”, key enter, done"
+    assert control.mind.bought("goal \"Delete my account\"\nclick 4\nclick 2\ndone") == "click “Menu”, ask “Delete my account”, click “Continue”, done"
+    // Looking for it isn't buying it.
+    assert control.mind.bought("goal \"Find a book to buy\"\nfill 3 \"winter\"\nkey enter\ndone") == "fill “Search books” with “winter”, key enter, done"
+    assert control.mind.bought("goal \"Go on\"\nclick 2\ndone") == "click “Continue”, done"
+}
+
 test "yes and no" {
     assert control.mind.yes("Yes.") == .Some(true)
     assert control.mind.yes("Go ahead!") == .Some(true)
