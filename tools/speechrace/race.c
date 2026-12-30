@@ -114,6 +114,21 @@ static bool g_fast;
 static double g_looks[200000]; // how long each push took, when it did real work
 static size_t g_look_count;
 
+// Every change of the words, so that other rules can be tried on the same race later.
+static char *g_log;
+static size_t g_log_n, g_log_cap;
+
+static void note(const char *who, int command, double ms, const char *text) {
+    size_t need = g_log_n + strlen(text) + 64;
+    if (need > g_log_cap) {
+        char *p = realloc(g_log, need * 2);
+        if (!p) return;
+        g_log = p;
+        g_log_cap = need * 2;
+    }
+    g_log_n += (size_t)snprintf(g_log + g_log_n, g_log_cap - g_log_n, "%s | %d | %.0f | %s\n", who, command, ms, text);
+}
+
 // Short words right after the start get lost: TinyASR hears nothing in "Stop" 0.3 s in, and hears it 1 s in.
 // So every model first gets some quiet, all at once. It costs no time, because it comes before the person speaks.
 static double g_quiet = 0.8;
@@ -124,7 +139,8 @@ static void begin(Engine *e) {
     for (size_t at = 0; at + e->step <= (size_t)(g_quiet * RATE); at += e->step) e->feed(e, quiet, e->step);
 }
 
-static void run_live(Engine *e, const Clip *c, const char *goal, Try *t) {
+static void run_live(Engine *e, const Clip *c, int command, Try *t) {
+    const char *goal = g_commands[command].goal;
     size_t lead = 3 * RATE / 10, from = c->begin > lead ? c->begin - lead : 0, n = c->n - from;
     double end = (double)(c->end - from) / RATE, changed = 0;
     char last[TEXT] = "", asks[TEXT] = "";
@@ -144,6 +160,7 @@ static void run_live(Engine *e, const Clip *c, const char *goal, Try *t) {
         if (strncmp(text, last, TEXT - 1)) {
             snprintf(last, sizeof last, "%s", text);
             changed = after;
+            note(e->name, command + 1, (after - start - end) * 1000, last);
             goal_of(last, asks);
             if (!strcmp(asks, goal)) { if (isinf(t->ms)) t->ms = (after - start - end) * 1000; }
             else if (goal_runs_at_once(asks) && !t->false_start[0]) snprintf(t->false_start, TEXT, "%s", asks);
@@ -200,7 +217,7 @@ static void score(Engine *e, const Clip *clips, int count, Score *s) {
     double cpu = cpu_seconds();
     from = now();
     for (int i = 0; i < count; i++) {
-        run_live(e, &clips[i], g_commands[i].goal, &s->tries[i]);
+        run_live(e, &clips[i], i, &s->tries[i]);
         printf("\r  %-26s %2d of %d ", e->name, i + 1, count);
         fflush(stdout);
     }
@@ -375,6 +392,7 @@ int main(int argc, char **argv) {
     if (f) {
         report(f, scores, count);
         details(f, scores, count);
+        fprintf(f, "\nEvery change of the words: model | command | ms after the last word ended | words\n%s", g_log ? g_log : "");
         fclose(f);
         printf("\nSaved as results.txt in this folder. Send me that file.\n");
     } else printf("\nI couldn't save results.txt. Copy the text above instead.\n");

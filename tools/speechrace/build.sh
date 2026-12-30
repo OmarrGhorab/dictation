@@ -61,7 +61,7 @@ cp READ-ME-FIRST.txt "$out/"
 
 flags=(-std=c11 -O2 -Wall -Wextra -Wshadow -Werror "-I$work/kit/include" "-I$src/include")
 if [ "${kit#*win}" != "$kit" ]; then
-  clang "${flags[@]}" -D_CRT_SECURE_NO_WARNINGS -fms-runtime-lib=dll -- *.c \
+  clang "${flags[@]}" -D_CRT_SECURE_NO_WARNINGS -fms-runtime-lib=dll ./*.c \
     "$src/target/release/tinyasr.lib" "$work/kit/lib/sherpa-onnx-c-api.lib" \
     -lole32 -ladvapi32 -lntdll -luserenv -lws2_32 -o "$out/speech-race.exe"
   cp "$work"/kit/lib/{sherpa-onnx-c-api,onnxruntime}.dll "$out/"
@@ -69,7 +69,7 @@ if [ "${kit#*win}" != "$kit" ]; then
   redist=$(cygpath -u "$(MSYS_NO_PATHCONV=1 "$(cygpath -u "${PROGRAMFILES_X86:-C:\\Program Files (x86)}")/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -find 'VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT\msvcp140.dll' | tr -d '\r' | tail -1)")
   cp "$(dirname "$redist")"/{msvcp140,msvcp140_1,vcruntime140,vcruntime140_1}.dll "$out/"
 else
-  cc "${flags[@]}" -D_GNU_SOURCE -- *.c "$src/target/release/libtinyasr.a" "-L$work/kit/lib" -lsherpa-onnx-c-api \
+  cc "${flags[@]}" -D_GNU_SOURCE ./*.c "$src/target/release/libtinyasr.a" "-L$work/kit/lib" -lsherpa-onnx-c-api \
     "-Wl,-rpath,\$ORIGIN" -lm -lpthread -ldl -o "$out/speech-race"
   cp "$work"/kit/lib/lib{sherpa-onnx-c-api,onnxruntime}.so "$out/"
 fi
