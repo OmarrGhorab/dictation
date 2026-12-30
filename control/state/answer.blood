@@ -114,7 +114,10 @@ pub fn State.lose_aim(mut s: control.state.State) { s.aimed = false; s.aims = .N
 /// Moves it on: keeps the box, and lets go of a text that nobody has reported on.
 pub fn State.keep_answer(mut s: control.state.State) {
     s.keep_aim()
-    if s.putting != 0u32 && s.ms - s.put_at > control.state.PUT_MS { s.put_done(.NoBox, "") }
+    if s.putting != 0u32 && s.ms - s.put_at > control.state.PUT_MS {
+        if s.reply is .Some(r) { s.copies = .Some(r.text.clone()) }
+        s.put_done(.NoBox, "")
+    }
     if s.errand is .None { s.answer_breaks_quietly() }
 }
 
