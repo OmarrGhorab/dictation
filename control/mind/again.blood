@@ -2,9 +2,10 @@
 /// of what was pressed. Every name is looked for on the screen again, and when one isn't there the model goes on from that point.
 namespace control.mind
 
-/// `words`: what the request is known by. `app`: the program that has to be in front, when the way begins in it.
+/// `words`: what the request is known by. `app`: the program that has to be in front, when the way begins in it. `at`: when these words were said last, in seconds,
+/// for whoever keeps it to fill in. 0 when that was just now.
 @derive(std.Json, Eq, Show)
-pub struct Learned { pub words: str, pub goal: str = "", pub app: str = "", pub lines: Vec<str> = [] }
+pub struct Learned { pub words: str, pub goal: str = "", pub app: str = "", pub lines: Vec<str> = [], pub at: i64 = 0i64 }
 
 /// With one of these a request means something else each time, depending on what is on the screen, what day it is, or what was said.
 const DEPENDS: [str; 71] = [
@@ -28,8 +29,16 @@ fn app_of(title: str) -> str {
     parts[parts.len() - 1u64].trim().clone()
 }
 
-/// A step that was done, as a line to do it by the next time. None when it was about something that won't be there again.
-fn line_of(step: control.mind.Step, s: control.mind.Sight) -> Option<control.mind.Line> {
+/// What can be used in a window, and nothing of what is only to be read there: the number a calculator shows is no other screen.
+fn Sight.shape(s: control.mind.Sight) -> str {
+    let out = s.title.clone()
+    for t in s.things { if t.number > 0i32 && t.kind != control.mind.ON_BAR { out.push("\n"); out.push(t.kind); out.push(" "); out.push(t.name) } }
+    out
+}
+
+/// A step that was done, as a line to do it by the next time. None when it was about something that won't be there again. `same`:
+/// the step before it left the screen as it was, so nobody has to look before this one.
+fn line_of(step: control.mind.Step, s: control.mind.Sight, same: bool) -> Option<control.mind.Line> {
     let line = match step {
         .Press { n } | .Fill { n, .. } => {
             let t = if s.thing(n) is .Some(t) { t } else { return .None }
@@ -39,7 +48,7 @@ fn line_of(step: control.mind.Step, s: control.mind.Sight) -> Option<control.min
             let one = if step is .Fill { text, .. } { "fill \"${t.name}\" \"${text.replace("\n", "\\n")}\"" } else { "click \"${t.name}\"" }
             // It has to lead to the same thing, on this screen at least.
             if control.mind.came_true(one, s) != .Some(step.clone()) { return .None }
-            "then $one"
+            if same { one } else { "then $one" }
         }
         .Write { text } => "write \"${text.replace("\n", "\\n")}\""
         .Keys { keys } => "key $keys"
@@ -63,9 +72,16 @@ fn goes_somewhere(line: str) -> bool { line.starts_with("open ") || line.starts_
 /// Whether the way can begin on this screen.
 fn Learned.fits(l: control.mind.Learned, s: control.mind.Sight) -> bool { !l.lines.is_empty() && (control.mind.goes_somewhere(l.lines[0u64]) || (!l.app.is_empty() && l.app == control.mind.app_of(s.title))) }
 
+/// Stands before a line for a control that is on the screen already.
+const AT_ONCE: str = "now "
+
 /// The steps to do it again. What sends, buys or deletes asks first, as always.
 fn Learned.thought(l: control.mind.Learned, s: control.mind.Sight) -> control.mind.Thought {
     let steps: Vec<control.mind.Step> = []
-    for line in l.lines { if control.mind.step(line, s) is .Some(one) { steps.push(one) } }
+    for line in l.lines {
+        // Everything is found by its name, so none of these lines has a number.
+        if line.starts_with("click ") || line.starts_with("fill ") { steps.push(.Then { line: "${control.mind.AT_ONCE}$line" }); continue }
+        if control.mind.step(line, s) is .Some(one) { steps.push(one) }
+    }
     control.mind.guard(control.mind.Thought { goal: l.goal.clone(), steps }, s)
 }

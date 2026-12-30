@@ -33,11 +33,21 @@ fn State.unlearn(mut s: control.state.State, words: str) {
     if s.learned.len() != had { s.learned_new = true }
 }
 
+/// They said it again, so it is kept for longer.
+fn State.used_again(mut s: control.state.State, words: str) {
+    for l in mut s.learned { if l.words == words { l.at = 0i64 } }
+    s.learned_new = true
+}
+
 /// Writes down a step that was done.
 fn Errand.keep(mut e: control.state.Errand, step: control.mind.Step, s: control.mind.Sight) {
     if e.cut || step is .Ask { .. } { return }
     if e.lines.is_empty() { e.app = control.mind.app_of(s.title) }
-    if control.mind.line_of(step, s) is .Some(line) { e.lines.push(line.text) } else { e.cut = true }
+    let shape = s.shape()
+    // What opens has to be waited for, also when it was open already.
+    let same = !e.lines.is_empty() && !control.mind.goes_somewhere(e.lines[e.lines.len() - 1u64]) && shape == e.shape
+    e.shape = shape
+    if control.mind.line_of(step, s, same) is .Some(line) { e.lines.push(line.text) } else { e.cut = true }
 }
 
 /// Remembers how a request was done, once it is done and nothing went wrong on the way.

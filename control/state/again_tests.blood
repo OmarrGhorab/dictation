@@ -19,6 +19,36 @@ fn State.goes(mut s: control.state.State, screen: str, answers: [str]) -> str {
     std.text.join(did, ", ")
 }
 
+/// The same, with the looks at the screen.
+fn State.runs(mut s: control.state.State, screen: str) -> str {
+    let did: Vec<str> = []
+    for i in 0u64..40u64 {
+        if !s.busy() { break }
+        let what = s.does()
+        if what == "nothing" { continue }
+        let looks = what.starts_with("Look")
+        s.finish(.Done)
+        if looks { s.see(screen); did.push("look") } else { did.push(what) }
+    }
+    std.text.join(did, ", ")
+}
+
+test "what was pressed on one screen is pressed at once the next time, and looked for only where the screen changed" {
+    let pad = "Sums\t0\t0\nSums\ntext\t0\t\t\nbutton\tSeven\t\t\nbutton\tTimes\t\t\nbutton\tEight\t\t"
+    let s = control.state.thinking()
+    s.ask("work out seven times eight with the sums program")
+    assert s.goes(pad, ["goal \"Sum\"\nopen \"Sums\"\nthen click \"Seven\"\nthen click \"Times\"\nthen click \"Eight\"\ndone"]) == "asked, App 0 Sums, Press 1 Seven, Press 2 Times, Press 3 Eight"
+    assert s.learned[0u64].lines == ["open \"Sums\"", "then click \"Seven\"", "click \"Times\"", "click \"Eight\"", "done"]
+    s.later(control.state.PAINT)
+    s.ask("work out seven times eight with the sums program")
+    assert s.runs(pad) == "App 0 Sums, look, Press 1 Seven, Press 2 Times, Press 3 Eight"
+    // It isn't there this time, so the screen is looked at after all.
+    s.later(control.state.PAINT)
+    s.ask("work out seven times eight with the sums program")
+    let odd = pad.replace("Times", "Plus")
+    assert s.goes(odd, ["goal \"x\"\nsay \"I can only add\""]) == "App 0 Sums, Press 1 Seven, asked"
+}
+
 /// Some time later, with this on the screen.
 fn State.later(mut s: control.state.State, screen: str) {
     s.ms += 300000u64

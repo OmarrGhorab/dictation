@@ -35,3 +35,14 @@ test "what was said is kept for thirty days" {
     assert old.len() == 1u64 && old[0u64].words == "old"
     assert h.said.len() == 1u64 && h.said[0u64].words == "new"
 }
+
+test "how a request was done is kept for thirty days after it was said last" {
+    let day = 86400i64
+    let one = control.mind.Learned { words: "open work chat", lines: ["open \"Slack\"", "done"] }
+    let now = 1000i64 * day
+    let old = control.mind.Learned { words: "old", lines: ["done"], at: now - 31i64 * day }
+    let recent = control.mind.Learned { words: "recent", lines: ["done"], at: now - 29i64 * day }
+    let kept = dictation.store.fresh([one, old, recent, control.mind.Learned { words: "broken" }], now)
+    assert kept.len() == 2u64 && kept[0u64].words == "open work chat" && kept[0u64].at == now && kept[1u64].at == now - 29i64 * day
+    assert (std.json.decode<dictation.store.Learned>(std.json.encode(dictation.store.Learned { all: kept.clone() })) ?? dictation.store.Learned {}).all == kept
+}

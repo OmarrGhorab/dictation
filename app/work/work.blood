@@ -67,7 +67,7 @@ pub fn wake(mut w: dictation.work.Work, mut s: dictation.state.State) needs { di
         s.control.book = control.words.book([])
         s.control.cloud.choice = s.settings.chatgpt_model.clone()
         s.control.cloud.hurry(s.settings.chatgpt_fast)
-        if s.settings.keep { for one in dictation.store.load_learned(w.data).all { if !one.lines.is_empty() { s.control.learned.push(one.clone()) } } }
+        if s.settings.keep { s.control.learned = dictation.store.load_learned(w.data, s.now) }
         s.follow_chatgpt()
         s.has_mind = dictation.work.there("${w.mind_folder()}/model.gguf") && dictation.work.there("${w.mind_folder()}/eyes.gguf")
         s.mind_bytes = control.platform.Computer.got(std.bytes.of_str(w.mind_folder()))
@@ -199,6 +199,7 @@ pub fn Work.control(w: dictation.work.Work, mut s: dictation.state.State) -> boo
     let changed = control.turn(mut s.control, w.data)
     if s.control.learned_new {
         s.control.learned_new = false
+        s.control.learned = dictation.store.fresh(s.control.learned, s.now)
         // Somebody who doesn't want to keep what they said has none of it on the disk. It's remembered until the app ends.
         if s.settings.keep || s.control.learned.is_empty() { let _ = dictation.store.save_learned(w.data, s.control.learned) }
     }
