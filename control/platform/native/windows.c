@@ -962,12 +962,15 @@ static void run(const Job *j) {
 
 // ---- Keeping up with the screen ----
 
-enum { QUIET_MS = 300, AT_MOST_MS = 1500, BETWEEN_MS = 1000 };
+// What changes in a window is read once it has stood still for QUIET_MS, or after AT_MOST_MS when it never does. Another window or
+// tab is read at once, and again and again for FRESH_MS while the rest of it comes. Between two looks there is as long as OFTEN
+// times what the last one took, so that keeping up never takes more than a part of one core.
+enum { QUIET_MS = 50, AT_MOST_MS = 200, BETWEEN_MS = 60, OFTEN = 3, FRESH_MS = 1500, FRESH_BETWEEN_MS = 15 };
 static volatile LONG g_watch, g_say_anyway;
-static ULONGLONG g_look_took;
+static ULONGLONG g_look_took, g_look_end, g_fresh; // `g_fresh`: when another window or tab came to the front, or 0 once it is read
 static HWINEVENTHOOK g_changes;
 static HWND g_changes_in;           // the window whose changes are reported
-static ULONGLONG g_changed, g_first_change, g_look_at; // the last change, the first one since the last look, and that look
+static ULONGLONG g_changed, g_first_change; // the last change, and the first one since the last look
 
 // Whether this is something that changes again and again, such as the time in a video that plays. Waiting for that to stand still
 // would take for ever, and it is no news. What comes, goes or moves to another place in the window always is.
@@ -1001,6 +1004,7 @@ static void CALLBACK on_change(HWINEVENTHOOK h, DWORD event, HWND w, LONG object
     if (w && restless(event, w, object, child)) return;
     g_changed = GetTickCount64();
     if (!g_first_change) g_first_change = g_changed;
+    if (event == EVENT_OBJECT_NAMECHANGE && object == OBJID_WINDOW && w == g_changes_in) g_fresh = g_changed; // another tab or page
 }
 
 static BOOL CALLBACK by_another(HWND w, LPARAM arg) {
@@ -1025,24 +1029,31 @@ static void follow_changes(void) {
     EnumChildWindows(w, by_another, (LPARAM)&pid);
     g_changes = SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_VALUECHANGE, NULL, on_change, pid, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     on_change(NULL, 0, NULL, 0, 0, 0, 0);
+    g_fresh = g_changed;
 }
 
 bool desk_known(HWND w) { follow_changes(); return g_changes && w == g_changes_in && !g_first_change; }
-void desk_looked(void) { g_first_change = 0; g_look_at = GetTickCount64(); }
+void desk_looked(void) { g_first_change = 0; }
 
-// Looks again once the window in front has stood still for a moment. True when it has to be asked again soon.
-static bool keep_up(void) {
+void desk_seen(bool other) { tell(CTL_EV_SEEN, other, 0, 0, NULL); }
+bool desk_waits(void) { hold(); bool some = g_job_count > 0; release(); return some; }
+
+// Looks again when something has changed. Says after how many milliseconds it has to be asked again.
+static DWORD keep_up(void) {
     follow_changes();
-    if (g_watch < 2 || !g_first_change) return false;
+    if (!g_watch || !g_first_change) return INFINITE;
     ULONGLONG now = GetTickCount64();
     HWND w = place();
-    if (!w || fills_screen(w)) return false; // a film or a game
-    // A page that takes long to read is read less often, so that this never costs much.
-    if ((now - g_changed < QUIET_MS && now - g_first_change < AT_MOST_MS) || now - g_look_at < BETWEEN_MS + 10 * g_look_took) return true;
-    bool other = see_again();
-    g_look_took = GetTickCount64() - now;
-    if (InterlockedExchange(&g_say_anyway, 0) || other) tell(CTL_EV_SEEN, 0, 0, 0, NULL);
-    return false;
+    if (!w || fills_screen(w)) return INFINITE; // a film or a game
+    bool fresh = g_fresh && now - g_fresh < FRESH_MS;
+    if (!fresh && g_watch < 2) return INFINITE;
+    ULONGLONG due = fresh ? g_first_change : min(g_changed + QUIET_MS, g_first_change + AT_MOST_MS);
+    due = max(due, g_look_end + (fresh ? max(FRESH_BETWEEN_MS, g_look_took / 2) : max(BETWEEN_MS, OFTEN * g_look_took)));
+    if (now < due) return (DWORD)(due - now);
+    see_again(InterlockedExchange(&g_say_anyway, 0));
+    g_look_end = GetTickCount64();
+    g_look_took = g_look_end - now;
+    return 0;
 }
 
 bool desk_reports(void) { return g_changes != NULL; }
@@ -1092,7 +1103,7 @@ static DWORD WINAPI work_thread(void *arg) {
             if (j.job == CTL_LOOK) live_warm(place()); // a picture may be next
             continue;
         }
-        MsgWaitForMultipleObjects(2, wake, FALSE, keep_up() ? 60 : INFINITE, QS_ALLINPUT);
+        MsgWaitForMultipleObjects(2, wake, FALSE, keep_up(), QS_ALLINPUT);
         MSG m;
         while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
     }
