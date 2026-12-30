@@ -133,3 +133,27 @@ test "the list says how long a thing took, and how much of it was thinking" {
     e.stage = .Failed
     assert dictation.state.time_of(e) == ""
 }
+
+test "what the bar turns away from keeps its own words" {
+    let s = dictation.state.at_work()
+    let _ = s.shows_live(control.state.Live { mode: .Acting, steps: [dictation.state.bit("Press Play", .Now)] })
+    s.control.errand = .None
+    s.notice = .Did
+    s.news = "Playing lofi"
+    let _ = s.shows_live(control.state.Live { mode: .Done })
+    let info = s.bar_info(.Did)
+    assert info.ends.title == "Playing lofi" && info.does.title == "Press Play"
+}
+
+test "numbers on everything are told from notes, and none of them says its number twice" {
+    let s = dictation.state.with_control()
+    let marks: Vec<control.state.Mark> = []
+    let places: Vec<dictation.state.Area> = []
+    for i in 1..40u64 { marks.push(control.state.Mark { place: control.mind.Place {}, words: "$i" }); places.push(dictation.state.Area { x: 10.0, y: 20.0, w: 30.0, h: 10.0 }) }
+    let _ = s.shows_live(control.state.Live { mode: .Watching, marks })
+    s.live.show_notes(places)
+    assert s.layer(true).notes.len() == 39u64 && s.layer(true).is_numbered()
+    let _ = s.shows_live(control.state.Live { mode: .Watching, marks: [control.state.Mark { place: control.mind.Place {}, words: "Here" }] })
+    s.live.show_notes(places)
+    assert !s.layer(true).is_numbered()
+}

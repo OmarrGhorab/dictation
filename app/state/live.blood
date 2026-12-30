@@ -21,6 +21,9 @@ pub struct Live {
     notes: Vec<dictation.kit.Note> = []
     /// What the bar said last. It is still seen for a moment while it goes.
     says: dictation.kit.Does = dictation.kit.Does {}
+    /// The same for its last question, and for what came of the last request.
+    asks: dictation.kit.Does = dictation.kit.Does {}
+    ends: dictation.kit.Does = dictation.kit.Does {}
     /// The answer that is being read. It stays until it is closed or something else is asked.
     pub answer: Option<dictation.kit.Answer> = .None
     /// What the answer was made from, and whether something else was asked since. Then it no longer covers the bar.
@@ -105,7 +108,10 @@ pub fn State.shows_live(mut s: dictation.state.State, move now: control.state.Li
     }
     if s.for_face() {
         let says = s.does_now()
-        if says != s.live.says { s.live.says = move says; changed = true }
+        if s.commanding && s.phase == .Finishing { if says != s.live.says { s.live.says = move says; changed = true } }
+        else if s.control.asking() { if says != s.live.asks { s.live.asks = move says; changed = true } }
+        else if s.control.busy() { if says != s.live.says { s.live.says = move says; changed = true } }
+        else if says != s.live.ends { s.live.ends = move says; changed = true }
     }
     changed
 }
@@ -120,6 +126,7 @@ fn State.does_now(s: dictation.state.State) -> dictation.kit.Does {
         let (done, left) = (s.live.count(.Done), s.live.count(.Next))
         if s.live.now.mode == .Yours { return dictation.kit.Does { title: "You’ve got the mouse", under: "I’ll go on when you stop", done, now: true, left } }
         for one in s.live.now.steps { if one.stand == .Now { return dictation.kit.Does { title: one.words.clone(), under: s.live.request.clone(), done, now: true, left } } }
+        if s.control.plays() { return dictation.kit.Does { title: if s.live.request.is_empty() { "Playing" } else { s.live.request.clone() }, under: "Take the mouse any time" } }
         let wish = if s.live.request.is_empty() { s.control.doing() } else { s.live.request.clone() }
         let under = if s.live.now.mode != .Thinking { "One moment" } else if s.live.now.shows { "Looking at your screen" } else { "Thinking" }
         return dictation.kit.Does { title: if wish.is_empty() { "Working it out" } else { move wish }, under, done, now: done + left > 0u64, left }
@@ -225,7 +232,7 @@ pub fn State.layer(s: dictation.state.State, there: bool) -> dictation.kit.Layer
         there
         glows: s.control.busy()
         waits: mode == .Asking || mode == .Yours
-        beat: (s.ms % dictation.state.GLOW_MS).to_f32() / dictation.state.GLOW_MS.to_f32()
+        beat: if s.control.plays() { 0.0 } else { (s.ms % dictation.state.GLOW_MS).to_f32() / dictation.state.GLOW_MS.to_f32() }
         frame: s.live.frame
         framed: mode != .Yours && s.live.framed_at != 0u64 && (s.live.now.target is .Some(_) || s.ms < s.live.framed_at + dictation.state.FRAMED_MS)
         drags: s.live.drags

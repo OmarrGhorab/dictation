@@ -30,7 +30,7 @@ pub struct Playing {
 const PICTURES: u64 = 20u64
 const PLAYS_MS: u64 = 3600000u64
 
-fn State.plays(s: control.state.State) -> bool { if s.errand is .Some(e) { e.play is .Some(_) } else { false } }
+pub fn State.plays(s: control.state.State) -> bool { if s.errand is .Some(e) { e.play is .Some(_) } else { false } }
 
 fn State.waits_for_moves(s: control.state.State) -> bool { if s.errand is .Some(e) { if e.play is .Some(p) { return !p.whole && e.phase != .Pointing && e.phase != .Showing } }; false }
 

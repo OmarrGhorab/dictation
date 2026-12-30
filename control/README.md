@@ -13,12 +13,15 @@ As it comes, everything happens on the computer: the words, the pictures of the 
 
 5. **A game** (`mind/play.blood`): the model gets a picture of the window, writes moves, and gets the next picture, until it is over or they say stop. No model answers in time for a jump, so it also writes rules, such as `when something in 170 480 70 45 then key space`. This computer follows them at every new picture of the screen by itself, also while the model thinks (`native/game.c`). It doesn't play against other people online for them.
 
+Something asked for by its colour ("press the red button", "the green one on the left") is found here without a model (`mind/colours.blood`), when it is certain which one is meant.
+
 "Show numbers" (`mind/numbers.blood`) puts a number on everything that can be pressed, with a name or without. Then the number is enough.
 
 A request can also be a question, or ask for something to be written (`mind/answer.blood`, `state/answer.blood`):
 
 - **A question** gets an answer to read, `State.reply`. It grows while the model writes, and stays until somebody closes it or asks for something else. The next question knows it.
 - **Text for the person** ("write her that I'm coming") goes into the box where they began to talk, or into the one that was opened for it. The app writes it (`State.aims`, `State.puts`), as it does with dictated words. When that box is gone, or isn't certain, the text is copied and the list says so.
+- **Selected text** is what “this” means (`Sight.chosen`). A changed version takes its place, an explanation is shown beside it. A text of several lines is never typed into a terminal, which would run it: it is copied.
 - **"Where is …" and "how do I …"** put frames with a few words around things, `State.marks`, and press nothing. A frame follows its thing and goes when that goes.
 - "Type it here", "copy the answer" and "got it" are about the answer that is there, and need no model.
 
@@ -60,6 +63,7 @@ The person can choose "ChatGPT" on the page. Then the third and fourth step go t
 - **What Codex gets to do:** nothing. Each request is a thread of its own without tools, without the person's settings, and without a record.
 - **Why it is quick enough:** the model is asked to answer without thinking first, and only thinks when a step didn't work or it can't do without. The steps of one request stay in one thread, so the connection is there already and only the new screen is sent. Two threads are kept ready while somebody talks. An answer may also say what to press on the screens that come after (`then click "Play"`); that is done without asking again when exactly that is there, and still asks for a yes where one is needed.
 - **The first step while it thinks:** when the model on this computer is there too, it reads the screen ahead and is asked for the first action alone, at the same moment as ChatGPT (`mind/quick.blood`, `state/quick.blood`). Only a press, a program to open or a search counts, and only when it is sure: the first word at least 75 percent likely and the others 50. ChatGPT's answer goes on from there, and when it had something else in mind it sees what was done and the new screen. Of 60 requests on six written-down screens, which those numbers were chosen with, it was that sure of 21, and of 22 of 53 others on six other screens. All of those were right. While ChatGPT still writes, the screen is looked at after that first step, so that the next one can follow at once. In the middle of a request it is asked again when ChatGPT ended with `look`, which says that something is left to do. Without ChatGPT it is asked for the first action alone and then for all of it, because its goal and its note take longer to write than that.
+- **Asks again when it is late:** now and then OpenAI takes several times as long to begin. When nothing has come after one and a half times what is usual (0.9 to 3 s), the same question is asked in the other thread that is kept ready, and whichever writes first counts. The other is called off. So only late answers cost a little more of the plan.
 - **Fast or standard:** where Codex offers a fast speed for the model (`serviceTiers`), the person can choose it. It uses 2 or 2.5 times as much of the plan, so it is off until they do. A plan that refuses it gets the normal speed.
 - Codex is ended after half an hour without a request.
 - When the plan is used up or OpenAI can't be reached, the model on this computer takes over if it runs. Otherwise the list says why nothing was done.
@@ -91,7 +95,7 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 | `live.c` | The newest picture of the screen, straight from the graphics card |
 | `picture.c`, `words.c`, `icons.c` | Pictures of a window, the words in them, and the icons that were found in them |
 | `hands.c` | The mouse: right and double clicks, dragging, holding, the wheel |
-| `shapes.c` | Finds what stands out in a picture, and moves a click that lies beside a small thing onto it. The same on every system. |
+| `shapes.c` | Finds what stands out in a picture and what colour it has, and moves a click that lies beside a small thing onto it. The same on every system. |
 | `game.c`, `play.c` | Follows the moves and rules of a game, and gives it eyes and hands on a thread of its own |
 | `mind.c` | Starts llama.cpp's server on this computer and talks to it. The same on every system. |
 | `codex.c` | Finds Codex on this computer, starts it, and carries lines to it and back. The same on every system. |

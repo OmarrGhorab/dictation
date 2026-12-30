@@ -256,3 +256,8 @@ test "without ChatGPT the model here is asked for the first step, and then for a
     s.thought(control.state.says("goal \"Basket, then menu\"\nnote \"x\"\nclick \"Open basket\" 4\nclick \"Menu\" 5\ndone"))
     assert s.does() == "nothing" && !s.busy() && s.note() == "Done"
 }
+
+test "a question is never answered with a press" {
+    for ask in ["How do I empty the basket?", "what's in the menu", "Show me how to check out", "tell me where the menu is", "ازاي افضي السلة"] { assert control.mind.is_question(ask) }
+    for ask in ["open the basket", "Could you empty it?", "show me the memes, will you?", "whatever is new, open it", "island pictures", "افتح السلة"] { assert !control.mind.is_question(ask) }
+}

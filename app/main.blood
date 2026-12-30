@@ -176,7 +176,8 @@ fn lead_layer(mut g: dictation.Stage, news: bool) -> bool needs { dictation.plat
     // Its window is there from the first word on, because opening one takes a moment.
     let turns = g.layer.turn(g.state.has_layer() || g.state.control.talking, ms)
     // The glow is slow, so half as many pictures are enough for it.
-    let glows = g.state.control.busy() && ms >= g.layer_at + dictation.GLOW_PAUSE
+    // In a game it stands still, so that every bit of the graphics card is for the game.
+    let glows = g.state.control.busy() && !g.state.control.plays() && ms >= g.layer_at + dictation.GLOW_PAUSE
     if glows || moves || turns { g.layer_at = ms }
     glows || moves || turns || news
 }

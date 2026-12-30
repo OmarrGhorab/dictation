@@ -70,7 +70,7 @@ fn around(w: f32, h: f32, inset: f32, i: u64) -> ui.canvas.Pt {
 fn shine(at: f32, beat: f32, into: f32, seen: f32) -> ui.Color {
     let wave = 0.5 + 0.5 * std.f32.sin((at * 2.0 - beat) * motion.TAU)
     let left = 1.0 - into
-    ui.Color.mix_srgb(dictation.kit.cobalt(), dictation.kit.sky(), wave).with_alpha(dictation.kit.GLOW_INK * seen * left * left * left * (0.72 + 0.28 * wave))
+    ui.Color.mix_srgb(dictation.kit.cobalt(), dictation.kit.sky(), 0.65 * wave).with_alpha(dictation.kit.GLOW_INK * seen * left * left * left * (0.72 + 0.28 * wave))
 }
 
 /// A light around the edges of the screen that says: I'm working here. Two brighter places wander along it.
@@ -153,6 +153,28 @@ pub fn note<Msg>(mut v: ui.View<Msg>, key: str, one: dictation.kit.Note, wide: f
     }
 }
 
+/// The number on something that can be pressed, small enough for a window full of them.
+/// Figma: Number
+pub fn number<Msg>(mut v: ui.View<Msg>, key: str, one: dictation.kit.Note, wide: f32) {
+    // They come one after the other, and all of them are there in less than half a second.
+    let come = v.style(ui.Style { fade_enter: true, transition: .Curve(motion.Spring { duration: 0.16 + 0.28 * std.num.min(one.number.to_f32() / 60.0, 1.0), bounce: 0.0 }) })
+    let room = std.num.max(v.measure_text("${one.number}", dictation.kit.Type.Label.font()) + 12.0, 22.0)
+    // Before a line of words, so that they can still be read, and on the upper left corner of anything taller.
+    let line = one.at.w > 1.0 && one.at.h < 34.0
+    let x = std.num.max(std.num.min(one.at.x - (if line { room + 2.0 } else { room * 0.45 }), wide - room - 2.0), 2.0)
+    let y = std.num.max(if line { one.at.y + one.at.h / 2.0 - 10.5 } else { one.at.y - 9.0 }, 2.0)
+    let tag = v.style(ui.Style { bg: .Some(dictation.kit.cobalt()), border_w: 1.5, border: .Some(dictation.kit.white()), radius: 8.0, shadow_blur: 6.0, shadow_dy: 1.0, shadow_alpha: 0.3 })
+    v.row(key, ui.Box { style: come, w: .Hug, h: .Hug, pad: ui.Insets { left: x, top: y } }) { mut v =>
+        v.row("tag", ui.Box { style: tag, w: dictation.kit.pt(room), h: dictation.kit.pt(21.0), align: .Center, justify: .Center }) { mut v => dictation.kit.caption(mut v, "is", "${one.number}", .Label, dictation.kit.white()) }
+    }
+}
+
+/// Whether everything has a number, and nothing more is said about it.
+pub fn Layer.is_numbered(l: dictation.kit.Layer) -> bool {
+    for one in l.notes { if !one.words.is_empty() { return false } }
+    l.notes.len() > 3u64
+}
+
 /// The way something is dragged: dots from where it was to where it goes.
 priv fn trail<Msg>(mut v: ui.View<Msg>, l: dictation.kit.Layer, w: f32, h: f32) {
     let x = l.frame.x + l.frame.w / 2.0
@@ -178,7 +200,8 @@ pub fn layer<Msg>(mut v: ui.View<Msg>, l: dictation.kit.Layer, w: f32, h: f32) {
     let shine = v.spring("shine", if !l.there || !l.glows { 0.0 } else if l.waits { 0.5 } else { 1.0 }, dictation.kit.SHINE)
     v.stack("layer", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         if shine > 0.005 { dictation.kit.glow(mut v, "glow", w, h, shine, l.beat) }
-        for i in 0..l.notes.len() { dictation.kit.note(mut v, "note-$i", l.notes[i], w) }
+        let numbered = l.is_numbered()
+        for i in 0..l.notes.len() { if numbered { dictation.kit.number(mut v, "number-$i", l.notes[i], w) } else { dictation.kit.note(mut v, "note-$i", l.notes[i], w) } }
         if l.drags && l.framed { dictation.kit.trail(mut v, l, w, h) }
         dictation.kit.highlight(mut v, "frame", l.frame, l.framed && l.there)
         dictation.kit.working_pointer(mut v, l.state, l.words, l.x, l.y, l.left, l.above, l.turn, l.points && l.there)

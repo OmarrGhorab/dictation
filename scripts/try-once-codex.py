@@ -1,6 +1,7 @@
 # For one run only: stands in for "codex app-server", 1.35 s to the first word without thinking and 1.85 s with a little, and
 # then 91 tokens a second, as published for OpenAI's Terra. What it writes comes in bits, as from Codex.
 import sys, json, time, threading, os, tempfile
+T0 = float(os.environ.get('TRY_T0', '0'))
 log = open(os.path.join(tempfile.gettempdir(), 'standin.log'), 'a', encoding='utf-8')
 lock = threading.Lock()
 def out(d):
@@ -10,6 +11,8 @@ ANSWERS = [
     ('seven', 'goal "Seven times eight"\nopen "Calculator"\nthen click "7"\nthen click "Multiply"\nthen click "8"\nthen click "Equals"\ndone'),
     ('shopping', 'goal "Write a shopping list"\nopen "Notepad"\nthen fill "Text Editor" "Shopping:\\nmilk\\neggs"\ndone'),
     ('panda', 'goal "Red panda, its history and talk"\nsearch "wikipedia" "red panda"\nthen click "View history"\nthen click "Talk"\ndone'),
+    ('sky', 'goal "Explain why the sky is blue"\nanswer\nSunlight holds every color. Air scatters the blue part of it much more than the red part, so blue light reaches your eyes from every side of the sky.\n\nAt sunset the light has a longer way through the air, and most of the blue is gone by then.'),
+    ('ute the', 'goal "Mute"\nkey volumemute\ndone'),
     ('long', 'goal "Press many"\n' + ''.join('then click "%s"\n' % d for d in ['1','2','Add','3','4','Add','5','6','Add','7','8','Add','9','1','Add','2','3','Add','4','5','Equals']) + 'done'),
 ]
 def turn(p, u):
@@ -17,7 +20,7 @@ def turn(p, u):
     said = x.split('The person said:')[-1]
     a = 'computer' if x.startswith('Sentence:') else next((a for w, a in ANSWERS if w in said), 'goal "Nothing"\ndone')
     if 'Done so far' in x: a = 'goal "Nothing"\ndone'
-    log.write('asked: effort %s, picture %s, %r, screen %r, so far %r\n' % (e, any(i['type'] == 'image' for i in p['input']), said, x.split('\n')[0][:80], x.split('Done so far')[-1][:300] if 'Done so far' in x else '')); log.flush()
+    log.write('%7.2f ' % (time.time() - T0) + 'asked: effort %s, picture %s, %r, screen %r, so far %r\n' % (e, any(i['type'] == 'image' for i in p['input']), said, x.split('\n')[0][:80], x.split('Done so far')[-1][:300] if 'Done so far' in x else '')); log.flush()
     time.sleep(1.35 if e == 'none' else 1.85)
     for i in range(0, len(a), 4):
         out({'method': 'item/agentMessage/delta', 'params': {'threadId': t, 'turnId': u, 'itemId': 'm' + u, 'delta': a[i:i + 4]}})

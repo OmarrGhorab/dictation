@@ -90,11 +90,12 @@ void ctl_halt(void);      // stops the job that runs and forgets the ones that w
 uint64_t ctl_apps(uint8_t *out, size_t cap);  // installed programs, one per line; returns the size it needs
 uint64_t ctl_front(uint8_t *out, size_t cap); // the window commands go to: its app, a line break, its title
 // What the last look saw. First line, with tabs: the title of the window in front, how many things in it have no name, and 1 when a picture says more than the list. Second line: the titles of all windows, with tabs
-// between them. Then one thing per line: kind, name, what is in it, how it is. All but "text" have a number, from 1. The last line
+// between them. Then one thing per line: kind, name, what is in it, how it is. All but "text" have a number, from 1. Then
+// "selected" and the text that is selected, when there is some, with 0x0b for its line breaks. The last line
 // is "places", and then for each number where that is on the screen: left, top, width and height in pixels.
 uint64_t ctl_sight(uint8_t *out, size_t cap);
 uint32_t ctl_person(uint32_t follow); // milliseconds since the person moved the mouse or pressed a button on it. It is only followed while this is asked with 1; 0 ends that
-uint64_t ctl_numbers(uint8_t *out, size_t cap); // what CTL_NUMBERS found, one per line in the order it's read: left, top, width, height and the name, with tabs between them
+uint64_t ctl_numbers(uint8_t *out, size_t cap); // what CTL_NUMBERS found, one per line in the order it's read: left, top, width, height, the name and the colour as a number (red * 65536 + green * 256 + blue, or -1), with tabs between them
 void ctl_watch(uint32_t how); // 0: leaves the screen alone, 1: notes when Windows says that the window in front has changed, 2: also looks again by itself then
 
 // The language model, in llama.cpp's server. One question at a time: a new one calls off the one before. Questions about a

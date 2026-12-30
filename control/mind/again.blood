@@ -39,6 +39,8 @@ fn Sight.shape(s: control.mind.Sight) -> str {
 /// A step that was done, as a line to do it by the next time. None when it was about something that won't be there again. `same`:
 /// the step before it left the screen as it was, so nobody has to look before this one.
 fn line_of(step: control.mind.Step, s: control.mind.Sight, same: bool) -> Option<control.mind.Line> {
+    // The next time something else is selected.
+    if !s.chosen.is_empty() && (step is .Write { .. } || step is .Fill { .. }) { return .None }
     let line = match step {
         .Press { n } | .Fill { n, .. } => {
             let t = if s.thing(n) is .Some(t) { t } else { return .None }

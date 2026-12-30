@@ -58,6 +58,11 @@ struct Talk {
     quick: bool = false
     /// It was asked with the fast speed.
     fast: bool = false
+    /// When it was asked, and the same question once more in another thread (`Cloud.ask_twice`).
+    begun: u64 = 0u64
+    twin: str = ""
+    twin_turn: str = ""
+    twice: bool = false
     /// The thread of the last question, and whether it is done with that. The next step of the same request goes into it: the
     /// connection to OpenAI is open there, and it knows what it said before.
     kept: str = ""
@@ -89,6 +94,8 @@ pub struct Cloud {
     pub answers: Vec<(control.cloud.Line, Option<str>)> = []
     /// What has been written so far of the answer to a request.
     start: Option<str> = .None
+    /// How long the last answers took to begin.
+    waits: Vec<u64> = []
     pub ms: u64 = 0u64
     /// Codex runs, it was greeted, and it said who is signed in.
     runs: bool = false
@@ -117,6 +124,12 @@ const AT_ONCE: str = "none"
 /// How often it is looked whether somebody has installed Codex or signed in to it elsewhere: while they look, and otherwise.
 const AGAIN_MS: u64 = 10000u64
 const SELDOM_MS: u64 = 60000u64
+/// How many answers it takes to know how long one takes to begin, how long that is before, and the least and most it waits before it
+/// asks a second time.
+const KNOWS: u64 = 3u64
+const SLOW_MS: u64 = 2000u64
+const LEAST_MS: u64 = 900u64
+const MOST_MS: u64 = 3000u64
 /// How long an account that is used up is left alone when something else can answer.
 const TIRED_MS: u64 = 600000u64
 
@@ -426,6 +439,7 @@ fn Cloud.forget(mut c: control.cloud.Cloud, thread: str) { if !thread.is_empty()
 
 fn Cloud.leave(mut c: control.cloud.Cloud, line: control.cloud.Line) {
     let i = line.at()
+    c.drop_twin(line)
     let thread = c.talks[i].thread.clone()
     c.forget(thread)
     c.talks[i].thread = ""
@@ -461,17 +475,92 @@ fn Cloud.begin_turn(mut c: control.cloud.Cloud, line: control.cloud.Line, thread
     c.talks[i].thread = thread.clone()
     c.talks[i].turn = ""
     c.talks[i].so_far = ""
+    c.talks[i].begun = c.ms
+    c.talks[i].twice = false
     if line == .Request { c.start = .None }
-    let picture = if c.talks[i].picture { "{\"type\":\"image\",\"url\":\"${control.mind.PICTURE}\"}," } else { "" }
     // Thinking is most of what somebody waits for, before every single step. The next thing to press rarely needs it.
     let m = c.chosen()
     c.talks[i].quick = m.quick && !c.talks[i].deep
     let effort = if c.talks[i].quick { control.cloud.AT_ONCE.clone() } else { m.effort.clone() }
     // Some models are fast by default and use more of the plan that way, so the normal speed is asked for by name too.
     c.talks[i].fast = c.fast && !m.fast.is_empty() && !m.slow
+    c.put_turn(line, thread, effort)
+}
+
+fn Cloud.put_turn(mut c: control.cloud.Cloud, line: control.cloud.Line, thread: str, effort: str) {
+    let i = line.at()
+    let m = c.chosen()
+    let picture = if c.talks[i].picture { "{\"type\":\"image\",\"url\":\"${control.mind.PICTURE}\"}," } else { "" }
     let speed = if m.fast.is_empty() { "" } else { ",\"serviceTier\":${control.cloud.quote(if c.talks[i].fast { m.fast.clone() } else { "default" })}" }
     let params = "{\"threadId\":${control.cloud.quote(thread)},\"model\":${control.cloud.quote(c.model)},\"input\":[$picture{\"type\":\"text\",\"text\":${control.cloud.quote(c.talks[i].text)}}],\"effort\":${control.cloud.quote(effort)}$speed,\"summary\":\"none\"}"
     c.request(.Turn { line, number: c.talks[i].number, thread: thread.clone() }, "turn/start", params)
+}
+
+// ---- The same question twice ----
+
+/// How long an answer may take to begin before the question is asked once more: half as long again as it usually takes.
+fn Cloud.patience(c: control.cloud.Cloud) -> u64 {
+    if c.waits.len() < control.cloud.KNOWS { return control.cloud.SLOW_MS }
+    let all = c.waits.clone()
+    all.sort()
+    let much = all[all.len() / 2u64] * 3u64 / 2u64
+    if much < control.cloud.LEAST_MS { control.cloud.LEAST_MS } else if much > control.cloud.MOST_MS { control.cloud.MOST_MS } else { much }
+}
+
+/// Most answers begin after a second or two and some after seven, for no reason that lies in the question. So one that is late is
+/// asked for once more, and whichever begins first is taken. It costs a little more of the plan, and only then.
+fn Cloud.ask_twice(mut c: control.cloud.Cloud) {
+    let i = control.cloud.Line.Request.at()
+    if !c.talks[i].busy || !c.talks[i].quick || c.talks[i].twice || c.talks[i].thread.is_empty() || !c.talks[i].so_far.is_empty() || c.ms - c.talks[i].begun < c.patience() { return }
+    if (try c.talks[i].spare.pop()) is .Ok(one) {
+        let (thread, _) = one
+        c.talks[i].twice = true
+        c.talks[i].twin = thread.clone()
+        c.talks[i].twin_turn = ""
+        c.put_turn(.Request, thread, control.cloud.AT_ONCE)
+    }
+}
+
+/// Something came in this thread. The first to say something is the one that counts, and the other is called off.
+fn Cloud.take_first(mut c: control.cloud.Cloud, thread: str) {
+    let i = control.cloud.Line.Request.at()
+    if !c.talks[i].busy || thread.is_empty() || !(thread == c.talks[i].thread || thread == c.talks[i].twin) { return }
+    if c.talks[i].so_far.is_empty() {
+        c.waits.push(c.ms - c.talks[i].begun)
+        if c.waits.len() > 9u64 { let _ = try c.waits.remove(0u64) }
+    }
+    if thread == c.talks[i].twin {
+        let turn = c.talks[i].twin_turn.clone()
+        c.talks[i].twin = c.talks[i].thread.clone()
+        c.talks[i].twin_turn = c.talks[i].turn.clone()
+        c.talks[i].thread = thread.clone()
+        c.talks[i].turn = turn
+    }
+    c.drop_twin(.Request)
+}
+
+fn Cloud.drop_twin(mut c: control.cloud.Cloud, line: control.cloud.Line) {
+    let i = line.at()
+    if c.talks[i].twin.is_empty() { return }
+    let (thread, turn) = (c.talks[i].twin.clone(), c.talks[i].twin_turn.clone())
+    c.talks[i].twin = ""
+    c.talks[i].twin_turn = ""
+    if !turn.is_empty() { c.interrupt(thread, turn) }
+    c.forget(thread)
+}
+
+/// One of the two went wrong. True when the other one still may come to something.
+fn Cloud.one_is_left(mut c: control.cloud.Cloud, thread: str) -> bool {
+    let i = control.cloud.Line.Request.at()
+    if !c.talks[i].busy || c.talks[i].twin.is_empty() || thread.is_empty() || !(thread == c.talks[i].thread || thread == c.talks[i].twin) { return false }
+    if thread == c.talks[i].thread {
+        c.talks[i].thread = c.talks[i].twin.clone()
+        c.talks[i].turn = c.talks[i].twin_turn.clone()
+    }
+    c.talks[i].twin = ""
+    c.talks[i].twin_turn = ""
+    c.forget(thread)
+    true
 }
 
 fn Cloud.finish(mut c: control.cloud.Cloud, line: control.cloud.Line, move text: Option<str>) {
@@ -511,6 +600,7 @@ fn Cloud.fail(mut c: control.cloud.Cloud, line: control.cloud.Line, why: control
 /// Gives up on what takes too long.
 pub fn Cloud.tick(mut c: control.cloud.Cloud, ms: u64) {
     c.ms = ms
+    c.ask_twice()
     for line in control.cloud.LINES {
         let i = line.at()
         if !c.talks[i].busy || c.ms - c.talks[i].since < control.cloud.LIMIT_MS { continue }
@@ -570,7 +660,8 @@ fn Cloud.answered(mut c: control.cloud.Cloud, move what: control.cloud.Asked, r:
             let turn = control.cloud.word(r, ["turn", "id"])
             let i = line.at()
             // It was called off before Codex had a name for it.
-            if c.talks[i].busy && c.talks[i].number == number { c.talks[i].turn = turn } else if c.talks[i].number != number || c.talks[i].thread != thread { c.interrupt(thread, turn) }
+            let same = c.talks[i].busy && c.talks[i].number == number
+            if same && c.talks[i].thread == thread { c.talks[i].turn = turn } else if same && c.talks[i].twin == thread { c.talks[i].twin_turn = turn } else if c.talks[i].number != number || c.talks[i].thread != thread { c.interrupt(thread, turn) }
         }
         .Nothing => {}
     }
@@ -581,7 +672,7 @@ fn Cloud.refused(mut c: control.cloud.Cloud, move what: control.cloud.Asked, err
         .Hello | .Account | .Models => c.stage = .Lost
         .SignIn => { if c.stage == .SigningIn { c.stage = .SignedOut }; c.trouble = .Other }
         .Thread { line } => { c.talks[line.at()].starting = 0u64; c.fail(line, control.cloud.trouble_of(error)) }
-        .Turn { line, number, .. } => if c.talks[line.at()].number == number { c.went_wrong(line, error) }
+        .Turn { line, number, thread } => if c.talks[line.at()].number == number && !c.one_is_left(thread) { c.went_wrong(line, error) }
         .Nothing => {}
     }
 }
@@ -593,7 +684,7 @@ fn Cloud.news(mut c: control.cloud.Cloud, method: str, p: std.json.Value) {
             if control.cloud.inside(p, ["success"]) is .Some(j) { if j.as_bool() == .Some(true) { c.login = ""; c.ask_account(); return } }
             if c.stage == .SigningIn { c.stage = .SignedOut; c.trouble = .Other; c.login = "" }
         }
-        "item/agentMessage/delta" => if c.line_of(control.cloud.word(p, ["threadId"])) == .Some(.Request) {
+        "item/agentMessage/delta" => if c.speaks(p) == .Some(.Request) {
             let i = control.cloud.Line.Request.at()
             let message = control.cloud.word(p, ["itemId"])
             // It may say something before the answer.
@@ -603,12 +694,12 @@ fn Cloud.news(mut c: control.cloud.Cloud, method: str, p: std.json.Value) {
         }
         "item/completed" => {
             if control.cloud.word(p, ["item", "type"]) != "agentMessage" || control.cloud.word(p, ["item", "phase"]) == "commentary" { return }
-            if c.line_of(control.cloud.word(p, ["threadId"])) is .Some(line) { c.finish(line, .Some(control.cloud.word(p, ["item", "text"]))) }
+            if c.speaks(p) is .Some(line) { c.finish(line, .Some(control.cloud.word(p, ["item", "text"]))) }
         }
         // It tries again by itself, up to half a minute long. Nobody waits that long for a click.
         "error" => if c.line_of(control.cloud.word(p, ["threadId"])) is .Some(line) {
             let i = line.at()
-            if c.ms - c.talks[i].since < control.cloud.RETRY_MS { return }
+            if c.ms - c.talks[i].since < control.cloud.RETRY_MS || c.one_is_left(control.cloud.word(p, ["threadId"])) { return }
             let (thread, turn) = (c.talks[i].thread.clone(), c.talks[i].turn.clone())
             if !turn.is_empty() { c.interrupt(thread, turn) }
             c.fail(line, control.cloud.trouble_of(control.cloud.inside(p, ["error"]) ?? std.json.Value.Null))
@@ -616,10 +707,17 @@ fn Cloud.news(mut c: control.cloud.Cloud, method: str, p: std.json.Value) {
         "turn/completed" => {
             let thread = control.cloud.word(p, ["threadId"])
             for line in control.cloud.LINES { if !thread.is_empty() && c.talks[line.at()].kept == thread { c.talks[line.at()].rests = true } }
-            if c.line_of(thread) is .Some(line) { c.went_wrong(line, control.cloud.inside(p, ["turn", "error"]) ?? std.json.Value.Null) }
+            if !c.one_is_left(thread) { if c.line_of(thread) is .Some(line) { c.went_wrong(line, control.cloud.inside(p, ["turn", "error"]) ?? std.json.Value.Null) } }
         }
         _ => {}
     }
+}
+
+/// The line whose answer this is a part of.
+fn Cloud.speaks(mut c: control.cloud.Cloud, p: std.json.Value) -> Option<control.cloud.Line> {
+    let thread = control.cloud.word(p, ["threadId"])
+    c.take_first(thread)
+    c.line_of(thread)
 }
 
 /// The line whose question is in this thread.

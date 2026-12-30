@@ -2,6 +2,7 @@
 # not a measurement. It remembers where the texts it was given ended, as the real one does.
 import sys, json, time, os, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+T0 = float(os.environ.get('TRY_T0', '0'))
 log = open(os.path.join(tempfile.gettempdir(), 'standin.log'), 'a', encoding='utf-8')
 QUICK = [('seven', 'open "Calculator"'), ('shopping', 'open "Notepad"')]
 FULL = [
@@ -23,12 +24,12 @@ class H(BaseHTTPRequestHandler):
         new = (len(p) - max(map(len, kept), default=0)) // 4
         said = p.split('The person said: ')[-1].split('\n')[0].split('<|')[0] if 'The person said: ' in p else ''
         kind = 'reads' if not q['n_predict'] else 'first' if q.get('n_probs') else 'whom' if q['id_slot'] == 1 else 'all'
-        log.write('local: %s, %d new tokens, %r\n' % (kind, new, said)); log.flush()
+        log.write('%7.2f ' % (time.time() - T0) + 'local: %s, %d new tokens, %r\n' % (kind, new, said)); log.flush()
         time.sleep(new / 900)
         marks[q['id_slot']] = kept[-3:] + [p]
         a = ''
         if kind == 'first': a = next((a for w, a in QUICK if w in said), 'think')
-        if kind == 'whom': a = 'computer'
+        if kind == 'whom': a = 'computer'; log.write('          whom: %r\n' % p.split('Sentence: ')[-1].split('\n')[0]); log.flush()
         if kind == 'all': a = 'goal "Nothing"\nnote "x"\ndone' if 'Done so far' in p else next((a for w, a in FULL if w in said), 'goal "Nothing"\nnote "x"\ndone')
         try:
             if q.get('stream'):
@@ -44,5 +45,5 @@ class H(BaseHTTPRequestHandler):
                 if q.get('n_probs'): d['completion_probabilities'] = [{'id': 1, 'token': a[i:i + 4], 'bytes': [1], 'logprob': -0.02, 'top_logprobs': []} for i in range(0, len(a), 4)]
                 b = json.dumps(d).encode()
                 self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
-        except OSError: log.write('local: called off\n'); log.flush()
+        except OSError: log.write('%7.2f ' % (time.time() - T0) + 'local: called off\n'); log.flush()
 ThreadingHTTPServer(('127.0.0.1', int(sys.argv[1])), H).serve_forever()

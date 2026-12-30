@@ -24,16 +24,6 @@ Write-Host "== ChatGPT and the model here"; Go $all
 Remove-Item env:DICTATION_CHATGPT
 Write-Host "== the model here alone"; Go $all
 $env:DICTATION_CHATGPT = "1"; Remove-Item env:DICTATION_MIND
-Write-Host "== somebody takes the mouse"
-Set-Content $log ""
-$move = Start-Job { Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);' -Name M -Namespace W
-    Set-Content "$env:TEMP\mouse-ready" "x"
-    $until = (Get-Date).AddSeconds(60)
-    while ((Get-Date) -lt $until) { if (Select-String -Quiet -Path "$env:TEMP\standin.log" -Pattern 'asked:.*long row' -ErrorAction SilentlyContinue) { break }; Start-Sleep -Milliseconds 10 }
-    Start-Sleep -Milliseconds 1500
-    foreach ($i in 1..40) { [W.M]::mouse_event(1, 6, 3, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 20 }
-    "moved" }
-while (!(Test-Path "$env:TEMP\mouse-ready")) { Start-Sleep -Milliseconds 100 }
-Go "open calculator", "press the long row of buttons here"
-Receive-Job $move -Wait
+$env:TRY_LATE = "1"
+Write-Host "== ChatGPT alone, and the first answer to everything takes 6 s to begin"; Go $all
 exit 0

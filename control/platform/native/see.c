@@ -20,8 +20,9 @@ static const GUID IS_INVOKE = { 0xfb377fbe, 0x8ea6, 0x46d5, { 0x9c, 0x73, 0x64, 
 static const GUID IS_TOGGLE = { 0x94cf8058, 0x9b8d, 0x4ab9, { 0x8b, 0xfd, 0x4c, 0xd0, 0xa3, 0x3c, 0x8c, 0x70 } };
 static const GUID IS_CHOICE = { 0xa8efa66a, 0x0fda, 0x421a, { 0x91, 0x94, 0x38, 0x02, 0x1f, 0x35, 0x78, 0xea } }; // SelectionItem
 static const GUID IS_OPENING = { 0x619be086, 0x1f4e, 0x4ee4, { 0xba, 0xfa, 0x21, 0x01, 0x28, 0x73, 0x87, 0x30 } }; // ExpandCollapse
+static const GUID IS_TEXT = { 0x32eba289, 0x3583, 0x42c9, { 0x9c, 0x59, 0x3b, 0x6d, 0x9a, 0x1e, 0x9b, 0x6a } }; // IID_IUIAutomationTextPattern
 
-enum { SEEN = 200, ON_BAR = 40 /* of those, for the taskbar */, NAME = 100, WORDS = 48, TABS = 14, WINDOWS = 12, BARE = 40, DRAWN = 60, READ = 300, NUMBERS = 200, FIRST_NUMBER = 1000 };
+enum { SEEN = 200, ON_BAR = 40 /* of those, for the taskbar */, NAME = 100, WORDS = 48, TABS = 14, WINDOWS = 12, BARE = 40, DRAWN = 60, READ = 300, NUMBERS = 200, FIRST_NUMBER = 1000, CHOSEN = 4000 };
 
 typedef struct { IUIAutomationElement *at; CONTROLTYPEID type; RECT where; wchar_t name[NAME]; HWND in; /* only for the taskbar */ } Seen;
 
@@ -31,9 +32,10 @@ static int g_in_window; // how many of them the window in front has
 static int g_seen_count;
 static RECT g_bare[BARE], g_read[READ]; // what can be used and has no name, and where text stands, at the last look
 static int g_bare_count, g_read_count;
-static struct { RECT where; wchar_t name[NAME]; } g_numbers[NUMBERS];
+static struct { RECT where; wchar_t name[NAME]; int32_t colour; } g_numbers[NUMBERS];
 static int g_numbers_count; // guarded by g_text_lock
 static HWND g_seen_in;
+static char g_chosen[CHOSEN * 3 + 1]; // the text that is selected where the keyboard is
 static CRITICAL_SECTION g_text_lock;
 static INIT_ONCE g_text_once = INIT_ONCE_STATIC_INIT;
 static char g_text[32768];
@@ -379,7 +381,16 @@ static void list_taskbar(void) {
 
 // First line: the title of the window in front, how many things in it have no name, and whether it says so little about itself
 // that a picture is needed. Second: the titles of all open windows. Then what is in it, one per line.
+#ifdef TRACE_LOOK
+extern double g_trace_from;
+static double trace_ms(void) { LARGE_INTEGER f, c; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c); return 1e3 * (double)c.QuadPart / (double)f.QuadPart; }
+#define TRACE(what) printf("   %7.0f %s\n", trace_ms() - g_trace_from, what)
+#else
+#define TRACE(what) (void)0
+#endif
+
 static void take_in(HWND w) {
+    TRACE("look begins");
     wchar_t title[256] = L"", name[NAME];
     desk_looked();
     forget();
@@ -403,7 +414,9 @@ static void take_in(HWND w) {
         Popups p = { .main = w, .thread = GetWindowThreadProcessId(w, NULL) };
         EnumWindows(find_popup, (LPARAM)&p);
         for (int i = 0; i < p.count; i++) list_window(p.found[i], cache, which, &l);
+        TRACE("popups");
         list_window(w, cache, which, &l);
+        TRACE("window listed");
         // A browser has buttons of its own around a page that may say nothing. Every window has three to close it and the like.
         bool page = size_of(l.page) > size_of(l.room) / 4;
         int own = page ? 0 : max(0, g_seen_count - 3);
@@ -415,6 +428,7 @@ static void take_in(HWND w) {
         memcpy(g_bare, l.bare, sizeof g_bare);
         l.poor = (own < 8 && l.words < 12) || l.nameless * 3 > own;
         list_drawn(w, &l);
+        TRACE("drawn listed");
         if (l.poor) g_text[count_at + 4] = '1';
         int n = min(l.nameless, 999);
         for (int i = 2; i >= 0; i--, n /= 10) g_text[count_at + (size_t)i] = (char)('0' + n % 10);
@@ -423,6 +437,41 @@ static void take_in(HWND w) {
     if (which) IUIAutomationCondition_Release(which);
     g_in_window = g_seen_count;
     list_taskbar();
+    TRACE("taskbar listed");
+}
+
+static void *pattern(IUIAutomationElement *e, PATTERNID id, const GUID *is);
+
+// What is selected in the box or on the page that has the keyboard. Selecting something is no news of the screen, so this is asked
+// for with every look, also when nothing else has to be read again. Line breaks are kept as 0x0b, because each thing has a line.
+static void take_chosen(void) {
+    static wchar_t text[CHOSEN + 1];
+    static char out[sizeof g_chosen];
+    IUIAutomationElement *e = NULL;
+    IUIAutomationTextPattern *t = NULL;
+    IUIAutomationTextRangeArray *all = NULL;
+    IUIAutomationTextRange *one = NULL;
+    BSTR got = NULL;
+    BOOL secret = FALSE;
+    int n = 0;
+    if (SUCCEEDED(IUIAutomation2_GetFocusedElement(g_ui, &e)) && e) IUIAutomationElement_get_CurrentIsPassword(e, &secret);
+    if (e && !secret) t = pattern(e, UIA_TextPatternId, &IS_TEXT);
+    if (t && SUCCEEDED(IUIAutomationTextPattern_GetSelection(t, &all)) && all && SUCCEEDED(IUIAutomationTextRangeArray_GetElement(all, 0, &one)) && one) IUIAutomationTextRange_GetText(one, CHOSEN, &got);
+    for (const wchar_t *c = got; c && *c && n < CHOSEN; c++) {
+        if (*c == L'\r' && c[1] == L'\n') continue;
+        text[n++] = *c == L'\r' || *c == L'\n' ? 0x0b : *c < 32 || *c == 0xfffc ? L' ' : *c;
+    }
+    if (n && (text[n - 1] & 0xfc00) == 0xd800) n--; // half of a character
+    text[n] = 0;
+    desk_narrow(text, out, sizeof out);
+    text_lock();
+    memcpy(g_chosen, out, sizeof out);
+    text_free();
+    if (got) SysFreeString(got);
+    if (one) IUIAutomationTextRange_Release(one);
+    if (all) IUIAutomationTextRangeArray_Release(all);
+    if (t) IUIAutomationTextPattern_Release(t);
+    if (e) IUIAutomationElement_Release(e);
 }
 
 static HWND looked_at(void) {
@@ -540,7 +589,7 @@ static uint32_t see_until(const wchar_t *next, bool had, ULONGLONG begin) {
     }
 }
 
-uint32_t see_look(int32_t how, const wchar_t *next, bool had) {
+static uint32_t look(int32_t how, const wchar_t *next, bool had) {
     static HWND bare; // there is little in this window, and it was waited for before
     enum { PAGE_MS = 1500, SHOWS_MS = 300 };
     bool after = how == 1 || how == 3 || how == 4, settle = after && !desk_reports(); // something was done
@@ -581,6 +630,12 @@ uint32_t see_look(int32_t how, const wchar_t *next, bool had) {
     }
 }
 
+uint32_t see_look(int32_t how, const wchar_t *next, bool had) {
+    uint32_t went = look(how, next, had);
+    if (went == CTL_OK && !next[0]) take_chosen();
+    return went;
+}
+
 // The places come last, in a line of their own, so that a window that only moved still reads the same up to there.
 uint64_t ctl_sight(uint8_t *out, size_t cap) {
     static char where[SEEN * 28 + 16];
@@ -590,8 +645,14 @@ uint64_t ctl_sight(uint8_t *out, size_t cap) {
         RECT r = g_seen[i].where;
         k += snprintf(where + k, sizeof where - (size_t)k, "\t%ld %ld %ld %ld", (long)r.left, (long)r.top, (long)(r.right - r.left), (long)(r.bottom - r.top));
     }
-    size_t n = g_text_size + (size_t)k;
-    if (n <= cap) { memcpy(out, g_text, g_text_size); memcpy(out + g_text_size, where, (size_t)k); }
+    static const char CHOSE[] = "selected\t";
+    size_t chosen = strlen(g_chosen), more = chosen ? chosen + sizeof CHOSE : 0, n = g_text_size + more + (size_t)k; // with a line break
+    if (n <= cap) {
+        memcpy(out, g_text, g_text_size);
+        out += g_text_size;
+        if (more) { memcpy(out, CHOSE, sizeof CHOSE - 1); memcpy(out + sizeof CHOSE - 1, g_chosen, chosen); out[more - 1] = '\n'; }
+        memcpy(out + more, where, (size_t)k);
+    }
     text_free();
     return n;
 }
@@ -800,6 +861,15 @@ uint32_t see_numbers(void) {
     qsort(g_numbers, (size_t)in_window, sizeof *g_numbers, in_order);
     for (int i = g_in_window; i < g_seen_count; i++) add_number(g_seen[i].where, g_seen[i].name); // the taskbar comes last
     int found = g_numbers_count;
+    Shot s;
+    if (w && !IsIconic(w) && picture_shot(w, &s)) {
+        for (int i = 0; i < found; i++) {
+            RECT r = g_numbers[i].where;
+            bool in = i < in_window && r.left >= s.room.left && r.top >= s.room.top && r.right <= s.room.right && r.bottom <= s.room.bottom;
+            g_numbers[i].colour = in ? (int32_t)shapes_colour(s.pixels, s.wide, s.high, (Shape){ r.left - s.room.left, r.top - s.room.top, r.right - s.room.left, r.bottom - s.room.top }) : -1;
+        }
+        picture_drop(&s);
+    } else for (int i = 0; i < found; i++) g_numbers[i].colour = -1;
     text_free();
     return found ? CTL_OK : CTL_NOT_THERE;
 }
@@ -811,7 +881,7 @@ uint64_t ctl_numbers(uint8_t *out, size_t cap) {
         char line[NAME * 4 + 64], name[NAME * 4];
         RECT r = g_numbers[i].where;
         desk_narrow(g_numbers[i].name, name, sizeof name);
-        size_t n = (size_t)snprintf(line, sizeof line, "%ld\t%ld\t%ld\t%ld\t%s\n", r.left, r.top, r.right - r.left, r.bottom - r.top, name);
+        size_t n = (size_t)snprintf(line, sizeof line, "%ld\t%ld\t%ld\t%ld\t%s\t%d\n", r.left, r.top, r.right - r.left, r.bottom - r.top, name, g_numbers[i].colour);
         if (size + n <= cap) memcpy(out + size, line, n);
         size += n;
     }

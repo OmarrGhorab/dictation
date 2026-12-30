@@ -5,6 +5,7 @@
 #define UNICODE
 #endif
 #include "desk.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "control.h"
@@ -120,22 +121,33 @@ static DWORD WINAPI plays(void *arg) {
     return 0;
 }
 
+static uint8_t *look(RECT r) {
+    uint8_t *to = malloc((size_t)(r.right - r.left) * (size_t)(r.bottom - r.top) * 4);
+    if (to && !live_copy(r, to, 0, NULL) && !copy_slowly(r, to)) { free(to); return NULL; }
+    return to;
+}
+
+// How many in ten thousand of the pixels are others.
+static size_t other(const uint8_t *a, const uint8_t *b, RECT r) {
+    size_t size = (size_t)(r.right - r.left) * (size_t)(r.bottom - r.top) * 4, others = 0, all = 0;
+    for (size_t i = 0; i + 2 < size; i += 28, all++) others += abs(a[i] - b[i]) + abs(a[i + 1] - b[i + 1]) + abs(a[i + 2] - b[i + 2]) > 40;
+    return all ? others * 10000 / all : 0;
+}
+
 // Waits until what was done shows and nothing moves any more, for at most `ms`.
 static bool stands_still(RECT r, DWORD ms) {
-    size_t size = (size_t)(r.right - r.left) * (size_t)(r.bottom - r.top) * 4;
-    uint8_t *now = malloc(size), *before = malloc(size);
     ULONGLONG end = GetTickCount64() + ms;
+    uint8_t *before = NULL;
     int same = 0;
     bool ok = desk_rest(STILL_MS);
-    while (ok && now && before && same < 3 && GetTickCount64() < end) {
-        if (!live_copy(r, now, 0, NULL) && !copy_slowly(r, now)) { ok = desk_rest(300); break; }
-        size_t other = 0, all = 0;
-        for (size_t i = 0; i + 2 < size; i += 28, all++) other += abs(now[i] - before[i]) + abs(now[i + 1] - before[i + 1]) + abs(now[i + 2] - before[i + 2]) > 40;
-        same = other * 1000 < all ? same + 1 : 0;
-        uint8_t *t = now; now = before; before = t;
+    while (ok && same < 3 && GetTickCount64() < end) {
+        uint8_t *now = look(r);
+        if (!now) { ok = desk_rest(300); break; }
+        same = before && other(now, before, r) < 10 ? same + 1 : 0;
+        free(before);
+        before = now;
         ok = desk_rest(STILL_MS);
     }
-    free(now);
     free(before);
     return ok;
 }
@@ -153,6 +165,7 @@ uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap) {
     Seen seen = { 0 };
     if (file) { BITMAPINFOHEADER i; memcpy(&i, file + sizeof(BITMAPFILEHEADER), sizeof i); seen = (Seen){ file + HEAD, i.biWidth, i.biHeight }; }
     picture_hide_ours();
+    uint8_t *before = look(r), *after = NULL;
     lock();
     g_window = w;
     g_room = r;
@@ -160,21 +173,28 @@ uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap) {
     g_lost = false;
     g_told_at = GetTickCount64();
     game_read(&g_game, text, strlen(text), g_room.right - g_room.left, g_room.bottom - g_room.top, &seen, (uint32_t)g_told_at, &HANDS);
-    bool rules = g_game.rule_count > 0, moves = true;
+    bool rules = g_game.rule_count > 0, moves = true, moved = g_game.count > 0;
     if (!g_thread) g_thread = CreateThread(NULL, 0, plays, NULL, 0, NULL);
     LeaveCriticalSection(&g_lock);
     free(file);
     SetEvent(g_wake);
     while (moves) {
-        if (!desk_rest(4)) return CTL_STOPPED;
+        if (!desk_rest(4)) { free(before); return CTL_STOPPED; }
         lock();
         moves = g_plays && !g_lost && game_moves(&g_game, (uint32_t)GetTickCount64());
         LeaveCriticalSection(&g_lock);
     }
     bool ok = true;
     if (ms > 0) ok = desk_rest((DWORD)min(ms, 10000)); else ok = rules ? desk_rest(RULES_MS) : stands_still(r, SETTLES_MS);
+    // A model doesn't see by itself that its moves did nothing, and makes them again and again.
+    if (ok && moved && ms != 1 && before) after = look(r);
+    bool nothing = after && other(before, after, r) < 2;
+    free(before);
+    free(after);
     lock();
-    game_report(&g_game, told, sizeof told);
+    size_t n = nothing ? (size_t)snprintf(told, sizeof told, "%s", "Your moves changed nothing. Make other ones") : 0;
+    if (n) n += (size_t)snprintf(told + n, sizeof told - n, ". ");
+    game_report(&g_game, told + n, sizeof told - n);
     bool lost = g_lost;
     LeaveCriticalSection(&g_lock);
     MultiByteToWideChar(CP_UTF8, 0, told, -1, report, cap);

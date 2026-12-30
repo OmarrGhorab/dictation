@@ -426,6 +426,8 @@ pub fn State.bar_info(s: dictation.state.State, state: dictation.kit.BarState) -
         command: s.shows_face()
         look: s.look(state)
         does: s.live.says.clone()
+        asks: s.live.asks.clone()
+        ends: s.live.ends.clone()
         answer: s.live.last_answer.clone()
         modes: s.can_command() && s.step == .Done
         note: dictation.words.beginning(match state { .Asking => s.control.question(), .Working => s.control.doing(), _ => s.news.clone() }, 72u64)
