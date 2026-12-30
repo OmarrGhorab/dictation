@@ -473,15 +473,79 @@ static uint32_t page_sum(bool title) {
     return h;
 }
 
-uint32_t see_look(int32_t how) {
+// Whether a word goes on here. Curly quotes and dashes are three bytes that begin with these two.
+static bool in_word(const char *s) {
+    char c = *s, low = (char)(c | 32);
+    return (c & 0x80) ? !((uint8_t)c == 0xe2 && (uint8_t)s[1] == 0x80) : (c >= '0' && c <= '9') || (low >= 'a' && low <= 'z');
+}
+
+// The next letter or number of a name in small letters, 1 for whatever stands between two words, 0 at the end.
+static int letter_of(const char **s) {
+    if (in_word(*s)) { char c = *(*s)++; return c >= 'A' && c <= 'Z' ? c | 32 : (uint8_t)c; }
+    while (**s && **s != '\t' && **s != '\n' && !in_word(*s)) *s += (uint8_t)**s == 0xe2 ? 3 : 1;
+    return in_word(*s) ? 1 : 0;
+}
+
+// Whether something in the list that can be used has these words in its name.
+static bool lists(const wchar_t *next) {
+    char want[NAME * 4];
+    desk_narrow(next, want, sizeof want);
+    const char *line = g_text;
+    for (int i = 0; line && *line; i++) {
+        const char *name = strchr(line, '\t'), *end = strchr(line, '\n');
+        if (i > 1 && name && (!end || name < end) && strncmp(line, "text\t", 5)) {
+            for (const char *at = ++name; *at && *at != '\t' && *at != '\n';) {
+                const char *a = at, *b = want;
+                int x, y;
+                do { x = letter_of(&a); y = letter_of(&b); } while (y && x == y);
+                if (!y && x <= 1) return true;
+                while (letter_of(&at) > 1) {} // to the next word
+            }
+        }
+        line = end ? end + 1 : NULL;
+    }
+    return false;
+}
+
+// Looks until the thing that is needed next is there. Nobody has to wait for the rest of a page.
+static uint32_t see_until(const wchar_t *next, bool had, ULONGLONG begin) {
+    enum { PAGE_MS = 1500, SHOWS_MS = 400, OFTEN_MS = 120 };
+    // It was there before, so it says nothing about whether the step has been taken in.
+    if (had) {
+        if (is_web(looked_at())) return CTL_FAILED;
+        if (!desk_calm(120, 50)) return CTL_STOPPED;
+    }
+    for (ULONGLONG last = 0, news = begin;;) {
+        ULONGLONG now = GetTickCount64();
+        if (desk_changed() || now - last >= OFTEN_MS) {
+            if (desk_changed()) news = now;
+            text_lock();
+            take_in(looked_at());
+            bool there = lists(next);
+            text_free();
+            if (there) return CTL_OK;
+            last = GetTickCount64();
+        }
+        now = GetTickCount64();
+        if (had || now - begin >= PAGE_MS || (now - news >= SHOWS_MS && !is_web(g_seen_in))) return CTL_FAILED;
+        if (!desk_rest(15)) return CTL_STOPPED;
+    }
+}
+
+uint32_t see_look(int32_t how, const wchar_t *next, bool had) {
     static HWND bare; // there is little in this window, and it was waited for before
     enum { PAGE_MS = 1500, SHOWS_MS = 300 };
     bool after = how == 1 || how == 3 || how == 4, settle = after && !desk_reports(); // something was done
     if (!ready()) return CTL_FAILED;
     if (how == 2 && g_text_size && g_seen_in == looked_at() && desk_known(g_seen_in)) return CTL_OK;
-    if (after && !desk_settle()) return CTL_STOPPED;
     ULONGLONG begin = GetTickCount64();
     uint32_t before = 0, last = sum(g_text, g_text_size), page = page_sum(how == 4);
+    if (after && next[0]) {
+        uint32_t found = see_until(next, had, begin);
+        if (found != CTL_FAILED) return found;
+    }
+    if (after && !desk_settle()) return CTL_STOPPED;
+    if (!next[0]) begin = GetTickCount64();
     bool waited = false;
     for (int i = 0;; i++) {
         text_lock();

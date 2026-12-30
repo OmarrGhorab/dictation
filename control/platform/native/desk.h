@@ -18,13 +18,15 @@ bool desk_protected(HWND w);          // runs as administrator
 bool desk_known(HWND w);              // nothing has changed in this window since the last look
 void desk_looked(void);               // a look begins
 bool desk_settle(void);               // waits until what was done shows and stands still; false when it was stopped
+bool desk_calm(DWORD starts, DWORD still); // the same for a program that shows at once what it does, and with other times
+bool desk_changed(void);              // something may have changed in the window in front since the last look
 bool desk_reports(void);              // whether Windows reports what changes, so that waiting for it says enough
 void desk_spot(int32_t x, int32_t y, int32_t how); // says where something is about to be done, with a CTL_SPOT_... number
 void desk_narrow(const wchar_t *s, char *out, int cap);
 void desk_program(HWND w, wchar_t out[64]); // the program's file name, without its ending
 
 // see.c: what is on the screen, and working it.
-uint32_t see_look(int32_t how);       // takes in the window in front; `how` as with CTL_LOOK
+uint32_t see_look(int32_t how, const wchar_t *next, bool had); // takes in the window in front; all as with CTL_LOOK
 bool see_again(void);                 // takes it in once more; true when there is something else to see
 uint32_t see_press(int32_t n, const wchar_t *name);
 uint32_t see_fill(int32_t n, const wchar_t *text);
@@ -40,7 +42,13 @@ HWND picture_of(bool *whole);         // the window in the last one, and whether
 typedef struct { uint8_t *pixels; int wide, high; RECT room; void *sheet; } Shot; // four bytes each, from the top left
 bool picture_shot(HWND w, Shot *s);   // the whole window as it is now, for this program only
 void picture_drop(Shot *s);
+void picture_hide_ours(void);         // keeps what this program draws over the screen out of every picture of it
 POINT picture_spot(int32_t spot);     // where a spot in it is on the screen
+
+// live.c: the screen as it is now.
+bool live_copy(RECT r, uint8_t *to, DWORD wait_ms, uint32_t *count); // four bytes for each pixel, from the top left. Waits for something new for at most `wait_ms`; `count` goes up with every new picture. False when Windows has none to give
+void live_warm(HWND w);               // gets it ready for the screen that this window is on
+void live_quit(void);
 
 // words.c: reads what is written in such a picture.
 enum { WORDS_LONG = 100 };

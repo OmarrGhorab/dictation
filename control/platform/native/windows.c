@@ -920,7 +920,7 @@ static void run(const Job *j) {
         case CTL_REPLACE: answer = replace_page(j); break;
         case CTL_MEDIA: answer = media(j->n); break;
         case CTL_SOUND: answer = sound(j->n); break;
-        case CTL_LOOK: answer = see_look(j->n); break;
+        case CTL_LOOK: answer = see_look(j->n, j->a, j->b[0] != 0); break;
         case CTL_PRESS: answer = see_press(j->n, j->a); break;
         case CTL_FILL: answer = see_fill(j->n, j->a); break;
         case CTL_PICTURE: answer = see_picture(j->n); break;
@@ -1032,15 +1032,19 @@ static bool keep_up(void) {
 
 bool desk_reports(void) { return g_changes != NULL; }
 
-bool desk_settle(void) {
-    enum { STARTS_MS = 300, STILL_MS = 150, LONGEST_MS = 1200 };
+bool desk_changed(void) { follow_changes(); return !g_changes || g_first_change; }
+
+bool desk_settle(void) { return desk_calm(300, 150); }
+
+bool desk_calm(DWORD starts, DWORD still) {
+    enum { LONGEST_MS = 1200 };
     for (ULONGLONG from = GetTickCount64();;) {
         follow_changes(); // another window may have come
-        if (!g_changes) return rest(STARTS_MS);
+        if (!g_changes) return rest(max(starts, 300));
         ULONGLONG now = GetTickCount64();
-        if (g_first_change ? now - g_changed >= STILL_MS : now - from >= STARTS_MS) return true;
+        if (g_first_change ? now - g_changed >= still : now - from >= starts) return true;
         if (now - from >= LONGEST_MS) return true; // a video never stands still
-        if (!rest(20)) return false;
+        if (!rest(min(20, still / 3))) return false;
     }
 }
 
@@ -1068,7 +1072,11 @@ static DWORD WINAPI work_thread(void *arg) {
             g_job_halts = g_halts;
         }
         release();
-        if (some) { run(&j); continue; }
+        if (some) {
+            run(&j);
+            if (j.job == CTL_LOOK) live_warm(place()); // a picture may be next
+            continue;
+        }
         MsgWaitForMultipleObjects(2, wake, FALSE, keep_up() ? 60 : INFINITE, QS_ALLINPUT);
         MSG m;
         while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
@@ -1077,6 +1085,7 @@ static DWORD WINAPI work_thread(void *arg) {
     if (g_changes) UnhookWinEvent(g_changes);
     see_quit();
     words_quit();
+    live_quit();
     OleUninitialize();
     return 0;
 }

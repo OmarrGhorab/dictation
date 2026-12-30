@@ -449,19 +449,22 @@ void dict_bar(int32_t x, int32_t y, int32_t w, int32_t h) {
 // The Mac counts from the main screen's lower edge.
 static CGFloat main_tall(void) { return NSScreen.screens.firstObject.frame.size.height; }
 
-void dict_screen(int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
+static void nearest(bool whole, int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
     CGFloat px = *x, py = main_tall() - *y, best = INFINITY;
     NSRect found = NSZeroRect;
     for (NSScreen *s in NSScreen.screens) {
         NSRect f = s.frame;
         CGFloat dx = MAX(MAX(NSMinX(f) - px, px - NSMaxX(f)), 0), dy = MAX(MAX(NSMinY(f) - py, py - NSMaxY(f)), 0);
-        if (dx * dx + dy * dy < best) { best = dx * dx + dy * dy; found = s.visibleFrame; }
+        if (dx * dx + dy * dy < best) { best = dx * dx + dy * dy; found = whole ? s.frame : s.visibleFrame; }
     }
     *x = (int32_t)NSMinX(found);
     *y = (int32_t)(main_tall() - NSMaxY(found));
     *w = (int32_t)found.size.width;
     *h = (int32_t)found.size.height;
 }
+
+void dict_screen(int32_t *x, int32_t *y, int32_t *w, int32_t *h) { nearest(false, x, y, w, h); }
+void dict_monitor(int32_t *x, int32_t *y, int32_t *w, int32_t *h) { nearest(true, x, y, w, h); }
 
 void dict_points(int32_t *x, int32_t *y) { (void)x, (void)y; } // they are the same here
 int32_t dict_origin(int32_t y, int32_t h) { return (int32_t)main_tall() - y - h; }

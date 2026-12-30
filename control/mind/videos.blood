@@ -1,0 +1,58 @@
+/// The videos in a list of results, in the order they are in: "play the second one".
+namespace control.mind
+
+/// Whether this name says how long something runs, as "Red pandas 4 minutes, 12 seconds" does.
+fn runs_for(name: str) -> bool {
+    let words = control.words.letters(name).split(" ")
+    for i in 1u64..words.len() {
+        for unit in ["hours", "hour", "minutes", "minute", "seconds", "second", "دقائق", "دقيقه", "ثانيه", "ثواني"] {
+            if words[i] == unit && (std.num.parse_u64(words[i - 1u64]) ?? 0u64) > 0u64 { return true }
+        }
+    }
+    false
+}
+
+/// The number of the video in this place, and of the last one for 0. A row without a running time between them, such as a playlist
+/// or an advert, makes it uncertain which one somebody counts as the second, and then nothing is sure.
+pub fn Sight.video(s: control.mind.Sight, place: u64) -> Option<i32> {
+    let count = 0u64
+    let (before, last) = ("", 0i32)
+    let in_row = false
+    for t in s.things {
+        let name = control.words.letters(t.name)
+        if name == "action menu" || name.starts_with("go to channel ") {
+            if !in_row { return .None }
+            if name == "action menu" { in_row = false }
+            continue
+        }
+        // The picture and the title are two links to the same.
+        if t.kind != "link" || !control.mind.runs_for(name) || name == before { continue }
+        if t.how == "greyed out" || name.starts_with("sponsored ") { return .None }
+        before = name
+        in_row = true
+        count += 1u64
+        last = t.number
+        if count == place { return .Some(t.number) }
+    }
+    if place == 0u64 && last != 0i32 { .Some(last) } else { .None }
+}
+
+const PLACES_IN_LIST: [(str, u64); 27] = [
+    ("first", 1u64), ("1st", 1u64), ("top", 1u64), ("second", 2u64), ("2nd", 2u64), ("third", 3u64), ("3rd", 3u64), ("fourth", 4u64), ("4th", 4u64), ("fifth", 5u64), ("5th", 5u64), ("sixth", 6u64), ("last", 0u64),
+    ("الاول", 1u64), ("الاولي", 1u64), ("التاني", 2u64), ("الثاني", 2u64), ("التانيه", 2u64), ("الثانيه", 2u64), ("التالت", 3u64), ("الثالث", 3u64), ("الرابع", 4u64), ("الخامس", 5u64), ("الاخير", 0u64), ("اول", 1u64), ("تاني", 2u64), ("تالت", 3u64),
+]
+/// What such a row may be called. Anything else is about something that only the model can tell.
+const ROWS: [str; 12] = ["", "one", "video", "result", "clip", "song", "فيديو", "الفيديو", "نتيجه", "النتيجه", "واحد", "اغنيه"]
+
+/// Which place in a list these words name, such as "the second video". None when they say more than that.
+pub fn place_named(what: str) -> Option<u64> {
+    let place: Option<u64> = .None
+    let rest = ""
+    for word in what.split(" ") {
+        let is: Option<u64> = .None
+        for (say, n) in control.mind.PLACES_IN_LIST { if word == say { is = .Some(n) } }
+        if is is .Some(_) { if place is .Some(_) { return .None }; place = is } else if word != "the" && word != "on" { rest = if rest.is_empty() { word.clone() } else { "$rest $word" } }
+    }
+    if place is .Some(_) { for row in control.mind.ROWS { if row == rest { return place } } }
+    .None
+}

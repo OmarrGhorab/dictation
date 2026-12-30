@@ -584,7 +584,7 @@ test "a step that was foreseen is done on the next screen without asking" {
     s.think(control.state.says("goal \"Play jazz\"\nopen \"Spotify\"\nthen fill \"What do you want to play?\" \"jazz\"\nkey enter\nlook"))
     assert s.does().starts_with("App 0")
     s.finish(.Done)
-    assert s.does() == "nothing" && s.does() == "Look 1"
+    assert s.does() == "nothing" && s.does() == "Look 1 What do you want to play?"
     s.finish(.Done)
     s.see("Spotify\t000\nSpotify\nbutton\tHome\t\t\ncombobox\tWhat do you want to play?\t\t")
     assert s.ask_mind is .None
@@ -600,7 +600,7 @@ test "Enter still needs a yes when a foreseen step has written to somebody" {
     s.think(control.state.says("goal \"Tell them I’m late\"\nopen \"Discord\"\nthen fill \"Message #general\" \"I’m late\"\nkey enter\ndone"))
     let _ = s.does()
     s.finish(.Done)
-    assert s.does() == "nothing" && s.does() == "Look 1"
+    assert s.does() == "nothing" && s.does() == "Look 1 Message #general"
     s.finish(.Done)
     s.see(control.state.CHAT)
     assert s.does() == "Fill 2 I’m late"
@@ -615,9 +615,14 @@ test "when the next screen isn't as it was thought to be, the model gets to see 
     s.think(control.state.says("goal \"Play jazz\"\nopen \"Spotify\"\nthen click \"Play\"\ndone"))
     let _ = s.does()
     s.finish(.Done)
-    assert s.does() == "nothing" && s.does() == "Look 1"
+    assert s.does() == "nothing" && s.does() == "Look 1 Play"
     s.finish(.Done)
-    s.see("Spotify\t000\nSpotify\nbutton\tPlay\t\t\nbutton\tPlay\t\t")
+    let two = "Spotify\t000\nSpotify\nbutton\tPlay\t\t\nbutton\tPlay\t\t"
+    s.see(two)
+    // One of the two may only be left from before.
+    assert s.ask_mind is .None && s.does() == "Look 1"
+    s.finish(.Done)
+    s.see(two)
     let q = s.ask_mind.take() ?? ""
     assert q.contains("Done so far for this") && q.contains("2 button Play")
 }
