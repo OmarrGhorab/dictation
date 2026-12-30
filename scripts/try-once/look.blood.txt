@@ -1,0 +1,149 @@
+/// Shows voice control at work without a computer that has it: the bar, the layer over the screen and the page, one moment after
+/// the other. For whoever works on how it looks. `look` plays all of them, and `look asking` stays at one.
+namespace dictation
+
+const ACTS: [str; 16] = ["rest", "over", "ready", "hears", "hears-more", "sent", "thinks", "press", "write", "drag", "yours", "asking", "done", "failed", "shows", "answer"]
+const ACT_MS: u64 = 2400u64
+
+fn bit(words: str, stand: control.state.Stand) -> control.state.Bit { control.state.Bit { words: words.clone(), stand } }
+
+fn errand(mut g: dictation.Stage, phase: control.state.Phase, ask: str) {
+    g.state.control.errand = .Some(control.state.Errand { number: 1u32, words: "Play some lofi on YouTube", goal: "Play some lofi on YouTube", phase, ask: ask.clone() })
+}
+
+/// Everything as it is in one moment.
+fn act(mut g: dictation.Stage, name: str, first: bool) -> control.state.Live {
+    let now = control.state.Live { mode: .Watching }
+    let ms = g.state.ms
+    let s = control.mind.Place { x: 1120i32, y: 580i32, w: 360i32, h: 202i32 }
+    g.state.phase = .Resting
+    g.state.commanding = false
+    g.state.over = name == "over"
+    g.state.notice = .Resting
+    g.state.control.errand = .None
+    g.state.settled = ""
+    g.state.unsettled = ""
+    if name != "answer" && name != "writing" { g.state.live.answer = .None } else {
+        let text = "Windows keeps that under Personalization, and there are three quick ways to get there:\n1. Right-click the desktop and choose **Personalize**.\n2. Press `Win + I`, then open Personalization and Background.\n3. Just tell me “change my wallpaper” and I’ll do it for you.\nPictures you pick are copied, so you can delete the original later."
+        g.state.show_answer(dictation.kit.Answer { asked: "Where do I change my wallpaper?", text: if name == "writing" { text[0u64..150u64].clone() } else { move text }, writing: name == "writing", types: true })
+    }
+    match name {
+        "ready" | "hears" | "hears-more" | "sent" => {
+            g.state.commanding = true
+            g.state.phase = if name == "sent" { .Finishing } else { .HandsFree }
+            g.state.settled = if name == "ready" { "" } else if name == "hears" { "Play some" } else { "Play some lofi on YouTube, and then turn it down a bit so I can" }
+            g.state.unsettled = if name == "ready" { "" } else if name == "hears" { "lofi" } else { "still hear" }
+            now.mode = .Hearing
+            let t = ms.to_f32() / 1000.0
+            for i in 0..14u64 { g.state.levels[i] = std.f32.abs(std.f32.sin(t * 5.0 + i.to_f32() * 0.9)) * (0.35 + 0.5 * std.f32.abs(std.f32.sin(t * 1.7 + i.to_f32() * 0.3))) }
+        }
+        "thinks" => { dictation.errand(mut g, .Thinking, ""); now.mode = .Thinking; now.leaves = true; now.shows = true }
+        "press" => {
+            dictation.errand(mut g, .Acting, "")
+            now.mode = .Acting
+            now.steps = [dictation.bit("Open YouTube", .Done), dictation.bit("Search YouTube for “lofi”", .Done), dictation.bit("Press the first video", .Now), dictation.bit("Turn the volume down", .Next)]
+            now.target = .Some(control.state.Target { place: s, name: "lofi hip hop radio", deed: .Press })
+            if first { g.state.control.touch = .Some(control.state.Touch { x: 1300i32, y: 681i32, hand: .Press, words: "lofi hip hop radio" }) }
+        }
+        "write" => {
+            dictation.errand(mut g, .Acting, "")
+            now.mode = .Acting
+            now.steps = [dictation.bit("Open YouTube", .Done), dictation.bit("Write “lofi hip hop”", .Now), dictation.bit("Press Enter", .Next)]
+            now.target = .Some(control.state.Target { place: control.mind.Place { x: 600i32, y: 182i32, w: 560i32, h: 44i32 }, name: "Search", deed: .Write })
+        }
+        "drag" => {
+            dictation.errand(mut g, .Acting, "")
+            now.mode = .Acting
+            now.steps = [dictation.bit("Drag Volume", .Now)]
+            now.target = .Some(control.state.Target { place: control.mind.Place { x: 420i32, y: 820i32, w: 30i32, h: 30i32 }, to_x: 700i32, to_y: 835i32, name: "Volume", deed: .Drag })
+        }
+        "yours" => { dictation.errand(mut g, .Looking, ""); now.mode = .Yours; now.steps = [dictation.bit("Open YouTube", .Done), dictation.bit("Press the first video", .Now)] }
+        "asking" => { dictation.errand(mut g, .Asking, "Send “On my way” to Maya"); now.mode = .Asking; now.steps = [dictation.bit("Write “On my way”", .Done), dictation.bit("Press Send", .Next)] }
+        "done" => { g.state.notice = .Did; g.state.news = "Playing lofi hip hop radio"; g.state.notice_end = ms + 9000u64; now.mode = .Done }
+        "failed" => { g.state.notice = .DidNot; g.state.news = "I couldn’t find that button"; g.state.notice_end = ms + 9000u64; now.mode = .Failed }
+        "shows" => {
+            now.marks = [
+                control.state.Mark { place: control.mind.Place { x: 600i32, y: 182i32, w: 560i32, h: 44i32 }, words: "Open Settings" }
+                control.state.Mark { place: control.mind.Place { x: 320i32, y: 270i32, w: 360i32, h: 202i32 }, words: "Choose Personalization" }
+                control.state.Mark { place: control.mind.Place { x: 1500i32, y: 372i32 }, words: "3" }
+            ]
+        }
+        _ => ()
+    }
+    now
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, std.sys.Host, dictation.platform.System, control.platform.Computer } {
+        let held = ""
+        let paged = false
+        let args = std.os.args()
+        for arg in std.os.args() { if arg == "page" { paged = true } else if arg == "dark" || arg == "stands" || arg == "said" || arg == "panel" || arg == "off" || arg == "mind" || arg == "gpt" || arg == "nocodex" || arg == "models" || arg == "bykey" || arg == "nowin" || arg == "typed" || arg == "max" { } else { held = arg.clone() } }
+        let _ = dictation.platform.System.start()
+        defer dictation.platform.System.stop()
+        let r = ui.app.Runner.open<dictation.Win, dictation.state.Msg>()
+        defer r.close()
+        r.set_quit_policy(.Explicit)
+        let work = dictation.work.start()
+        r.set_fonts(dictation.kit.fonts(work.assets))
+        let g = dictation.Stage {}
+        g.state.os = dictation.platform.os()
+        g.state.open = paged
+        g.state.page = .Control
+        g.state.controls = true
+        g.state.settings.control = true
+        g.state.settings.to_control = true
+        g.state.settings.languages = ["en"]
+        for arg in std.os.args() { if arg == "dark" { g.state.settings.dark = true } else if arg == "stands" { g.state.settings.bar_stands = true } }
+        g.state.ear = true
+        g.state.has_mind = !args.contains("mind")
+        g.state.how_it_works = false
+        g.state.settings.control = !args.contains("off")
+        g.state.controls = !args.contains("nowin")
+        g.state.settings.by_key = args.contains("bykey")
+        g.state.settings.chatgpt = args.contains("gpt") || args.contains("nocodex")
+        g.state.control.cloud.stage = if args.contains("nocodex") { .Missing } else { .Ready }
+        g.state.control.cloud.plan = "plus"
+        g.state.control.cloud.fast = true
+        g.state.settings.chatgpt_fast = true
+        g.state.control.cloud.model = "terra"
+        for (id, name) in [("terra", "GPT-6.1 Terra"), ("luna", "GPT-6.1 Luna"), ("sol", "GPT-6 Sol"), ("mini", "GPT-6 Mini")] { g.state.control.cloud.models.push(control.cloud.Model { id: id.clone(), name: name.clone(), fast: "priority" }) }
+        if args.contains("models") { g.state.choosing_model = true }
+        if args.contains("typed") { g.state.ask = "Open my last download" }
+        if args.contains("said") {
+            let n = 1u32
+            for (words, note, ok, ms, thoughts) in [("Write a shopping list in Notepad", "Wrote 4 lines", true, 3400u64, 2u64), ("Subscribe to this channel", "I can’t find “Subscribe”. Is the page signed in?", false, 2100u64, 1u64), ("افتح كلود", "Opened Claude", true, 180u64, 0u64), ("Show me my downloads", "Opened Downloads", true, 210u64, 0u64), ("Turn it up a bit", "Volume is at 60", true, 40u64, 0u64), ("Open YouTube and find me something about redstone", "Playing “The Best 2x2 Redstone Door in Minecraft”", true, 4200u64, 2u64)] {
+                n += 1u32
+                g.state.control.list.push(control.state.Entry { number: n, goal: .Wish { words: words.clone() }, stage: if ok { .Done } else { .Failed }, note: note.clone(), ms, thoughts })
+            }
+        }
+        dictation.look_around(mut g)
+        let began = 0u64
+        let was = ""
+        while r.next(mut g, dictation.shell, dictation.draw, dictation.on) {
+            let ms = r.now_ns() / 1000000u64
+            if began == 0u64 { began = ms }
+            let passed = ms - g.state.ms
+            if args.contains("panel") && ms - began > 900u64 { g.state.how_it_works = true }
+            g.state.ms = ms
+            g.state.now = dictation.platform.System.now()
+            g.state.jobs = []
+            let name = if held.is_empty() { dictation.ACTS[(ms - began) / dictation.ACT_MS % dictation.ACTS.len].clone() } else if ms - began < 700u64 { "rest" } else { held.clone() }
+            let now = dictation.act(mut g, name, name != was)
+            was = name.clone()
+            if !args.contains("said") { g.state.live.request = "Play some lofi on YouTube" } else { g.state.live.request = "Play some lofi on YouTube and turn it down" }
+            let news = g.state.shows_live(move now)
+            if paged { g.state.control.touch = .None }; let leads = !paged && dictation.lead_layer(mut g, news)
+            let _ = g.state.move_bar(-5000.0, -5000.0, passed)
+            if !paged { let mx: i32 = 0i32; let my: i32 = 0i32; dictation.platform.System.pointer(mut mx, mut my); let _ = g.state.notice_mouse(mx.to_f32(), my.to_f32()) }
+            if g.state.bar() is .Some(state) { g.bar_state = state; if state.speaking() { g.state.spoke = state } }
+            let _ = g.bar.turn(!paged, ms)
+            let _ = dictation.dress(mut g, mut r, work.assets)
+            let _ = dictation.dress_bar(mut g, mut r, work.assets)
+            let _ = leads
+            r.invalidate_all()
+            r.set_idle_wait_ms(12u64)
+        }
+        0u8
+    }
+}

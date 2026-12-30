@@ -1,0 +1,155 @@
+/// The card that the bar grows into when voice control answers a question: what was asked, the answer, and what can be done
+/// with it. It stays until somebody closes it.
+namespace dictation.kit
+
+/// An answer to read.
+@derive(Eq)
+pub struct Answer {
+    pub asked: str = ""
+    /// It may have lines, lists and `code`, and grows while it is being written.
+    pub text: str = ""
+    pub writing: bool = false
+    /// There is a text box it can be typed into.
+    pub types: bool = false
+    pub copied: bool = false
+    /// Where it went, when it was written for a text box.
+    pub says: str = ""
+}
+
+/// Some letters of a line, and whether they are code.
+@derive(Eq)
+struct Run { words: str = "", code: bool = false }
+
+/// One line of the answer. `mark` stands before the first line of something in a list, and `far` is how far in the words begin.
+@derive(Eq)
+struct TextLine { mark: str = "", far: f32 = 0.0, runs: Vec<dictation.kit.Run> = [], ends: bool = false }
+
+const CARD_W: f32 = 580.0
+const CARD_SIDE: f32 = 22.0
+const CARD_TOP: f32 = 68.0
+const CARD_FOOT: f32 = 62.0
+const CARD_LINE: f32 = 24.0
+/// Between two paragraphs.
+const CARD_GAP: f32 = 8.0
+/// The tallest the words get before they scroll.
+const CARD_MOST: f32 = 336.0
+
+/// What stands before a line of a list, and the line without it: "2." or "•".
+fn list_mark(line: str) -> (str, str) {
+    let plain = line.trim()
+    for dash in ["- ", "* ", "• "] { if plain.starts_with(dash) { return ("•", plain[dash.len()..plain.len()].trim().clone()) } }
+    let digits = 0u64
+    while digits < plain.len() && plain.byte(digits) >= 48u8 && plain.byte(digits) <= 57u8 { digits += 1u64 }
+    if digits > 0u64 && digits < 3u64 && plain.len() > digits + 2u64 && plain[digits..digits + 2u64] == ". " { return (plain[0u64..digits + 1u64].clone(), plain[digits + 2u64..plain.len()].trim().clone()) }
+    ("", plain.clone())
+}
+
+/// Breaks the answer into lines that fit, with the marks of its lists and its code kept apart.
+/// Figma: Answer
+fn answer_lines<Msg>(mut v: ui.View<Msg>, text: str, most: f32) -> Vec<dictation.kit.TextLine> {
+    let font = dictation.kit.Type.Reading.font()
+    let mono = dictation.kit.Type.Code.font()
+    let space = v.measure_text("a b", font) - v.measure_text("ab", font)
+    let out: Vec<dictation.kit.TextLine> = []
+    for whole in text.split("\n") {
+        if whole.trim().is_empty() { continue }
+        let (mark, rest) = dictation.kit.list_mark(whole)
+        let far: f32 = if mark.is_empty() { 0.0 } else { 24.0 }
+        let line = dictation.kit.TextLine { mark, far }
+        let used: f32 = 0.0
+        let code = false
+        for word in rest.replace("**", "").split(" ") {
+            if word.is_empty() { continue }
+            let opens = word.contains("`")
+            let is_code = code || opens
+            // A word with both marks begins and ends its code.
+            let marks = 0u64
+            for i in 0..word.len() { if word.byte(i) == 96u8 { marks += 1u64 } }
+            if marks % 2u64 == 1u64 { code = !code }
+            let plain = word.replace("`", "")
+            let wide = v.measure_text(dictation.kit.seen(plain), if is_code { mono } else { font })
+            if used > 0.0 && used + space + wide > most - far {
+                out.push(move line)
+                line = dictation.kit.TextLine { far }
+                used = 0.0
+            }
+            let gap = if used == 0.0 { "" } else { " " }
+            let last = line.runs.len()
+            if last > 0u64 && line.runs[last - 1u64].code == is_code { line.runs[last - 1u64].words.push("$gap$plain") } else { line.runs.push(dictation.kit.Run { words: "$gap$plain", code: is_code }) }
+            used = used + wide + (if used == 0.0 { 0.0 } else { space })
+        }
+        line.ends = true
+        out.push(move line)
+    }
+    out
+}
+
+/// How tall these lines are together.
+fn lines_h(lines: Vec<dictation.kit.TextLine>) -> f32 {
+    let h: f32 = 0.0
+    for i in 0..lines.len() { h = h + dictation.kit.CARD_LINE + (if lines[i].ends && i + 1u64 < lines.len() { dictation.kit.CARD_GAP } else { 0.0 }) }
+    h
+}
+
+/// How wide and how tall the bar is as a card.
+/// Figma: Answer
+fn card_shape<Msg>(mut v: ui.View<Msg>, a: dictation.kit.Answer) -> (f32, f32) {
+    let h = dictation.kit.lines_h(dictation.kit.answer_lines(mut v, a.text, dictation.kit.CARD_W - 2.0 * dictation.kit.CARD_SIDE))
+    (dictation.kit.CARD_W, dictation.kit.CARD_TOP + std.num.max(std.num.min(h, dictation.kit.CARD_MOST), dictation.kit.CARD_LINE) + dictation.kit.CARD_FOOT)
+}
+
+/// A button on the bar's own color, with an icon before its words.
+/// Figma: Answer
+fn card_button<Msg>(mut v: ui.View<Msg>, key: str, icon: dictation.kit.Icon, words: str, move msg: Msg) {
+    let skin = v.style(ui.Style { radius: 16.0, bg: .Some(dictation.kit.bar_raised()), hover_bg: .Some(dictation.kit.bar_border()), animate: true, transition: .Curve(dictation.kit.SMALL) })
+    v.row(key, ui.Box { style: skin, w: .Hug, h: dictation.kit.pt(32.0), gap: 7.0, align: .Center, pad: ui.Insets { left: 11.0, right: 14.0 } }) { mut v =>
+        v.on_click(move msg)
+        v.describe_click_label(words)
+        dictation.kit.icon(mut v, "icon", icon, dictation.kit.sky(), 15.0)
+        dictation.kit.caption(mut v, "words", words, .Label, dictation.kit.bar_text())
+    }
+}
+
+/// The card's content. The face is drawn by the bar.
+/// Figma: Answer
+fn answer_card<Msg>(mut v: ui.View<Msg>, a: dictation.kit.Answer, beat: f32, act: |dictation.kit.BarAct| -> Msg) {
+    let most = dictation.kit.CARD_W - 2.0 * dictation.kit.CARD_SIDE
+    let lines = dictation.kit.answer_lines(mut v, a.text, most)
+    let asked = dictation.kit.fitted(mut v, a.asked, dictation.kit.Type.Line.font(), dictation.kit.CARD_W - dictation.kit.FACE_ROOM - dictation.kit.ROUND - 2.0 * dictation.kit.CARD_SIDE)
+    v.col("card", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        v.row("top", ui.Box { w: .Fill, h: dictation.kit.pt(dictation.kit.CARD_TOP), align: .Center, gap: dictation.kit.GAP, pad: ui.Insets { left: dictation.kit.FACE_ROOM, right: 16.0 } }) { mut v =>
+            dictation.kit.caption(mut v, "asked", asked, .Line, dictation.kit.bar_text())
+            v.spacer("gap", .Fill, dictation.kit.pt(1.0))
+            dictation.kit.round_button(mut v, "close", "Close", .X, dictation.kit.bar_raised(), dictation.kit.white(), act(.CloseAnswer))
+        }
+        v.scroll("text", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: dictation.kit.CARD_SIDE, right: dictation.kit.CARD_SIDE } }) { mut v =>
+            for i in 0..lines.len() {
+                let come = v.style(ui.Style { fade_enter: true, transition: .Curve(dictation.kit.SMALL) })
+                let turn = dictation.kit.script.right_to_left(if lines[i].runs.is_empty() { "" } else { lines[i].runs[0u64].words })
+                let below = if lines[i].ends && i + 1u64 < lines.len() { dictation.kit.CARD_GAP } else { 0.0 }
+                v.row_ix(i, ui.Box { style: come, w: .Fill, h: dictation.kit.pt(dictation.kit.CARD_LINE + below), justify: if turn { .End } else { .Start } }) { mut v =>
+                    // Arabic runs the other way, and so does the order of its parts.
+                    if !turn && lines[i].far > 0.0 { v.row("mark", ui.Box { w: dictation.kit.pt(lines[i].far), h: .Hug }) { mut v => dictation.kit.caption(mut v, "is", lines[i].mark, .Reading, dictation.kit.sky()) } }
+                    let count = lines[i].runs.len()
+                    for n in 0..count {
+                        let k = if turn { count - 1u64 - n } else { n }
+                        let one = lines[i].runs[k]
+                        dictation.kit.caption(mut v, "run-$k", one.words, if one.code { .Code } else { .Reading }, if one.code { dictation.kit.sky() } else { dictation.kit.bar_text() })
+                    }
+                    if turn && lines[i].far > 0.0 { v.row("mark", ui.Box { w: dictation.kit.pt(lines[i].far), h: .Hug, justify: .End }) { mut v => dictation.kit.caption(mut v, "is", lines[i].mark, .Reading, dictation.kit.sky()) } }
+                }
+            }
+            v.describe_live_polite()
+        }
+        v.row("foot", ui.Box { w: .Fill, h: dictation.kit.pt(dictation.kit.CARD_FOOT), gap: 8.0, align: .Center, pad: ui.Insets { left: 16.0, right: 16.0 } }) { mut v =>
+            if a.writing { v.row("writing", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: 6.0 } }) { mut v => dictation.kit.thinking_dots(mut v, dictation.kit.sky(), beat) } } else {
+                dictation.kit.card_button(mut v, "copy", if a.copied { .Check } else { .Copy }, if a.copied { "Copied" } else { "Copy" }, act(.CopyAnswer))
+                if a.types { dictation.kit.card_button(mut v, "type", .Pencil, "Type it here", act(.TypeAnswer)) }
+            }
+            if !a.says.is_empty() {
+                v.spacer("far", .Fill, dictation.kit.pt(1.0))
+                v.row("says", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { right: 8.0 } }) { mut v => dictation.kit.caption(mut v, "is", a.says, .Under, dictation.kit.bar_muted()) }
+            }
+        }
+    }
+}

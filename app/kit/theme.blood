@@ -34,6 +34,8 @@ fn white() -> ui.Color { ui.Color.from_rgb(0xffffffu32, 1.0) }
 fn ink() -> ui.Color { ui.Color.from_rgb(0x12151cu32, 1.0) }
 fn cobalt() -> ui.Color { ui.Color.from_rgb(0x3b66f5u32, 1.0) }
 fn sky() -> ui.Color { ui.Color.from_rgb(0x8fa9ffu32, 1.0) }
+/// The light on the upper side of the character.
+fn shell() -> ui.Color { ui.Color.from_rgb(0x222939u32, 1.0) }
 fn bar_raised() -> ui.Color { ui.Color.from_rgb(0x262c38u32, 1.0) }
 fn bar_border() -> ui.Color { ui.Color.from_rgb(0x3a4252u32, 1.0) }
 fn bar_text() -> ui.Color { ui.Color.from_rgb(0xf5f7fbu32, 1.0) }
@@ -105,6 +107,12 @@ pub enum Type {
     Body
     Label
     Small
+    /// What the assistant does now, and the line under it.
+    Line
+    Under
+    /// An answer to read.
+    Reading
+    Code
     Words
     WordsLarge
     Lead
@@ -125,6 +133,10 @@ fn Type.font(k: dictation.kit.Type) -> ui.Font {
         .Body => dictation.kit.font(dictation.kit.REGULAR, 14.0, 20.0)
         .Label => dictation.kit.font(dictation.kit.SEMIBOLD, 14.0, 20.0)
         .Small => dictation.kit.font(dictation.kit.REGULAR, 12.0, 16.0)
+        .Line => dictation.kit.font(dictation.kit.SEMIBOLD, 15.0, 20.0)
+        .Under => dictation.kit.font(dictation.kit.REGULAR, 13.0, 18.0)
+        .Reading => dictation.kit.font(dictation.kit.REGULAR, 15.0, 24.0)
+        .Code => dictation.kit.font(dictation.kit.MONO, 14.0, 24.0)
         .Words => dictation.kit.font(dictation.kit.REGULAR, 16.0, 24.0)
         .WordsLarge => dictation.kit.font(dictation.kit.MEDIUM, 20.0, 28.0)
         .Lead => dictation.kit.font(dictation.kit.MEDIUM, 20.0, 28.0)

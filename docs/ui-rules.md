@@ -37,6 +37,15 @@ People put the bar anywhere on any screen, lying or standing. `app/state/place.b
 - Look at a new shape in the middle, at each edge and in a corner, lying and standing. A test in `app/main_tests.blood` checks that it fits and stays on the screen.
 - `tests/bar/bar_test.py PROGRAM` drags the bar of the finished app around, on every system. CI runs it.
 
+## Voice control
+
+The bar wears a face for voice control (`app/kit/assistant.blood`, `face.blood`). Everything it shows comes from `app/state/live.blood`, which only reads what `control/` does, so the work never waits for the interface.
+
+- **The face** looks at the pointer while it works, at the person's own pointer when that is near, and blinks. `look` decides its mood. Give a new state a mood instead of an icon.
+- **The layer** (`app/kit/layer.blood`) is a window over the whole screen that lets every press through. It shows the glow, the frame around what is used next, the working pointer and the notes. It is one point lower than the screen, or Windows takes it for a game, and voice control never sees it in its own pictures. The bar always lies in front of it (`raise_bar`).
+- **The card** (`app/kit/answer.blood`) stays until it is closed or something else is asked. No button on it may take the keyboard from the box the person is in.
+- **The pictures** on the idea cards (`app/kit/sketch.blood`) appear from a certain height on. Look at the page at both sizes.
+
 ## Mouse pointer
 
 Everything a click does something to shows the hand, and every text field shows the text cursor. `app/kit/cursor.blood` decides that for all windows at once: something you can press gets the hand by itself. Don't set a cursor anywhere else. If a click does something but the thing isn't a button to the eye, such as the dimmed area behind a sheet, name it in `is_backdrop`.

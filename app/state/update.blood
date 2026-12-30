@@ -19,6 +19,7 @@ fn State.go(mut s: dictation.state.State, page: dictation.state.Page) {
     if s.page == page { return }
     s.page = page
     s.all_languages = false
+    s.how_it_works = false
     s.fix = dictation.state.Fix {}
     s.draft = dictation.state.Draft {}
     s.search = ""
@@ -167,6 +168,13 @@ fn State.press_bar(mut s: dictation.state.State, act: dictation.kit.BarAct) {
             if clicked { s.press_bar(.Start) }
         }
         .PutDown => s.put_down()
+        .CloseAnswer => s.close_answer()
+        .CopyAnswer => if s.live.answer.take() is .Some(a) {
+            s.job(.Copy { text: a.text.clone() })
+            a.copied = true
+            s.show_answer(move a)
+        }
+        .TypeAnswer => s.control.type_reply()
     }
 }
 
@@ -233,9 +241,12 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .Ask => {
             let words = s.ask.trim().clone()
             s.ask = ""
-            if !words.is_empty() { s.command(words) }
+            // While something is being done, more words change that instead of waiting for its end.
+            if !words.is_empty() && !s.control.redirect(words) { s.command(words) }
         }
-        .AskThis { ix } => if ix < dictation.state.TRIES.len && s.can_command() { s.command(dictation.state.TRIES[ix]) }
+        .AskThis { ix } => if ix < dictation.state.IDEAS.len && s.can_command() { s.command(dictation.state.IDEAS[ix].ask) }
+        .AskAgain { ix } => if ix < s.control.list.len() && s.can_command() { let words = dictation.state.again_words(s.control.list[ix].goal); s.command(words) }
+        .HowItWorks { on } => { s.how_it_works = on; s.choosing_model = false }
 
         .NameDraft { text } => { s.name_draft = move text }
         .NameAdd => {
