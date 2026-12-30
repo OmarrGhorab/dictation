@@ -104,7 +104,10 @@ fn rules(eyes: bool) -> str {
 }
 
 /// Everything before the words. The model takes this in while the person still talks.
-fn before(s: control.mind.Sight, eyes: bool) -> str { "<|im_start|>system\n${control.mind.rules(eyes)}<|im_end|>\n<|im_start|>user\n${s.show()}\n" }
+fn before(s: control.mind.Sight, eyes: bool) -> str {
+    let more = if eyes && s.poor { "The page shows a picture. What has no number here may be in the picture, so use point for it.\n" } else { "" }
+    "<|im_start|>system\n${control.mind.rules(eyes)}<|im_end|>\n<|im_start|>user\n${s.show()}\n$more"
+}
 
 /// Asks for nothing yet, so that the real question is answered sooner.
 pub fn warm(s: control.mind.Sight, eyes: bool) -> str {

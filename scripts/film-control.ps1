@@ -138,7 +138,8 @@ if ($Films -contains "pictures") {
     $script:log = "$Out\pictures.tsv"; $script:part = 0; $script:film = "pictures"
     Set-Content $log $null
     Idle 4 150
-    $main = [Win]::FindWindow($null, "Dictation")
+    $main = [Win]::FindWindow([NullString]::Value, "Dictation") # PowerShell passes $null on as an empty name
+    if ($main -eq 0) { throw "The app has no window" }
     $r = [Win]::Of($main)
     Write-Host "The window is $($r.Right - $r.Left) by $($r.Bottom - $r.Top)"
     Picture "1-start" $main

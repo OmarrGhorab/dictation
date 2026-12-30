@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: voice-control-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false # a run takes long, and what it finds counts for a newer state too
 
 jobs:
   build:

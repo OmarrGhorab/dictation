@@ -94,6 +94,11 @@ test "a place in a picture" {
     let s = control.mind.sight(control.mind.SCREEN)
     assert control.mind.question(s, "x", [], true).contains("point \\\"the gear")
     assert !control.mind.question(s, "x", [], false).contains("point \\\"the gear")
+    // A page that is a picture says nothing about what is in it, and the model has to know that.
+    let drawing = control.mind.sight("Drawing\t0\t1\nDrawing\nbutton\tBack\t\t")
+    assert control.mind.question(drawing, "x", [], true).contains("The page shows a picture")
+    assert !control.mind.question(drawing, "x", [], false).contains("The page shows a picture")
+    assert !control.mind.question(s, "x", [], true).contains("The page shows a picture")
     // A picture of the screen as it is now says nothing about what comes after a press.
     let t = control.mind.mend(control.mind.read("click 1\npoint \"the red one\"\ndone", control.mind.Sight {}), s)
     assert t.steps == [.Press { n: 1i32 }, .Look]
