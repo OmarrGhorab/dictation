@@ -22,12 +22,18 @@ enum {
                      // a: the name of what is needed next, and the look is over as soon as that is there. b: anything when it was there before
     CTL_PRESS,       // n: a number from the last look, a: its name then
     CTL_FILL,        // n: a number from the last look, a: the text that replaces what is there
-    CTL_KEYS,        // a: keys pressed together, such as "ctrl+shift+t"
+    CTL_KEYS,        // a: keys pressed together, such as "ctrl+shift+t". "w 500" holds one for so many milliseconds
     CTL_PICTURE,     // takes a picture of the window in front, for ctl_point. n: 1 when it may answer CTL_SAME and keep the last one,
                      // 2 of the whole screen
-    CTL_AT,          // n: a spot in that picture, x * 1024 + y in thousandths. The answer's text is the name of what is there
+    CTL_AT,          // n: a spot in that picture, x * 1024 + y in thousandths, or below zero one of ctl_numbers. The answer's text is the name of what is there
     CTL_TOUCH,       // n: a spot like that, to click
     CTL_LEARN,       // remembers what was found in pictures, or forgets it. n: a CTL_LEARN_... number, a: the file
+    CTL_GRIP,        // anything a hand does with the mouse beside a click. a: the name of what it is done to, b: five numbers: a CTL_GRIP_... number, where
+                     // as a number from the last look below zero as a spot in the last picture (-1 - spot), or from 1000 on as one of ctl_numbers, where to in the same way, and how much
+    CTL_NUMBERS,     // finds everything in the window in front that could be pressed, with a name or without, for ctl_numbers
+    CTL_PLAY,        // plays in the window that was in the last picture. a: what to do, as control/mind/play.blood writes it, n: for how many milliseconds after the moves
+                     // before the next look, or 0 until it stands still. What answers to the screen goes on after the job is over, until the next one
+                     // or ctl_halt. The answer's text says what it did; CTL_GONE when another window came to the front
     CTL_COME_BACK = 256, // added to any of them: afterwards this program's own window is in front again, when it was before
 };
 
@@ -45,6 +51,9 @@ enum {
     CTL_GONE,        // what had this number isn't there any more
     CTL_SAME,        // the window looks as it did in the last picture
 };
+
+// What a hand does. `how much` is how long to hold in milliseconds, or how far to turn the wheel.
+enum { CTL_GRIP_RIGHT = 0, CTL_GRIP_DOUBLE, CTL_GRIP_MIDDLE, CTL_GRIP_HOVER, CTL_GRIP_HOLD, CTL_GRIP_DRAG, CTL_GRIP_WHEEL, CTL_GRIP_PRESS };
 
 // Events.
 // For CTL_LEARN: a new request begins, what was found for the last one was right, it was wrong, or here is the file to keep it in.
@@ -85,6 +94,7 @@ uint64_t ctl_front(uint8_t *out, size_t cap); // the window commands go to: its 
 // is "places", and then for each number where that is on the screen: left, top, width and height in pixels.
 uint64_t ctl_sight(uint8_t *out, size_t cap);
 uint32_t ctl_person(uint32_t follow); // milliseconds since the person moved the mouse or pressed a button on it. It is only followed while this is asked with 1; 0 ends that
+uint64_t ctl_numbers(uint8_t *out, size_t cap); // what CTL_NUMBERS found, one per line in the order it's read: left, top, width, height and the name, with tabs between them
 void ctl_watch(uint32_t how); // 0: leaves the screen alone, 1: notes when Windows says that the window in front has changed, 2: also looks again by itself then
 
 // The language model, in llama.cpp's server. One question at a time: a new one calls off the one before. Questions about a

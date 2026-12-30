@@ -348,10 +348,20 @@ static uint32_t press_named(const wchar_t *keys) {
     wchar_t text[64], *next = NULL;
     wcsncpy_s(text, 64, keys, _TRUNCATE);
     CharLowerW(text);
+    wchar_t *space = wcschr(text, L' ');
+    int hold_ms = space ? min(_wtoi(space + 1), 10000) : 0;
+    if (space) *space = 0;
     for (wchar_t *one = wcstok_s(text, L"+", &next); one; one = wcstok_s(NULL, L"+", &next)) {
         WORD k = key_named(one);
         if (!k || n == 4) return CTL_NOT_FOUND;
         vk[n++] = k;
+    }
+    if (n && hold_ms > 0) {
+        INPUT in[4];
+        for (UINT i = 0; i < n; i++) key(&in[i], vk[i], false);
+        bool ok = SendInput(n, in, sizeof *in) == n && rest((DWORD)hold_ms);
+        for (UINT i = 0; i < n; i++) key(&in[i], vk[n - 1 - i], true); // also when it was stopped
+        return SendInput(n, in, sizeof *in) == n && ok ? CTL_OK : CTL_FAILED;
     }
     return n && desk_press(vk, n) ? CTL_OK : CTL_FAILED;
 }
@@ -848,6 +858,7 @@ static uint32_t sound(int32_t what) {
 
 HWND desk_place(void) { return place(); }
 bool desk_is_place(HWND w) { return is_place(w); }
+WORD desk_key(const wchar_t *name) { return key_named(name); }
 bool desk_front(HWND w) { return bring_front(w); }
 bool desk_rest(DWORD ms) { return rest(ms); }
 bool desk_hands_off(void) { return hands_off(); }
@@ -914,6 +925,7 @@ static void run(const Job *j) {
     wchar_t name[128] = L"";
     HWND from = GetForegroundWindow(), w = place();
     uint32_t answer;
+    if (j->job != CTL_PLAY && j->job != CTL_PICTURE && j->job != CTL_AT && j->job != CTL_LEARN) play_stop(); // the hands are needed for something else
     switch (j->job) {
         case CTL_APP: answer = open_app(j); break;
         case CTL_PAGE: answer = open_page(j->a); break;
@@ -926,6 +938,9 @@ static void run(const Job *j) {
         case CTL_PICTURE: answer = see_picture(j->n); break;
         case CTL_AT: answer = see_at(j->n, name, 128); break;
         case CTL_TOUCH: answer = see_touch(j->n, j->a); break;
+        case CTL_NUMBERS: answer = see_numbers(); break;
+        case CTL_GRIP: answer = see_grip(j->a, j->b); break;
+        case CTL_PLAY: answer = play_go(j->a, j->n, name, 128); break;
         case CTL_LEARN: answer = CTL_OK; if (j->n == CTL_LEARN_FILE) icons_file(j->a); else icons_proved(j->n); break;
         default:
             if (w) app_name(w, name);
@@ -1107,6 +1122,7 @@ void ctl_halt(void) {
     g_job_count = 0;
     g_halts++;
     release();
+    play_stop();
 }
 
 uint64_t ctl_front(uint8_t *out, size_t cap) {

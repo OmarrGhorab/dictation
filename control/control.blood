@@ -97,6 +97,7 @@ pub fn turn(mut s: control.state.State, folder: str) -> bool needs { control.pla
         if event is .Judged { there } { if !s.who_far { s.judge_said(if there { .Some(control.platform.judged()) } else { .None }) } }
         if event is .Pointed { there } { if !s.eyes_far { s.found(if there { .Some(control.platform.pointed()) } else { .None }) } }
         if s.look_at { s.see(control.platform.sight()) }
+        if s.count_at { s.count_at = false; s.number(control.mind.numbered(control.platform.numbers())) }
         changed = true
     }
     if control.keep_cloud(mut s, folder) { changed = true }

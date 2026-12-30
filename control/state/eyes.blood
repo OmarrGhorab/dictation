@@ -65,7 +65,9 @@ fn State.worth_showing(s: control.state.State, words: str) -> bool {
         if e.wants || e.slips > 0u64 || e.stuck { return true }
         first = e.thoughts == 0u64
     }
-    s.sight.poor || (first && (control.mind.about_looks(words) || s.once_more(words)))
+    // What they want pressed isn't called that in the list, so the next answer would only be that it has to see.
+    let nameless = control.mind.presses(words) && s.by_name(words) is .None
+    s.sight.poor || (first && (nameless || control.mind.about_looks(words) || s.once_more(words)))
 }
 
 /// Whether this is about the request just before it, which didn't do what they wanted.
@@ -101,6 +103,7 @@ pub fn State.shown(mut s: control.state.State, question: str, wide: u32, high: u
     if wide == 0u32 || high == 0u32 { s.shows = false; return question.clone() }
     s.read_sight.wide = wide
     s.read_sight.high = high
+    if s.plays() { return control.mind.with_game(question, wide, high) }
     control.mind.with_picture(question, wide, high)
 }
 
@@ -134,6 +137,7 @@ fn State.missed(mut s: control.state.State) {
 
 /// Takes in what the model says about the picture.
 pub fn State.found(mut s: control.state.State, body: Option<str>) {
+    if s.plays() { if s.errand is .Some(e) { if e.phase == .Pointing { s.play_said(control.mind.words_of(body)) } }; return }
     if s.eyes == .Watching {
         s.watched = body is .Some(_)
         s.eyes = if s.watched { .Open } else { .Shut }
@@ -160,11 +164,12 @@ pub fn State.found(mut s: control.state.State, body: Option<str>) {
 fn Errand.sure(mut e: control.state.Errand, name: str) {
     if e.at == 0u64 { return }
     let i = e.at - 1u64
-    if e.steps[i] is .Touch { spot, what, .. } {
+    let step: Option<(str, control.mind.Step)> = match e.steps[i] { .Touch { spot, what, .. } => .Some((what.clone(), .Touch { spot, what: what.clone(), sure: true })), .Grip { how, at, to, much, what, .. } => .Some((what.clone(), .Grip { how, at, to, much, what: what.clone(), sure: true })), _ => .None }
+    if step is .Some((what, sure)) {
         let steps: Vec<control.mind.Step> = []
         for k in 0u64..i { steps.push(e.steps[k].clone()) }
         if !e.allowed && control.mind.touchy(name) { steps.push(.Ask { what: if e.goal.is_empty() { "Press “$name”" } else { e.goal.clone() } }) }
-        steps.push(.Touch { spot, what: what.clone(), sure: true })
+        steps.push(sure.clone())
         for k in e.at..e.steps.len() { steps.push(e.steps[k].clone()) }
         e.steps = move steps
         e.at = i

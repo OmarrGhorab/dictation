@@ -128,6 +128,8 @@ pub struct State {
     pub learn: Option<control.platform.Learn> = .None
     /// The computer has looked at the screen, and what it saw has to be fetched.
     pub look_at: bool = false
+    /// The same for what can be pressed, to put numbers on it.
+    pub count_at: bool = false
     /// What the last look saw, when that was, and whether nothing was done since.
     sight: control.mind.Sight = control.mind.Sight {}
     saw: str = ""
@@ -168,6 +170,9 @@ pub struct State {
     spot: Option<(i32, i32)> = .None
     pub react_ms: Option<u64> = .None
     pub marks: Vec<control.state.Mark> = []
+    /// What the numbers on the screen stand for, and since when they are there (`numbers.blood`).
+    numbered: Vec<control.mind.Numbered> = []
+    numbered_at: u64 = 0u64
     /// The answer to the last question (`control/state/answer.blood`).
     pub reply: Option<control.state.Reply> = .None
     /// For the app, which can write into the box where somebody began to talk: keep the box that has the cursor now or let go of
@@ -204,6 +209,7 @@ const READ_ON_MS: u64 = 60000u64
 /// How closely the screen should be followed now. Looking on its own must not get in the way of what is being done.
 pub fn State.watch(s: control.state.State) -> control.state.Watch {
     if !s.thinks() { return .Off }
+    if s.plays() { return .Off } // it has pictures
     if s.busy() { return .Notes }
     if s.talking { return .Looks }
     if s.used_at is .Some(at) { if s.ms - at < control.state.FOLLOW_MS { return .Looks } }
@@ -274,7 +280,7 @@ fn State.certain(s: control.state.State, read: control.words.Reading, text: str)
 fn State.clear(s: control.state.State, text: str) -> bool { if control.mind.direct(text) is .Some(t) { !t.steps.contains(.Look) } else { false } }
 
 /// Whether there is something to try: a model can think about it, or it names a key or something on the screen, which needs none.
-fn State.can_try(s: control.state.State, text: str) -> bool { s.thinks() || s.clear(text) || control.mind.presses(text) }
+fn State.can_try(s: control.state.State, text: str) -> bool { s.thinks() || s.clear(text) || control.mind.presses(text) || s.about_numbers(text) }
 
 fn State.unknown(s: control.state.State) -> str {
     if s.far && !s.asks_far() { return s.far_trouble() }
@@ -330,7 +336,7 @@ pub fn State.overhear(mut s: control.state.State) {
 /// Whether words heard without a key are worth a thought. A single word is only ever a command, and while it waits for a yes
 /// nothing else counts.
 fn State.worth(s: control.state.State, text: str) -> bool {
-    !s.asking() && control.words.plain(text).split(" ").len() > 1u64 && ((s.thinks() && s.tells_whom()) || s.clear(text))
+    !s.asking() && s.about_numbers(text) || !s.asking() && control.words.plain(text).split(" ").len() > 1u64 && ((s.thinks() && s.tells_whom()) || s.clear(text))
 }
 
 /// What was said is of no interest after all.
@@ -423,7 +429,7 @@ fn State.judge(mut s: control.state.State, text: str) {
     s.judged = words
     s.heard = text.clone()
     // It was for the computer the last time, too.
-    if s.again(text) is .Some(_) { s.meant = .Some(true); return }
+    if s.about_numbers(text) || s.again(text) is .Some(_) { s.meant = .Some(true); return }
     // Without a model only what is certain gets here.
     s.meant = if s.tells_whom() { .None } else { .Some(true) }
     // The model on this computer is asked when it is there, so that talk that isn't meant for the computer stays here.
@@ -475,6 +481,7 @@ pub fn State.stop(mut s: control.state.State, note: str) {
     s.half = ""
     s.paused = false
     s.halt = true
+    s.hide_numbers()
     s.drop()
 }
 
@@ -513,6 +520,7 @@ pub fn State.doing(s: control.state.State) -> str {
 
 /// Lets a question go that nobody answers, so that a "yes" meant for somebody else never sends anything. True when it did.
 pub fn State.tidy(mut s: control.state.State) -> bool {
+    if !s.numbered.is_empty() && s.ms - s.numbered_at > control.state.NUMBERS_MS { s.hide_numbers(); return true }
     if s.errand is .Some(e) {
         if e.phase == .Asking && s.ms - e.asked > control.state.PATIENCE_MS { let number = e.number; s.end(number, true, "Left alone, because nobody said yes"); return true }
     }
@@ -550,7 +558,7 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
         s.peek = false
         if s.errand is .None { s.now = .Some(control.state.PEEK); s.untouched = true; return .Some(control.state.Task { number: control.state.PEEK, job: .Look, n: 2i32 }) }
     }
-    if s.eyes == .Wanted { s.now = .Some(control.state.PICTURE); return .Some(control.state.Task { number: control.state.PICTURE, job: .Picture, n: if s.asks_far() { 2i32 } else if s.watched { 1i32 } else { 0i32 } }) }
+    if s.eyes == .Wanted { s.now = .Some(control.state.PICTURE); return .Some(control.state.Task { number: control.state.PICTURE, job: .Picture, n: if s.plays() { 0i32 } else if s.asks_far() { 2i32 } else if s.watched { 1i32 } else { 0i32 } }) }
     for i in 0..s.list.len() {
         if s.list[i].stage != .Waiting { continue }
         // Everything before it is done, so it's its turn.
