@@ -13,6 +13,7 @@ def answer(x):
     if 'print' in said:
         m = re.search(r'^(\d+) (menu item|button) (File)$', x, re.M)
         return 'goal "Show how to print"\nnote "It is in the File menu"\nshow "File" %s "Open this first"\nanswer\nOpen File, then choose Print.' % (m.group(1) if m else 0)
+    if 'polite' in said: return 'goal "Make it more polite"\nnote "x"\ninsert\nCould you please send the report today?'
     if 'tall' in said: return 'goal "Say how tall it is"\nnote "x"\nanswer\nThe Eiffel Tower is about 330 metres tall, with its antennas.'
     return 'goal "x"\nnote "x"\nsay "what?"'
 def turn(p, u):
