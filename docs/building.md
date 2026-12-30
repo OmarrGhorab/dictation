@@ -26,6 +26,7 @@ On a Windows PC or a Mac, `scripts/test-aim.sh` compiles that system's code and 
 | | Libraries were listed after `--` in a call of `clang`, which took them for files. | Put `--` nowhere before `-l` or `-o`. Write `./*.c` if a file's name could look like an option. |
 | | A program with Rust in it got two C libraries on Windows. Clang links the static one, Rust uses the shared one. | Compile with `-fms-runtime-lib=dll`, link with `-Xlinker -nodefaultlib:libcmt`, and add `-lsynchronization`. |
 | | A test took longer on the build machine than it was given. Those have no graphics card and few processors. | Wait for the thing itself, not for a fixed time, and draw as little as the test needs. |
+| | The app gave a browser 0.3 seconds to say which tab was open. One that has just opened on a busy computer needs longer, so the words went to the clipboard, once in many runs. | A check that fails once in many runs still has a cause. Print what the program knew, and make the computer slow on purpose until it fails every time. |
 | | A test opened a second browser and took for granted that it was in front. Windows had left it behind another window. It passed as long as each browser had a machine to itself. | Bring the window to the front and wait until it is there. Try a check the way CI runs it. |
 
 ## When a build breaks anyway

@@ -39,7 +39,7 @@ class App:
 
     def __init__(self, exe):
         self.p = subprocess.Popen([exe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8", bufsize=1)
-        self.lines, self.events = queue.Queue(), []
+        self.lines, self.events, self.lock = queue.Queue(), [], ""
         threading.Thread(target=self.read, daemon=True).start()
         self.answer("ready")
 
@@ -68,6 +68,7 @@ class App:
         self.events.clear()
         self.do("aim")
         wait(lambda: self.do("state").split("app=")[1], "a box to lock onto: " + self.do("focus"), 4)
+        self.lock = self.do("lock")
 
     def away(self):
         try: wait(lambda: "away=1" in self.do("state"), "the app to notice that the person left")
@@ -389,6 +390,7 @@ def main():
             print(f"FAILED  {name}: {type(e).__name__} {e}", flush=True)
             for k in ("ctrl", "meta", "alt", "shift", "rctrl", "ralt"): key(k, up=True)
             app.do("record 0")
+            print("       ", app.lock)
             print("       ", app.do("focus"))
             for t in browser.pages().values(): print("       ", t["url"][-20:], t["title"])
     desk.stop(browser.p)

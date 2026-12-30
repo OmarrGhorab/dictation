@@ -26,6 +26,10 @@ typedef struct {
     bool left;                     // the person has been somewhere else since
 } Aim;
 
+// How long to look for the open tab. A browser that has just opened on a busy computer is slow to answer, and without
+// its tab a box can't be found again. A large window that isn't a browser's is not worth as much.
+enum { BROWSER_MS = 3000, OTHER_MS = 300 };
+
 typedef struct Job { struct Job *next; enum { WARM, AIM, DROP, INSERT, STOP } kind; size_t len; uint8_t text[]; } Job;
 
 static HANDLE g_worker, g_work;
@@ -165,11 +169,11 @@ static bool is_address_bar(Element *el) {
 
 // The tab a browser's window shows now, and its address bar if `bar` is given.
 // Looks at the window's own parts, level by level, and never inside a page.
-static Element *open_tab(HWND root, Element **bar) {
+static Element *open_tab(HWND root, Element **bar, int ms) {
     enum { MOST = 400 };
     Element *line[MOST], *found = NULL;
     int from = 0, to = 0;
-    ULONGLONG end = GetTickCount64() + 300; // a large window without tabs isn't worth more
+    ULONGLONG end = GetTickCount64() + (ULONGLONG)ms;
     if (SUCCEEDED(IUIAutomation2_ElementFromHandle(g_ui, root, &line[0])) && line[0]) to = 1;
     for (; from < to && (!found || (bar && !*bar)) && GetTickCount64() < end; from++) {
         Element *kid = NULL;
@@ -236,7 +240,7 @@ static bool look(Aim *a) {
     if (a->box && takes_text(a->box) == NO_TEXT) { forget(a); return false; }
     a->root = root;
     a->inner = inner_of(root);
-    a->tab = open_tab(root, &a->bar);
+    a->tab = open_tab(root, &a->bar, a->box && is_web(a->box) ? BROWSER_MS : OTHER_MS);
     if (!a->box) return true;
     a->type = type_of(a->box);
     IUIAutomationElement_get_CurrentBoundingRectangle(a->box, &a->at);
@@ -408,17 +412,17 @@ static void fix_caret(Aim *a) {
 static int visit(Aim *a, const uint8_t *text, size_t len) {
     HWND was = GetForegroundWindow();
     Element *was_box = was == a->root ? focused() : NULL, *was_tab = NULL;
-    bool folded = IsIconic(a->root), typed = false;
+    bool folded = IsIconic(a->root), typed = false, moved = false;
     let_go_of_keys();
     keep_keys_back(true);
     if (folded) ShowWindow(a->root, SW_RESTORE);
     bool ok = bring_front(a->root);
-    if (ok && a->page && a->tab && !is_chosen(a->tab)) { was_tab = open_tab(a->root, NULL); choose(a->tab); }
+    if (ok && a->page && a->tab && !is_chosen(a->tab)) { was_tab = open_tab(a->root, NULL, BROWSER_MS); choose(a->tab); }
     if (ok && !wait_there(a, was_tab ? 250 : 40)) {
-        if (a->box) IUIAutomationElement_SetFocus(a->box);
+        if (a->box) { IUIAutomationElement_SetFocus(a->box); moved = true; }
         ok = wait_there(a, 500);
         if (!ok && !was_tab && a->tab && !is_chosen(a->tab)) {
-            was_tab = open_tab(a->root, NULL);
+            was_tab = open_tab(a->root, NULL, BROWSER_MS);
             choose(a->tab);
             if (!wait_there(a, 250) && a->box) IUIAutomationElement_SetFocus(a->box);
             ok = wait_there(a, 500);
@@ -430,7 +434,7 @@ static int visit(Aim *a, const uint8_t *text, size_t len) {
         if (typed) wait_landed(a, text, len);
     }
     if (was_tab) choose(was_tab);
-    if (was_box && (typed || was_tab)) IUIAutomationElement_SetFocus(was_box);
+    if (was_box && (typed || was_tab || moved)) IUIAutomationElement_SetFocus(was_box);
     if (folded) ShowWindow(a->root, SW_SHOWMINNOACTIVE);
     if (was && was != a->root) bring_front(was);
     keep_keys_back(false);

@@ -40,7 +40,7 @@ static void tell(void) {
     GetClassNameW(w, cls, 64);
     if (!el) { say(L"focus none window=%s", cls); return; }
     BSTR kit = NULL, name = NULL, own = NULL;
-    Element *bar = NULL, *tab = open_tab(w, &bar);
+    Element *bar = NULL, *tab = open_tab(w, &bar, BROWSER_MS);
     BSTR page = page_of(el, bar);
     BOOL fixed = TRUE;
     BSTR value = value_of(el, &fixed);
@@ -53,6 +53,11 @@ static void tell(void) {
     IUIAutomationElement_Release(el);
     DROP_REF(IUIAutomationElement, bar);
     DROP_REF(IUIAutomationElement, tab);
+}
+
+// Tells what the app remembers about the box it is locked onto.
+static void tell_lock(void) {
+    say(L"lock box=%d tab=%d bar=%d left=%d name=[%s] page=[%s]", g_aim.box != NULL, g_aim.tab != NULL, g_aim.bar != NULL, g_aim.left, g_aim.name, g_aim.page);
 }
 
 int main(void) {
@@ -74,7 +79,8 @@ int main(void) {
         else if (!strcmp(line, "drop")) dict_aim_drop();
         else if (!strcmp(line, "insert") && rest) { for (char *p = rest; *p; p++) if (*p == '|') *p = '\n'; dict_insert((const uint8_t *)rest, strlen(rest)); }
         else if (!strcmp(line, "state")) { uint8_t app[300] = { 0 }; dict_aim_app(app, 299); say(L"state away=%u app=%S", dict_aim_away(), app); }
-        else if (!strcmp(line, "tab")) { Element *t = open_tab(GetForegroundWindow(), NULL); BSTR n = NULL; if (t) IUIAutomationElement_get_CurrentName(t, &n); say(L"tab [%s] %llu ms", n, GetTickCount64() - at); }
+        else if (!strcmp(line, "lock")) { tell_lock(); }
+        else if (!strcmp(line, "tab")) { Element *t = open_tab(GetForegroundWindow(), NULL, BROWSER_MS); BSTR n = NULL; if (t) IUIAutomationElement_get_CurrentName(t, &n); say(L"tab [%s] %llu ms", n, GetTickCount64() - at); }
         else if (!strcmp(line, "chord")) { g_chords[a].mods = b; g_chords[a].key = c; }
         else if (!strcmp(line, "record")) dict_record(a);
         else if (!strcmp(line, "held")) say(L"held %u", dict_keys_down());

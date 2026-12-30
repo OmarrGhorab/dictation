@@ -30,10 +30,17 @@ void dict_post(uint32_t kind, int32_t a, int32_t b) { say(@"event %u %d %d", kin
 static void tell(void) {
     pid_t pid = front_pid();
     id app = wake(pid), el = get(app, kAXFocusedUIElementAttribute), page = page_around(el);
-    id bar = nil, tab = open_tab(get(app, kAXFocusedWindowAttribute), &bar);
+    id bar = nil, tab = open_tab(get(app, kAXFocusedWindowAttribute), &bar, BROWSER_S);
     if (!el) { say(@"focus none pid=%d trusted=%d role=%@", pid, AXIsProcessTrusted(), text(app, kAXRoleAttribute)); return; }
     say(@"focus pid=%d role=%@ name=[%@] value=%@ settable=%d editable=%d web=%d takes=%d page=%@ tab=[%@] bar=[%@]", pid, text(el, kAXRoleAttribute), name_of(el), text(el, kAXValueAttribute),
         can_set(el, kAXValueAttribute), get(el, CFSTR("AXHighestEditableAncestor")) != nil, page != nil, takes_text(el, page != nil), address_of(page, nil), text(tab, kAXTitleAttribute), text(bar, kAXValueAttribute));
+}
+
+// Tells what the app remembers about the box it is locked onto.
+static void tell_lock(void) {
+    Aim *a = g_aim;
+    if (!a) { say(@"lock none"); return; }
+    say(@"lock box=%d tab=%d bar=%d left=%d name=[%@] page=[%@]", a->box != nil, a->tab != nil, a->bar != nil, a->left, a->name, a->page);
 }
 
 // What a keyboard says with every key and click: the modifiers that are down, and on which side.
@@ -71,6 +78,7 @@ static void *listen_to_lines(void *arg) {
         int a = 0, b = 0, c = 0;
         if (rest) sscanf(rest, "%d %d %d", &a, &b, &c);
         if (!strcmp(line, "focus")) dispatch_sync(g_queue, ^{ tell(); });
+        else if (!strcmp(line, "lock")) dispatch_sync(g_queue, ^{ tell_lock(); });
         else if (!strcmp(line, "aim")) dict_aim();
         else if (!strcmp(line, "drop")) dict_aim_drop();
         else if (!strcmp(line, "insert") && rest) { for (char *p = rest; *p; p++) if (*p == '|') *p = '\n'; dict_insert((const uint8_t *)rest, strlen(rest)); }

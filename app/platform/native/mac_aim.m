@@ -20,6 +20,10 @@
 @implementation Aim
 @end
 
+// How long to look for the open tab. A browser that has just opened on a busy computer is slow to answer, and without
+// its tab a box can't be found again. A large window that isn't a browser's is not worth as much.
+static const double BROWSER_S = 3, OTHER_S = 0.3;
+
 static dispatch_queue_t g_queue;
 static pthread_mutex_t g_app_lock = PTHREAD_MUTEX_INITIALIZER;
 static NSString *g_app = @""; // guarded by g_app_lock
@@ -117,10 +121,10 @@ static bool is_address_bar(id el, NSString *role) {
 
 // The tab a window shows now, and its address bar if `bar` is given.
 // Looks at the window's own parts, level by level, and never inside a page.
-static id open_tab(id window, id __strong *bar) {
+static id open_tab(id window, id __strong *bar, double seconds) {
     id found = nil;
     NSMutableArray *line = [NSMutableArray new];
-    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:0.3]; // a large window without tabs isn't worth more
+    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:seconds];
     if (window) [line addObject:window];
     for (NSUInteger at = 0; at < line.count && at < 400 && (!found || (bar && !*bar)) && end.timeIntervalSinceNow > 0; at++) {
         id kids = get(line[at], kAXChildrenAttribute);
@@ -159,7 +163,7 @@ static Aim *look(void) {
     a->window = get(a->app, kAXFocusedWindowAttribute);
     id page = page_around(a->box), bar = nil;
     if (a->box && takes_text(a->box, page != nil) == NO_TEXT) return nil;
-    a->tab = open_tab(a->window, &bar);
+    a->tab = open_tab(a->window, &bar, page || !a->box ? BROWSER_S : OTHER_S);
     a->bar = bar;
     if (page || (!a->box && bar)) a->page = address_of(page, bar);
     if (!a->box) return a->window ? a : nil;
@@ -312,7 +316,7 @@ static int visit(Aim *a, NSString *s) {
     if (hidden) set(a->app, kAXHiddenAttribute, @NO);
     if (folded) set(a->window, kAXMinimizedAttribute, @NO);
     bool ok = bring_front(a->pid, a->app, a->window);
-    if (ok && a->tab && !is_chosen(a->tab)) { was_tab = open_tab(a->window, NULL); choose(a->tab); }
+    if (ok && a->tab && !is_chosen(a->tab)) { was_tab = open_tab(a->window, NULL, BROWSER_S); choose(a->tab); }
     if (ok && !wait_there(a, was_tab ? 250 : 40)) {
         set(a->box, kAXFocusedAttribute, @YES);
         ok = wait_there(a, 500);
