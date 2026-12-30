@@ -1,6 +1,6 @@
 // Turns the microphone's sound into words on its own thread, so the interface never waits for the speech model.
 #include "dict.h"
-#include "tinyasr.h"
+#include "ear.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,33 +60,11 @@ static uint32_t cores(void) { long n = sysconf(_SC_NPROCESSORS_ONLN); return n >
 #define OPEN_READ(p) fopen(p, "rb")
 #endif
 
-void tinyasr_set_refresh(int64_t samples); // scripts/tinyasr-refresh.patch adds it
-
 enum {
-    MAX_SECONDS = 600, EVENTS = 64, STEP = DICT_RATE / 10, LEVEL_STEP = DICT_RATE / 16,
-    REFRESH = DICT_RATE * 8 / 25,     // 320 ms: how often the model looks at everything again
-    // A command is over in a second or two, so it gets sound in smaller pieces and looks again sooner.
-    QUICK_STEP = DICT_RATE / 25,      // 40 ms
-    QUICK_REFRESH = DICT_RATE * 4 / 25, // 160 ms
-    QUIET = DICT_RATE * 4 / 5,        // 0.8 s of quiet before it, or a short first word is lost
-    // The model finishes phrases on its own: "scroll to" is "scroll down" for a moment. So while the person may still go on,
-    // words only count once they paused and the model looked again, or once they stood unchanged for longer than that.
-    PAUSE = DICT_RATE * 2 / 25,       // 80 ms
-    STOOD = DICT_RATE * 8 / 25,       // 320 ms
-    // Without a key it has to tell by itself when somebody speaks. A voice is louder than the room for most of 100 ms.
-    EAR_STEP = DICT_RATE / 50,        // 20 ms
-    VOICE_STEPS = 5,
+    MAX_SECONDS = 600, EVENTS = 64, LEVEL_STEP = DICT_RATE / 16,
     BEFORE = DICT_RATE * 3,           // what was heard last, because a voice is only noticed once it is there
-    LEAD = DICT_RATE * 3 / 10,        // 0.3 s before that: words begin softly
-    // They stopped once it is quiet this long: sooner when the model says that the sentence is over.
-    OVER = DICT_RATE / 2,             // 0.5 s
-    OPEN = DICT_RATE * 9 / 10,        // 0.9 s
-    NOTHING = DICT_RATE * 9 / 10,     // no word in it, such as a door or a cough
-    NO_MORE = DICT_RATE * 5 / 2,      // 2.5 s without a new word, for a room with music in it
     TALK = DICT_RATE * 25,            // nobody asks for something this long: a film, or people talking
 };
-
-typedef struct { char *p; size_t n, cap; } Text;
 
 static Lock g_lock;
 static Cond g_cond;
@@ -112,9 +90,9 @@ static uint32_t g_take;       // counts listens, so work for an old one is dropp
 static enum { IDLE, MEASURING, LISTENING, FINISHING, WAITING } g_mode;
 static bool g_ear;            // nobody holds a key: once what was said is over, it waits for the next voice
 static float g_before[BEFORE]; // the last sound, round and round
-static uint64_t g_ear_n, g_voice_at, g_taken_to; // counted since it began to wait: all sound, where the voice began, what was heard already
-static float g_ear_sum, g_room; // the room without a voice, in dB
-static uint32_t g_ear_sum_n, g_voice, g_plays; // g_plays: counts dict_listen, for the recording in the microphone's place
+static Room g_room;
+static uint64_t g_taken_to;   // what was heard already, counted like g_room.n
+static uint32_t g_plays;      // counts dict_listen, for the recording in the microphone's place
 static Text g_settled, g_open, g_final;
 
 static char *dup_n(const uint8_t *s, size_t n) {
@@ -123,21 +101,6 @@ static char *dup_n(const uint8_t *s, size_t n) {
     memcpy(p, s, n);
     p[n] = 0;
     return p;
-}
-
-static void text_clear(Text *t) { t->n = 0; if (t->p) t->p[0] = 0; }
-
-static void text_add(Text *t, const char *s, size_t n) {
-    if (t->n + n + 1 > t->cap) {
-        size_t cap = (t->n + n + 1) * 2;
-        char *p = realloc(t->p, cap);
-        if (!p) return;
-        t->p = p;
-        t->cap = cap;
-    }
-    memcpy(t->p + t->n, s, n);
-    t->n += n;
-    t->p[t->n] = 0;
 }
 
 void dict_post(uint32_t kind, int32_t a, int32_t b) {
@@ -194,32 +157,23 @@ static void begin_take(void) {
     text_clear(&g_final);
 }
 
-// Follows how loud the room is, and says whether somebody speaks in it. It gets used to a fan in a few seconds.
 static void hear_room(const float *pcm, size_t n) {
     for (size_t i = 0; i < n; i++) {
-        g_before[g_ear_n++ % BEFORE] = pcm[i];
-        g_ear_sum += pcm[i] * pcm[i];
-        if (++g_ear_sum_n < EAR_STEP) continue;
-        float db = 10.0f * log10f(g_ear_sum / EAR_STEP + 1e-9f);
-        g_ear_sum = 0;
-        g_ear_sum_n = 0;
-        bool loud = db > g_room + 9.0f && db > -56.0f;
-        if (loud && !g_voice) g_voice_at = g_ear_n;
-        g_voice = loud ? g_voice + 1 : g_voice ? g_voice - 1 : 0;
-        g_room += db < g_room ? (db - g_room) * 0.2f : (db - g_room > 20.0f ? 20.0f : db - g_room) * 0.004f;
+        g_before[g_room.n % BEFORE] = pcm[i];
+        room_hear(&g_room, pcm[i]);
     }
 }
 
 // Somebody speaks: what they say counts from a moment before it was noticed, but nothing counts twice.
 static bool voice_begins(void) {
-    if (g_mode != WAITING || g_voice < VOICE_STEPS) return false;
-    uint64_t from = g_voice_at > LEAD + EAR_STEP ? g_voice_at - LEAD - EAR_STEP : 0;
+    if (g_mode != WAITING || !room_voice(&g_room)) return false;
+    uint64_t from = room_from(&g_room);
     if (from < g_taken_to) from = g_taken_to;
-    if (g_ear_n - from > BEFORE) from = g_ear_n - BEFORE;
+    if (g_room.n - from > BEFORE) from = g_room.n - BEFORE;
     begin_take();
-    while (from < g_ear_n) {
+    while (from < g_room.n) {
         size_t at = (size_t)(from % BEFORE), n = BEFORE - at;
-        if (n > g_ear_n - from) n = (size_t)(g_ear_n - from);
+        if (n > g_room.n - from) n = (size_t)(g_room.n - from);
         keep(g_before + at, n);
         from += n;
     }
@@ -277,10 +231,8 @@ void dict_listen(uint32_t how) {
     g_plays++;
     g_mode = how == 2 ? WAITING : how ? LISTENING : MEASURING;
     g_ear = how == 2;
-    g_ear_n = g_voice_at = g_taken_to = 0;
-    g_ear_sum = 0;
-    g_ear_sum_n = g_voice = 0;
-    g_room = -50.0f;
+    g_taken_to = 0;
+    room_clear(&g_room);
     memset(g_level, 0, sizeof g_level);
     g_loudest = g_sum = 0;
     g_sum_n = 0;
@@ -293,7 +245,7 @@ void dict_commands(uint32_t on) {
     lock(&g_lock);
     g_commands = on;
     unlock(&g_lock);
-    tinyasr_set_refresh(on ? QUICK_REFRESH : REFRESH);
+    tinyasr_set_refresh(on ? EAR_QUICK_REFRESH : EAR_REFRESH);
 }
 
 void dict_finish(void) {
@@ -406,80 +358,6 @@ void dict_sound(const uint8_t *path, size_t len) {
     if (!playing) playing = THREAD_START(thread, play);
 }
 
-// ---- Words ----
-
-// The model answers in JSON of a fixed shape: [{"type":"commit","words":[{"text":"Hi","start":0,"end":1,"join":true}]}].
-typedef struct { const char *p; } Json;
-
-static size_t json_string(Json *j, char *out, size_t cap) {
-    size_t n = 0;
-    if (*j->p != '"') return 0;
-    for (j->p++; *j->p && *j->p != '"'; j->p++) {
-        char c = *j->p;
-        if (c == '\\') {
-            c = *++j->p;
-            if (c == 'n') c = '\n';
-            else if (c == 'u') {
-                char hex[5] = { 0 };
-                for (int i = 0; i < 4 && j->p[1]; i++) hex[i] = *++j->p;
-                c = (char)strtol(hex, NULL, 16); // only control characters are written this way
-            }
-            if (!c) break;
-        }
-        if (n + 1 < cap) out[n++] = c;
-    }
-    if (*j->p == '"') j->p++;
-    out[n] = 0;
-    return n;
-}
-
-static bool json_key(Json *j, char *key, size_t cap) {
-    while (*j->p && *j->p != '"' && *j->p != '}') j->p++;
-    if (*j->p != '"') return false;
-    json_string(j, key, cap);
-    if (*j->p == ':') j->p++;
-    return true;
-}
-
-static void json_words(Json *j, Text *to) {
-    char key[16], word[512];
-    if (*j->p == '[') j->p++;
-    while (*j->p && *j->p != ']') {
-        if (*j->p != '{') { j->p++; continue; }
-        size_t n = 0;
-        bool join = false;
-        while (json_key(j, key, sizeof key)) {
-            if (!strcmp(key, "text")) n = json_string(j, word, sizeof word);
-            else if (!strcmp(key, "join")) join = *j->p == 't';
-            while (*j->p && *j->p != ',' && *j->p != '}') j->p++;
-        }
-        if (*j->p == '}') j->p++;
-        if (n) {
-            if (to->n && !join && to->p[to->n - 1] != '\n') text_add(to, " ", 1);
-            text_add(to, word, n);
-        }
-    }
-    if (*j->p == ']') j->p++;
-}
-
-// `ends`: how sure the model is that the sentence is over, from 0 to 1. It says so in a pause.
-static void take_events(const char *json, Text *settled, Text *open, float *ends) {
-    Json j = { json ? json : "" };
-    char key[16], type[16] = "";
-    while (*j.p) {
-        if (*j.p != '{') { j.p++; continue; }
-        while (json_key(&j, key, sizeof key)) {
-            if (!strcmp(key, "type")) {
-                json_string(&j, type, sizeof type);
-                if (!strcmp(type, "replace")) text_clear(settled);
-                if (strcmp(type, "eou")) text_clear(open);
-            } else if (!strcmp(key, "p")) *ends = strtof(j.p, NULL);
-            else if (*j.p == '[') json_words(&j, strcmp(type, "partial") ? settled : open);
-            while (*j.p && *j.p != ',' && *j.p != '}') j.p++;
-        }
-    }
-}
-
 static void publish(uint32_t take, Text *settled, Text *open) {
     lock(&g_lock);
     if (take == g_take) {
@@ -489,41 +367,6 @@ static void publish(uint32_t take, Text *settled, Text *open) {
         if (open->n) text_add(&g_open, open->p, open->n);
     }
     unlock(&g_lock);
-}
-
-// Whether a command's words stand still, said once for the same words.
-typedef struct { Text words; size_t changed, quiet; float loudest, room, ends; bool told, over; } Steady;
-
-static void steady_clear(Steady *s) { text_clear(&s->words); s->changed = s->quiet = 0; s->loudest = s->room = -90.0f; s->ends = 0; s->told = s->over = false; }
-
-// Without a key to let go, this is how it knows that the person is done: it is quiet, or no more words come where it never is.
-static bool stopped(const Steady *s, size_t fed) {
-    if (s->words.n < 2) return s->quiet >= NOTHING;
-    return s->quiet >= (s->ends > 0.5f ? OVER : OPEN) || fed - s->changed >= NO_MORE;
-}
-
-static bool steady(Steady *s, const float *pcm, size_t n, size_t fed, const Text *settled, const Text *open) {
-    float sum = 0;
-    for (size_t i = 0; i < n; i++) sum += pcm[i] * pcm[i];
-    float db = 10.0f * log10f(sum / (float)n + 1e-9f);
-    if (db > s->loudest) s->loudest = db;
-    s->quiet = db < s->loudest - 20.0f || db < s->room + 6.0f ? s->quiet + n : 0;
-    Text all = { 0 };
-    if (settled->n) text_add(&all, settled->p, settled->n);
-    text_add(&all, "|", 1);
-    if (open->n) text_add(&all, open->p, open->n);
-    if (all.p && (!s->words.p || strcmp(all.p, s->words.p))) {
-        Text was = s->words;
-        s->words = all;
-        all = was;
-        s->changed = fed;
-        s->told = s->over = false;
-        s->ends = 0;
-    }
-    free(all.p);
-    bool looked = s->changed > fed - s->quiet || fed - s->changed >= QUICK_REFRESH;
-    if (s->told || s->words.n < 2 || !((s->quiet >= PAUSE && looked) || fed - s->changed >= STOOD)) return false;
-    return s->told = true;
 }
 
 static tinyasr_models *load_models(const char *model, const char *folder) {
@@ -541,13 +384,11 @@ static tinyasr_models *load_models(const char *model, const char *folder) {
 THREAD_FN(work) {
     (void)arg;
     tinyasr_models *models = NULL;
-    tinyasr_session *session = NULL;
     char *lang = NULL;
     uint32_t take = 0;
-    size_t fed = 0;
-    float *chunk = malloc(STEP * sizeof *chunk);
-    Text settled = { 0 }, open = { 0 };
-    Steady still = { 0 };
+    float *chunk = malloc(EAR_STEP * sizeof *chunk);
+    Ear ear = { 0 };
+    bool told = false;
     lock(&g_lock);
     while (!g_stop && chunk) {
         if (g_want_load && g_mode != LISTENING && g_mode != FINISHING) {
@@ -557,8 +398,7 @@ THREAD_FN(work) {
             g_want_model = g_want_folder = g_want_lang = NULL;
             g_want_load = false;
             unlock(&g_lock);
-            tinyasr_session_free(session);
-            session = NULL;
+            ear_drop(&ear);
             tinyasr_free(models);
             models = load_models(model, folder);
             free(model);
@@ -568,60 +408,41 @@ THREAD_FN(work) {
             continue;
         }
         bool active = g_mode == LISTENING || g_mode == FINISHING;
-        if (session && (!active || take != g_take)) { // cancelled, or a new listen began
-            tinyasr_session_free(session);
-            session = NULL;
-        }
+        if (ear.session && (!active || take != g_take)) ear_drop(&ear); // cancelled, or a new listen began
         if (active && take != g_take) {
             take = g_take;
-            fed = 0;
-            text_clear(&settled);
-            text_clear(&open);
-            steady_clear(&still);
+            told = false;
             bool command = g_commands;
-            if (g_ear) still.room = g_room;
+            float room = g_ear ? g_room.db : -90.0f;
             char *names = g_names ? strdup(g_names) : NULL;
             unlock(&g_lock);
-            char err[512] = "";
-            if (models) {
-                session = tinyasr_session_new(models, lang, now, 0, 0, err, sizeof err);
-                if (!session) fprintf(stderr, "speech: %s\n", err);
-                else if (names && *names) tinyasr_session_set_context(session, names, NULL, NULL, 0);
-                memset(chunk, 0, QUICK_STEP * sizeof *chunk);
-                for (size_t at = 0; session && command && at < QUIET; at += QUICK_STEP) tinyasr_session_push(session, chunk, QUICK_STEP);
-            }
+            ear_begin(&ear, models, lang, names, command, room, now);
             free(names);
             lock(&g_lock);
             continue;
         }
-        size_t ready = active ? g_pcm_n - fed : 0;
+        size_t ready = active ? g_pcm_n - ear.fed : 0;
         bool finishing = g_mode == FINISHING;
-        bool command = g_commands;
-        size_t step = command ? QUICK_STEP : STEP;
+        size_t step = ear.command ? EAR_QUICK_STEP : EAR_STEP;
         if (ready >= step || (finishing && ready)) {
             size_t n = ready < step ? ready : step;
-            memcpy(chunk, g_pcm + fed, n * sizeof *chunk);
-            fed += n;
+            memcpy(chunk, g_pcm + ear.fed, n * sizeof *chunk);
             unlock(&g_lock);
-            if (session) {
-                float ends = -1;
-                take_events(tinyasr_session_push(session, chunk, n), &settled, &open, &ends);
-                publish(take, &settled, &open);
-                if (command && steady(&still, chunk, n, fed, &settled, &open)) dict_post(DICT_EV_STEADY, 0, 0);
-                if (ends >= 0) still.ends = ends;
-            }
+            bool steady = ear_push(&ear, chunk, n);
+            publish(take, &ear.settled, &ear.open);
+            if (steady) dict_post(DICT_EV_STEADY, 0, 0);
             lock(&g_lock);
             // After a click or a short press nothing is held either. The app knows which of them it was.
-            if (!g_ear && command && take == g_take && g_mode == LISTENING && !still.over && still.words.n >= 2 && stopped(&still, fed)) {
-                still.over = true;
+            if (!g_ear && ear.command && take == g_take && g_mode == LISTENING && !told && ear.words.n >= 2 && ear_over(&ear)) {
+                told = true;
                 unlock(&g_lock);
                 dict_post(DICT_EV_VOICE, 0, 0);
                 lock(&g_lock);
             }
-            if (g_ear && take == g_take && g_mode == LISTENING && (!session || fed > TALK || stopped(&still, fed))) {
+            if (g_ear && take == g_take && g_mode == LISTENING && (!ear.session || ear.fed > TALK || ear_over(&ear))) {
                 g_mode = FINISHING;
-                g_taken_to = g_ear_n;
-                g_voice = 0;
+                g_taken_to = g_room.n;
+                g_room.voice = 0;
                 unlock(&g_lock);
                 dict_post(DICT_EV_VOICE, 0, 0);
                 lock(&g_lock);
@@ -630,24 +451,15 @@ THREAD_FN(work) {
         }
         if (finishing) {
             unlock(&g_lock);
-            if (session) {
-                Text last = { 0 };
-                float ends;
-                take_events(tinyasr_session_finish(session), &settled, &last, &ends);
-                if (last.n && !settled.n) text_add(&settled, last.p, last.n);
-                free(last.p);
-                tinyasr_session_free(session);
-                session = NULL;
-            }
-            while (settled.n && strchr(" \n", settled.p[settled.n - 1])) settled.p[--settled.n] = 0;
-            if (g_ear && fed > TALK) text_clear(&settled); // it was for nobody here
+            ear_finish(&ear);
+            if (g_ear && ear.fed > TALK) text_clear(&ear.settled); // it was for nobody here
             lock(&g_lock);
             bool wanted = take == g_take;
             if (wanted) {
                 g_mode = g_ear ? WAITING : IDLE;
                 text_clear(&g_final);
                 text_clear(&g_open);
-                if (settled.n) text_add(&g_final, settled.p, settled.n);
+                if (ear.settled.n) text_add(&g_final, ear.settled.p, ear.settled.n);
             }
             unlock(&g_lock);
             if (wanted) dict_post(DICT_EV_TEXT, 0, 0);
@@ -657,13 +469,10 @@ THREAD_FN(work) {
         cond_wait(&g_cond, &g_lock);
     }
     unlock(&g_lock);
-    tinyasr_session_free(session);
+    ear_free(&ear);
     tinyasr_free(models);
     free(lang);
     free(chunk);
-    free(settled.p);
-    free(open.p);
-    free(still.words.p);
     return 0;
 }
 
