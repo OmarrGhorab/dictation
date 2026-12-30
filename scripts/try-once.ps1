@@ -27,20 +27,13 @@ function Run($name, $exe, [string[]]$words) {
 }
 function List($exe) { & $exe --screen | Out-String -Stream | Where-Object { $_ -match "`t" } | ForEach-Object { Write-Host "      $_" } }
 
-# Which wait takes ten seconds?
 Start-Process notepad; Start-Sleep 3
-Run "Notepad" $After "type hello there", "select all", "copy", "press enter", "press enter"
-Run "Notepad, once more" $After "type hello again", "press enter"
-Look "Notepad, AFTER" $After
+Run "Notepad" $After "type hello there", "select all", "copy", "press enter"
 Look "Notepad, BEFORE" $Before
+Look "Notepad, AFTER" $After
 Start-Process calc; Start-Sleep 6
-Run "Calculator" $After "click seven", "click plus", "click eight", "click equals"
-List $After
-Get-Process *calc* | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1
-Run "Calculator from nothing" $After "open the calculator", "until: Calculator", "click equals"
-Start-Process "ms-settings:"; Start-Sleep 5
-Look "Settings, BEFORE" $Before
-Look "Settings, AFTER" $After
+Run "Calculator" $After "click seven", "click multiply", "click eight", "click equals"
+Start-Process msedge "--no-first-run"; Start-Sleep 5
 
 # A whole request on a site, with a stand-in for ChatGPT that is as fast as published.
 $codex = New-Item -ItemType Directory -Force "$env:TEMP\codex"
@@ -49,7 +42,7 @@ $env:PATH = "$codex;$env:PATH"
 $env:DICTATION_CHATGPT = "1"
 Start-Process python "$PSScriptRoot\try-once-site.py" -WindowStyle Hidden; Start-Sleep 2
 $log = "$env:TEMP\standin.log"
-foreach ($round in 1, 2) {
+foreach ($round in 1, 2, 3) {
     foreach ($one in @("BEFORE", $Before), @("AFTER", $After)) {
         Start-Process msedge "--no-first-run", "http://127.0.0.1:8123/"; Start-Sleep 5
         Set-Content $log ""
