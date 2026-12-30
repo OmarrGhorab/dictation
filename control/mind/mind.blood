@@ -195,6 +195,28 @@ fn risky(step: control.mind.Step, s: control.mind.Sight, talks: bool) -> bool {
 
 fn is_talk(t: control.mind.Thing) -> bool { (t.kind == "edit" || t.kind == "combobox") && control.mind.says(control.mind.head(t.name), control.mind.TALKS) }
 
+fn takes_text(kind: str) -> bool { kind == "edit" || kind == "combobox" }
+
+/// Stops an answer where it goes on about things it can't have seen: words for something that takes none, or typing right
+/// after pressing a button, when what the button opens isn't on the screen yet.
+pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind.Thought {
+    let out: Vec<control.mind.Step> = []
+    let pressed = false
+    for step in t.steps {
+        match step {
+            .Fill { n, .. } => if s.thing(n) is .Some(x) {
+                if !control.mind.takes_text(x.kind) { if !pressed { out.push(.Press { n }) }; out.push(.Look); break }
+                pressed = false
+            }
+            .Press { n } => pressed = if s.thing(n) is .Some(x) { !control.mind.takes_text(x.kind) } else { false }
+            .Write { .. } => if pressed { out.push(.Look); break }
+            _ => pressed = false
+        }
+        out.push(step.clone())
+    }
+    control.mind.Thought { goal: t.goal.clone(), steps: out }
+}
+
 /// Puts a question before the first step that needs a yes, whatever the model thought about it.
 pub fn guard(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind.Thought {
     let talks = false

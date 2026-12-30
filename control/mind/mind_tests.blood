@@ -75,3 +75,12 @@ test "what the server gives back" {
     assert control.mind.answer("not json") is .None
     assert control.mind.question(control.mind.sight(control.mind.SCREEN), "say \"hi\"", ["open “Discord”"]).contains("Done so far")
 }
+
+test "an answer stops where it can't know what comes" {
+    let s = control.mind.sight(control.mind.SCREEN)
+    // A link takes no words. What it opens may have a field for them.
+    assert control.mind.mend(control.mind.read("click 1\nfill 1 \"hi\"\nkey enter\ndone"), s).steps == [.Press { n: 1i32 }, .Look]
+    assert control.mind.mend(control.mind.read("fill 4 \"hi\"\ndone"), s).steps == [.Press { n: 4i32 }, .Look]
+    assert control.mind.mend(control.mind.read("click 1\nwrite \"hi\"\ndone"), s).steps == [.Press { n: 1i32 }, .Look]
+    assert control.mind.mend(control.mind.read("click 2\nwrite \"hi\"\ndone"), s).steps == [.Press { n: 2i32 }, .Write { text: "hi" }, .Done]
+}
