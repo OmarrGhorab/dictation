@@ -84,7 +84,7 @@ static char g_mic[256];
 static char *g_want_model, *g_want_folder, *g_want_lang, *g_names, *g_few;
 static bool g_want_load;
 static bool g_commands;       // what is said is for voice control
-static uint32_t g_enough;     // the listen whose words are all that was wanted, unless more come
+static uint32_t g_whole, g_whole_of; // what the app said about the words so far, and of which listen
 static float *g_file;         // sound in the microphone's place, for tests
 static size_t g_file_n;
 static uint32_t g_take;       // counts listens, so work for an old one is dropped
@@ -248,9 +248,10 @@ void dict_commands(uint32_t on) {
     unlock(&g_lock);
 }
 
-void dict_enough(void) {
+void dict_whole(uint32_t whole) {
     lock(&g_lock);
-    g_enough = g_take;
+    g_whole = whole;
+    g_whole_of = g_take;
     unlock(&g_lock);
 }
 
@@ -441,7 +442,8 @@ THREAD_FN(work) {
             publish(take, &ear.settled, &ear.open);
             if (steady) dict_post(DICT_EV_STEADY, 0, 0);
             lock(&g_lock);
-            if (g_enough) { if (g_enough == take) ear_enough(&ear); g_enough = 0; }
+            if (g_whole_of == take && g_whole) ear_whole(&ear, g_whole);
+            g_whole = 0;
             // After a click or a short press nothing is held either. The app knows which of them it was.
             if (!g_ear && ear.command && take == g_take && g_mode == LISTENING && !told && ear.words.n >= 2 && ear_over(&ear)) {
                 told = true;

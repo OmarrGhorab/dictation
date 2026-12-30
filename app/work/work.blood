@@ -117,6 +117,7 @@ fn Work.load_speech(w: dictation.work.Work, mut s: dictation.state.State) needs 
         return
     }
     dictation.platform.System.load(std.bytes.of_str(path), std.bytes.of_str("${w.assets}/speech"), std.bytes.of_str(dictation.speech.LANGUAGES[i].code))
+    dictation.platform.System.few(std.bytes.of_str(control.words.few(dictation.speech.LANGUAGES[i].code)))
 }
 
 /// Does everything that was asked for since the last time.
@@ -287,8 +288,12 @@ pub fn Work.listen(mut w: dictation.work.Work, mut s: dictation.state.State) -> 
             if s.control.is_putting() && !s.typing { let app = s.app.clone(); s.control.put_done(match how { .Done => .Done, .NoBox => .NoBox, .BoxGone => .Gone }, app); continue }
         }
         match event {
-            .Text => s.heard(dictation.platform.words(2u32))
-            .Steady => s.heard_so_far("${dictation.platform.words(0u32)} ${dictation.platform.words(1u32)}")
+            .Text { ago } => { if s.commanding { s.control.spoke(ago) }; s.heard(dictation.platform.words(2u32)) }
+            .Steady => {
+                let words = "${dictation.platform.words(0u32)} ${dictation.platform.words(1u32)}"
+                if s.commanding { match s.control.whole(words.trim()) { .Yes => dictation.platform.System.whole(1u32), .No => dictation.platform.System.whole(2u32), .Unknown => () } }
+                s.heard_so_far(words)
+            }
             _ => s.hear(event)
         }
         if event == .MicLost || event is .KeyDown { .. } { s.microphones = dictation.platform.microphones() }
@@ -303,6 +308,7 @@ pub fn Work.listen(mut w: dictation.work.Work, mut s: dictation.state.State) -> 
             s.settled = dictation.platform.words(0u32)
             s.unsettled = dictation.platform.words(1u32)
             if s.by_ear { s.control.hears(s.settled, s.unsettled) }
+            if s.commanding { s.control.flinch("${s.settled} ${s.unsettled}") }
         }
         changed = true
     }

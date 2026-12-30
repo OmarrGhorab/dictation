@@ -26,7 +26,8 @@ typedef struct {
     Text words;
     size_t changed, voiced, silent, quiet, asked; // when the words changed last, how much of it was voice, how long it is as good as silent, how long nobody speaks, and how long it was when the model was asked last
     float loudest, room, ends; // ends: how sure the model is that the sentence is over, or less than 0 where it can't say
-    bool told, picked, enough;
+    bool told, picked;
+    uint32_t whole;           // what the app says about the words: DICT_ENOUGH, DICT_MORE or 0
     char *few;                // short words that count as commands, one per line
 } Ear;
 // `names`: words that are likely, such as people's names. `few`: short words that are commands, one per line. The model writes
@@ -34,7 +35,7 @@ typedef struct {
 void ear_begin(Ear *e, const tinyasr_models *m, const char *lang, const char *names, const char *few, bool command, float room, double (*clock)(void));
 void ear_quick(Ear *e, bool command); // the person switched between writing and commands while they talk
 bool ear_push(Ear *e, const float *pcm, size_t n); // true once when a command's words stand still
-void ear_enough(Ear *e);                           // its words are all that was wanted, unless more come
+void ear_whole(Ear *e, uint32_t whole);             // whether the words that stand still are all there is to say
 bool ear_over(const Ear *e);                       // the person is done, as far as one can hear
 void ear_finish(Ear *e);                           // `settled` is then all of it
 void ear_drop(Ear *e);

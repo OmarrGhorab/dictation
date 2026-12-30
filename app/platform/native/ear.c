@@ -23,6 +23,7 @@ enum {
     SURE = DICT_RATE * 4 / 25,        // 160 ms
     LIKELY = DICT_RATE * 8 / 25,      // 320 ms
     OPEN = DICT_RATE * 7 / 10,        // 0.7 s
+    MORE = DICT_RATE,                 // 1 s after "open the", where a word is missing
     UNKNOWN = DICT_RATE * 2 / 5,      // 0.4 s, for languages whose model can't say
     NOTHING = DICT_RATE * 6 / 10,     // no word in it, such as a door or a cough
     NO_MORE = DICT_RATE * 5 / 2,      // 2.5 s without a new word, for a room with music in it
@@ -158,7 +159,8 @@ void ear_begin(Ear *e, const tinyasr_models *m, const char *lang, const char *na
     e->loudest = -90.0f;
     e->room = room;
     e->ends = 0;
-    e->told = e->picked = e->enough = false;
+    e->told = e->picked = false;
+    e->whole = 0;
     free(e->few);
     e->few = few && *few ? strdup(few) : NULL;
     char err[512] = "";
@@ -176,10 +178,11 @@ void ear_quick(Ear *e, bool command) {
     tinyasr_session_quick(e->session, command);
 }
 
-void ear_enough(Ear *e) { if (e->told) e->enough = true; }
+void ear_whole(Ear *e, uint32_t whole) { if (e->told) e->whole = whole; }
 
 bool ear_over(const Ear *e) {
-    if (e->enough) return e->quiet >= SURE;
+    if (e->whole == DICT_ENOUGH) return e->quiet >= SURE;
+    if (e->whole == DICT_MORE) return e->quiet >= MORE || e->fed - e->changed >= NO_MORE;
     if (e->picked) return e->quiet >= FEW;
     if (e->words.n < 2) return e->quiet >= NOTHING;
     size_t wait = e->ends < 0 ? UNKNOWN : e->ends > 0.5f ? SURE : e->ends > 0.35f ? LIKELY : OPEN;
@@ -214,7 +217,6 @@ static void pick(Ear *e) {
     float next = -1e9f, none = p[n - 1];
     for (size_t i = 1; i + 1 < n; i++) if (p[i] > p[best]) best = i;
     for (size_t i = 0; i + 1 < n; i++) if (i != best && p[i] > next) next = p[i];
-    if (getenv("EAR_SHOW")) fprintf(stderr, "[%s] best %zu %.1f next %.1f none %.1f\n", e->words.p ? e->words.p : "", best, p[best], next, none);
     if (p[best] < -12.0f || p[best] - next < 2.0f || p[best] - none < -8.0f) return;
     const char *from = e->few;
     while (best--) from = strchr(from, '\n') + 1;
@@ -246,7 +248,8 @@ static void read_words(Ear *e, const char *events) {
         e->words = all;
         all = was;
         e->changed = e->fed;
-        e->told = e->enough = false;
+        e->told = false;
+        e->whole = 0;
     }
     free(all.p);
 }

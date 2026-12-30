@@ -1,0 +1,143 @@
+namespace control.state
+
+test "every short word that is listened for means something" {
+    let s = control.state.thinking()
+    let unknown: Vec<str> = []
+    for language in ["en", "ar"] {
+        for word in control.words.few(language).split("\n") {
+            let known = s.certain(s.book.read(word, true), word) || s.clear(word) || control.mind.yes(word) is .Some(_) || control.words.halts(word) || control.words.holds(word) || control.words.goes_on(word)
+            if !known { unknown.push(word.clone()) }
+        }
+    }
+    assert std.text.join(unknown, " ") == ""
+    assert control.words.few("de").is_empty()
+}
+
+test "the end comes sooner when nothing is missing, and later when a word is" {
+    let s = control.state.thinking()
+    assert s.whole("Scroll down.") == .Yes && s.whole("Open Notepad") == .Yes && s.whole("copy that") == .Yes
+    assert s.whole("open the") == .No && s.whole("افتح") == .No
+    // There may be more to come.
+    assert s.whole("search youtube for cats") == .Unknown && s.whole("show me the memes and mute me") == .Unknown && s.whole("") == .Unknown
+    s.ask("mute me and show me the memes")
+    assert s.whole("never mind") == .Yes
+}
+
+test "a name on the screen is all there is to say" {
+    let s = control.state.thinking()
+    s.ms = 5000u64
+    s.talk()
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.CHAT)
+    assert s.whole("click memes") == .Yes
+}
+
+test "the second half of a request belongs to the first" {
+    let s = control.state.thinking()
+    s.ms = 10000u64
+    s.overhear()
+    s.spoke(200u64)
+    s.listen("Open the", .Last)
+    s.judge_said(control.state.says("computer"))
+    assert s.take_up() && s.list.len() == 1u64
+    s.ms += 500u64
+    s.overhear()
+    assert !s.take_up()
+    s.ms += 700u64
+    s.spoke(200u64)
+    s.listen("red one over there", .Last)
+    assert (s.ask_who.take() ?? "").contains("Open the red one over there")
+    s.judge_said(control.state.says("computer"))
+    assert s.take_up() && s.list.len() == 1u64
+    assert s.list[0].goal == .Wish { words: "Open the red one over there" }
+    // Much later it is another request.
+    s.stop("Stopped")
+    s.ms += 5000u64
+    s.overhears("show me the blue memes", true)
+    assert s.take_up() && s.list[1u64].goal == .Wish { words: "show me the blue memes" }
+}
+
+test "when the first half is being done, the second one changes it" {
+    let s = control.state.thinking()
+    s.overhears("mute me and show me", true)
+    assert s.take_up() && s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Mute\"\nclick 3\nclick 1\ndone"))
+    assert s.does() == "Press 3 Mute"
+    s.overhear()
+    s.listen("the spotify channel", .Last)
+    s.judge_said(control.state.says("computer"))
+    assert s.take_up() && s.list.len() == 1u64
+    assert s.note() == "“the spotify channel”"
+}
+
+test "nobody's half is taken for the second one" {
+    let s = control.state.thinking()
+    s.overhears("mute me and show me the memes", true)
+    assert s.take_up()
+    s.overhear()
+    s.listen("so we went to the beach", .Last)
+    s.judge_said(control.state.says("people"))
+    assert !s.take_up() && s.busy()
+}
+
+test "a no keeps it still until it is known what it is about" {
+    let s = control.state.two_presses()
+    s.overhear()
+    s.flinch("no the")
+    assert s.does() == "nothing"
+    s.listen("no the spotify one", .Last)
+    assert s.does() == "nothing"
+    s.judge_said(control.state.says("computer"))
+    assert s.take_up() && s.list.len() == 1u64 && s.does() == "nothing" && s.does().starts_with("Look")
+    // This one was for somebody else.
+    let t = control.state.two_presses()
+    t.overhear()
+    t.flinch("no")
+    t.listen("no I told him on Sunday", .Last)
+    t.judge_said(control.state.says("people"))
+    assert !t.take_up() && t.does() == "Press 3 Mute"
+}
+
+test "wait, go on and never mind need nobody to think" {
+    let s = control.state.two_presses()
+    s.overhear()
+    s.listen("hold on", .Last)
+    assert s.does() == "nothing" && s.held()
+    s.overhear()
+    s.listen("go on", .Last)
+    assert !s.held() && s.does().starts_with("Look")
+    s.overhear()
+    s.listen("never mind", .Last)
+    assert !s.busy() && s.ask_who is .None
+}
+
+test "and then waits for its turn, also with a key" {
+    let s = control.state.two_presses()
+    s.talk()
+    s.listen("and then open the second one", .Last)
+    assert s.list.len() == 1u64 && !s.take_up()
+    assert s.does() == "Press 3 Mute"
+    s.finish(.Done)
+    assert s.does() == "Press 1 memes"
+    s.finish(.Done)
+    let _ = s.does()
+    assert !s.busy() && s.take_up() && s.list.len() == 2u64
+}
+
+test "a no with more behind it is an answer and a new wish" {
+    let s = control.state.thinking()
+    s.ask("mute me and show me the memes")
+    assert s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Mute\"\nask \"Mute you\""))
+    let _ = s.does()
+    assert s.asking()
+    s.overhear()
+    s.listen("no, only show me the memes", .Last)
+    assert !s.asking() && s.busy() && s.does() == "nothing" && s.does().starts_with("Look")
+}
+
+test "a word that only sounds like a short command isn't one" {
+    let s = control.state.thinking()
+    for word in ["done", "town", "app", "top", "own"] { assert !s.certain(s.book.read(word, true), word) }
+}
