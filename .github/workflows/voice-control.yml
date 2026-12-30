@@ -34,6 +34,12 @@ jobs:
       - name: Add the parts of Microsoft's C++ runtime it needs
         shell: pwsh
         run: packaging/windows/runtime.ps1 -Program dist\voice-control\voice-control.exe -To dist\voice-control
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Voice-control-windows
+          path: dist/voice-control
+          if-no-files-found: error
+          retention-days: 14
       - name: Try it
         shell: pwsh
         run: scripts/try-control.ps1 -Program dist\voice-control\voice-control.exe -Out dist\pictures
@@ -43,9 +49,3 @@ jobs:
           name: Voice-control-pictures
           path: dist/pictures
           retention-days: 3
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: Voice-control-windows
-          path: dist/voice-control
-          if-no-files-found: error
-          retention-days: 14

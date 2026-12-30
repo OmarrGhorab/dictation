@@ -10,15 +10,21 @@ New-Item -ItemType Directory $Out -Force | Out-Null
 $Out = (Resolve-Path $Out).Path
 $script:failed = 0
 
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class Win {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr up, IntPtr after, string kind, string title);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr w, int what, IntPtr n, StringBuilder s);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   public static string Front() { var s = new StringBuilder(512); GetWindowText(GetForegroundWindow(), s, 512); return s.ToString(); }
+  public static string Notepad() { // what stands in the first Notepad
+    var up = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Notepad", null); var s = new StringBuilder(65536);
+    SendMessage(FindWindowEx(up, IntPtr.Zero, "Edit", null), 0x000D, (IntPtr)s.Capacity, s); return s.ToString();
+  }
 }
 "@
 [Win]::SetProcessDPIAware() | Out-Null
@@ -44,23 +50,17 @@ function Expect($what, $yes) {
 }
 
 function WaitFront($part) {
-    for ($i = 0; $i -lt 200 -and [Win]::Front() -notlike "*$part*"; $i++) { Start-Sleep -Milliseconds 50 }
+    for ($i = 0; $i -lt 600 -and [Win]::Front() -notlike "*$part*"; $i++) { Start-Sleep -Milliseconds 50 }
     [Win]::Front() -like "*$part*"
 }
 
-function NotepadText {
-    $w = [System.Windows.Automation.AutomationElement]::FromHandle((Get-Process notepad | Where-Object MainWindowHandle | Select-Object -First 1).MainWindowHandle)
-    foreach ($kind in "Edit", "Document") {
-        $is = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ControlTypeProperty), ([System.Windows.Automation.ControlType]::$kind)
-        $e = $w.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $is)
-        if ($e) { return $e.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(-1) }
-    }
-}
+# A browser that was never opened shows its welcome in front of everything.
+New-Item HKLM:\SOFTWARE\Policies\Microsoft\Edge -Force | New-ItemProperty -Name HideFirstRunExperience -Value 1 -PropertyType DWord -Force | Out-Null
 
 # ---- Programs and typing ----
 
 Say "notepad" "open notepad", "until: Notepad", "type Hello there, how are you?"
-Expect "Notepad has the words" ((NotepadText) -like "*Hello there, how are you?*")
+Expect "Notepad has the words" ([Win]::Notepad() -like "*Hello there, how are you?*")
 Say "notepad-again" "open notepad", "until: Notepad"
 Expect "a second 'open' uses the same Notepad" (@(Get-Process notepad).Count -eq 1)
 Say "settings-and-calculator" "open the calculator", "until: Calculator"
@@ -116,14 +116,15 @@ Expect "the window has the keyboard again" ([Win]::Front() -eq "Voice control")
 Picture "window-after-search"
 [System.Windows.Forms.SendKeys]::SendWait("open notepad{ENTER}")
 Start-Sleep 3
+$before = [Win]::Notepad().Length
 [System.Windows.Forms.SendKeys]::SendWait("type $('This is a long line. ' * 60){ENTER}")
 Start-Sleep -Milliseconds 120
 [System.Windows.Forms.SendKeys]::SendWait("{ESC}")
 Start-Sleep 1
 Picture "window-after-esc"
-$written = (NotepadText).Length
+$written = [Win]::Notepad().Length - $before
 Write-Host "   Esc stopped it after $written letters"
-Expect "Esc stops typing in the middle" ($written -lt 1200)
+Expect "Esc stops typing in the middle" ($written -gt 0 -and $written -lt 1200)
 $app.CloseMainWindow() | Out-Null
 Expect "the window closes" ($app.WaitForExit(5000))
 

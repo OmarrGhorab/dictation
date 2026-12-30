@@ -126,3 +126,12 @@ test "the field empties when a command is given" {
     assert s.draft == ""
     assert s.list.len() == 1u64
 }
+
+test "a long text is cut in the list, and typed in full" {
+    let s = control.state.fresh()
+    let long = "ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé"
+    s.ask("type $long")
+    let shown = control.state.wish(s.list[0].goal)
+    assert shown.ends_with("…”") && shown.len() < 100u64
+    assert (s.next(control.state.page()) ?? control.state.Task { number: 0u32, job: .None }).a == long
+}

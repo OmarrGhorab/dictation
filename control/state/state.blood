@@ -252,6 +252,14 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
     }
 }
 
+/// Long words cut to what fits a line or two.
+fn short(words: str) -> str {
+    if words.len() <= 90u64 { return words.clone() }
+    let end = 80u64
+    while end > 0u64 && words.byte(end) >= 128u8 && words.byte(end) < 192u8 { end = end - 1u64 }
+    "${words[0u64..end].trim()}…"
+}
+
 /// What was asked for, in the program's own words.
 pub fn wish(goal: control.words.Goal) -> str {
     match goal {
@@ -259,9 +267,9 @@ pub fn wish(goal: control.words.Goal) -> str {
         .Page { name, .. } => "Open $name"
         .Search { site, words } => match site { .YouTube => "Search YouTube for “$words”", .Google => "Search Google for “$words”", .Here => "Search for “$words”" }
         .Change { words } => "Make that “$words”"
-        .Type { words } => "Type “$words”"
+        .Type { words } => "Type “${control.state.short(words)}”"
         .Result { n } => "Open result $n"
-        .Refused { words } => "“$words”"
+        .Refused { words } => "“${control.state.short(words)}”"
         .Act { act } => match act {
             .ScrollDown => "Scroll down", .ScrollUp => "Scroll up", .Top => "Scroll to the top", .Bottom => "Scroll to the bottom"
             .Pause => "Pause", .Play => "Play", .Stop => "Stop", .NextTrack => "Next video or song", .PreviousTrack => "Previous video or song"
