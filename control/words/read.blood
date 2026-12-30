@@ -238,11 +238,11 @@ fn place(raw: str) -> Option<control.words.Goal> {
         if shorter is .Some(rest) { s = rest }
         let _ = i
     }
-    for v in control.words.VISIT {
-        if control.words.raw_after(s, v) is .Some(rest) {
+    for start in control.words.VISIT {
+        if control.words.raw_after(s, start) is .Some(rest) {
             let name = control.words.plain(rest)
             // Only these are never what somebody looks for.
-            if v.starts_with("search") && (name == "google" || name == "youtube") { return control.words.site_of(name) }
+            if start.starts_with("search") && (name == "google" || name == "youtube") { return control.words.site_of(name) }
             s = rest
             break
         }
