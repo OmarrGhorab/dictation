@@ -193,6 +193,7 @@ pub fn State.follow_control(mut s: dictation.state.State) -> bool {
     if s.control.news() is .Some((well, words)) {
         s.news = words.clone()
         s.tell(if well { .Did } else { .DidNot })
+        if well && s.gave_up() { s.notice_end += 2000u64 }
         return true
     }
     false
