@@ -1,0 +1,155 @@
+namespace control.state
+
+const SHOP: str = "Tea shop - Browser\nBrowser\nedit\tSearch tea\t\t\nlink\tGreen tea\t\t\nlink\tCheckout\t\t\nbutton\tOpen basket\t\t\nbutton\tMenu\t\t"
+
+@derive(std.Json)
+struct Sure { token: str, logprob: f64 }
+
+@derive(std.Json)
+struct SureReply { content: str, completion_probabilities: Vec<control.state.Sure> }
+
+/// The model on this computer has started, and read what stands before every sentence and every screen.
+fn State.starts_mind(mut s: control.state.State, eyes: bool) {
+    s.hear(.Mind { ready: true, eyes })
+    s.ask_who = .None
+    s.rules = .Read
+}
+
+/// What the model on this computer says, and how sure it is of its first word.
+fn sure(line: str, logprob: f64) -> Option<str> { .Some(std.json.encode(control.state.SureReply { content: line.clone(), completion_probabilities: [control.state.Sure { token: "a", logprob }, control.state.Sure { token: "b", logprob: -0.1 }] })) }
+
+fn at_shop(words: str) -> control.state.State {
+    let s = control.state.with_chatgpt(true)
+    s.ask(words)
+    assert s.looks(control.state.SHOP)
+    let asked = s.ask_quick.take() ?? ""
+    assert s.went_far && asked.contains("$words\\nAnswer with one line") && asked.contains("\"n_probs\":1")
+    s
+}
+
+/// The next question to ChatGPT, after another look.
+fn State.asked_again(mut s: control.state.State) -> str {
+    assert s.does() == "nothing" && s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.SHOP)
+    s.ask_mind.take() ?? ""
+}
+
+test "the model on this computer does the first thing while ChatGPT thinks about the rest" {
+    let s = control.state.at_shop("show me what I'm about to buy, then the menu")
+    s.quick_said(control.state.sure("click \"Open basket\" 4", -0.05))
+    assert s.does() == "Press 4 Open basket"
+    s.finish(.Done)
+    // Nobody knows yet whether that was all.
+    assert s.does() == "nothing" && s.busy()
+    s.think_start("goal \"Open the basket, then the menu\"\nclick \"Open basket\" 4\nclick \"Menu\" 5\n")
+    assert s.does() == "Press 5 Menu"
+    s.finish(.Done)
+    s.think(control.state.says("goal \"Open the basket, then the menu\"\nclick \"Open basket\" 4\nclick \"Menu\" 5\ndone"))
+    assert s.does() == "nothing" && !s.busy() && s.note() == "Done"
+}
+
+test "what it isn't sure of is left to ChatGPT" {
+    let answers: Vec<(str, f64)> = [("click \"Open basket\" 4", -0.5), ("think", -0.01), ("key volumemute", -0.01), ("click \"Search tea\" 1", -0.01), ("click \"Checkout\" 9", -0.01)]
+    for (line, chance) in answers {
+        let s = control.state.at_shop("get me the usual")
+        s.quick_said(control.state.sure(line, chance))
+        assert s.does() == "nothing" && s.live().mode == .Thinking
+        s.think(control.state.says("goal \"Green tea\"\nclick \"Green tea\" 2\ndone"))
+        assert s.does() == "Press 2 Green tea"
+    }
+}
+
+test "ChatGPT gets to see what was done when it had something else in mind" {
+    let s = control.state.at_shop("get me the usual")
+    s.quick_said(control.state.sure("click \"Menu\" 5", -0.05))
+    assert s.does() == "Press 5 Menu"
+    s.finish(.Done)
+    s.think_start("goal \"Green tea\"\nclick \"Green tea\" 2\n")
+    let asked = s.asked_again()
+    assert asked.contains("click “Menu”") && s.ask_quick is .None
+}
+
+test "it is known what was being done when the two didn't agree" {
+    let s = control.state.at_shop("get me the usual")
+    s.quick_said(control.state.sure("click \"Menu\" 5", -0.05))
+    assert s.does() == "Press 5 Menu"
+    s.think_start("goal \"Green tea\"\nclick \"Green tea\" 2\n")
+    s.finish(.Done)
+    assert s.asked_again().contains("click “Menu”")
+}
+
+test "a first step that didn't work leaves the request to ChatGPT" {
+    let s = control.state.at_shop("get me the usual")
+    s.quick_said(control.state.sure("click \"Menu\" 5", -0.05))
+    assert s.does() == "Press 5 Menu"
+    s.finish(.Failed)
+    assert s.does() == "nothing" && s.live().mode == .Thinking
+    s.think(control.state.says("goal \"Green tea\"\nclick \"Green tea\" 2\ndone"))
+    assert s.does() == "Press 2 Green tea"
+}
+
+test "an answer from ChatGPT that came first is the one that counts" {
+    let s = control.state.at_shop("get me the usual")
+    s.think_start("goal \"Green tea\"\nclick \"Green tea\" 2\n")
+    s.quick_said(control.state.sure("click \"Menu\" 5", -0.05))
+    assert s.does() == "Press 2 Green tea"
+}
+
+test "it says what comes first before the person has stopped talking, and nothing is done before that" {
+    let s = control.state.with_chatgpt(true)
+    s.overhear()
+    s.listen("could you show me what I am about to buy", .Steady)
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.SHOP)
+    s.think_ahead("could you show me what I am about to buy")
+    s.judge_said(.Some(control.mind.as_reply("Computer.")))
+    s.think_ahead("could you show me what I am about to buy")
+    assert s.ask_quick.take() is .Some(_)
+    s.quick_said(control.state.sure("click \"Open basket\" 4", -0.05))
+    assert s.does() == "nothing"
+    s.listen("could you show me what I am about to buy", .Last)
+    assert s.take_up() && s.does() == "Press 4 Open basket"
+}
+
+test "the screen is read before anything is asked" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.state.SHOP)
+    s.talking = true
+    s.read_ahead()
+    let first = s.ask_quick.take() ?? ""
+    assert first.contains("\"n_predict\":0") && first.contains("Open basket") && s.ask_mind is .None
+    s.read_ahead()
+    assert s.ask_quick is .None
+}
+
+test "what stands before every screen is read once, when the model starts" {
+    let s = control.state.fresh()
+    s.hear(.Mind { ready: true, eyes: true })
+    assert (s.ask_who.take() ?? "").contains("\"n_predict\":0")
+    s.judge_said(control.state.says(""))
+    s.read_ahead()
+    let rules = s.ask_quick.take() ?? ""
+    s.hands_mind()
+    assert rules.contains("\"n_predict\":0") && !rules.contains("Open windows")
+    // The screen waits until that is done.
+    s.talking = true
+    s.see(control.state.SHOP)
+    s.read_ahead()
+    assert s.ask_mind is .None && s.ask_quick is .None
+    s.think(control.state.says(""))
+    s.read_ahead()
+    assert (s.ask_mind.take() ?? "").contains("Open basket") && s.ask_quick is .None
+}
+
+test "what was broken off is read again later" {
+    let s = control.state.fresh()
+    s.hear(.Mind { ready: true, eyes: true })
+    s.read_ahead()
+    let _ = s.ask_quick.take()
+    s.hands_mind()
+    s.breaks_off()
+    s.read_ahead()
+    assert s.ask_quick.take() is .Some(_)
+}

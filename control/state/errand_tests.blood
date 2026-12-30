@@ -4,7 +4,7 @@ const CHAT: str = "#general - Discord\n#general - Discord\tSpotify\nlink\tmemes\
 
 fn thinking() -> control.state.State {
     let s = control.state.fresh()
-    s.hear(.Mind { ready: true, eyes: false })
+    s.starts_mind(false)
     s
 }
 
@@ -293,9 +293,9 @@ test "what is asked without a key meanwhile comes next" {
     s.think(control.state.says("goal \"Play it\"\nnote \"x\"\ndone"))
     let _ = s.does()
     assert !s.busy() && s.take_up() && s.list.len() == 2u64
-    // Only this is about what is being done.
     s.overhears("no, the other one", true)
-    assert s.busy() && s.take_up() && s.list.len() == 3u64
+    // This is about what is being done.
+    assert s.busy() && s.take_up() && s.list.len() == 2u64 && s.note() == "“no, the other one”"
 }
 
 test "a clear request needs no language model" {
@@ -339,7 +339,7 @@ const DRAWING: str = "Paint\t000\t1\nPaint\nbutton\tFile\t\t"
 
 fn seeing() -> control.state.State {
     let s = control.state.fresh()
-    s.hear(.Mind { ready: true, eyes: true })
+    s.starts_mind(true)
     s
 }
 

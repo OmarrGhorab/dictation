@@ -77,6 +77,8 @@ pub struct Errand {
     wrote: u64 = 0u64
     first: Option<control.mind.Step> = .None
     base: control.mind.Sight = control.mind.Sight {}
+    /// The first step came from the model on this computer, and ChatGPT hasn't answered yet (`State.begin_quickly`).
+    quick: bool = false
 }
 
 /// The language model on this computer.
@@ -175,7 +177,7 @@ fn State.take_guess(mut s: control.state.State, words: str) -> bool {
     s.guess = ""
     if !same { s.guessed = .None; return false }
     if s.errand.take() is .Some(e) { e.looks = 1u64; e.phase = .Thinking; e.waits_from = s.ms; e.thoughts = 1u64; s.errand = .Some(move e) }
-    if s.guessed.take() is .Some(body) { s.think(.Some(body)) } else if !s.start.is_empty() { let start = s.start.clone(); s.flow(start, false) }
+    if s.guessed.take() is .Some(body) { s.think(.Some(body)) } else if !s.start.is_empty() { let start = s.start.clone(); s.flow(start, false) } else { s.begin_quickly() }
     true
 }
 
@@ -339,13 +341,18 @@ pub fn State.put(mut s: control.state.State, words: str, done: [str]) {
     s.read_at = s.ms
     s.goes_on = false
     s.thinks_first = false
+    s.ask_first(words, done)
 }
 
 /// Lets the model read the screen before anything is asked, because reading takes longest. Not all the time while something
 /// moves there, unless the person is speaking.
 pub fn State.read_ahead(mut s: control.state.State) {
-    if s.mind != .Ready || s.asks_far() || s.saw.is_empty() || s.read == s.saw || s.errand is .Some(_) { return }
+    if s.mind != .Ready || s.errand is .Some(_) { return }
+    if s.rules == .Unread && s.guess.is_empty() { s.rules = .Wanted; s.ask_quick = .Some(control.mind.warm_rules()) }
+    if s.saw.is_empty() || s.rules != .Read { return }
     let used = if s.used_at is .Some(at) { s.ms - at < control.state.READ_ON_MS } else { false }
+    if s.asks_far() { if s.talking || used { s.read_for_first() }; return }
+    if s.read == s.saw { return }
     if s.talking || (used && s.ms - s.read_at >= control.state.READ_MS) {
         s.ask_mind = .Some(control.mind.warm(s.sight, s.eyes != .None))
         s.went_far = false
@@ -359,6 +366,7 @@ pub fn State.read_ahead(mut s: control.state.State) {
 /// Takes in what the model answered. Nothing when it only read along.
 pub fn State.think(mut s: control.state.State, body: Option<str>) {
     s.reading = false
+    s.has_read(body)
     // It read along, or it answers what was heard so far.
     if s.errand is .None {
         // No answer will come to what was heard so far, so nothing may wait for it.
@@ -620,6 +628,8 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
                 e.keep(step, s.sight)
             }
         }
+        // What the model on this computer thought of didn't work, and ChatGPT is about to say something better.
+        if answer != .Done && e.quick { e.quick = false; e.streams = false; e.steps = []; e.at = 0u64; e.phase = .Thinking; s.errand = .Some(move e); return }
         if answer != .Done {
             e.slips += 1u64
             e.streams = false

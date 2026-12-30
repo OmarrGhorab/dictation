@@ -8,7 +8,7 @@ fn with_chatgpt(own: bool) -> control.state.State {
     s.cloud.models = [control.cloud.Model { id: "m", name: "M" }]
     s.cloud.model = "m"
     s.fit_eyes()
-    if own { s.hear(.Mind { ready: true, eyes: true }) }
+    if own { s.starts_mind(true) }
     s
 }
 

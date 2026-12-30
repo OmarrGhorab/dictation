@@ -22,6 +22,12 @@ fn State.flow(mut s: control.state.State, lines: str, whole: bool) {
         let waits = t.goal.is_empty() || t.steps.is_empty()
         if begins && !waits { waits = match t.steps[0u64] { .Look | .See | .Say { .. } | .Ask { .. } | .Done | .Point { .. } | .Touch { .. } => true, _ => e.plan.starts_with(control.mind.told(t.steps[0u64], s.sight)) } }
         if waits { s.errand = .Some(move e); return }
+        if e.quick {
+            e.quick = false
+            e.goal = t.goal.clone()
+            if s.entry(e.number) is .Some(i) { s.list[i].note = e.goal.clone() }
+            if e.at > 0u64 && control.mind.alike(e.steps[0u64], t.steps[0u64], s.read_sight) { t.steps[0u64] = e.steps[0u64].clone() }
+        }
         // It was asked while the person still spoke, and something on the screen has changed since.
         if s.read != s.saw && e.first is .None { if control.mind.moved(t, s.read_sight, e.base) is .Some(now) { t = now } else { e.streams = false; s.errand = .Some(move e); return } }
         if begins {
@@ -43,7 +49,13 @@ fn State.flow(mut s: control.state.State, lines: str, whole: bool) {
         // What was done stays done, so the rest has to go on from there.
         let same = e.at <= now.len()
         if same { for k in 0u64..e.at { if now[k] != e.steps[k] { same = false } } }
-        if same { e.steps = move now } else { e.steps = [.Look]; e.at = 0u64; e.streams = false }
+        if same { e.steps = move now } else {
+            // What is being done right now can't be taken back, and has to be known.
+            if s.now == .Some(e.number) && e.at > 0u64 { e.done.push(control.mind.told(e.steps[e.at - 1u64], e.base)) }
+            e.steps = [.Look]
+            e.at = 0u64
+            e.streams = false
+        }
         s.errand = .Some(move e)
     }
 }

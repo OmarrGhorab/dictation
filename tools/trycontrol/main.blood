@@ -73,7 +73,9 @@ fn say(words: [str]) -> u8 needs { std.sys.Host, control.platform.Computer } {
             let began = std.sys.Clock.now()
             s.ms = (began - from) / 1000000u64
             s.talk()
-            while s.reads() && std.sys.Clock.now() - began < 120000000000u64 {
+            // The model on this computer reads along for ChatGPT too, and nobody says a whole request in less than a second.
+            let least = if s.mind == .Ready && s.far { 1200000000u64 } else { 0u64 }
+            while (s.reads() || std.sys.Clock.now() - began < least) && std.sys.Clock.now() - began < 120000000000u64 {
                 s.ms = (std.sys.Clock.now() - from) / 1000000u64
                 let _ = control.turn(mut s, ".")
                 std.time.sleep(std.time.millis(5))

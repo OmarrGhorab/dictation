@@ -1,0 +1,286 @@
+/// What the assistant shows of itself while it works: its face, what it says beside it, and the steps on the way. It only reads
+/// what voice control does, so nothing ever waits for it.
+namespace dictation.state
+
+pub struct Live {
+    /// The request that is being done, in the person's own words, and the number it has in the list.
+    pub request: str = ""
+    number: u32 = 0u32
+    /// What voice control says about itself at this moment.
+    pub now: control.state.Live = control.state.Live { mode: .Watching }
+    /// When the request began.
+    pub since: u64 = 0u64
+    /// The screen it works on, and in points from that screen's corner what it is about to use and what it points out.
+    pub area: dictation.state.Area = dictation.state.Area {}
+    frame: dictation.kit.Frame = dictation.kit.Frame {}
+    to_x: f32 = 0.0
+    to_y: f32 = 0.0
+    drags: bool = false
+    /// When the frame was put there. 0: there is none.
+    framed_at: u64 = 0u64
+    notes: Vec<dictation.kit.Note> = []
+    /// What the bar said last. It is still seen for a moment while it goes.
+    says: dictation.kit.Does = dictation.kit.Does {}
+    /// The answer that is being read. It stays until it is closed or something else is asked.
+    pub answer: Option<dictation.kit.Answer> = .None
+    /// What the answer was made from, and whether something else was asked since. Then it no longer covers the bar.
+    reply: Option<control.state.Reply> = .None
+    past: bool = false
+    /// The answer that was seen last, for the moment in which the card goes.
+    last_answer: dictation.kit.Answer = dictation.kit.Answer {}
+    /// Where the person's own pointer is, and whether it is close enough for the face to look at it.
+    mouse_x: f32 = 0.0
+    mouse_y: f32 = 0.0
+    watches: bool = false
+}
+
+/// Something to ask for: what the card says, what it means, and what is asked when it is pressed.
+pub struct Idea { pub icon: dictation.kit.Icon, pub picture: dictation.kit.Sketch, pub words: str, pub note: str, pub ask: str }
+
+pub const IDEAS: [dictation.state.Idea; 6] = [
+    Idea { icon: .Play, picture: .Video, words: "Play some lofi on YouTube", note: "Opens it, searches, presses play", ask: "Play some lofi on YouTube" }
+    Idea { icon: .Pencil, picture: .List, words: "Write a shopping list", note: "In Notepad, ready to change", ask: "Write a short shopping list in Notepad" }
+    Idea { icon: .Folder, picture: .Folder, words: "Show me my downloads", note: "One of a few things that take no time", ask: "Show me my downloads" }
+    Idea { icon: .Image, picture: .Wallpaper, words: "Where do I change my wallpaper?", note: "Shows you the way", ask: "Where do I change my wallpaper?" }
+    Idea { icon: .Volume, picture: .Volume, words: "Turn it up a bit", note: "Without leaving what you’re in", ask: "Turn the volume up" }
+    Idea { icon: .Tabs, picture: .Tabs, words: "Close this tab", note: "In any browser", ask: "Close this tab" }
+]
+
+/// How often it blinks, about, and how long that takes.
+const BLINK_EVERY_MS: u64 = 3900u64
+const BLINK_MS: u64 = 170u64
+/// How near the person's pointer has to be for the face to follow it.
+const NOTICES: f32 = 420.0
+
+/// How far the eyes are closed at this moment, from 0 to 1. It doesn't come evenly, or it would look like a machine.
+fn blink(ms: u64) -> f32 {
+    let round = ms / dictation.state.BLINK_EVERY_MS
+    let start = round * 7919u64 % 2600u64
+    let at = ms % dictation.state.BLINK_EVERY_MS
+    if at < start || at >= start + dictation.state.BLINK_MS { return 0.0 }
+    std.f32.sin((at - start).to_f32() / dictation.state.BLINK_MS.to_f32() * motion.TAU / 2.0)
+}
+
+/// "Yes, send it" for "Send this message to Maya". The button says what it does.
+fn yes_to(question: str) -> str {
+    let first = ""
+    for word in question.split(" ") { first = word.lower(); break }
+    for verb in ["send", "buy", "delete", "remove", "pay", "post", "order", "submit", "close", "publish"] { if first == verb { return "Yes, $verb it" } }
+    "Yes"
+}
+
+fn Live.count(l: dictation.state.Live, what: control.state.Stand) -> u64 { let n = 0u64; for one in l.now.steps { if one.stand == what { n += 1u64 } }; n }
+
+/// Follows what voice control does. True when there is something new to show.
+pub fn State.follow_live(mut s: dictation.state.State) -> bool {
+    let before = s.live.number
+    let changed = s.shows_live(s.control.live())
+    s.follow_reply(s.live.number != before) || changed
+}
+
+/// Takes in the answer that voice control gave, or what it wrote for the person. `asked`: something new was asked just now.
+fn State.follow_reply(mut s: dictation.state.State, asked: bool) -> bool {
+    let new = s.control.reply != s.live.reply
+    if new { s.live.reply = s.control.reply.clone(); s.live.past = false } else if asked && !s.live.past { s.live.past = true } else { return false }
+    if s.live.past || s.live.reply is .None { let was = s.live.answer is .Some(_); s.live.answer = .None; return was }
+    if s.live.reply.clone() is .Some(r) {
+        let says = match r.goes { .Card => "", .Typing => "Typing it in for you", .Typed => "It’s in your text box", .Copied => "Paste it where it belongs" }
+        s.show_answer(dictation.kit.Answer { asked: r.words.clone(), text: r.text.clone(), writing: r.writing || r.goes == .Typing, types: r.goes != .Typed, copied: r.goes == .Copied, says })
+    }
+    true
+}
+
+/// Takes in what voice control says about itself.
+pub fn State.shows_live(mut s: dictation.state.State, move now: control.state.Live) -> bool {
+    let changed = now.mode != s.live.now.mode || now.steps != s.live.now.steps || now.target != s.live.now.target || now.marks != s.live.now.marks || now.leaves != s.live.now.leaves
+    s.live.now = move now
+    if s.control.list.len() > 0u64 {
+        let e = s.control.list[s.control.list.len() - 1u64]
+        if e.number != s.live.number {
+            s.live.number = e.number
+            s.live.request = dictation.state.asked_words(e.goal)
+            s.live.since = s.ms
+            changed = true
+        }
+    }
+    if s.for_face() {
+        let says = s.does_now()
+        if says != s.live.says { s.live.says = move says; changed = true }
+    }
+    changed
+}
+
+/// Whether the bar shows something of voice control that it should still say while it goes.
+fn State.for_face(s: dictation.state.State) -> bool { s.control.busy() || s.notice == .Did || s.notice == .DidNot || (s.commanding && s.phase == .Finishing) }
+
+fn State.does_now(s: dictation.state.State) -> dictation.kit.Does {
+    if s.commanding && s.phase == .Finishing { return dictation.kit.Does { title: "${s.settled} ${s.unsettled}".trim().clone(), under: "Got it" } }
+    if s.control.asking() { return dictation.kit.Does { title: "${s.control.question()}?", yes: dictation.state.yes_to(s.control.question()) } }
+    if s.control.busy() {
+        let (done, left) = (s.live.count(.Done), s.live.count(.Next))
+        if s.live.now.mode == .Yours { return dictation.kit.Does { title: "You’ve got the mouse", under: "I’ll go on when you stop", done, now: true, left } }
+        for one in s.live.now.steps { if one.stand == .Now { return dictation.kit.Does { title: one.words.clone(), under: s.live.request.clone(), done, now: true, left } } }
+        let wish = if s.live.request.is_empty() { s.control.doing() } else { s.live.request.clone() }
+        let under = if s.live.now.mode != .Thinking { "One moment" } else if s.live.now.shows { "Looking at your screen" } else { "Thinking" }
+        return dictation.kit.Does { title: if wish.is_empty() { "Working it out" } else { move wish }, under, done, now: done + left > 0u64, left }
+    }
+    let took = ""
+    if s.notice == .Did && s.control.list.len() > 0u64 { let e = s.control.list[s.control.list.len() - 1u64]; if e.stage == .Done { took = dictation.state.span(e.ms) } }
+    dictation.kit.Does { title: s.news.clone(), took }
+}
+
+/// Tells the face where the person's pointer is. True when the eyes have to move for it.
+pub fn State.notice_mouse(mut s: dictation.state.State, x: f32, y: f32) -> bool {
+    let near = std.f32.abs(x - s.bar_x) < dictation.state.NOTICES && std.f32.abs(y - s.bar_y) < dictation.state.NOTICES
+    let moved = near && (std.f32.abs(x - s.live.mouse_x) > 3.0 || std.f32.abs(y - s.live.mouse_y) > 3.0)
+    if near == s.live.watches && !moved { return false }
+    s.live.watches = near
+    s.live.mouse_x = x
+    s.live.mouse_y = y
+    s.shows_face()
+}
+
+/// The bar is for voice control now, and has its face on.
+pub fn State.shows_face(s: dictation.state.State) -> bool { s.commanding || (s.phase == .Resting && (s.for_control() || s.ear)) }
+
+/// Whether the face moves by itself at this moment, so that it has to be drawn again.
+pub fn State.face_moves(s: dictation.state.State) -> bool {
+    (s.shows_face() || s.control.busy() || s.live.answer is .Some(_)) && (dictation.state.blink(s.ms) > 0.0 || dictation.state.blink(s.ms - std.num.min(s.ms, 40u64)) > 0.0 || s.control.busy() || s.phase == .Finishing)
+}
+
+/// How long until the next blink begins, in milliseconds.
+pub fn State.to_blink(s: dictation.state.State) -> u64 {
+    let at = s.ms % dictation.state.BLINK_EVERY_MS
+    let start = s.ms / dictation.state.BLINK_EVERY_MS * 7919u64 % 2600u64
+    if at < start { start - at } else { dictation.state.BLINK_EVERY_MS - at }
+}
+
+/// The face for what the bar shows.
+fn State.look(s: dictation.state.State, state: dictation.kit.BarState) -> dictation.kit.Look {
+    let beat = (s.ms % 1100u64).to_f32() / 1100.0
+    let works = s.pointer.there && s.live.now.mode == .Acting
+    let mood: dictation.kit.Mood = match state {
+        .Held | .HandsFree | .LiveWords => .Hearing
+        .Finishing => .Thinking
+        .Working => if s.live.now.mode == .Yours { .Resting } else if works { .Working } else { .Thinking }
+        .Asking => .Asking
+        .Did => .Happy
+        .Answer => if s.reads() is .Some(a) { if a.writing { .Working } else { .Calm } } else { .Calm }
+        .DidNot => .Sorry
+        _ => if s.paused != 0i64 || s.mic_blocked { .Resting } else { .Calm }
+    }
+    let (x, y): (f32, f32) = if mood == .Thinking { (0.75 * std.f32.sin(s.ms.to_f32() % 3600000.0 / 640.0), -0.5) } else if mood == .Working {
+        let (px, py) = s.pointer.at(s.ms)
+        dictation.state.toward(px - s.bar_x, py - s.bar_y)
+    } else if s.live.watches && (mood == .Calm || mood == .Asking || state == .Answer) { dictation.state.toward(s.live.mouse_x - s.bar_x, s.live.mouse_y - s.bar_y) } else { (0.0, 0.0) }
+    let blink = if mood == .Happy || mood == .Resting { 0.0 } else { dictation.state.blink(s.ms) }
+    dictation.kit.Look { mood, x, y, blink, beat }
+}
+
+/// Which way to look to see something this far away. What is near needs only a small turn.
+fn toward(dx: f32, dy: f32) -> (f32, f32) {
+    let far = std.f32.sqrt(dx * dx + dy * dy)
+    if far < 1.0 { return (0.0, 0.0) }
+    let part = std.num.min(far / 260.0, 1.0)
+    (dx / far * part, dy / far * part)
+}
+
+/// How long a frame stays at least, so that it can be seen when the work is faster than the eye.
+const FRAMED_MS: u64 = 420u64
+/// One slow round of the glow.
+const GLOW_MS: u64 = 5200u64
+
+/// A place in points, from the corner of the screen it works on.
+fn Live.on_layer(l: dictation.state.Live, at: dictation.state.Area) -> dictation.kit.Frame { dictation.kit.Frame { x: at.x - l.area.x, y: at.y - l.area.y, w: at.w, h: at.h } }
+
+/// Puts the frame around `at`, which is a place on the screen in points. `to_x` and `to_y`: where it is dragged to.
+pub fn Live.show_frame(mut l: dictation.state.Live, at: dictation.state.Area, drags: bool, to_x: f32, to_y: f32, ms: u64) {
+    // A point gets a small frame around it.
+    l.frame = l.on_layer(if at.w < 1.0 { dictation.state.Area { x: at.x - 17.0, y: at.y - 17.0, w: 34.0, h: 34.0 } } else { at })
+    l.drags = drags
+    l.to_x = to_x - l.area.x
+    l.to_y = to_y - l.area.y
+    l.framed_at = std.num.max(ms, 1u64)
+}
+
+/// Takes the notes in, with their places on the screen in points.
+pub fn Live.show_notes(mut l: dictation.state.Live, places: Vec<dictation.state.Area>) {
+    l.notes = []
+    for i in 0..std.num.min(places.len(), l.now.marks.len()) {
+        // A mark that is only its number doesn't say it twice.
+        let words = l.now.marks[i].words.trim().clone()
+        l.notes.push(dictation.kit.Note { at: l.on_layer(places[i]), number: i + 1u64, words: if words == "${i + 1u64}" { "" } else { move words } })
+    }
+}
+
+/// Whether there is anything to see over the screen.
+pub fn State.has_layer(s: dictation.state.State) -> bool { s.pointer.there || s.control.busy() || !s.live.notes.is_empty() }
+
+/// What lies over the screen now. `there` is false in its first moment and its last.
+pub fn State.layer(s: dictation.state.State, there: bool) -> dictation.kit.Layer {
+    let (state, turn) = s.pointer.shows(s.ms)
+    let (x, y) = s.pointer.at(s.ms)
+    let mode = s.live.now.mode
+    dictation.kit.Layer {
+        there
+        glows: s.control.busy()
+        waits: mode == .Asking || mode == .Yours
+        beat: (s.ms % dictation.state.GLOW_MS).to_f32() / dictation.state.GLOW_MS.to_f32()
+        frame: s.live.frame
+        framed: mode != .Yours && s.live.framed_at != 0u64 && (s.live.now.target is .Some(_) || s.ms < s.live.framed_at + dictation.state.FRAMED_MS)
+        drags: s.live.drags
+        to_x: s.live.to_x
+        to_y: s.live.to_y
+        notes: s.live.notes.clone()
+        points: s.pointer.there
+        x: x - s.live.area.x
+        y: y - s.live.area.y
+        state
+        words: s.pointer.words.clone()
+        left: s.pointer.left
+        above: s.pointer.above
+        turn
+    }
+}
+
+/// The answer on the card, while there is one.
+pub fn State.reads(s: dictation.state.State) -> Option<dictation.kit.Answer> { s.live.answer.clone() }
+
+/// Shows an answer, or more of it.
+pub fn State.show_answer(mut s: dictation.state.State, move a: dictation.kit.Answer) {
+    s.live.last_answer = a.clone()
+    s.live.answer = .Some(move a)
+}
+
+fn State.close_answer(mut s: dictation.state.State) {
+    s.control.close_reply()
+    s.live.reply = .None
+    s.live.answer = .None
+}
+
+/// The steps of the request that is being done, for the page.
+pub fn State.steps(s: dictation.state.State) -> Vec<(str, dictation.kit.Going)> {
+    let out: Vec<(str, dictation.kit.Going)> = []
+    for one in s.live.now.steps { out.push((one.words.clone(), match one.stand { .Done => .Done, .Now => .Now, .Next => .Next, .Failed => .Failed })) }
+    out
+}
+
+/// How long the request that is being done has taken so far: "1.4 s".
+pub fn State.so_far(s: dictation.state.State) -> str { let ms = s.ms - std.num.min(s.live.since, s.ms); "${ms / 1000u64}.${ms % 1000u64 / 100u64} s" }
+
+/// How long a request took, for the end of its line, and how much of that a model was thinking. Nothing for one that didn't work.
+pub fn time_of(e: control.state.Entry) -> str {
+    if e.stage != .Done { "" } else if e.thoughts > 0u64 { "${dictation.state.span(e.thought_ms)} thinking, ${dictation.state.span(e.ms)}" } else { dictation.state.span(e.ms) }
+}
+
+/// What somebody asked for, in their own words where they are kept.
+pub fn asked_words(goal: control.words.Goal) -> str { match goal { .Wish { words } | .Refused { words } => words.clone(), _ => control.state.wish(goal) } }
+
+/// The words that ask for the same once more.
+fn again_words(goal: control.words.Goal) -> str {
+    match goal {
+        .Search { site, words, tab } => "search ${match site { .YouTube => "YouTube ", .Google => "Google ", .Here => "" }}for $words${if tab { " in a new tab" } else { "" }}"
+        .Type { words } => "type $words"
+        _ => dictation.state.asked_words(goal)
+    }
+}

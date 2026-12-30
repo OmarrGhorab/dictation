@@ -17,7 +17,7 @@ enum {
     DICT_EV_OPEN = 4,          // the app was started a second time
     DICT_EV_READY = 5,         // the speech model is loaded
     DICT_EV_LOAD_FAILED = 6,   // the speech model did not load
-    DICT_EV_TEXT = 7,          // the words are final: read them with dict_text(2)
+    DICT_EV_TEXT = 7,          // the words are final: read them with dict_text(2). a: how many ms ago the person was done speaking
     DICT_EV_MIC_LOST = 8,      // the microphone went away or would not start
     DICT_EV_MIC_BLOCKED = 9,   // the system does not let the app use the microphone
     DICT_EV_TYPED = 10,        // a: how dict_insert went, one of DICT_TYPED..
@@ -60,6 +60,12 @@ void dict_names(const uint8_t *names, size_t len); // spelled the way they shoul
 void dict_listen(uint32_t how);
 // Whether what is said is a command. Then the words come sooner, and DICT_EV_STEADY says when they stand still.
 void dict_commands(uint32_t on);
+// Short words that are commands, one per line. The speech model writes nothing for some of them unless it is asked for them.
+void dict_few(const uint8_t *words, size_t len);
+// What the app makes of a command's words after DICT_EV_STEADY. DICT_ENOUGH: they say it all, so the end comes sooner. DICT_MORE: one
+// is missing, so it comes later.
+enum { DICT_ENOUGH = 1, DICT_MORE = 2 };
+void dict_whole(uint32_t whole);
 void dict_sound(const uint8_t *path, size_t len); // for tests: a recording in the microphone's place (16 kHz, one channel, 16 bits)
 void dict_finish(void);
 void dict_cancel(void);
