@@ -57,7 +57,7 @@ const RIGHT_CTRL: u32 = 0xA3u32
 const RIGHT_ALT: u32 = 0xA5u32
 const RIGHT_META: u32 = 0x5Cu32
 
-/// Keys that write nothing and move nothing, so they can be a shortcut all by themselves.
+/// Keys that write nothing and move nothing, so nobody misses them when they are a shortcut.
 const SILENT: [(u32, str); 4] = [(0x13u32, "Pause"), (0x14u32, "Caps Lock"), (0x2Cu32, "Print Screen"), (0x91u32, "Scroll Lock")]
 const OTHERS: [(u32, str); 32] = [
     (0x08u32, "Backspace"), (0x09u32, "Tab"), (0x0Du32, "Enter"), (0x1Bu32, "Esc"), (0x20u32, "Space"), (0x21u32, "Page Up"), (0x22u32, "Page Down"), (0x23u32, "End"), (0x24u32, "Home")
@@ -114,28 +114,49 @@ pub fn spoken(c: dictation.keys.Chord, os: dictation.platform.Os) -> str { std.t
 pub fn held(c: dictation.keys.Chord) -> u32 { c.mods | dictation.keys.right_side(c.key) }
 
 /// Shortcuts that every app or the system itself needs.
-fn is_taken(c: dictation.keys.Chord, os: dictation.platform.Os) -> bool {
+fn is_needed(c: dictation.keys.Chord, os: dictation.platform.Os) -> bool {
     let main = if os == .Mac { dictation.platform.META } else { dictation.platform.CTRL }
     let everywhere: Vec<u32> = ['A', 'C', 'S', 'V', 'X', 'Z']
     if c.mods == main && everywhere.contains(c.key) { return true }
     if os == .Mac { return c.mods == dictation.platform.META && (c.key == 'Q' || c.key == 'W' || c.key == TAB || c.key == SPACE) }
-    (c.mods == dictation.platform.CTRL && c.key == 'Y') || (c.mods == dictation.platform.ALT && (c.key == TAB || c.key == F4)) || (c.mods == dictation.platform.META && c.key == 'L') || (c.mods == dictation.platform.CTRL | dictation.platform.SHIFT && c.key == ESC)
+    (c.mods == dictation.platform.CTRL && c.key == 'Y') || (c.mods == dictation.platform.ALT && (c.key == TAB || c.key == F4)) || (c.mods == dictation.platform.CTRL | dictation.platform.SHIFT && c.key == ESC)
 }
 
-/// Why these keys can't be used for `what`, in a few words. Nothing when they can. Clashes are for the caller to find.
+/// Whether the key puts something into a text.
+fn is_typed(key: u32) -> bool {
+    key == dictation.keys.SPACE || (key >= '0' && key <= '9') || (key >= 'A' && key <= 'Z') || (key >= 0x60u32 && key <= 0x6Fu32) || (key >= 0xBAu32 && key <= 0xDEu32)
+}
+
+/// Why these keys can't be used for `what`, in a few words. Nothing when they can. Only keys that can't work are refused:
+/// what the person loses with the others is told by `warning`. Clashes are for the caller to find.
 pub fn refusal(what: dictation.platform.Key, c: dictation.keys.Chord, os: dictation.platform.Os) -> str {
-    let talk = what == .Hold
-    if c.key == 0u32 {
-        if !talk { return "Add one more key" }
-        let count = 0u32
-        for mod in [dictation.platform.CTRL, dictation.platform.ALT, dictation.platform.SHIFT, dictation.platform.META] { if c.mods & mod != 0u32 { count += 1u32 } }
-        return if count < 2u32 { "Add a key, or use the right one" } else { "" }
-    }
+    if c.key == 0u32 { return "" }
     if dictation.keys.name(c.key, os).is_empty() { return "I don’t know that key" }
-    if dictation.keys.right_side(c.key) != 0u32 { return if talk { "" } else { "Add one more key" } }
-    if c.mods & (dictation.platform.CTRL | dictation.platform.ALT | dictation.platform.META) == 0u32 && !dictation.keys.is_silent(c.key) && !(what == .Cancel && c.key == ESC) {
-        return if c.key == ESC { "Esc is for cancelling" } else { "Add ${dictation.keys.mod_name(dictation.platform.CTRL, os)} or ${dictation.keys.mod_name(dictation.platform.ALT, os)} to that" }
-    }
-    if dictation.keys.is_taken(c, os) { return "Other apps need ${dictation.keys.spoken(c, os)}" }
+    if c.key == ESC && c.mods == 0u32 && what != .Cancel { return "Esc is for cancelling" }
+    // Neither system lets an app have these.
+    if os == .Mac && c.key == CAPS { return "A Mac keeps Caps Lock for itself" }
+    if os == .Windows && c.mods == dictation.platform.META && c.key == 'L' { return "Windows keeps Win + L for itself" }
     ""
+}
+
+/// What the keys no longer do for the person once they are the shortcut for `what`. Nothing when nobody would miss it.
+pub fn warning(what: dictation.platform.Key, c: dictation.keys.Chord, os: dictation.platform.Os) -> str {
+    let keys = dictation.keys.spoken(c, os)
+    if c.key == 0u32 {
+        if c.mods == dictation.platform.META && os == .Windows { return "Win won’t open Start any more" }
+        // Held to talk, one of these stops being part of anything else after a moment.
+        if what != .Hold { return "" }
+        return match c.mods {
+            dictation.platform.SHIFT => "Capitals still work if you’re quick"
+            dictation.platform.CTRL | dictation.platform.META => "$keys + C still works if you’re quick"
+            dictation.platform.ALT => if os == .Mac { "Option + E still works if you’re quick" } else { "Alt + Tab still works if you’re quick" }
+            _ => ""
+        }
+    }
+    // Cancel has its keys only while the app listens.
+    let ever = if what == .Cancel { "while I listen" } else { "any more" }
+    if dictation.keys.is_needed(c, os) { return "Other apps won’t get $keys $ever" }
+    let plain = c.mods & (dictation.platform.CTRL | dictation.platform.ALT | dictation.platform.META) == 0u32
+    if !plain || dictation.keys.is_silent(c.key) || dictation.keys.right_side(c.key) != 0u32 || c.key == ESC { return "" }
+    if dictation.keys.is_typed(c.key) { "$keys won’t type $ever" } else { "$keys won’t do anything else $ever" }
 }

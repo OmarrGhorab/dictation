@@ -337,13 +337,19 @@ pub fn progress<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, part
     }
 }
 
-/// A setting with its name on the left and its control on the right.
+/// A setting with its name on the left and its control on the right. `note` is a smaller line under the name, for what
+/// the person should know about their choice. Without one it is empty.
 /// Figma: Setting row
-pub fn setting<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, label: str, h: f32, ink: dictation.kit.Ink, control: |mut ui.View<Msg>| -> ()) {
+pub fn setting<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, label: str, note: str, h: f32, ink: dictation.kit.Ink, control: |mut ui.View<Msg>| -> ()) {
     v.row(key, ui.Box { w: .Fill, h: dictation.kit.pt(h), gap: 6.0, align: .Center }) { mut v =>
         // Another label comes in on its own, so that a question or an answer in its place is noticed.
         let words = v.style(ui.Style { font: dictation.kit.Type.Words.font(), color: .Some(ink.color(t)), fade_enter: true, transition: .Curve(dictation.kit.SMALL) })
-        v.text(label, dictation.kit.seen(label), words)
+        let small = v.style(ui.Style { font: dictation.kit.Type.Small.font(), color: .Some(t.secondary()), fade_enter: true, transition: .Curve(dictation.kit.SMALL) })
+        let room = v.spring("$key-note", if note.is_empty() { 0.0 } else { 14.0 }, motion.REFLOW)
+        v.stack("name", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { bottom: room } }) { mut v =>
+            v.text(label, dictation.kit.seen(label), words)
+            if !note.is_empty() { v.col("under", ui.Box { w: .Hug, h: dictation.kit.pt(0.0), pad: ui.Insets { top: 19.0 } }) { mut v => v.text(note, dictation.kit.seen(note), small) } }
+        }
         v.spacer("gap", .Fill, dictation.kit.pt(1.0))
         control(mut v)
     }

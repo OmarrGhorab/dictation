@@ -359,11 +359,66 @@ def check_other_chords(app, b):
     b.close(tab)
 
 
+def check_one_key(app, b):
+    """A key that is a shortcut by itself types nothing, and all the others still do."""
+    tab = b.open("textarea")
+    app.do(f"chord {HOLD} 0 {ord('K')}")
+    app.do(f"chord {LANGUAGE} 0 {ord('J')}")
+    app.events.clear()
+    key("k"), key("k")
+    equal(app.event(KEY_DOWN), (HOLD, 0), "K")
+    tap("x")
+    key("k", up=True)
+    equal(app.event(KEY_UP), (HOLD, 0), "K up")
+    tap("j")
+    equal(app.event(KEY_DOWN), (LANGUAGE, 0), "J")
+    tap("shift", "y")
+    time.sleep(0.3)
+    equal(app.events, [], "nothing twice")
+    app.do(f"chord {HOLD} {TALK} 0")
+    app.do(f"chord {LANGUAGE} 0 0")
+    tap("k")
+    b.expect(tab, textarea="xYk")
+    b.close(tab)
+
+
+def check_tapped_modifier(app, b):
+    """A modifier alone does its work when it is let go, unless it was part of something else."""
+    tab, window = b.open("textarea"), front()
+    app.do(f"chord {HOLD} 0 0")
+    for name in ("ctrl", "alt", "meta", "rctrl"):
+        app.do(f"chord {LANGUAGE} " + (f"0 {VK_RCTRL}" if name == "rctrl" else f"{MODS[name]} 0"))
+        app.events.clear()
+        tap(name)
+        equal(app.event(KEY_DOWN), (LANGUAGE, 0), name)
+        key(name), time.sleep(0.6), key(name, up=True)
+        time.sleep(0.2)
+        equal(app.events, [], name + " held longer")
+        equal(front(), window, "the window in front")
+        equal(app.do("held"), "held 0", "keys held")
+    app.do(f"chord {LANGUAGE} {MODS[desk.MAIN]} 0")
+    tap("a", "b")
+    tap(desk.MAIN, "a")
+    tap("c")
+    equal(app.events, [], "with A it is no tap")
+    b.expect(tab, textarea="c")
+    key(desk.MAIN), desk.click_page(window), key(desk.MAIN, up=True)
+    time.sleep(0.2)
+    equal(app.events, [], "with a click it is no tap")
+    # Held to talk, a click soon after it takes it back too.
+    app.do(f"chord {LANGUAGE} 0 0")
+    app.do(f"chord {HOLD} {MODS[desk.MAIN]} 0")
+    key(desk.MAIN), desk.click_page(window), key(desk.MAIN, up=True)
+    equal((app.event(KEY_DOWN), app.event(KEY_UP)), ((HOLD, 0), (HOLD, 1)), "held to talk, with a click")
+    app.do(f"chord {HOLD} {TALK} 0")
+    b.close(tab)
+
+
 def check_recording(app, b):
     """The keys of a new shortcut go nowhere but to Settings."""
     tab = b.open("textarea")
     for keys, chord in [(("ctrl", "shift", "k"), (MODS["ctrl"] | MODS["shift"], ord("K"))), (("ctrl", "meta"), (MODS["ctrl"] | MODS["meta"], 0)), (("ralt",), (0, VK_RALT)),
-                        (("meta", "space"), (MODS["meta"], VK_SPACE)), (("f9",), (0, VK_F9))]:
+                        (("meta", "space"), (MODS["meta"], VK_SPACE)), (("f9",), (0, VK_F9)), (("k",), (0, ord("K"))), (("alt",), (MODS["alt"], 0))]:
         app.events.clear()
         app.do("record 1")
         tap(*keys)

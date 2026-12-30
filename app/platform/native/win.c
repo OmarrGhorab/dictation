@@ -50,10 +50,12 @@ static float screen_scale(void) { return (float)GetDpiForSystem() / 96.0f; }
 
 // The two of each kind stand side by side, in the order of DICT_CTRL, DICT_ALT, DICT_SHIFT and DICT_META.
 static const WORD MODS[8] = { VK_LCONTROL, VK_RCONTROL, VK_LMENU, VK_RMENU, VK_LSHIFT, VK_RSHIFT, VK_LWIN, VK_RWIN };
-enum { SHORTCUT_MS = 700, KEEP_MS = 2000 };
+enum { KEEP_MS = 2000 };
 
-static bool g_holding;       // the keys to talk are down
-static ULONGLONG g_since;    // since when
+static int g_talk = -1;      // the shortcut that is held to talk
+static int g_tap = -1;       // the one that counts if its modifiers go up again with nothing else pressed
+static ULONGLONG g_since, g_tap_since; // since when they are down
+static HHOOK g_mouse;        // watches for clicks that belong with those keys
 static uint32_t g_quiet;     // modifiers held down that other apps were told went up: one bit for each of MODS
 static uint32_t g_swallow;   // the key whose repeats and release must not reach other apps
 static bool g_altgr;         // this key also presses a Ctrl that nobody touched
@@ -112,9 +114,31 @@ static void unhush(void) {
 }
 
 static void let_talk_go(bool stolen) {
-    if (!g_holding) return;
-    g_holding = false;
-    dict_post(DICT_EV_KEY_UP, DICT_KEY_HOLD, stolen);
+    if (g_talk < 0) return;
+    dict_post(DICT_EV_KEY_UP, g_talk, stolen);
+    g_talk = -1;
+}
+
+static bool within(ULONGLONG since, ULONGLONG ms) { return GetTickCount64() - since <= ms; }
+
+// Ctrl and a click are not a tap on Ctrl, and not Ctrl held to talk either.
+static LRESULT CALLBACK on_mouse(int code, WPARAM wp, LPARAM lp) {
+    const MSLLHOOKSTRUCT *m = (const MSLLHOOKSTRUCT *)lp;
+    if (code != HC_ACTION || wp == WM_MOUSEMOVE || m->dwExtraInfo == OURS) return CallNextHookEx(NULL, code, wp, lp);
+    g_tap = -1;
+    if (g_talk < 0 || !chord_is_one_mod(g_talk) || !within(g_since, SHORTCUT_MS)) return CallNextHookEx(NULL, code, wp, lp);
+    DWORD again = wp == WM_LBUTTONDOWN ? MOUSEEVENTF_LEFTDOWN : wp == WM_RBUTTONDOWN ? MOUSEEVENTF_RIGHTDOWN : wp == WM_MBUTTONDOWN ? MOUSEEVENTF_MIDDLEDOWN : wp == WM_MOUSEWHEEL ? MOUSEEVENTF_WHEEL : 0;
+    if (!again) return CallNextHookEx(NULL, code, wp, lp);
+    let_talk_go(true);
+    unhush();
+    INPUT in = { .type = INPUT_MOUSE, .mi = { .dwFlags = again, .mouseData = again == MOUSEEVENTF_WHEEL ? (DWORD)(int)(SHORT)HIWORD(m->mouseData) : 0, .dwExtraInfo = OURS } };
+    SendInput(1, &in, sizeof in);
+    return 1;
+}
+
+static void watch_mouse(bool on) {
+    if (on && !g_mouse) g_mouse = SetWindowsHookExW(WH_MOUSE_LL, on_mouse, GetModuleHandleW(NULL), 0);
+    if (!on && g_mouse) { UnhookWindowsHookEx(g_mouse); g_mouse = NULL; }
 }
 
 // ---- Keys kept back while the words are being typed somewhere else ----
@@ -170,58 +194,62 @@ void dict_record(uint32_t on) { SendMessageTimeoutW(g_hidden, WM_RECORD, on, 0, 
 
 // ---- The hook ----
 
+static void talk(int which, int now) {
+    let_talk_go(true);
+    g_talk = which;
+    g_since = GetTickCount64();
+    hush(now);
+    dict_post(DICT_EV_KEY_DOWN, which, 0);
+}
+
 // True when the key is for this app and must not go on to others.
 static bool take_mod(int m, DWORD vk, bool press) {
-    struct dict_chord hold = g_chords[DICT_KEY_HOLD];
     uint32_t bit = 1u << m, mod = 1u << (m / 2);
-    if (!press) {
-        bool quiet = g_quiet & bit;
-        g_quiet &= ~bit;
-        uint32_t left = mods_of(g_quiet) | (quiet ? mods_seen() : mods_seen() & ~mod);
-        if (hold.key ? hold.key == vk : (left & hold.mods) != hold.mods) let_talk_go(false);
-        return quiet;
+    if (press) {
+        if (g_quiet & bit || down((int)vk)) return g_quiet & bit; // it repeats
+        int which = chord_by_mod(mods_held(), mods_of(g_quiet), mod, m % 2 ? vk : 0);
+        g_tap = which >= 0 && !chord_talks(which) ? which : -1;
+        if (g_tap >= 0) g_tap_since = GetTickCount64();
+        else if (which >= 0) talk(which, m);
+        watch_mouse(g_tap >= 0 || (g_talk >= 0 && chord_is_one_mod(g_talk)));
+        return which >= 0 && g_tap < 0;
     }
-    if (g_quiet & bit) return true; // it repeats
-    uint32_t before = mods_held();
-    bool talk = hold.key ? hold.key == vk && !before : hold.mods && before != hold.mods && (before | mod) == hold.mods;
-    if (!g_keys_on || g_holding || !talk) return false;
-    g_holding = true;
-    g_since = GetTickCount64();
-    hush(m);
-    dict_post(DICT_EV_KEY_DOWN, DICT_KEY_HOLD, 0);
+    bool quiet = g_quiet & bit;
+    g_quiet &= ~bit;
+    int tap = within(g_tap_since, TAP_MS) ? g_tap : -1;
+    g_tap = -1;
+    watch_mouse(false);
+    if (g_talk >= 0 && chord_ends(g_talk, mods_of(g_quiet) | (quiet ? mods_seen() : mods_seen() & ~mod), vk)) let_talk_go(false);
+    if (tap < 0) return quiet;
+    dict_post(DICT_EV_KEY_DOWN, tap, 0);
+    if (quiet || !(chord_mods(tap) & (DICT_ALT | DICT_META))) return quiet;
+    keep_start_closed();
+    send_key((WORD)vk, KEYEVENTF_KEYUP);
     return true;
 }
 
 static bool take_key(const KBDLLHOOKSTRUCT *k, bool press) {
-    struct dict_chord hold = g_chords[DICT_KEY_HOLD];
     DWORD vk = k->vkCode;
     if (!press) {
         if (g_swallow != vk) return false;
         g_swallow = 0;
-        if (hold.key == vk) let_talk_go(false);
+        if (g_talk >= 0 && chord_ends(g_talk, ~0u, vk)) let_talk_go(false);
         return true;
     }
     if (g_swallow == vk) return true; // it repeats
-    bool hold_is_mods = !hold.key || mod_index(hold.key) >= 0;
-    for (uint32_t i = 0; g_keys_on && i < DICT_KEYS; i++) {
-        uint32_t mods = mods_held();
-        if (i == DICT_KEY_CANCEL) mods &= ~mods_of(g_quiet); // also while the keys to talk are held
-        if (!g_chords[i].key || g_chords[i].key != vk || g_chords[i].mods != mods) continue;
+    g_tap = -1;
+    int which = chord_by_key(mods_held(), mods_of(g_quiet), vk);
+    if (which >= 0) {
         g_swallow = vk;
-        if (i == DICT_KEY_HOLD) {
-            g_holding = true;
-            g_since = GetTickCount64();
-            hush(-1);
-        } else {
-            if (i != DICT_KEY_HANDS_FREE && i != DICT_KEY_CANCEL) let_talk_go(true);
-            if (mods_seen() & (DICT_META | DICT_ALT)) keep_start_closed();
-        }
-        dict_post(DICT_EV_KEY_DOWN, (int32_t)i, 0);
+        if (chord_talks(which)) { talk(which, -1); return true; }
+        if (which != DICT_KEY_HANDS_FREE && which != DICT_KEY_CANCEL) let_talk_go(true);
+        if (mods_seen() & (DICT_META | DICT_ALT)) keep_start_closed();
+        dict_post(DICT_EV_KEY_DOWN, which, 0);
         return true;
     }
     // Pressed right after the keys to talk, it is another app's shortcut that starts with the same keys.
     // Pressed later, the person is typing while they talk.
-    if (!g_quiet || !hold_is_mods || (g_holding && GetTickCount64() - g_since > SHORTCUT_MS)) return false;
+    if (!g_quiet || (g_talk >= 0 && !(chord_is_mods(g_talk) && within(g_since, SHORTCUT_MS)))) return false;
     let_talk_go(true);
     unhush();
     resend(k, true);
@@ -251,6 +279,8 @@ static void CALLBACK on_switch(HWINEVENTHOOK h, DWORD event, HWND w, LONG object
     (void)h; (void)event; (void)w; (void)object; (void)child; (void)thread; (void)ms;
     g_quiet = g_swallow = g_rec = g_rec_most = 0;
     g_altgr = false;
+    g_tap = -1;
+    watch_mouse(false);
     let_talk_go(false);
 }
 
@@ -305,6 +335,7 @@ static DWORD WINAPI hidden_thread(void *arg) {
     while (GetMessageW(&m, NULL, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
     if (g_switch) UnhookWinEvent(g_switch);
     if (g_front) UnhookWinEvent(g_front);
+    watch_mouse(false);
     if (g_hook) UnhookWindowsHookEx(g_hook);
     return 0;
 }

@@ -270,6 +270,9 @@ pub fn State.keys_of(s: dictation.state.State, what: dictation.platform.Key) -> 
 /// "Ctrl + Win", or nothing for a shortcut without keys.
 pub fn State.spoken(s: dictation.state.State, what: dictation.platform.Key) -> str { dictation.keys.spoken(s.chord(what), s.os) }
 
+/// What a shortcut's keys no longer do for the person. Nothing for the keys it came with, or when nobody would miss it.
+pub fn State.warning(s: dictation.state.State, what: dictation.platform.Key) -> str { dictation.keys.warning(what, s.chord(what), s.os) }
+
 /// What people call the machine this runs on.
 pub fn State.computer(s: dictation.state.State) -> str { if s.os == .Mac { "Mac" } else if s.os == .Windows { "PC" } else { "computer" } }
 

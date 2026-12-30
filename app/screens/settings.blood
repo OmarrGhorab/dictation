@@ -18,7 +18,7 @@ fn settings(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: di
                     v.col("back", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { top: 5.0, right: 6.0 } }) { mut v => dictation.kit.link(mut v, t, "all", "Put them all back", .Label, .Secondary, false, .ShortcutsBack) }
                 }
             }
-            dictation.kit.setting(mut v, t, "how", "How I talk", 38.0, .Primary) { mut v =>
+            dictation.kit.setting(mut v, t, "how", "How I talk", "", 38.0, .Primary) { mut v =>
                 v.row("choice", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { right: 6.0 } }) { mut v =>
                     dictation.kit.segments(mut v, t, "how", ["Hold keys", "Press once"], if set.press { 1u64 } else { 0u64 }) { ix => .Talk { press: ix == 1u64 } }
                 }
@@ -59,12 +59,12 @@ fn shortcut(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: di
     let label = if !waiting { name.clone() } else if !s.refusal.is_empty() { s.refusal.clone() } else if what == .Hold { "Press the new keys" } else { "New keys, or Delete for none" }
     let ink: dictation.kit.Ink = if !waiting { .Primary } else if s.refusal.is_empty() { .Live } else { .Danger }
     let keys = if waiting { dictation.keys.names(dictation.keys.Chord { mods: s.record_mods }, s.os) } else { s.keys_of(what) }
-    dictation.kit.setting(mut v, t, dictation.keys.saved_as(what), label, h, ink) { mut v =>
+    dictation.kit.setting(mut v, t, dictation.keys.saved_as(what), label, if waiting { "" } else { s.warning(what) }, h, ink) { mut v =>
         if s.is_changed(what) && !waiting { dictation.kit.icon_button(mut v, t, "back", "Put back ${dictation.keys.spoken(dictation.keys.default(what, s.os), s.os)}", .Undo, .ShortcutBack { what }) }
         dictation.kit.shortcut_field(mut v, t, "keys", name, keys, waiting, .Shortcut { what })
     }
 }
 
 fn habit(mut v: ui.View<dictation.state.Msg>, t: dictation.kit.Theme, key: str, label: str, on: bool, move msg: dictation.state.Msg) {
-    dictation.kit.setting(mut v, t, key, label, 42.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", label, on, msg.clone()) }
+    dictation.kit.setting(mut v, t, key, label, "", 42.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", label, on, msg.clone()) }
 }

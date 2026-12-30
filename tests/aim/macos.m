@@ -4,9 +4,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-struct dict_chord g_chords[DICT_KEYS];
-volatile uint32_t g_keys_on = 1;
-
 bool sys_start(void);
 void sys_stop(void);
 void dict_audio(const float *pcm, size_t n) { (void)pcm; (void)n; } // what the app itself has and this program doesn't need
