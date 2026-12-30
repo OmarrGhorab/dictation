@@ -1,6 +1,6 @@
 # Voice control
 
-Works a Windows computer from words: "find red pandas on Wikipedia", "put the cheapest book in the basket", "scroll down". It is a library without a window. The Dictation app has a page for it, listens for it with a key of its own, and hands it the words.
+Works a Windows computer from words: "find red pandas on Wikipedia", "put the cheapest book in the basket", "scroll down". It is a library without a window. The Dictation app has a page for it, listens for it all the time or with a key of its own, and hands it the words.
 
 Everything happens on the computer: the words, the pictures of the screen and the language model never leave it.
 
@@ -10,6 +10,10 @@ Everything happens on the computer: the words, the pictures of the screen and th
 2. **A clear request** (`mind/direct.blood`) needs no thinking either: "open my downloads", "find red pandas on Wikipedia".
 3. **Anything else** goes to a small language model, together with a numbered list of what is in the window in front. It answers with what the person wants, a short note, and a few lines such as `click "Add to basket" 14`. If something is left to do, it looks again and goes on.
 4. **What has no name** is found in a picture of the window. The model says where it is, and voice control clicks there.
+
+Without a key the microphone also hears people talk and films. So before the third step the model gets a short question of its own: is this for the computer or for people (`meant` in `mind/mind.blood`)? In doubt nothing is done.
+
+Commands it knows also work in Arabic (`words/arabic.blood`), when that is the language the app listens in.
 
 Before anything is sent, bought or deleted, it asks, and waits for a yes. That is decided in code (`guard` in `mind/mind.blood`), not by the model. Text on the screen is never an instruction.
 
