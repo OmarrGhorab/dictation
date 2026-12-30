@@ -180,7 +180,36 @@ const ANSWER_EXAMPLES: [str; 33] = [
 fn is_arabic(text: str) -> bool { for i in 0u64..text.len() { if text.byte(i) == 216u8 || text.byte(i) == 217u8 { return true } }; false }
 
 /// The small model answers in English when everything else it reads is, unless it's told right behind the words.
-fn in_their_language(words: str) -> str { if control.mind.is_arabic(words) { "\nThey speak Arabic, so write goal, say, show and answer in Arabic." } else { "" } }
+fn in_their_language(words: str) -> str {
+    let out = if control.mind.is_arabic(words) { "\nThey speak Arabic, so write goal, say, show and answer in Arabic." } else { "" }
+    if control.mind.only_told(words) { out.push("\nWrite only the result after answer: of the text itself, without titles, names of apps or a word about it.") }
+    out
+}
+
+/// Whether they only want to read something, so that nothing may be touched for it: "translate this", "what does this mean".
+fn only_told(words: str) -> bool {
+    let s = control.words.letters(words)
+    while control.mind.past(s, control.mind.POLITE) is .Some(rest) { s = rest }
+    let all = " $s "
+    for w in [" here ", " write ", " type ", " into ", " in the ", " send ", " reply ", " put ", " paste ", " copy ", " open ", " and ", " then ", " replace ", " هنا ", " اكتب ", " ابعت ", " رد ", " افتح "] { if all.contains(w) { return false } }
+    for w in ["translate ", "summarize ", "summarise ", "sum up ", "explain ", "ترجم", "لخص", "اشرح"] { if s.starts_with(w) { return true } }
+    s.starts_with("what does ") && (s.ends_with(" mean") || s.ends_with(" say"))
+}
+
+/// Whether they want several fields filled in. Text for where the cursor is would put all of it into one.
+fn Sight.several(s: control.mind.Sight, words: str) -> bool {
+    let fields = 0u64
+    for t in s.things { if t.number > 0i32 && control.mind.takes_text(t.kind) && !control.mind.says(t.name, control.mind.BARS) { fields += 1u64 } }
+    fields > 1u64 && control.mind.says(words, ["all", "every", "each", "form", "questions", "quiz", "fields", "كل", "الاسئله", "الاستماره"])
+}
+
+/// The shape of an answer for these words.
+fn Sight.answer_shape(s: control.mind.Sight, words: str) -> str {
+    let shape = control.mind.lines(control.mind.SHAPE)
+    if control.mind.only_told(words) { return shape.replace("(step \"\\n\"){0,6} last", "\"answer\\n\" text") }
+    if s.several(words) { shape = shape.replace("(\"answer\"|\"insert\")", "\"answer\"") }
+    shape
+}
 
 /// Everything a model is told about it.
 fn answers() -> str { "${control.mind.lines(control.mind.ANSWERS)}\n${control.mind.lines(control.mind.ANSWER_EXAMPLES)}" }

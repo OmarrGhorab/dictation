@@ -215,12 +215,13 @@ pub fn Work.control(w: dictation.work.Work, mut s: dictation.state.State) -> boo
 }
 
 /// Keeps the box where somebody began to talk to voice control, and writes there what it wrote for them.
-fn Work.write_answer(w: dictation.work.Work, mut s: dictation.state.State) needs { dictation.platform.System } {
+fn Work.write_answer(w: dictation.work.Work, mut s: dictation.state.State) needs { dictation.platform.System, control.platform.Computer } {
     // While somebody dictates, the box is theirs.
     let free = s.phase == .Resting || s.commanding
     if s.control.aims.take() is .Some(on) { if !free { s.control.lose_aim() } else if on { dictation.platform.System.aim() } else { dictation.platform.System.aim_drop() } }
     if s.control.puts.take() is .Some(text) {
-        if free { dictation.platform.System.insert(std.bytes.of_str(text)) } else { s.control.copies = .Some(text); s.control.put_done(.NoBox, "") }
+        let app = if s.control.puts_here() { control.platform.front().app } else { dictation.platform.aim_app() }
+        if free && !control.state.runs_there(text, app) { dictation.platform.System.insert(std.bytes.of_str(text)) } else { s.control.copies = .Some(text); s.control.put_done(.NoBox, "") }
     }
     if s.control.copies.take() is .Some(text) { dictation.platform.System.copy(std.bytes.of_str(text)) }
     let _ = w

@@ -281,6 +281,13 @@ test "an English name on the screen is found when it's said in Arabic" {
 
 const VIDEOS: str = "red pandas - YouTube\nred pandas - YouTube\nlink\tHome\t\t\nlink\tRed Pandas Playing in the Snow 4 minutes, 12 seconds\t\t\nlink\tRed Pandas Playing in the Snow 4 minutes, 12 seconds\t\t\nlink\tGo to channel Smithsonian Zoo\t\t\nbutton\tAction menu\t\t\nlink\tRed Panda Facts for Kids 7 minutes, 3 seconds\t\t\nbutton\tAction menu\t\t\nlink\tWhy They Are Disappearing 1 hour, 2 minutes\t\t\nbutton\tAction menu\t\t"
 
+test "what is only to be read can't touch anything, and several fields are filled one by one" {
+    let s = control.mind.sight("Quiz\nQuiz\nedit\tAnswer 1\t\t\nedit\tAnswer 2\t\t")
+    for only in ["translate this mail to Arabic", "please summarize this", "what does this mean", "ترجم الرسالة دي"] { assert !s.answer_shape(only).contains("{0,6}") && !s.answer_shape(only).contains("} last") }
+    for more in ["translate this and send it", "write a summary here", "what is the weather", "explain it in the chat", "what does she want"] { assert s.answer_shape(more).contains("{0,6} last") }
+    assert !s.answer_shape("answer all the questions").contains("insert") && s.answer_shape("answer the first one").contains("insert")
+}
+
 test "enter is pressed once, unless they said how often" {
     let s = control.mind.sight("Chat\nChat\nedit\tMessage\t\tcursor here")
     let two = "write \"Hi\"\nkey enter\nkey enter\nkey enter\ndone"
