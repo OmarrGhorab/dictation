@@ -13,6 +13,17 @@ const RATHER: f64 = -0.5108
 /// What rings at somebody else's place isn't pressed on a guess.
 const RINGS: [str; 6] = ["call", "join", "video chat", "start meeting", "اتصال", "مكالمة"]
 
+/// Words that make it a question at the start, and anywhere. Somebody who asks how to do a thing doesn't want it done, and the
+/// model on this computer was sure of the button for it.
+const ASKS_FIRST: [str; 16] = ["how", "what", "what's", "where", "where's", "why", "who", "who's", "whose", "which", "when", "is", "are", "was", "does", "did", "should"]
+const ASKS: [str; 15] = ["how to", "how do", "me how", "me where", "me what", "me why", "tell me", "explain", "ازاي", "فين", "ليه", "ايه", "كيف", "اين", "لماذا"]
+
+pub fn is_question(words: str) -> bool {
+    let first = control.words.letters(words).split(" ")[0u64].clone()
+    for w in control.mind.ASKS_FIRST { if first == control.words.letters(w).split(" ")[0u64] { return true } }
+    control.mind.says(words, control.mind.ASKS)
+}
+
 @derive(std.Json)
 struct Quick { prompt: str, n_predict: u64, temperature: f64, cache_prompt: bool, id_slot: u64, grammar: str, n_probs: u64 }
 

@@ -38,7 +38,7 @@ fn State.ask_first(mut s: control.state.State, words: str, done: [str]) {
     s.quick_step = .None
     // What is about how things look can't be told from a list of names.
     let more = done.is_empty() || (if s.errand is .Some(e) { e.more } else { false })
-    if s.mind != .Ready || !more || s.shows || s.saw.is_empty() || words.contains("\n") { return }
+    if s.mind != .Ready || !more || s.shows || s.saw.is_empty() || words.contains("\n") || control.mind.is_question(words) { return }
     s.quick_for = words.clone()
     s.quick_read = s.saw.clone()
     s.ask_quick = .Some(control.mind.first(s.sight, words, done, s.eyes != .None))
