@@ -1,0 +1,315 @@
+/// The page, top to bottom. Text, links and structure live here; `parts` holds what people can use,
+/// and the 3D scene finds its places by the ids and by `spot`, which marks where the character goes.
+namespace page
+
+pub struct Built {
+    /// Where the browser gets the parts.
+    pub wasm: str
+    pub released: bool
+}
+
+pub fn draw_page(b: Built, mut v: web.View<()>) {
+    draw_nav(mut v)
+    v.div(id: "layer", decorative: true) { v =>
+        v.el("canvas", id: "fx") { _v => }
+        v.el("canvas", id: "gl") { _v => }
+    }
+    v.div(id: "say", role: "status") { _v => }
+    v.main { v =>
+        draw_hero(mut v)
+        draw_try(mut v)
+        draw_offline(mut v)
+        draw_languages(mut v)
+        draw_app(b, mut v)
+        draw_questions(mut v)
+        v.section(id: "download") { v =>
+            v.mount(parts.picker().with(parts.PickerProps { released: b.released }), src: b.wasm, class: "part")
+        }
+        v.section(id: "end") { v =>
+            v.h2 { v => v.text("I’ll be right here.") }
+            spot(mut v)
+        }
+    }
+    draw_footer(b.released, mut v)
+    v.el("dialog", id: "dlg", label: "All languages") { v =>
+        v.mount(parts.language_list(), src: b.wasm, class: "list", boot: .Visible)
+    }
+}
+
+priv fn spot(mut v: web.View<()>) { v.div(class: "spot") { _v => } }
+
+/// A headline on two lines.
+priv fn headline(tag: str, first: str, second: str, mut v: web.View<()>) {
+    v.el(tag) { v =>
+        v.text(first)
+        v.leaf("br")
+        v.text(second)
+    }
+}
+
+/// The dictation bar as a little mark, beside the name.
+priv fn draw_home_link(mut v: web.View<()>) {
+    v.link("#hero", class: "home") { v =>
+        v.el("b", decorative: true) { v =>
+            for _i in 0..5u64 { v.el("i") { _v => } }
+        }
+        v.span { v => v.text(parts.NAME) }
+    }
+}
+
+priv fn draw_nav(mut v: web.View<()>) {
+    v.nav(label: "Main") { v =>
+        draw_home_link(mut v)
+        for l in [("#try", "Try it"), ("#off", "Privacy"), ("#lang", "Languages"), ("#app", "The app")] {
+            v.link(l.0, class: "l") { v => v.text(l.1) }
+        }
+        v.link("#download", class: "btn") { v => v.text("Download") }
+    }
+}
+
+priv fn draw_hero(mut v: web.View<()>) {
+    v.section(id: "hero") { v =>
+        headline("h1", "Talk.", "I’ll type.", mut v)
+        v.p(class: "lead") { v =>
+            v.text("Hold two keys, say it, let go. Your words land in whatever app you’re using, and your voice never leaves your computer.")
+        }
+        v.div(class: "row") { v =>
+            v.link("#download", class: "btn", id: "get") { v => v.text("Download") }
+            v.link("#try", class: "btn line needs3d") { v => v.text("Try it here") }
+        }
+        spot(mut v)
+        v.div(class: "paper") { v =>
+            v.el("small", id: "where") { v => v.text("Mail to Sam") }
+            v.div(class: "field", id: "paper") { v => parts.words("Yes, Thursday works.", mut v) }
+        }
+    }
+}
+
+priv fn draw_try(mut v: web.View<()>) {
+    v.section(id: "try", class: "needs3d") { v =>
+        headline("h2", "Hold both.", "Then talk.", mut v)
+        v.p(class: "lead") { v =>
+            v.text("Press the big keys")
+            v.span(class: "kbd") { v => v.text(", or hold Space") }
+            v.text(". Let go when you’re done.")
+        }
+        v.div(class: "spot") { v => v.el("button", id: "holdkeys", label: "Hold to talk") { v => v.attr("type", "button") } }
+        v.div(class: "desk") { v =>
+            v.div(class: "tabs", id: "tabs") { v =>
+                for app in ["Chat", "Mail", "Notes"] {
+                    v.el("button") { v =>
+                        v.attr("type", "button")
+                        v.aria(.Pressed(app == "Chat"))
+                        v.text(app)
+                    }
+                }
+            }
+            v.div(class: "pane", id: "pane", label: "Demo app", role: "log", tab: .Yes) { v =>
+                v.div(class: "m") { v => v.text("How did the demo go?") }
+            }
+            v.div(class: "field", id: "out") { v => v.el("i", class: "caret") { _v => } }
+            v.div(class: "foot") { v =>
+                v.span(id: "time") { v => v.text("Nothing here is really sent.") }
+                v.span { v => v.text("This demo uses a pretend voice.") }
+            }
+        }
+    }
+}
+
+priv fn draw_offline(mut v: web.View<()>) {
+    v.section(id: "off") { v =>
+        headline("h2", "Nothing you say", "leaves your computer.", mut v)
+        v.div(class: "top") { v =>
+            v.div { v =>
+                v.p(class: "lead") { v =>
+                    v.text("I listen right here on your machine. There’s no account and no cloud.")
+                    v.span(class: "needs3d") { v => v.text(" Go on, turn the internet off and see if I stop.") }
+                }
+                v.div(class: "words", id: "still") { v => parts.words("Still writing this down.", mut v) }
+            }
+            v.el("button", id: "net", class: "needs3d") { v =>
+                v.attr("type", "button")
+                v.aria(.Pressed(true))
+                v.text("The internet is on")
+            }
+        }
+        spot(mut v)
+    }
+}
+
+priv fn draw_languages(mut v: web.View<()>) {
+    v.section(id: "lang") { v =>
+        v.h2 { v => v.text("What do you speak?") }
+        v.p(class: "lead") { v =>
+            v.text("Pick one, or ")
+            v.span(class: "together") { v =>
+                v.el("button", class: "lk") { v =>
+                    v.attr("type", "button")
+                    v.attr("commandfor", "dlg")
+                    v.attr("command", "show-modal")
+                    v.text("see all ${parts.LANGUAGES.len()} languages")
+                }
+                v.text(".")
+            }
+            v.text(" They all work offline.")
+        }
+        v.div(class: "orbit spot", id: "orbit") { v =>
+            for g in parts.GREETINGS { draw_greeting(g, mut v) }
+        }
+        v.div(class: "words", id: "greet") { v => parts.words("See you on Thursday.", mut v) }
+    }
+}
+
+priv fn draw_greeting(g: parts.Greeting, mut v: web.View<()>) {
+    let .Some(at) = parts.language_named(g.name) else { return }
+    let l = parts.LANGUAGES[at]
+    let label = "${g.name}, ${l.mb} megabytes"
+    v.el("button", class: "lg", label: label) { v =>
+        v.attr("type", "button")
+        v.attr("data-name", g.name)
+        v.attr("data-code", l.code)
+        v.attr("data-flag", parts.asset("/flags/wide/${l.flag}.svg"))
+        v.attr("data-phrase", g.phrase)
+        v.attr("data-dir", if g.rtl { "rtl" } else { "ltr" })
+        parts.flag(l.flag, mut v)
+        v.el("b") { v =>
+            v.attr("lang", l.code)
+            v.text(g.hello)
+        }
+        v.el("small") { v =>
+            v.text(g.name)
+            v.span { v => v.text(", ${l.mb} MB") }
+        }
+    }
+}
+
+priv fn draw_app(b: Built, mut v: web.View<()>) {
+    v.section(id: "app") { v =>
+        v.div(class: "top") { v =>
+            v.h2 { v => v.text("Have a look around.") }
+            v.p(class: "lead") { v => v.text("This is the app. Click through its five rooms.") }
+        }
+        v.div(class: "win", id: "win") { v =>
+            v.div(class: "wipes") { _v => }
+            v.div(class: "bar", decorative: true) { v =>
+                v.span { v => v.text(parts.NAME) }
+                for path in ["M0 6h11", "M.5.5h10v10H.5z", "M1 1l10 10M11 1L1 11"] {
+                    v.el("svg") { v =>
+                        v.attr("viewBox", "0 0 12 12")
+                        v.el("path") { v => v.attr("d", path) }
+                    }
+                }
+            }
+            v.mount(parts.rooms(), src: b.wasm, class: "part")
+        }
+    }
+}
+
+priv fn question(q: str, open: bool, mut v: web.View<()>, answer: (mut web.View<()>) -> ()) {
+    v.el("details") { v =>
+        if open { v.attr("open", "") }
+        v.el("summary") { v => v.text(q) }
+        v.p { v => answer(mut v) }
+    }
+}
+
+priv fn draw_questions(mut v: web.View<()>) {
+    v.section(id: "faq") { v =>
+        headline("h2", "Fair", "questions.", mut v)
+        spot(mut v)
+        v.div(class: "qs") { v =>
+            question("Do you change what I say?", true, mut v) { v =>
+                v.text("No. I add the punctuation and capital letters, and leave your words exactly as you said them.")
+            }
+            question("Which apps do you work in?", false, mut v) { v =>
+                v.text("Any app with a place to type: mail, chat, documents, your browser, your code editor. Put the cursor there, hold the keys and talk.")
+            }
+            question("What if you get a name wrong?", false, mut v) { v =>
+                v.text("Fix it once and I’ll remember it. You can teach me up to 32 names and unusual words.")
+            }
+            question("Can I mix two languages in one sentence?", false, mut v) { v =>
+                v.text("Not yet. I listen for one language at a time, and you can switch whenever you like.")
+            }
+            question("What does it cost?", false, mut v) { v =>
+                v.text("Nothing. The code is open on ")
+                v.link(parts.REPO) { v => v.text("GitHub") }
+                v.text(" under the MIT license.")
+            }
+            question("What are you made of?", false, mut v) { v =>
+                v.text("The app is written in ")
+                v.link("https://github.com/anomalyco/blood") { v => v.text("Blood") }
+                v.text(", and ")
+                v.link("https://github.com/dkaraush/tinyasr") { v => v.text("TinyASR") }
+                v.text(" does the listening. This page is written in Blood too.")
+            }
+        }
+    }
+}
+
+priv fn footer_links(title: str, links: [(str, str)], mut v: web.View<()>) {
+    v.div { v =>
+        v.h3 { v => v.text(title) }
+        v.ul { v =>
+            for l in links { v.li { v => v.link(l.0) { v => v.text(l.1) } } }
+        }
+    }
+}
+
+priv fn draw_footer(released: bool, mut v: web.View<()>) {
+    let releases = "${parts.REPO}/releases"
+    let issues = "${parts.REPO}/issues"
+    let license = "${parts.REPO}/blob/main/LICENSE"
+    v.footer { v =>
+        v.div(class: "cols") { v =>
+            v.div(class: "about") { v =>
+                draw_home_link(mut v)
+                v.p { v => v.text("Talk, and it types. In any app, without your voice ever leaving your computer.") }
+                v.link("#download", class: "btn") { v => v.text("Download for free") }
+            }
+            footer_links("Explore", [("#try", "Try it"), ("#off", "Privacy"), ("#lang", "Languages"), ("#app", "The app"), ("#faq", "Questions")], mut v)
+            v.div { v =>
+                v.h3 { v => v.text("Download") }
+                v.ul(id: "fdl") { v =>
+                    for c in parts.COMPUTERS { v.li { v => draw_download_link(c, released, mut v) } }
+                }
+            }
+            footer_links("Project", [
+                (parts.REPO, "Source code")
+                (releases.clone(), "Releases")
+                (issues.clone(), "Report a problem")
+                ("https://github.com/anomalyco/blood", "Made with Blood")
+                ("https://github.com/dkaraush/tinyasr", "Listens with TinyASR")
+            ], mut v)
+        }
+        v.div(class: "legal") { v =>
+            v.span { v =>
+                v.text("© 2026 Omar Ghorab. Free under the ")
+                v.link(license) { v => v.text("MIT license") }
+                v.text(".")
+            }
+            v.el("button", id: "snd", class: "needs3d") { v =>
+                v.attr("type", "button")
+                v.aria(.Pressed(false))
+                v.text("Turn sound on")
+            }
+            v.link("#hero") { v => v.text("Back to the top") }
+        }
+        v.div(class: "mark", id: "mark", decorative: true) { v =>
+            // Close to filling the width whatever the name is. The scene measures it and makes it exact.
+            v.attr("style", "--mark: ${170u64 / parts.NAME.len()}vw")
+            v.text(parts.NAME)
+        }
+    }
+}
+
+/// Straight to the file once there is one. Before that, it chooses the computer in the download section.
+priv fn draw_download_link(c: parts.Computer, released: bool, mut v: web.View<()>) {
+    v.link(if released { c.url() } else { "#download" }) { v =>
+        v.attr("data-k", c.id())
+        v.text(match c {
+            .MacSilicon => "Mac, Apple Silicon",
+            .MacIntel => "Mac, Intel",
+            _ => c.system().name(),
+        })
+    }
+}

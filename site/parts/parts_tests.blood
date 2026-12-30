@@ -1,0 +1,107 @@
+namespace parts
+
+test "the language list is the app's own" {
+    provide { std.sys.Host } {
+        let app = std.sys.Fs.read_text("../app/speech/languages.blood")?
+        let count: u64 = 0
+        for line in app.lines() {
+            if line.trim().starts_with("Language { name:") { count += 1 }
+        }
+        assert count == parts.LANGUAGES.len()
+        for l in parts.LANGUAGES {
+            assert app.contains("name: \"${l.name}\"")
+            assert app.contains("code: \"${l.code}\"")
+        }
+    }
+}
+
+test "every flag has a picture, and every greeting is a language" {
+    provide { std.sys.Host } {
+        for l in parts.LANGUAGES { assert std.sys.Fs.exists("public/flags/${l.flag}.svg")? }
+        for g in parts.GREETINGS {
+            let .Some(at) = language_named(g.name) else { assert false; return }
+            assert std.sys.Fs.exists("public/flags/wide/${parts.LANGUAGES[at].flag}.svg")?
+        }
+    }
+}
+
+test "searching languages ignores capitals and spaces" {
+    assert languages_like("").len() == parts.LANGUAGES.len()
+    assert languages_like("  SERB ").len() == 2
+    assert languages_like("klingon").is_empty()
+}
+
+test "the downloads are the files the packaging scripts make" {
+    provide { std.sys.Host } {
+        let scripts = std.sys.Fs.read_text("../packaging/windows/setup.iss")?
+        scripts.push(std.sys.Fs.read_text("../packaging/windows/package.ps1")?)
+        scripts.push(std.sys.Fs.read_text("../packaging/macos/package.sh")?)
+        scripts.push(std.sys.Fs.read_text("../packaging/linux/package.sh")?)
+        scripts.push(std.sys.Fs.read_text("../.github/workflows/package.yml")?)
+        for c in parts.COMPUTERS { assert scripts.contains(c.file()) }
+    }
+}
+
+test "before a release the button leads to the project, after it to the file" {
+    let before = web.TestApp.new(picker(), PickerProps { released: false })?
+    before.send(.Pick(.MacIntel))
+    let html = before.render_html()
+    assert html.contains("Follow the release on GitHub")
+    assert !html.contains("releases/latest/download")
+    let after = web.TestApp.new(picker(), PickerProps { released: true })?
+    after.send(.Pick(.MacIntel))
+    assert after.render_html().contains("releases/latest/download/Dictation-macos-x64.dmg")
+}
+
+test "only a Mac is asked for its chip" {
+    let t = web.TestApp.new(picker(), PickerProps {})?
+    assert t.render_html().contains("aria-label=\"Which Mac\" hidden")
+    t.send(.Pick(.MacSilicon))
+    assert !t.render_html().contains("aria-label=\"Which Mac\" hidden")
+}
+
+test "a taught name comes first, once, and is escaped" {
+    let t = web.TestApp.new(rooms(), ())?
+    t.send(.Go(.Dictionary))
+    t.send(.Draft("  <b>Omar "))
+    t.send(.Teach)
+    t.send(.Draft("Kestrel"))
+    t.send(.Teach)
+    assert t.state().names[0] == "Kestrel"
+    assert t.state().names[1] == "<b>Omar"
+    assert t.state().names.len() == 13
+    assert t.state().draft.is_empty()
+    assert t.render_html().contains("&lt;b&gt;Omar")
+}
+
+test "names are cut to what fits on a tag, in letters rather than bytes" {
+    let s = open_rooms(())
+    let c = web.Cmds.new<RoomsMsg>()
+    on_rooms(mut s, .Draft("กกกกกกกกกกกกกกกกกก"), mut c)
+    on_rooms(mut s, .Teach, mut c)
+    assert s.names[0] == "กกกกกกกกกกกกกก"
+    on_rooms(mut s, .Draft("   "), mut c)
+    on_rooms(mut s, .Teach, mut c)
+    assert s.names.len() == 13
+}
+
+test "it never knows more than 32 names" {
+    let s = open_rooms(())
+    let c = web.Cmds.new<RoomsMsg>()
+    for i in 0..40u64 {
+        on_rooms(mut s, .Draft("Name ${i}"), mut c)
+        on_rooms(mut s, .Teach, mut c)
+    }
+    assert s.names.len() == NAMES_MAX
+    assert s.names[0] == "Name 39"
+}
+
+test "searching what was said looks at the app too, and says when there is nothing" {
+    let t = web.TestApp.new(rooms(), ())?
+    t.send(.Find("slack"))
+    let html = t.render_html()
+    assert html.contains("Ship it once the tests are green")
+    assert !html.contains("Milk, eggs")
+    t.send(.Find("zebra"))
+    assert t.render_html().contains("You haven’t said that yet.")
+}

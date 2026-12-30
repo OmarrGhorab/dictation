@@ -1,0 +1,12 @@
+Package {
+    name: "page"
+    src: "."
+    entry: "page.main"
+    caps: [.Fs, .Stdio]
+    test_caps: [.Fs, .Env]
+    deps: [
+        Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "7455e0ebf55a8fe4691380ed100dc1eef2054687", path: "pkg/web" } }
+        Dep { name: "web.build", caps: [.Fs, .Stdio], source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "7455e0ebf55a8fe4691380ed100dc1eef2054687", path: "pkg/web/build" } }
+        Dep { name: "parts" }
+    ]
+}

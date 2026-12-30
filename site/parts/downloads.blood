@@ -1,0 +1,84 @@
+/// What there is to download. The file names are the ones the Release workflow publishes.
+namespace parts
+
+@derive(Copy, Eq, Show)
+pub enum System { Windows, Mac, Linux }
+
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub enum Computer {
+    @std.Default(default)
+    Windows
+    MacSilicon
+    MacIntel
+    Linux
+}
+
+pub const COMPUTERS: [parts.Computer; 4] = [.Windows, .MacSilicon, .MacIntel, .Linux]
+
+pub fn Computer.system(c: Computer) -> System {
+    match c {
+        .Windows => .Windows,
+        .MacSilicon | .MacIntel => .Mac,
+        .Linux => .Linux,
+    }
+}
+
+/// How the scene and the links on the page refer to it.
+pub fn Computer.id(c: Computer) -> str {
+    match c {
+        .Windows => "win",
+        .MacSilicon => "mac",
+        .MacIntel => "mac-intel",
+        .Linux => "linux",
+    }
+}
+
+pub fn System.name(s: System) -> str {
+    match s {
+        .Windows => "Windows",
+        .Mac => "Mac",
+        .Linux => "Linux",
+    }
+}
+
+pub fn Computer.file(c: Computer) -> str {
+    match c {
+        .Windows => "Dictation-windows-x64-setup.exe",
+        .MacSilicon => "Dictation-macos-arm64.dmg",
+        .MacIntel => "Dictation-macos-x64.dmg",
+        .Linux => "Dictation-linux-x64.AppImage",
+    }
+}
+
+pub fn Computer.url(c: Computer) -> str { "${parts.REPO}/releases/latest/download/${c.file()}" }
+
+/// What the file is and what it needs.
+pub fn Computer.needs_text(c: Computer) -> str {
+    match c {
+        .Windows => "Installer for 64-bit Windows.",
+        .MacSilicon => "For M1 and newer, on macOS 15 or later.",
+        .MacIntel => "For Intel Macs, on macOS 15 or later.",
+        .Linux => "AppImage for 64-bit Linux.",
+    }
+}
+
+pub fn Computer.open_text(c: Computer) -> str {
+    match c.system() {
+        .Windows => "Run the installer. It takes a moment.",
+        .Mac => "Drag the app into your Applications folder.",
+        .Linux => "Allow it to run, then double-click it.",
+    }
+}
+
+/// The line under the button: what to expect, or that there is nothing to download yet.
+pub fn Computer.note_text(c: Computer, released: bool) -> str {
+    let name = c.system().name()
+    if !released {
+        return "The ${name} version isn’t out yet. Watch the project there and GitHub will tell you when it is."
+    }
+    match c.system() {
+        .Windows => "Free and open source. Windows may warn you the first time, because the app isn’t signed yet.",
+        .Mac => "Free and open source. macOS may warn you the first time, because the app isn’t signed yet.",
+        .Linux => "Free and open source.",
+    }
+}

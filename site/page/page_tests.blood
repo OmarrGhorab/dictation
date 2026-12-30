@@ -1,0 +1,22 @@
+namespace page
+
+priv fn html(released: bool) -> str {
+    web.render_html() { v => draw_page(Built { wasm: "/parts.wasm", released }, mut v) }
+}
+
+test "every place the scene looks for is on the page" {
+    let page = html(false)
+    for id in [
+        "hero", "try", "off", "lang", "app", "faq", "download", "end", "gl", "fx", "say", "get", "where", "paper",
+        "holdkeys", "tabs", "pane", "out", "time", "still", "net", "orbit", "greet", "win", "main", "picker", "os",
+        "chip", "dbtn", "lap", "scr", "typed", "pill", "fdl", "snd", "mark", "dlg",
+    ] {
+        assert page.contains("id=\"${id}\"")
+    }
+}
+
+test "nothing offers a file before there is one" {
+    assert !html(false).contains("releases/latest/download")
+    let page = html(true)
+    for c in parts.COMPUTERS { assert page.contains(c.url()) }
+}

@@ -29,7 +29,7 @@ jobs:
       - name: Only components from the design
         run: blood run uilint.main
       - name: Shell scripts
-        run: shellcheck scripts/*.sh packaging/*/*.sh packaging/linux/AppRun
+        run: shellcheck scripts/*.sh site/scripts/*.sh packaging/*/*.sh packaging/linux/AppRun
 
   test:
     name: Test on ${{ matrix.name }}
@@ -48,6 +48,35 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: blood test
+
+  site:
+    name: Website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # The same Blood commit as .github/actions/setup. The site needs none of the app's libraries.
+      - uses: anomalyco/blood/.github/actions/setup-blood@635fdfc3b31d20361847ba01d5da6d3fd8193937 # v0.0.27
+      - name: Install Clang, npm packages and a browser
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang-19 lld-19
+          sudo ln -sf /usr/bin/wasm-ld-19 /usr/local/bin/wasm-ld
+          echo "BLOOD_CC=clang-19" >> "$GITHUB_ENV"
+          npm ci
+          npx playwright install --with-deps chromium
+          blood pkg fetch
+      - run: blood check
+      - run: blood lint
+      - run: blood test
+      - run: npm run lint
+      - run: scripts/build.sh
+      - run: npm test -- --trace off
 
   package:
     name: Package

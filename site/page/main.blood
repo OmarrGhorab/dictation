@@ -1,0 +1,90 @@
+/// Writes the finished site into `dist/`. Run `scripts/build.sh`, which makes what this needs first.
+namespace page
+
+priv const DESCRIPTION: str = "Hold two keys and talk. Your words land in any app, and your voice never leaves your computer. Free for Windows, Mac and Linux."
+
+priv struct Page {
+    route: str
+    title: str
+    css: str
+    /// What brings the page to life. Empty for a page that only has to be read.
+    script: str = ""
+}
+
+/// What the two pages have in common: the look, the icon, and nothing loaded from anyone else.
+priv fn add_page(mut site: web.build.Site, p: Page, body: (mut web.View<()>) -> ()) {
+    let canonical = if parts.ORIGIN.is_empty() { "" } else { site.canonical(p.route) }
+    let picture = if parts.ORIGIN.is_empty() { "" } else { site.canonical("/card.png") }
+    let icon = parts.asset("/icon.svg")
+    let more: Vec<web.Head.Tag> = []
+    if !p.script.is_empty() { more.push(web.Head.Tag.script(p.script)) }
+    let head = web.Head {
+        title: p.title,
+        description: DESCRIPTION,
+        canonical,
+        icons: web.Icons { svg: icon },
+        color_scheme: "light",
+        theme_color: "#3B66F5",
+        styles: [p.css.clone()],
+        preload_fonts: [parts.asset("/fonts/geist.woff2")],
+        social: web.Social {
+            card: if picture.is_empty() { .Summary } else { .LargeImage },
+            site_name: parts.NAME,
+            image: picture,
+            image_width: 1200u32,
+            image_height: 630u32,
+            image_alt: "Talk. I’ll type.",
+        },
+        // Keeps the headline back for a moment, so its letters can drop in.
+        hold: if p.script.is_empty() { .None } else { .Some(web.PaintHold { class: "intro", timeout_ms: 1600u32 }) },
+        noindex: p.script.is_empty(),
+        more: move more,
+    }
+    site.add_page(p.route, head, body)
+}
+
+priv fn build() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let site = web.build.Site.new("dist")
+    site.clean = true
+    site.origin = parts.ORIGIN
+    site.base_path = parts.BASE
+    site.public_dir = "public"
+    site.runtime_file = "vendor/blood-web/blood-boot.min.js"
+    site.emit_manifest = false
+    site.header("/fonts/*", "Cache-Control", "public, max-age=31536000, immutable")
+
+    let css = site.add_asset("styles.css", "page/styles.css")?
+    let wasm = site.add_asset("parts.wasm", "target/parts.wasm")?
+    let script = site.add_asset("index.js", "target/scene/index.js")?
+    // The rest of the scene. `index.js` asks for these by the names esbuild gave them.
+    for f in std.sys.Fs.list("target/scene")? {
+        if f.name != "index.js" { site.add_raw_file("assets/${f.name}", "target/scene/${f.name}")? }
+    }
+
+    add_page(mut site, Page { route: "/", title: "${parts.NAME}: talk, and it types", css: css.clone(), script }) { v =>
+        draw_page(Built { wasm: wasm.clone(), released: parts.RELEASED }, mut v)
+    }
+    add_page(mut site, Page { route: "/404.html", title: "Page not found", css }) { v => draw_missing(mut v) }
+
+    let report = site.build()?
+    std.sys.Stdio.write_out(report.format_table())?
+}
+
+priv fn draw_missing(mut v: web.View<()>) {
+    v.main(class: "missing") { v =>
+        v.h1 { v => v.text("Nothing here.") }
+        v.p(class: "lead") { v => v.text("The page you asked for doesn’t exist, or it moved.") }
+        v.link(parts.asset("/"), class: "btn") { v => v.text("Back to the start") }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try { build()?; 0u8 } catch {
+            e => {
+                std.sys.Stdio.eprintln("The site wasn't built: ${e}")
+                1u8
+            }
+        }
+    }
+}
