@@ -12,7 +12,7 @@ pub struct Place { pub x: i32 = 0i32, pub y: i32 = 0i32, pub w: i32 = 0i32, pub 
 
 /// What the last look saw. `nameless` counts what can be used and has no name. `poor`: the window says so little about itself
 /// that a picture will probably be needed. `wide` and `high`: the size of the picture that a model got with it, in pixels.
-pub struct Sight { pub title: str = "", pub nameless: u64 = 0u64, pub poor: bool = false, pub wide: u32 = 0u32, pub high: u32 = 0u32, pub windows: Vec<str> = [], pub things: Vec<control.mind.Thing> = [] }
+pub struct Sight { pub title: str = "", pub nameless: u64 = 0u64, pub poor: bool = false, pub wide: u32 = 0u32, pub high: u32 = 0u32, pub windows: Vec<str> = [], pub things: Vec<control.mind.Thing> = [], pub chosen: str = "" }
 
 /// How much of it was read from a picture, for tests to show.
 pub fn Sight.drawn(s: control.mind.Sight) -> str {
@@ -81,6 +81,7 @@ pub fn sight(text: str) -> control.mind.Sight {
             for t in mut s.things { if t.number > 0i32 { t.place = control.mind.place_of(control.mind.part(p, t.number.to_u64())) } }
             break
         }
+        if p[0] == "selected" { s.chosen = control.mind.part(p, 1u64).replace("\x0b", "\n").trim().clone(); continue }
         let text = p[0] == "text"
         if !text { number += 1i32 }
         s.things.push(control.mind.Thing { number: if text { 0i32 } else { number }, kind: p[0].clone(), name: p[1].clone(), value: control.mind.part(p, 2u64), how: control.mind.part(p, 3u64) })
@@ -155,6 +156,7 @@ fn Sight.show(s: control.mind.Sight, bar: bool) -> str {
         if !t.value.is_empty() && t.value != t.name { out.push(" = ${t.value}") }
         if !t.how.is_empty() { out.push(" (${t.how})") }
     }
+    if !s.chosen.is_empty() { out.push("\nThey have selected this text. “This” and “it” mean it, and insert puts the new text in its place:\n${s.chosen}") }
     out
 }
 
@@ -575,6 +577,8 @@ pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind
         match step {
             .Fill { n: named, text } => {
                 let n = s.field_for(named, text)
+                // Filling a box replaces all of it, and they have selected only a part.
+                if !s.chosen.is_empty() { if s.thing(n) is .Some(x) { if x.how == "cursor here" { out.push(.Insert { text: text.clone() }); break } } }
                 if n != named { out.push(.Fill { n, text: text.clone() }); pressed = false; continue }
                 if s.thing(n) is .Some(x) { if !control.mind.takes_text(x.kind) { if !pressed { out.push(.Press { n }) }; out.push(.Look); break } }
                 pressed = false
