@@ -52,12 +52,7 @@ static void CALLBACK nobody_looks(PTP_CALLBACK_INSTANCE i, void *p, PTP_TIMER t)
     LeaveCriticalSection(&g_lock);
 }
 
-static BOOL CALLBACK make_lock(PINIT_ONCE once, PVOID p, PVOID *q) {
-    (void)once, (void)p, (void)q;
-    InitializeCriticalSection(&g_lock);
-    g_timer = CreateThreadpoolTimer(nobody_looks, NULL, NULL);
-    return TRUE;
-}
+static BOOL CALLBACK make_lock(PINIT_ONCE once, PVOID p, PVOID *q) { (void)once, (void)p, (void)q; InitializeCriticalSection(&g_lock); g_timer = CreateThreadpoolTimer(nobody_looks, NULL, NULL); return TRUE; }
 
 static void rest_later(void) {
     g_used_at = GetTickCount64();

@@ -81,42 +81,43 @@ static bool copy(HWND w, RECT r, HDC screen, Sheet *all) {
     return true;
 }
 
-// Makes a picture smaller, by the average of what falls into each pixel. Lines go from the lowest to the top one, as in a file.
-static bool shrink(const uint8_t *from, int wide, int high, uint8_t *to, int little_wide, int little_high) {
-    size_t line = (size_t)((little_wide * 3 + 3) & ~3);
-    struct Part { int at, n; uint32_t first, last; } *across = malloc((size_t)(little_wide + little_high) * sizeof *across), *down = across + little_wide;
-    uint32_t *sums = across ? malloc((size_t)little_wide * 3 * sizeof *sums) : NULL;
-    if (!sums) { free(across); return false; }
-    for (int k = 0; k < 2; k++) { // which pixels fall into one, and how much of the first and of the last, in 64ths
-        int big = k ? high : wide, small_one = k ? little_high : little_wide;
-        for (int i = 0; i < small_one; i++) {
-            int64_t a = (int64_t)i * big * 64 / small_one, b = (int64_t)(i + 1) * big * 64 / small_one;
-            struct Part p = { .at = (int)(a >> 6), .n = (int)((b + 63) >> 6) - (int)(a >> 6), .first = 64 - (uint32_t)(a & 63), .last = b & 63 ? (uint32_t)(b & 63) : 64 };
-            if (p.n == 1) p.first = p.last = (uint32_t)max(1, b - a);
-            (k ? down : across)[i] = p;
-        }
+// Which pixels of a line fall into one of a shorter line, and how much of the first and the last of them, in 64ths.
+typedef struct { int at, n; uint32_t first, last, all; } Part;
+
+static void parts(Part *out, int many, int of) {
+    for (int i = 0; i < many; i++) {
+        int64_t a = (int64_t)i * of * 64 / many, b = (int64_t)(i + 1) * of * 64 / many;
+        Part p = { .at = (int)(a >> 6), .n = (int)((b + 63) >> 6) - (int)(a >> 6), .first = 64 - (uint32_t)(a & 63), .last = b & 63 ? (uint32_t)(b & 63) : 64, .all = (uint32_t)(b - a) };
+        if (p.n == 1) p.first = p.last = p.all;
+        out[i] = p;
     }
+}
+
+// Makes a picture smaller, by the average of what falls into each pixel. The first line that comes out is the lowest, as in a file.
+static bool shrink(const uint8_t *restrict from, int wide, int high, uint8_t *restrict to, int little_wide, int little_high) {
+    size_t line = (size_t)((little_wide * 3 + 3) & ~3), bytes = (size_t)wide * 4;
+    Part *across = malloc((size_t)(little_wide + little_high) * sizeof *across), *down = across + little_wide;
+    uint32_t *restrict sums = across ? malloc(bytes * sizeof *sums) : NULL;
+    if (!sums) { free(across); return false; }
+    parts(across, little_wide, wide);
+    parts(down, little_high, high);
     for (int y = 0; y < little_high; y++) {
         uint8_t *out = to + (size_t)(little_high - 1 - y) * line;
-        uint32_t tall = 0;
-        memset(sums, 0, (size_t)little_wide * 3 * sizeof *sums);
-        for (int v = 0; v < down[y].n; v++) {
+        for (int v = 0; v < down[y].n; v++) { // whole lines first, because the processor adds many numbers at once
             uint32_t much = v == 0 ? down[y].first : v == down[y].n - 1 ? down[y].last : 64;
-            const uint8_t *row = from + (size_t)(down[y].at + v) * (size_t)wide * 4;
-            tall += much;
-            for (int x = 0; x < little_wide; x++) {
-                const uint8_t *p = row + (size_t)across[x].at * 4;
-                uint32_t b = p[0] * across[x].first, g = p[1] * across[x].first, r = p[2] * across[x].first;
-                for (int h = 1; h < across[x].n; h++) {
-                    uint32_t part = h == across[x].n - 1 ? across[x].last : 64;
-                    b += p[h * 4] * part, g += p[h * 4 + 1] * part, r += p[h * 4 + 2] * part;
-                }
-                sums[x * 3] += b * much, sums[x * 3 + 1] += g * much, sums[x * 3 + 2] += r * much;
-            }
+            const uint8_t *restrict row = from + (size_t)(down[y].at + v) * bytes;
+            if (v == 0) for (size_t i = 0; i < bytes; i++) sums[i] = row[i] * much;
+            else for (size_t i = 0; i < bytes; i++) sums[i] += row[i] * much;
         }
-        for (int x = 0; x < little_wide; x++) {
-            uint32_t all = tall * (across[x].n == 1 ? across[x].first : across[x].first + across[x].last + 64 * (uint32_t)(across[x].n - 2));
-            for (int c = 0; c < 3; c++) out[x * 3 + c] = (uint8_t)((sums[x * 3 + c] + all / 2) / all);
+        for (int x = 0; x < little_wide; x++, out += 3) {
+            const uint32_t *p = sums + (size_t)across[x].at * 4;
+            uint32_t b = p[0] * across[x].first, g = p[1] * across[x].first, r = p[2] * across[x].first;
+            for (int h = 1; h < across[x].n; h++) {
+                uint32_t part = h == across[x].n - 1 ? across[x].last : 64;
+                b += p[h * 4] * part, g += p[h * 4 + 1] * part, r += p[h * 4 + 2] * part;
+            }
+            float by = 1.0f / ((float)down[y].all * (float)across[x].all);
+            out[0] = (uint8_t)((float)b * by + 0.5f), out[1] = (uint8_t)((float)g * by + 0.5f), out[2] = (uint8_t)((float)r * by + 0.5f);
         }
     }
     free(sums);

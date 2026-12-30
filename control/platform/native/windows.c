@@ -48,7 +48,7 @@ void ctl_wake_nothing(void) {}
 #pragma comment(linker, "/alternatename:blood_win_wake_ui=ctl_wake_nothing")
 #endif
 
-enum { OURS = 0x44494354 /* the same mark as the app's own keys, so that its shortcuts ignore these */, TEXT = 2048, EVENTS = 64, JOBS = 32 };
+enum { OURS = DESK_OURS, TEXT = 2048, EVENTS = 64, JOBS = 32 };
 
 typedef struct { uint32_t number, job; int32_t n; bool back; ULONGLONG asked; wchar_t a[TEXT], b[256]; } Job;
 typedef struct { uint32_t kind; int32_t a, b, c; char text[256]; } Event;
@@ -261,7 +261,7 @@ static bool bring_front(HWND w) {
     if (GetForegroundWindow() == w) return true;
     if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
     // Windows only lets the program that made the last input choose the window in front.
-    INPUT nothing = { .type = INPUT_MOUSE };
+    INPUT nothing = { .type = INPUT_MOUSE, .mi = { .dwExtraInfo = OURS } };
     SendInput(1, &nothing, sizeof nothing);
     if (!SetForegroundWindow(w)) {
         DWORD me = GetCurrentThreadId(), them = GetWindowThreadProcessId(GetForegroundWindow(), NULL);
