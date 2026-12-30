@@ -430,6 +430,25 @@ pub struct Reading {
     pub stretched: bool = false
 }
 
+/// An exact ordinal, optionally following a YouTube search. Never shorten an unrelated sentence to a click.
+pub fn Reading.video(r: control.words.Reading) -> Option<(u64, str)> {
+    let count = r.steps.len()
+    if r.stretched || !r.lost.is_empty() || count == 0u64 || count > 3u64 { return .None }
+    for step in r.steps { if !step.exact { return .None } }
+    if r.steps[count - 1u64].goal is .Result { n } {
+        if count == 1u64 { return .Some((n, "")) }
+        if count == 3u64 {
+            if r.steps[0u64].goal is .Page { name, .. } { if name != "YouTube" { return .None } } else { return .None }
+        }
+        if r.steps[count - 2u64].goal is .Search { site, words, tab } {
+            if !tab && !words.is_empty() && (site == .YouTube || (count == 3u64 && site == .Here && !control.words.elsewhere(words))) {
+                return .Some((n, words.clone()))
+            }
+        }
+    }
+    .None
+}
+
 /// Whether this is surely all that was asked for. Otherwise the language model should have a look at it.
 pub fn Reading.sure(r: control.words.Reading, text: str) -> bool {
     if r.steps.is_empty() || r.stretched || !r.lost.is_empty() { return false }

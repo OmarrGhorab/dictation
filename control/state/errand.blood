@@ -16,6 +16,8 @@ const PATIENCE_MS: u64 = 45000u64
 pub struct Errand {
     pub number: u32
     pub words: str
+    video: u64 = 0u64
+    query: str = ""
     /// What the model says the person wants.
     pub goal: str = ""
     pub phase: control.state.Phase = .Looking
@@ -54,8 +56,15 @@ fn State.wish(mut s: control.state.State, words: str, done: Vec<str>) {
     s.learn = .Some(if soon && control.mind.wrong(words) { .Wrong } else { .Begin })
     s.add(.Wish { words: words.clone() }, .Waiting, "Thinking")
     let e = control.state.Errand { number: s.last_number, words: words.clone(), done: done.clone(), began: s.ms }
-    if done.is_empty() { if control.mind.direct(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting } }
-    let fresh = done.is_empty() && e.phase == .Looking
+    if s.book.read(words, true).video() is .Some((position, query)) {
+        e.video = position
+        e.query = query.clone()
+        if !query.is_empty() {
+            e.steps = [.Search { site: "youtube", words: query.clone() }, .Look]
+            e.phase = .Acting
+        }
+    } else if done.is_empty() { if control.mind.direct(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting } }
+    let fresh = done.is_empty() && e.phase == .Looking && e.video == 0u64
     s.errand = .Some(e)
     if fresh { let _ = s.take_guess(words) } else { s.guess = ""; s.guessed = .None }
 }
@@ -65,7 +74,7 @@ fn State.wish(mut s: control.state.State, words: str, done: Vec<str>) {
 fn State.think_ahead(mut s: control.state.State, text: str) {
     let known = s.untouched && !s.look_at && s.now is .None && s.read == s.saw && !s.saw.is_empty()
     if !known || s.mind != .Ready || s.errand is .Some(_) || !s.early.is_empty() || control.words.plain(text).split(" ").len() < 3u64 { return }
-    if control.words.plain(text) == control.words.plain(s.guess) || s.book.read(text, true).sure(text) || control.mind.direct(text) is .Some(_) { return }
+    if control.words.plain(text) == control.words.plain(s.guess) || control.mind.direct(text) is .Some(_) || s.sight.named_target(text) is .Some(_) { return }
     s.put(control.mind.question(s.sight, text, [], s.eyes != .None))
     s.reading = false
     s.guess = text.clone()
@@ -117,6 +126,49 @@ pub fn State.agree(mut s: control.state.State, yes: bool) {
     }
 }
 
+/// A direct press goes through the same confirmation policy as a planned press.
+fn Errand.press(mut e: control.state.Errand, sight: control.mind.Sight, n: i32, goal: str) {
+    let t = control.mind.guard(control.mind.Thought { goal: goal.clone(), steps: [.Press { n }, .Done] }, sight)
+    e.goal = goal.clone()
+    e.steps = t.steps.clone()
+    e.at = 0u64
+    e.phase = .Acting
+}
+
+/// Same decision for an unchanged screen and a newly fetched one. Don't use a previous query's results.
+fn State.plan(mut s: control.state.State, mut e: control.state.Errand) {
+    if e.video == 0u64 && e.done.is_empty() && e.slips == 0u64 {
+        if s.sight.named_target(e.words) is .Some(n) {
+            let goal = e.words.clone()
+            e.press(s.sight, n, goal)
+            return
+        }
+    }
+    if e.video > 0u64 {
+        let current = s.sight.youtube(e.query)
+        if current && e.slips == 0u64 {
+            if s.sight.video(e.video) is .Some(n) {
+                let goal = "Open video ${e.video}"
+                e.press(s.sight, n, goal)
+                return
+            }
+        } else if !current && !e.query.is_empty() {
+            e.phase = .Acting
+            e.at = 0u64
+            e.steps = if e.looks < 3u64 { [.Look] } else { [.Say { text: "I couldn't verify the new YouTube results" }] }
+            return
+        }
+    }
+    if s.mind != .Ready {
+        e.steps = [.Say { text: "I couldn't identify the result on this page" }]
+        e.at = 0u64
+        e.phase = .Acting
+        return
+    }
+    e.phase = .Thinking
+    s.put(control.mind.question(s.sight, e.words, e.done, s.eyes != .None))
+}
+
 /// Takes in what is on the screen, and says what to ask the model.
 pub fn State.see(mut s: control.state.State, text: str) {
     if text != s.saw { s.look_away(); s.sight = control.mind.sight(text); s.saw = text.clone(); s.guess = ""; s.guessed = .None }
@@ -124,8 +176,7 @@ pub fn State.see(mut s: control.state.State, text: str) {
     s.seen_at = s.ms
     s.look_at = false
     if s.errand.take() is .Some(e) {
-        e.phase = .Thinking
-        s.put(control.mind.question(s.sight, e.words, e.done, s.eyes != .None))
+        s.plan(mut e)
         s.errand = .Some(move e)
     }
     s.look_closer()
@@ -140,6 +191,7 @@ fn State.put(mut s: control.state.State, move body: str) {
 /// Lets the model read the screen before anything is asked, because reading takes longest. Not all the time while something
 /// moves there, unless the person is speaking.
 pub fn State.read_ahead(mut s: control.state.State) {
+    if s.talking && s.local { return }
     if s.mind != .Ready || s.saw.is_empty() || s.read == s.saw || s.errand is .Some(_) { return }
     let used = if s.used_at is .Some(at) { s.ms - at < control.state.READ_ON_MS } else { false }
     if s.talking || (used && s.ms - s.read_at >= control.state.READ_MS) { s.put(control.mind.warm(s.sight, s.eyes != .None)); s.reading = true }
@@ -195,14 +247,15 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
             // The look from when the person began to speak will do, when nothing happened since.
             if e.looks == 0u64 && s.seen_at != 0u64 && s.ms - s.seen_at < control.state.FRESH_MS && !s.look_at && s.untouched {
                 e.looks = 1u64
-                e.phase = .Thinking
-                s.put(control.mind.question(s.sight, e.words, e.done, s.eyes != .None))
+                s.plan(mut e)
+                let ready = e.phase == .Acting
                 s.errand = .Some(move e)
+                if ready { return s.errand_next() }
                 return .None
             }
             e.looks += 1u64
             // What was done shows after a moment. At the start only what isn't known yet is looked at.
-            let settle = if e.looks > 1u64 { 1i32 } else { 2i32 }
+            let settle = if e.looks > 1u64 || !e.query.is_empty() { 1i32 } else { 2i32 }
             s.now = .Some(number)
             s.errand = .Some(move e)
             return .Some(control.state.Task { number, job: .Look, n: settle })
@@ -226,7 +279,10 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
             .Keys { keys } => .Some(control.state.Task { number, job: .Keys, a: keys })
             .Open { name } => .Some(s.open_named(number, e.closer(name)))
             .Web { address } => .Some(if control.mind.address(address) is .Some(url) { control.state.Task { number, job: .Page, a: url } } else { s.open_named(number, address) })
-            .Search { site, words } => .Some(control.state.Task { number, job: .Page, a: control.mind.results(site, words) })
+            .Search { site, words } => {
+                let reuse = !e.query.is_empty() && e.done.contains("Open YouTube")
+                .Some(control.state.Task { number, job: if reuse { .Replace } else { .Page }, n: if reuse { 1i32 } else { 0i32 }, a: control.mind.results(site, words), b: if reuse { "YouTube" } else { "" } })
+            }
             .Scroll { n } => .Some(control.state.Task { number, job: .Scroll, n })
             .Look => {
                 if e.looks >= control.state.LOOKS { s.errand = .Some(move e); s.end(number, false, "That takes more steps than I can do"); return .None }

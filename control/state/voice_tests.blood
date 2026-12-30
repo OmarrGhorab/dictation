@@ -1,0 +1,144 @@
+namespace control.state
+
+const VIDEOS: str = "minecraft - YouTube - Brave\t000\nBrave\nedit\tAddress and search bar\thttps://www.youtube.com/results?search_query=minecraft\t\nlink\tHome\t\t\nlink\tOne 2 minutes, 10 seconds\t\t\nlink\tOne 2 minutes, 10 seconds\t\t\nlink\tGo to channel Alpha\t\t\nbutton\tAction menu\t\t\nlink\tTwo 3 minutes, 4 seconds\t\t\nlink\tGo to channel Beta\t\t\nbutton\tAction menu\t\t\nlink\tThree 30 seconds\t\t"
+const CHAIN: str = "Open YouTube and search for Minecraft and play the second video."
+
+test "a steady ordinal is never failed early, counted twice or sent to the planner on a fresh video list" {
+    for words in ["Play the second video.", "Open the second video.", "افتح الفيديو التاني", "شغلوا الفيديو الثاني."] {
+        for key in [false, true] {
+            let s = control.state.thinking()
+            if key { s.talk() } else { s.overhear() }
+            s.listen(words, .Steady)
+            assert s.early.is_empty() && s.list.is_empty() && s.ask_who is .None
+            assert s.does() == "Look 2"
+            s.finish(.Done)
+            s.see(control.state.VIDEOS)
+            s.read_ahead()
+            s.listen(words, .Steady)
+            s.listen(words, .Last)
+            assert s.does().starts_with("Press 7 ")
+            s.finish(.Done)
+            assert s.does() == "nothing" && s.ask_mind is .None
+            assert !s.busy() && s.list.len() == 1u64 && s.list[0u64].stage == .Done
+        }
+    }
+}
+
+test "final only goes straight to search and waits for the matching results" {
+    let s = control.state.thinking()
+    s.overhear()
+    s.listen(control.state.CHAIN, .Last)
+    assert s.does() == "Page 0 https://www.youtube.com/results?search_query=minecraft"
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.does() == "Look 1"
+    s.finish(.Done)
+    s.see(control.state.VIDEOS.replace("minecraft", "cats"))
+    assert s.does() == "nothing" && s.does() == "Look 1"
+    s.finish(.Done)
+    s.see(control.state.VIDEOS)
+    assert s.does().starts_with("Press 7 ")
+    assert s.ask_mind is .None && s.ask_who is .None
+}
+
+test "a completed or in flight early page open preserves both the search and the selection" {
+    for finished in [false, true] {
+        let s = control.state.thinking()
+        s.overhear()
+        s.listen("Open YouTube and search for Minecraft.", .Steady)
+        assert s.does().starts_with("Page ")
+        if finished { s.finish(.Done) }
+        s.listen(control.state.CHAIN, .Steady)
+        s.listen(control.state.CHAIN, .Last)
+        if !finished { assert !s.take_up(); s.finish(.Done); assert s.take_up() }
+        assert s.does().starts_with("Replace 1 https://www.youtube.com/results?search_query=minecraft")
+        s.finish(.Done)
+        assert s.does() == "nothing" && s.does() == "Look 1"
+        s.finish(.Done)
+        s.see(control.state.VIDEOS)
+        assert s.does().starts_with("Press 7 ")
+    }
+}
+
+test "an uncertain continuation includes successful early actions only" {
+    for answer in [control.platform.Answer.Done, control.platform.Answer.NotFound] {
+        let s = control.state.thinking()
+        s.overhear()
+        s.listen("Open YouTube and search for mine", .Steady)
+        assert s.does().starts_with("Page ")
+        s.finish(answer)
+        s.listen("Open YouTube and show me the one with the dog", .Last)
+        s.judge_said(control.state.says("computer"))
+        assert s.take_up()
+        assert s.errand is .Some(_)
+        if s.errand is .Some(e) { assert e.done.contains("Open YouTube") == (answer == .Done) }
+    }
+}
+
+test "two follow ups and background speech have separate verdicts even while busy" {
+    let s = control.state.thinking()
+    s.ask("open the second video")
+    assert s.looks(control.state.CHAT)
+    for words in ["pick the red one", "we had dinner", "pick the blue one"] { s.overhear(); s.listen(words, .Last) }
+    assert (s.ask_who.take() ?? "").contains("red one")
+    s.judge_said(control.state.says("computer"))
+    assert (s.ask_who.take() ?? "").contains("dinner")
+    s.judge_said(control.state.says("people"))
+    assert (s.ask_who.take() ?? "").contains("blue one")
+    s.judge_said(control.state.says("computer"))
+    assert !s.take_up()
+    for next in ["pick the red one", "pick the blue one"] {
+        s.think(control.state.says("goal \"OK\"\nnote \"x\"\ndone"))
+        let _ = s.does()
+        assert s.take_up()
+        if s.errand is .Some(e) { assert e.words == next }
+        assert s.looks(control.state.CHAT)
+    }
+    s.stop("Stopped")
+    assert !s.take_up() && !s.busy()
+}
+
+test "ambiguous or unrelated screen never gets an ordinal click by position" {
+    for screen in [control.state.CHAT, control.state.VIDEOS.replace("www.youtube.com", "www.youtube.com.example.org"), control.state.VIDEOS.replace("One 2 minutes, 10 seconds", "Live now")] {
+        let s = control.state.thinking()
+        s.ask("open the second video")
+        assert s.looks(screen)
+        assert s.does() == "nothing"
+    }
+}
+
+test "a video can be selected while the language model is starting" {
+    let s = control.state.fresh()
+    s.mind = .Loading
+    s.overhear()
+    s.listen("Open the second video.", .Last)
+    assert s.does() == "Look 2"
+    s.finish(.Done)
+    s.see(control.state.VIDEOS)
+    assert s.does().starts_with("Press 7 ")
+}
+
+test "named targets must be unique and retain the confirmation policy" {
+    let chat = control.mind.sight(control.state.CHAT)
+    assert chat.named_target("mute my microphone") == .Some(3i32)
+    assert chat.named_target("go to the memes channel") == .Some(1i32)
+    assert chat.named_target("mute my microphone and play music") is .None
+    let videos = control.mind.sight(control.state.VIDEOS)
+    assert videos.named_target("open the one about Two") == .Some(7i32)
+    assert videos.named_target("click Action menu") is .None
+    let s = control.state.thinking()
+    s.ask("click Delete")
+    assert !s.looks("Files\t000\nFiles\nbutton\tDelete\t\t")
+    assert s.does() == "nothing" && s.asking()
+}
+
+test "a direct navigation outranks looking at the old screen and stop clears the queue" {
+    let s = control.state.thinking()
+    s.talk()
+    s.listen("Open YouTube and search for mine", .Steady)
+    assert s.does().starts_with("Page ")
+    s.listen(control.state.CHAIN, .Last)
+    assert !s.pending.is_empty()
+    s.stop("Stopped")
+    s.finish(.Done)
+    assert !s.take_up() && !s.busy()
+}

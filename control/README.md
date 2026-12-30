@@ -21,6 +21,8 @@ Before anything is sent, bought or deleted, it asks, and waits for a yes. That i
 
 | What | How |
 |---|---|
+| Picks a numbered YouTube video | When the title, browser address and video links are clear, the app selects a title directly. A search waits for the new results. Ambiguous lists still go to the planner. |
+| Preserves follow-ups | Each final request waits for its own speech classification. Only confirmed actions count as completed when planning the rest. |
 | Looks while the person talks | The list, and the picture when the list says little, are read by the model before the last word is said. |
 | Keeps up with the screen | Windows reports what changes. For five minutes after the last request the window is looked at again when it has changed and stands still, never in full screen. |
 | Learns an icon once | What was found in a picture gets a small gray print and its name, in `icons.txt` beside the model. "No, not that one" forgets it. |
@@ -31,10 +33,13 @@ Before anything is sent, bought or deleted, it asks, and waits for a yes. That i
 
 ```shell
 blood build trycontrol.main --target windows-x64 -o dist/trycontrol.exe
+dist/trycontrol.exe --voice-bench
 dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scroll down"
 ```
 
-`DICTATION_MIND` names the folder with the language model; `trycontrol.exe --get <folder>` fetches it (3.4 GB). `DICTATION_QUESTIONS` names a folder in which everything asked of the model is kept, to ask it again elsewhere.
+`--voice-bench` replays 100 requests on a simulated YouTube page without touching the desktop. It measures from the final transcript to choosing an action. Speech, page loading and browser execution are outside this measurement.
+
+`DICTATION_MIND` names the folder with the language model. `trycontrol.exe --get <folder>` fetches it (3.4 GB). `DICTATION_QUESTIONS` names a folder in which everything asked of the model is kept, to ask it again elsewhere.
 
 ## How it's built
 

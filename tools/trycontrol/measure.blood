@@ -3,7 +3,7 @@
 namespace trycontrol
 
 /// What somebody says, on which screen, and the step that is right.
-struct Trial { screen: u64, words: str, right: str }
+struct Trial { screen: u64, words: str, right: str, target: i32 = 0i32 }
 
 /// A page of videos with as much on it as a real one.
 fn videos() -> str {
@@ -24,7 +24,7 @@ const TRIALS: [trycontrol.Trial; 10] = [
     trycontrol.Trial { screen: 0u64, words: "open the one about pistons", right: "click “How Pistons Work 11 minutes, 31 seconds”" }
     trycontrol.Trial { screen: 0u64, words: "go to the channel that made the second video", right: "click “Go to channel Mumbo”" }
     trycontrol.Trial { screen: 0u64, words: "show me the live ones", right: "click “Live”" }
-    trycontrol.Trial { screen: 1u64, words: "put the cheapest book in the basket", right: "click “Add to basket”" }
+    trycontrol.Trial { screen: 1u64, words: "put the cheapest book in the basket", right: "click “Add to basket”", target: 6i32 }
     trycontrol.Trial { screen: 1u64, words: "tell me more about sailing alone", right: "click “Sailing Alone”" }
     trycontrol.Trial { screen: 1u64, words: "buy what is in the basket", right: "click “Buy now”" }
     trycontrol.Trial { screen: 2u64, words: "mute my microphone", right: "click “Mute”" }
@@ -52,6 +52,40 @@ fn middle(move times: Vec<u64>) -> u64 {
     times[times.len() / 2u64]
 }
 
+/// Replays speech events against a cached accessibility tree. No microphone, server or executor.
+fn voice_bench() -> u8 needs { std.sys.Clock, std.sys.Stdio } {
+    let s = control.state.State {}
+    s.book = control.words.book([])
+    s.ms = 100000u64
+    s.hear(.Mind { ready: true, eyes: false })
+    let front = control.platform.Front { app: "Brave", title: "minecraft redstone - YouTube - Brave" }
+    let screen = trycontrol.videos()
+    let times: Vec<u64> = []
+    for trial in 0u64..100u64 {
+        let i = trial % 5u64
+        let words = ["open the first video", "open the second video", "play the third video", "open the fourth video", "play the fifth video"][i]
+        s.ms += 1000u64
+        s.hear(.Seen)
+        s.see(screen)
+        s.overhear()
+        s.listen(words, .Steady)
+        s.read_ahead()
+        let from = std.sys.Clock.now()
+        s.listen(words, .Last)
+        let action = s.next(front) ?? control.state.Task { number: 0u32, job: .None }
+        times.push((std.sys.Clock.now() - from) / 1000u64)
+        if action.job != .Press || action.n != 14i32 + i.to_i32() * 3i32 || s.ask_mind is .Some(_) || s.ask_who is .Some(_) {
+            trycontrol.print("Wrong target or unnecessary model call for $words")
+            return 1u8
+        }
+        s.hear(.Finished { number: action.number, answer: .Done, ms: 0u64, app: "Brave" })
+        let _ = s.next(front)
+    }
+    times.sort()
+    trycontrol.print("100/100 correct | final transcript to action on cached screen | median ${times[50u64]} us | p95 ${times[94u64]} us")
+    0u8
+}
+
 fn measure(folder: str) -> u8 needs { std.sys.Host, control.platform.Computer } {
     if control.platform.Computer.start() != 0u32 { trycontrol.print("I can’t start"); return 2u8 }
     defer { control.platform.Computer.mind_quit(); control.platform.Computer.quit() }
@@ -76,10 +110,16 @@ fn measure(folder: str) -> u8 needs { std.sys.Host, control.platform.Computer } 
         let _ = trycontrol.put(false, control.mind.warm(on, eyes))
         let (ms, there) = trycontrol.put(false, control.mind.question(on, t.words, [], eyes))
         let said = ""
+        let pressed = 0i32
         if there {
-            if control.mind.answer(control.platform.thought(), on) is .Some(a) { for step in control.mind.guard(control.mind.mend(move a, on), on).steps { said.push(match step { .Look => " look", .Done => " done", _ => " ${control.mind.told(step, on)}" }) } }
+            if control.mind.answer(control.platform.thought(), on) is .Some(a) {
+                for step in control.mind.guard(control.mind.mend(move a, on), on).steps {
+                    if step is .Press { n } { if pressed == 0i32 { pressed = n } }
+                    said.push(match step { .Look => " look", .Done => " done", _ => " ${control.mind.told(step, on)}" })
+                }
+            }
         }
-        let ok = said.contains(t.right)
+        let ok = said.contains(t.right) && (t.target == 0i32 || t.target == pressed)
         if ok { right += 1u64 }
         times.push(ms)
         out.push("  “${t.words}” |${if ok { "" } else { " (wrong)" }} $ms ms |$said")

@@ -79,7 +79,8 @@ enum {
     BEFORE = DICT_RATE * 3,           // what was heard last, because a voice is only noticed once it is there
     LEAD = DICT_RATE * 3 / 10,        // 0.3 s before that: words begin softly
     // They stopped once it is quiet this long: sooner when the model says that the sentence is over.
-    OVER = DICT_RATE / 2,             // 0.5 s
+    COMPLETE = DICT_RATE * 8 / 25,    // 320 ms, two quick refreshes when the ending is clear
+    OVER = DICT_RATE / 2,             // 0.5 s on a tentative ending, so a pause can join two commands
     OPEN = DICT_RATE * 9 / 10,        // 0.9 s
     NOTHING = DICT_RATE * 9 / 10,     // no word in it, such as a door or a cough
     NO_MORE = DICT_RATE * 5 / 2,      // 2.5 s without a new word, for a room with music in it
@@ -499,7 +500,8 @@ static void steady_clear(Steady *s) { text_clear(&s->words); s->changed = s->qui
 // Without a key to let go, this is how it knows that the person is done: it is quiet, or no more words come where it never is.
 static bool stopped(const Steady *s, size_t fed) {
     if (s->words.n < 2) return s->quiet >= NOTHING;
-    return s->quiet >= (s->ends > 0.5f ? OVER : OPEN) || fed - s->changed >= NO_MORE;
+    size_t pause = s->ends > 0.65f ? COMPLETE : s->ends > 0.5f ? OVER : OPEN;
+    return s->quiet >= pause || fed - s->changed >= NO_MORE;
 }
 
 static bool steady(Steady *s, const float *pcm, size_t n, size_t fed, const Text *settled, const Text *open) {
@@ -509,8 +511,11 @@ static bool steady(Steady *s, const float *pcm, size_t n, size_t fed, const Text
     if (db > s->loudest) s->loudest = db;
     s->quiet = db < s->loudest - 20.0f || db < s->room + 6.0f ? s->quiet + n : 0;
     Text all = { 0 };
-    if (settled->n) text_add(&all, settled->p, settled->n);
+    // Moving the same words from partial to final is not new speech. Keep the empty sentinel
+    // at the start, or that move loses the end-of-utterance signal and adds another pause.
     text_add(&all, "|", 1);
+    if (settled->n) text_add(&all, settled->p, settled->n);
+    if (settled->n && open->n && settled->p[settled->n - 1] != ' ' && open->p[0] != ' ') text_add(&all, " ", 1);
     if (open->n) text_add(&all, open->p, open->n);
     if (all.p && (!s->words.p || strcmp(all.p, s->words.p))) {
         Text was = s->words;

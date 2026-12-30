@@ -493,6 +493,15 @@ static Seen *still(int32_t n, const wchar_t *name) {
     Seen *s = &g_seen[n - 1];
     CONTROLTYPEID type = 0;
     if (s->at && (FAILED(IUIAutomationElement_get_CurrentControlType(s->at, &type)) || type != s->type)) return NULL;
+    // Scrolling and navigation can recycle a video link while keeping its UI Automation element.
+    if (type == UIA_HyperlinkControlTypeId && name && name[0]) {
+        BSTR current = NULL;
+        wchar_t live[NAME] = L"";
+        HRESULT hr = IUIAutomationElement_get_CurrentName(s->at, &current);
+        if (SUCCEEDED(hr) && current) clean(current, live, NAME);
+        SysFreeString(current);
+        if (FAILED(hr) || (live[0] && wcscmp(live, name))) return NULL;
+    }
     return !name || !name[0] || !wcscmp(name, s->name) ? s : NULL;
 }
 

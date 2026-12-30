@@ -1,0 +1,92 @@
+/// A video result is a title link, not its channel, thumbnail, menu or the page's navigation.
+namespace control.mind
+
+/// Only count a link when its accessible name actually describes a running time.
+fn duration(name: str) -> bool {
+    let words = name.split(" ")
+    for i in 1u64..words.len() {
+        for unit in ["hours", "hour", "minutes", "minute", "seconds", "second", "دقائق", "دقيقه", "ثانيه", "ثواني"] {
+            if words[i] == unit && (std.num.parse_u64(words[i - 1u64]) ?? 0u64) > 0u64 { return true }
+        }
+    }
+    false
+}
+
+/// The address and the page title must agree before using a freshly loaded list. A browser can update
+/// the address while the previous results are still visible.
+pub fn Sight.youtube(s: control.mind.Sight, query: str) -> bool {
+    let title = control.words.plain(s.title)
+    if !title.contains("youtube") || s.poor { return false }
+    for t in s.things {
+        if t.kind != "edit" || !control.mind.says(t.name, control.mind.BARS) { continue }
+        let address = std.text.ascii_lower_str(t.value)
+        let url = if address.starts_with("https://") { address[8u64..address.len()].clone() } else { address.clone() }
+        let host = url.split("/")[0u64].clone()
+        if host != "youtube.com" && host != "www.youtube.com" && host != "m.youtube.com" { return false }
+        if query.is_empty() { return true }
+        let wanted = control.words.plain(query)
+        if !title.starts_with("$wanted youtube") || !url.starts_with("$host/results?") { return false }
+        let encoded = std.text.ascii_lower_str(control.words.encoded(query))
+        for field in url.replace("?", "&").split("&") {
+            if field.replace("%20", "+") == "search_query=$encoded" { return true }
+        }
+        return false
+    }
+    false
+}
+
+/// Returns the original UI Automation ID. A group with no duration is ambiguous (a live video,
+/// playlist or advert), so don't guess that every following row is still in the right position.
+pub fn Sight.video(s: control.mind.Sight, position: u64) -> Option<i32> {
+    let count = 0u64
+    let previous = ""
+    let in_card = false
+    for t in s.things {
+        if t.kind != "link" && t.kind != "button" { continue }
+        let name = control.words.letters(t.name)
+        if name.starts_with("go to channel ") || name == "action menu" {
+            if !in_card { return .None }
+            if name == "action menu" { in_card = false }
+            continue
+        }
+        if t.kind != "link" || !control.mind.duration(name) { continue }
+        if name == previous { if !in_card { return .None }; continue }
+        if t.how.contains("greyed out") || name.starts_with("sponsored ") { return .None }
+        previous = name
+        in_card = true
+        count += 1u64
+        if count == position { return .Some(t.number) }
+    }
+    .None
+}
+
+/// A named target has to be unique. Never pick the first of several identically labelled controls.
+pub fn Sight.named_target(s: control.mind.Sight, words: str) -> Option<i32> {
+    let said = control.words.plain(words)
+    let click = control.mind.past(said, ["click on", "click"])
+    let topic = control.mind.past(said, ["open the one about", "play the one about", "open the video about", "play the video about"])
+    let discord = s.title.ends_with(" - Discord")
+    let mute = discord && (said == "mute my microphone" || said == "mute my mic")
+    let channel: Option<str> = if discord && said.ends_with(" channel") { control.mind.past(said, ["go to the", "switch to the"]) } else { .None }
+    if click is .None && topic is .None && !mute && channel is .None { return .None }
+    if topic is .Some(_) && !s.youtube("") { return .None }
+    let found: Option<i32> = .None
+    for t in s.things {
+        if t.kind != "link" && t.kind != "button" && t.kind != "tab" { continue }
+        let name = control.words.plain(t.name)
+        if name.is_empty() { continue }
+        let matched = click == .Some(name.clone())
+        if mute && t.kind == "button" && name == "mute" && t.how != "on" { matched = true }
+        if t.kind == "link" {
+            if channel == .Some("$name channel") { matched = true }
+            if topic is .Some(what) {
+                if " $name ".contains(" $what ") && control.mind.duration(name) { matched = true }
+            }
+        }
+        if matched {
+            if found is .Some(_) || t.how.contains("greyed out") { return .None }
+            found = .Some(t.number)
+        }
+    }
+    found
+}

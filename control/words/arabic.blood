@@ -42,7 +42,8 @@ const SAID: [(str, str); 101] = [
 /// What opens something, with its name behind it.
 const OPEN: [str; 14] = ["افتحلي", "افتح لي", "افتح", "روح علي", "روح الي", "روح", "اذهب الي", "ادخل علي", "ادخل الي", "ادخل", "وديني علي", "شغلي", "شغل", "انتقل الي"]
 
-const NAMES: [(str, str); 59] = [
+const NAMES: [(str, str); 61] = [
+    ("يوتيوبي", "youtube"), ("youtube", "youtube"),
     ("يوتيوب", "youtube"), ("اليوتيوب", "youtube"), ("جوجل", "google"), ("غوغل", "google"), ("قوقل", "google"), ("جي ميل", "gmail"), ("جيميل", "gmail"), ("خرائط جوجل", "google maps"), ("جوجل مابس", "google maps"),
     ("جيت هب", "github"), ("جيتهب", "github"), ("ويكيبيديا", "wikipedia"), ("ريديت", "reddit"), ("تويتش", "twitch"), ("نتفليكس", "netflix"), ("نتفلكس", "netflix"),
     ("فيسبوك", "facebook"), ("فيس بوك", "facebook"), ("الفيسبوك", "facebook"), ("الفيس بوك", "facebook"), ("الفيس", "facebook"), ("انستجرام", "instagram"), ("انستغرام", "instagram"), ("انستقرام", "instagram"), ("الانستجرام", "instagram"), ("انستا", "instagram"),
@@ -89,6 +90,11 @@ pub fn english(text: str) -> str {
     if !control.words.is_arabic(text) { return text.clone() }
     let s = control.words.letters(text)
     for word in control.words.POLITE { if control.words.after(s, word) is .Some(rest) { if !rest.is_empty() { s = rest.clone() } } }
+    for verb in ["افتح", "شغل", "شغلوا", "شغلي"] {
+        for (order, rank) in [("الاول", "first"), ("التاني", "second"), ("الثاني", "second"), ("التالت", "third"), ("الثالث", "third"), ("الرابع", "fourth"), ("الخامس", "fifth")] {
+            if s == "$verb الفيديو $order" || s == "$verb النتيجه $order" { return "open the $rank video" }
+        }
+    }
     for (say, to) in control.words.SEEK {
         if control.words.after(s, say) is .Some(rest) { if !rest.is_empty() { return "$to ${control.words.last_words(text, rest.split(" ").len())}" } }
     }

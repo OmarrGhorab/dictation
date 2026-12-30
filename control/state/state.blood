@@ -29,6 +29,13 @@ pub struct Task {
 /// The number of a look that belongs to no command.
 const PEEK: u32 = 4294967295u32
 
+/// Keep the final words with the actions that belong to this utterance, even while another request runs.
+struct Request {
+    words: str
+    prefix: Vec<u32>
+    accepted: Option<bool>
+}
+
 pub struct State {
     pub book: control.words.Book = control.words.Book {}
     /// Oldest first.
@@ -51,7 +58,7 @@ pub struct State {
     /// They pressed no key for it, so it may be for somebody else, or come from a film.
     open: bool = false
     /// What they asked for without a key while something else was being done. It comes next.
-    waits: str = ""
+    pending: Vec<control.state.Request> = []
     /// The words the model was asked about: whether they are for the computer. And what it said.
     judged: str = ""
     meant: Option<bool> = .None
@@ -59,7 +66,7 @@ pub struct State {
     /// The last command whose outcome was told.
     told: u32 = 0u32
     /// What was carried out while the key was still held.
-    early: Vec<control.words.Goal> = []
+    early: Vec<u32> = []
     pub mind: control.state.Mind = .Missing
     /// News about fetching it.
     pub got: Option<control.platform.Got> = .None
@@ -87,6 +94,8 @@ pub struct State {
     pub trail: Vec<str> = []
     /// The person began to speak, so a look at the screen will be needed soon.
     pub peek: bool = false
+    /// The current words only need the list of controls, or no screen at all.
+    local: bool = false
     /// When it was last asked for something, and how closely the computer follows what is on the screen.
     used_at: Option<u64> = .None
     ended_at: Option<u64> = .None
@@ -188,7 +197,8 @@ pub fn State.ask(mut s: control.state.State, text: str) {
     s.used_at = .Some(s.ms)
     if s.answered(text) { return }
     let read = s.book.read(text, true)
-    if !read.sure(text) && (s.mind == .Ready || s.clear(text)) { s.wish(text, []); return }
+    let video = read.video() is .Some(_) && control.words.plain(control.words.english(text)).ends_with(" video")
+    if !read.sure(text) && (s.mind == .Ready || video || s.clear(text)) { s.wish(text, []); return }
     for step in read.steps { s.take(step.goal.clone()) }
     if !read.lost.is_empty() { s.add(.Refused { words: read.lost }, .Failed, s.unknown()) }
 }
@@ -209,7 +219,10 @@ pub fn State.talk(mut s: control.state.State) {
     s.guess = ""
     s.guessed = .None
     s.peek = true
+    s.local = false
     s.open = false
+    // A verdict on an earlier sentence is never evidence about this one.
+    if !s.judging() { s.judged = ""; s.meant = .None }
 }
 
 /// Somebody begins to speak, and nobody pressed a key. Nothing is looked at until there are words.
@@ -223,8 +236,8 @@ pub fn State.overhear(mut s: control.state.State) {
 
 /// Whether words heard without a key are worth a thought. A single word is only ever a command, and while it waits for a yes
 /// nothing else counts.
-fn State.worth(s: control.state.State, text: str) -> bool {
-    !s.asking() && control.words.plain(text).split(" ").len() > 1u64 && (s.mind == .Ready || s.clear(text))
+fn State.worth(s: control.state.State, text: str, video: bool) -> bool {
+    !s.asking() && control.words.plain(text).split(" ").len() > 1u64 && (video || s.mind == .Ready || s.clear(text))
 }
 
 /// What was said is of no interest after all.
@@ -237,34 +250,51 @@ pub fn State.listen(mut s: control.state.State, text: str, how: control.platform
     let last = how == .Last
     if s.asking() { if !last { return }; if s.answered(text) { s.drop(); return } }
     let read = s.book.read(text, last)
-    if !last && s.open && s.worth(text) && !s.book.read(text, true).sure(text) {
-        s.judge(text)
-        if s.sight_old() && s.errand is .None { s.peek = true }
-    }
-    if !last { s.think_ahead(text) }
-    if last && s.open && !read.sure(text) {
-        if !s.worth(text) || !s.early.is_empty() { s.drop(); return }
-        // It waits for the model to say whom it was meant for.
-        s.judge(text)
-        s.waits = text.clone()
+    if !last {
+        let full = s.book.read(text, true)
+        let sure = full.sure(text)
+        s.local = sure
+        if !sure {
+            let video = full.video() is .Some(_)
+            s.local = video
+            if s.open && s.worth(text, video) {
+                if !video && !s.judging() { s.judge(text) }
+                if s.sight_old() && s.errand is .None { s.peek = true }
+            }
+            if !video { s.think_ahead(text) }
+        }
+    } else if !read.sure(text) && (s.open || s.mind == .Ready || s.clear(text) || read.video() is .Some(_)) {
+        let direct = read.video() is .Some(_)
+        if text.trim().is_empty() || (s.open && !s.worth(text, direct)) { s.drop(); return }
+        let accepted: Option<bool> = .Some(true)
+        if s.open && !direct {
+            accepted = .None
+            if !s.judging() { s.judge(text); accepted = s.meant }
+        }
+        if accepted == .Some(false) { s.drop(); return }
+        let start = !s.open || direct
+        s.pending.push(control.state.Request { words: text.clone(), prefix: s.early.clone(), accepted })
         s.drop()
+        if start { let _ = s.take_up() }
         return
     }
     let done = 0u64
     let from = 0u64
-    for i in 0..read.steps.len() { if done < s.early.len() && read.steps[i].goal == s.early[done] { done += 1u64; from = i + 1u64 } }
+    for i in 0..read.steps.len() {
+        if done < s.early.len() {
+            if s.entry(s.early[done]) is .Some(j) {
+                if read.steps[i].goal == s.list[j].goal { done += 1u64; from = i + 1u64 }
+            }
+        }
+    }
     // The words of a command that was carried out may have changed since. What stands in its place isn't a new one.
     if done < s.early.len() { from = std.num.max(from, s.early.len()) }
-    if last && (s.mind == .Ready || s.clear(text)) && !text.trim().is_empty() && !read.sure(text) {
-        let did: Vec<str> = []
-        for goal in s.early { did.push(control.state.wish(goal)) }
-        s.wish(text, did)
-        s.drop()
-        return
-    }
     for i in from..read.steps.len() {
-        if !last { s.early.push(read.steps[i].goal.clone()) }
+        if !last { if read.steps[i].goal is .Result { .. } | .Refused { .. } { break } }
+        let before = s.last_number
         s.take(read.steps[i].goal.clone())
+        if !last && s.talking && s.last_number != before { s.early.push(s.last_number) }
+        if s.last_number != before && s.errand is .None { s.peek = false }
     }
     if !last { return }
     if !read.lost.is_empty() && s.early.is_empty() { s.add(.Refused { words: read.lost }, .Failed, s.unknown()) }
@@ -278,7 +308,7 @@ fn State.take(mut s: control.state.State, move goal: control.words.Goal) {
             s.stop("Stopped")
         }
         .Refused { .. } => { s.add(goal.clone(), .Failed, "I don’t send, buy, delete or close things yet"); return }
-        .Result { .. } => { s.add(goal.clone(), .Failed, "I can’t pick results yet. That comes next"); return }
+        .Result { .. } => { s.add(goal.clone(), .Failed, "I need a readable results page to pick from"); return }
         .Change { words } => {
             if s.searched is .None && !s.search_waits() { s.add(goal.clone(), .Failed, "There is no search to change"); return }
             // "Search for redstone. No, make that stop motion": only the second one is worth doing.
@@ -312,22 +342,50 @@ fn State.judge(mut s: control.state.State, text: str) {
     if s.mind == .Ready { s.ask_who = .Some(control.mind.meant(text)) }
 }
 
-/// The model said whom the words were meant for, or it couldn't.
+fn State.judging(s: control.state.State) -> bool {
+    for request in s.pending { if request.accepted is .None { return true } }
+    false
+}
+
+/// The model has one classification slot. Finish each final sentence before sending the next one.
 pub fn State.judge_said(mut s: control.state.State, body: Option<str>) {
     s.meant = .Some(if body is .Some(b) { control.mind.is_meant(b) } else { false })
-    s.look_closer()
+    for i in 0..s.pending.len() {
+        if s.pending[i].accepted is .Some(_) { continue }
+        s.pending[i].accepted = s.meant
+        s.judged = ""
+        s.meant = .None
+        for j in i + 1u64..s.pending.len() {
+            if s.pending[j].accepted is .None {
+                let next = s.pending[j].words.clone()
+                s.judge(next)
+                break
+            }
+        }
+        // Discard background conversation as soon as the verdict arrives, even if an errand is busy.
+        if s.pending[i].accepted == .Some(false) {
+            let gone = try s.pending.remove(i)
+            if gone is .Err(_) { return }
+        }
+        return
+    }
+    if s.talking { s.look_closer() }
 }
 
 /// Takes up what was heard without a key, once it is known to be for the computer. True when there was something.
 pub fn State.take_up(mut s: control.state.State) -> bool {
-    if s.waits.is_empty() || s.meant is .None { return false }
-    if s.meant == .Some(false) { s.waits = ""; return false }
-    // What is being done goes on. Only "no, not that" is about it.
-    if s.talking || (s.busy() && !control.mind.wrong(s.waits)) { return false }
-    let words = s.waits.clone()
-    s.waits = ""
+    if s.pending.is_empty() || s.talking { return false }
+    let first = s.pending[0u64]
+    if first.accepted != .Some(true) || (s.busy() && !control.mind.wrong(first.words)) { return false }
+    let request = match try s.pending.remove(0u64) { .Ok(item) => item, .Err(_) => return false }
+    let did: Vec<str> = []
+    for number in request.prefix {
+        if s.entry(number) is .Some(i) {
+            if s.list[i].stage == .Done { did.push(control.state.wish(s.list[i].goal)) }
+        }
+    }
     s.used_at = .Some(s.ms)
-    s.wish(words, [])
+    s.wish(request.words, did)
     true
 }
 
@@ -338,7 +396,10 @@ pub fn State.stop(mut s: control.state.State, note: str) {
     }
     if s.errand is .Some(e) { s.end(e.number, false, note) }
     s.now = .None
-    s.waits = ""
+    s.pending = []
+    s.judged = ""
+    s.meant = .None
+    s.ask_who = .None
     s.halt = true
     s.drop()
 }
