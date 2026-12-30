@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory)][string]$Mind,
     [Parameter(Mandatory)][string]$Speech,
     [Parameter(Mandatory)][string]$Out,
-    [ValidateSet("commands", "requests", "sites")][string[]]$Films = @("commands", "requests", "sites")
+    [ValidateSet("pictures", "commands", "requests", "sites")][string[]]$Films = @("commands", "requests", "sites")
 )
 $ErrorActionPreference = "Stop"
 $Program = (Resolve-Path $Program).Path
@@ -22,6 +22,19 @@ public static class Win {
   [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr w, int how);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr w, out Room r);
+  [DllImport("user32.dll")] static extern void mouse_event(uint how, int x, int y, uint n, UIntPtr extra);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
+  public struct Room { public int Left, Top, Right, Bottom; }
+  public static Room Of(IntPtr w) { Room r; GetWindowRect(w, out r); return r; }
+  // Presses and lets go slowly enough for a program that asks for the buttons now and then.
+  public static void Click(int x, int y, bool right) {
+    SetCursorPos(x, y); System.Threading.Thread.Sleep(250);
+    mouse_event(right ? 8u : 2u, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(120); mouse_event(right ? 16u : 4u, 0, 0, 0, UIntPtr.Zero);
+    System.Threading.Thread.Sleep(900);
+  }
   public static string Front() { var s = new StringBuilder(512); GetWindowText(GetForegroundWindow(), s, 512); return s.ToString(); }
   public static void Key(bool down) { keybd_event(0xA3, 0x1D, down ? 1u : 3u, UIntPtr.Zero); } // the right Ctrl
 }
@@ -110,8 +123,53 @@ function Say($words, $atMost = 6) {
     else { Start-Sleep $atMost; Note "went on" ([Win]::Front()) }
 }
 
+# ---- Pictures of the app ----
+
+if ($Films -contains "pictures") {
+    function Picture($name, $of) {
+        $r = if ($of) { [Win]::Of($of) } else { $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds; @{ Left = 0; Top = 0; Right = $s.Width; Bottom = $s.Height } }
+        $b = New-Object Drawing.Bitmap ($r.Right - $r.Left), ($r.Bottom - $r.Top)
+        [Drawing.Graphics]::FromImage($b).CopyFromScreen($r.Left, $r.Top, 0, 0, $b.Size)
+        $b.Save("$Out\$name.png")
+        $b.Dispose()
+    }
+    function Forward { [Win]::ShowWindow($main, 9) | Out-Null; [Win]::SetForegroundWindow($main) | Out-Null; Start-Sleep 1 }
+    $script:clock = [Diagnostics.Stopwatch]::StartNew()
+    $script:log = "$Out\pictures.tsv"; $script:part = 0; $script:film = "pictures"
+    Set-Content $log $null
+    Idle 4 150
+    $main = [Win]::FindWindow($null, "Dictation")
+    $r = [Win]::Of($main)
+    Write-Host "The window is $($r.Right - $r.Left) by $($r.Bottom - $r.Top)"
+    Picture "1-start" $main
+    [Win]::Click($r.Left + 98, $r.Top + 123, $false)
+    [Win]::SetCursorPos(1700, 300) | Out-Null
+    Picture "2-voice-control" $main
+    Say "Open Notepad" 3
+    Say "Type hello there, how are you?" 3
+    Say "Search YouTube for Minecraft redstone" 8
+    Say "Scroll down" 2
+    Say "Open my downloads" 4
+    Forward
+    Picture "3-after-some-requests" $main
+    [Win]::ShowWindow($main, 6) | Out-Null
+    Start-Sleep 1
+    # In the middle of a sentence.
+    Speak "Find red pandas on Wikipedia" "$env:TEMP\said.wav" | Out-Null
+    [Win]::Key($true); Start-Sleep -Milliseconds 1700; Picture "4-listening"; Start-Sleep -Milliseconds 900; [Win]::Key($false)
+    Start-Sleep 6
+    Picture "5-done"
+    [Win]::Click(960, 1010, $true)
+    Picture "6-menu-of-the-bar"
+    [Win]::Click(1700, 300, $false)
+    Forward
+    [Win]::ShowWindow($main, 3) | Out-Null
+    Start-Sleep 2
+    Picture "7-large" $main
+}
+
 [Win]::SetCursorPos(1700, 300) | Out-Null
-Idle 4 120
+if ($Films.Count -gt 1 -or $Films[0] -ne "pictures") { Idle 4 120 }
 (New-Object -ComObject Shell.Application).MinimizeAll()
 Start-Sleep 1
 

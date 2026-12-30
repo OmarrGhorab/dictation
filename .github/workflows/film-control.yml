@@ -15,13 +15,14 @@ concurrency:
 
 jobs:
   film:
-    name: Film the ${{ matrix.film }} on Windows
+    name: Take ${{ matrix.film }} on Windows
     runs-on: windows-2025
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        film: [commands, requests, sites]
+        # Also there: commands, requests, sites. They take up to a quarter of an hour each.
+        film: [pictures]
     env:
       BLOOD_CPU: x86-64
     steps:
