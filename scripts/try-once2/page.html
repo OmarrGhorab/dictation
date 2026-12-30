@@ -1,0 +1,22 @@
+<!doctype html><title>start</title><style>body{margin:0;overflow:hidden;background:#fff}</style><canvas id=c width=940 height=650></canvas><script>
+const g=c.getContext('2d');let mode='',t0=0,s={},down={},mx=0,my=0,last=performance.now(),log='';
+const R=Math.random;
+function begin(m){mode=m;t0=performance.now();s={hit:0,miss:0,sum:0,n:0,max:0};
+ if(m=='2'){s.ox=900;s.y=0;s.v=0;s.dead=0}if(m=='3'){s.x=450;s.y=100;s.vx=260;s.vy=300;s.p=450}if(m=='4'){s.x=400;s.y=300;s.at=t0}if(m=='1'){s.go=t0+1500;s.on=0}}
+addEventListener('keydown',e=>{if(e.repeat)return;down[e.code]=1;log+=e.code+' ';if(/Digit\d/.test(e.code)){begin(e.code[5]);return}
+ if(e.code=='Space'){if(mode=='1'){if(s.on){const d=performance.now()-s.on;s.sum+=d;s.n++;s.max=Math.max(s.max,d);s.on=0;s.go=performance.now()+500+R()*500}else s.miss++}if(mode=='2'&&s.y==0)s.v=640}});
+addEventListener('keyup',e=>{down[e.code]=0;log+='-'+e.code+' '});
+addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY});
+addEventListener('mousedown',e=>{if(mode=='4'){if(Math.abs(e.clientX-s.x)<18&&Math.abs(e.clientY-s.y)<18){const n=performance.now();s.hit++;s.sum+=n-s.at;s.at=n;s.x=60+R()*800;s.y=80+R()*500}else s.miss++}});
+const box=(x,y,w,h,k)=>{g.fillStyle=k;g.fillRect(x,y,w,h)};
+function frame(now){const d=Math.min(.05,(now-last)/1000);last=now;box(0,0,940,650,mode=='3'?'#101820':'#fff');
+ if(mode=='1'){if(!s.on&&now>s.go&&s.go){s.on=performance.now();s.go=0}box(100,100,200,200,s.on?'#00c800':'#d02020');document.title=`reaction n ${s.n} mean ${(s.sum/s.n).toFixed(0)} max ${s.max.toFixed(0)} early ${s.miss}`}
+ if(mode=='2'){if(!s.dead){s.ox-=420*d;if(s.ox<-40){s.ox=900+R()*300;s.hit++}s.y+=s.v*d;s.v-=2000*d;if(s.y<=0){s.y=0;s.v=0}if(s.ox<144&&s.ox+30>100&&s.y<50)s.dead=1}
+  box(0,500,940,2,'#535353');box(100,456-s.y,44,44,'#535353');box(s.ox,450,30,50,'#535353');document.title=`runner jumped ${s.hit} ${s.dead?'DEAD':'alive'} ${((now-t0)/1000).toFixed(0)} s`}
+ if(mode=='3'){s.x+=s.vx*d;s.y+=s.vy*d;if(s.x<10){s.x=10;s.vx=-s.vx}if(s.x>930){s.x=930;s.vx=-s.vx}if(s.y<10){s.y=10;s.vy=-s.vy}
+  if(down.ArrowLeft)s.p-=450*d;if(down.ArrowRight)s.p+=450*d;s.p=Math.max(50,Math.min(890,s.p));if(s.y>590){Math.abs(s.x-s.p)<55?s.hit++:s.miss++;s.y=589;s.vy=-s.vy}
+  box(s.x-8,s.y-8,16,16,'#f0f0f0');box(s.p-50,600,100,14,'#30a0ff');document.title=`pong hit ${s.hit} missed ${s.miss}`}
+ if(mode=='4'){box(800,20,40,40,'#3366ff');box(s.x-18,s.y-18,36,36,'#e03030');document.title=`aim hit ${s.hit} missed ${s.miss} mean ${(s.sum/s.hit).toFixed(0)}`}
+ if(mode=='5'||mode=='')document.title='keys '+log.slice(-160);
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame)</script>
