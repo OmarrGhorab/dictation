@@ -72,6 +72,7 @@ fn ask_models(mut s: control.state.State) needs { control.platform.Computer } {
         } }
         if body.is_empty() || !s.went_far { control.platform.Computer.think(std.bytes.of_str(body)) }
     }
+    if s.ask_quick.take() is .Some(body) { control.platform.Computer.think(std.bytes.of_str(body)) }
     if s.ask_who.take() is .Some(body) {
         if s.who_far { s.cloud.ask(.Whom, body, false, false, false) } else { control.platform.Computer.judge(std.bytes.of_str(body)) }
     }
@@ -91,7 +92,7 @@ pub fn turn(mut s: control.state.State, folder: str) -> bool needs { control.pla
     while control.platform.next_event() is .Some(event) {
         if event == .Apps { s.book = control.words.book(control.platform.apps()) }
         s.hear(event)
-        if event is .Thought { there } { if !s.went_far { s.think(if there { .Some(control.platform.thought()) } else { .None }) } }
+        if event is .Thought { there } { if s.went_far { s.quick_said(if there { .Some(control.platform.thought()) } else { .None }) } else { s.think(if there { .Some(control.platform.thought()) } else { .None }) } }
         if event is .Judged { there } { if !s.who_far { s.judge_said(if there { .Some(control.platform.judged()) } else { .None }) } }
         if event is .Pointed { there } { if !s.eyes_far { s.found(if there { .Some(control.platform.pointed()) } else { .None }) } }
         if s.look_at { s.see(control.platform.sight()) }
