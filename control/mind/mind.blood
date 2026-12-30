@@ -188,7 +188,7 @@ pub fn question(s: control.mind.Sight, words: str, done: [str], eyes: bool) -> s
     let so_far = if done.is_empty() { "" } else { "Done so far for this:\n${control.mind.lines(done)}\n" }
     let shape = control.mind.lines(control.mind.SHAPE)
     if s.points(eyes) { shape = shape.replace("step ::= ", control.mind.POINTS_SHAPE) }
-    let prompt = "${control.mind.before(s, eyes)}\n${so_far}The person said: $words<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    let prompt = "${control.mind.before(s, eyes)}\n${so_far}The person said: $words${control.mind.in_their_language(words)}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
     std.json.encode(control.mind.Question { prompt, n_predict: 700u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: shape })
 }
 

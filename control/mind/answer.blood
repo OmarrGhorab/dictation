@@ -112,7 +112,7 @@ const ANSWERS: [str; 16] = [
     "",
     "Which one it is:",
     "- \"How do I\", \"how can I\" and \"where is\" ask to be shown: use show and answer, and never click for them. If nothing on the screen helps, explain it with answer.",
-    "- Facts, meanings, sums, translations, explanations and advice: you know them, so answer at once. Never search for them.",
+    "- Facts, meanings, sums, translations, summaries, explanations and advice: do them yourself and write the result after answer at once. Never search for them.",
     "- What changes from day to day, such as news, weather, prices and scores, you can't know: search for it.",
     "- \"Reply to her\" and \"write\" want it written with insert. \"What should I reply\" wants an answer with a text they can use.",
     "- Answer in the language they speak.",
@@ -148,12 +148,18 @@ const ANSWER_EXAMPLES: [str; 33] = [
     "note \"I know that\"",
     "answer",
     "On 15 April 1912, after it had hit an iceberg.",
-    "Said: ترجم لي هذه الرسالة (- See you at six, Tom)",
-    "goal \"ترجمة الرسالة\"",
-    "note \"I can translate it\"",
+    "Said: translate this message to French (- See you at six, Tom)",
+    "goal \"Translate the message to French\"",
+    "note \"I translate it myself\"",
     "answer",
-    "أراك في السادسة، توم.",
+    "À six heures, Tom.",
 ]
+
+/// Whether there is Arabic in it.
+fn is_arabic(text: str) -> bool { for i in 0u64..text.len() { if text.byte(i) == 216u8 || text.byte(i) == 217u8 { return true } }; false }
+
+/// The small model answers in English when everything else it reads is, unless it's told right behind the words.
+fn in_their_language(words: str) -> str { if control.mind.is_arabic(words) { "\nThey speak Arabic, so write goal, say, show and answer in Arabic." } else { "" } }
 
 /// Everything a model is told about it.
 fn answers() -> str { "${control.mind.lines(control.mind.ANSWERS)}\n${control.mind.lines(control.mind.ANSWER_EXAMPLES)}" }
