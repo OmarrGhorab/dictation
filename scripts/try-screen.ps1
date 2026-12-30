@@ -30,7 +30,10 @@ function Must($text, $what, $why) { if ($text -notmatch $what) { Write-Host "::e
 
 Start-Process notepad
 Start-Sleep 3
-Look "Notepad" | Out-Null
+$seen = Look "Notepad"
+# A website may still change by itself after seconds, and then looking again is right.
+Must $seen "look when it is known \| \S*Done \| ([0-9]|[1-9][0-9]) ms" "It looked again though nothing had changed"
+Must $seen "picture when it is known \| \S*Same" "It took the same picture twice"
 
 @'
 <!doctype html><meta charset=utf-8><title>Drawing</title><canvas id=c width=1400 height=700></canvas>
@@ -47,9 +50,7 @@ Must $seen "looked again by itself" "It didn't notice that the title changed"
 
 Start-Process msedge "https://en.wikipedia.org/wiki/Red_panda"
 Start-Sleep 8
-$seen = Look "Wikipedia in Edge"
-Must $seen "look when it is known \| \S*Done \| ([0-9]|[1-9][0-9]) ms" "It looked again though nothing had changed"
-Must $seen "picture when it is known \| \S*Same" "It took the same picture twice"
+Look "Wikipedia in Edge" | Out-Null
 Start-Process msedge "https://www.youtube.com/results?search_query=red+pandas"
 Start-Sleep 10
 Look "YouTube in Edge" | Out-Null
