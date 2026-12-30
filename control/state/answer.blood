@@ -78,7 +78,12 @@ fn State.hand_over(mut s: control.state.State, text: str, number: u32) {
 }
 
 /// Whether this text would be run instead of written there: a terminal takes the end of every line as Enter.
-pub fn runs_there(text: str, app: str) -> bool { text.trim().contains("\n") && control.mind.says(app, ["terminal", "powershell", "command prompt", "console", "cmd", "conhost", "windows terminal host"]) }
+pub fn runs_there(text: str, app: str) -> bool {
+    if !text.trim().contains("\n") { return false }
+    let name = std.text.ascii_lower_str(app)
+    for one in ["terminal", "powershell", "command prompt", "console", "conhost", "cmd"] { if name.contains(one) { return true } }
+    false
+}
 
 /// Whether the text goes where the cursor is now, and not where they began to talk.
 pub fn State.puts_here(s: control.state.State) -> bool { s.putting == control.state.NOBODY }

@@ -189,6 +189,6 @@ test "text for “what should I reply” is shown and not typed" {
 }
 
 test "a text of several lines is never handed to a terminal, which would run it" {
-    for app in ["Windows Terminal Host", "Windows PowerShell", "Command Prompt", "Terminal"] { assert control.state.runs_there("one\ntwo", app) && !control.state.runs_there("one two\n", app) }
+    for app in ["Windows Terminal Host", "WindowsTerminal", "Windows PowerShell", "Command Prompt", "cmd.exe"] { assert control.state.runs_there("one\ntwo", app) && !control.state.runs_there("one two\n", app) }
     for app in ["Notepad", "Google Chrome", "Slack", ""] { assert !control.state.runs_there("one\ntwo", app) }
 }
