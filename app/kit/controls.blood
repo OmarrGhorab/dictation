@@ -331,7 +331,7 @@ pub fn dimmed<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, move c
 pub fn progress<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, part: f32, w: f32) {
     let track = v.style(ui.Style { radius: 3.0, bg: .Some(t.border()) })
     let fill = v.style(ui.Style { radius: 3.0, bg: .Some(dictation.kit.cobalt()) })
-    let done = if part < 0.0 { 0.0 } else if part > 1.0 { 1.0 } else { part }
+    let done = v.spring("$key-part", if part < 0.0 { 0.0 } else if part > 1.0 { 1.0 } else { part }, motion.REFLOW)
     v.row(key, ui.Box { style: track, w: dictation.kit.pt(w), h: dictation.kit.pt(6.0) }) { mut v =>
         v.rect("fill", ui.Box { style: fill, w: dictation.kit.pt(done * w), h: dictation.kit.pt(6.0) })
     }

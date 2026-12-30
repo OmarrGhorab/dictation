@@ -277,6 +277,10 @@ pub struct State {
     pub mind: dictation.state.Get = .Idle
     pub has_mind: bool = false
     pub mind_bytes: u64 = 0u64
+    /// How fast it comes, in bytes a second, and what was there when that was last looked at. 0 while it isn't known yet.
+    pub mind_pace: u64 = 0u64
+    mind_seen_at: u64 = 0u64
+    mind_seen: u64 = 0u64
 
     pub get: dictation.state.Get = .Idle
     pub get_language: u64 = 0u64

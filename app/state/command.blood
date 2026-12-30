@@ -27,6 +27,38 @@ pub fn State.mind_so_far(s: dictation.state.State) -> str {
     "${dictation.state.tenths(s.mind_bytes)} of ${dictation.state.tenths(dictation.state.MIND_BYTES)} GB"
 }
 
+/// Between two looks at how fast it comes.
+const PACE_MS: u64 = 3000u64
+
+/// Takes in how much of the language model is here now.
+pub fn State.mind_came(mut s: dictation.state.State, here: u64) {
+    let at = s.mind_seen_at
+    let had = s.mind_seen
+    // After a break the old pace says nothing.
+    if s.mind_bytes == 0u64 || at == 0u64 || here < had || s.ms > at + 4u64 * dictation.state.PACE_MS { s.mind_pace = 0u64; s.mind_seen_at = s.ms; s.mind_seen = here } else if s.ms >= at + dictation.state.PACE_MS {
+        let now = (here - had) * 1000u64 / (s.ms - at)
+        // The connection goes up and down, and the time left shouldn't.
+        s.mind_pace = if s.mind_pace == 0u64 { now } else { (s.mind_pace * 3u64 + now) / 4u64 }
+        s.mind_seen_at = s.ms
+        s.mind_seen = here
+    }
+    s.mind_bytes = here
+}
+
+/// How much of it is here, from 0 to 1.
+pub fn State.mind_part(s: dictation.state.State) -> f32 { let part = s.mind_bytes.to_f32() / dictation.state.MIND_BYTES.to_f32(); if part > 1.0 { 1.0 } else { part } }
+
+/// The same in percent. It only says 100 when all of it is here.
+pub fn State.mind_percent(s: dictation.state.State) -> str { "${s.mind_bytes * 100u64 / dictation.state.MIND_BYTES}%" }
+
+/// How long the rest will take, or nothing while that isn't known.
+pub fn State.mind_left(s: dictation.state.State) -> str {
+    if s.mind_pace == 0u64 || s.mind_bytes >= dictation.state.MIND_BYTES { return "" }
+    let seconds = (dictation.state.MIND_BYTES - s.mind_bytes) / s.mind_pace
+    let minutes = (seconds + 59u64) / 60u64
+    if seconds < 60u64 { "Under a minute left" } else if minutes < 90u64 { "$minutes minutes left" } else { "${(minutes + 30u64) / 60u64} hours left" }
+}
+
 /// Whether the keys to talk and the bar are for voice control now.
 pub fn State.for_control(s: dictation.state.State) -> bool { s.settings.to_control && s.step == .Done && s.can_command() }
 

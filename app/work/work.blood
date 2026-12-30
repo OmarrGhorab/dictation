@@ -190,7 +190,7 @@ pub fn Work.control(w: dictation.work.Work, mut s: dictation.state.State) -> boo
     if s.follow_control() { changed = true }
     if s.mind == .Fetching || s.mind == .Unpacking {
         let here = control.platform.Computer.got(std.bytes.of_str(w.mind_folder()))
-        if here != s.mind_bytes { s.mind_bytes = here; changed = true }
+        if here != s.mind_bytes { s.mind_came(here); changed = true }
     }
     changed
 }

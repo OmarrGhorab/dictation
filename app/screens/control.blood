@@ -41,7 +41,7 @@ fn reply(s: dictation.state.State) -> str {
     if !s.controls { return "Not here yet." }
     if s.control.asking() { return "${dictation.words.beginning(s.control.question(), 26u64)}?" }
     if s.control.busy() { return "On it." }
-    if s.mind == .Fetching || s.mind == .Unpacking { return "Learning…" }
+    if s.mind == .Fetching || s.mind == .Unpacking { return "Learning… ${s.mind_percent()}" }
     if s.settings.control { "I’m all ears." } else { "Switch me on." }
 }
 
@@ -55,7 +55,14 @@ fn mind_offer(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: 
             }
             match s.mind {
                 .Fetching | .Unpacking => {
-                    dictation.kit.progress(mut v, t, "progress", s.mind_bytes.to_f32() / dictation.state.MIND_BYTES.to_f32(), 160.0)
+                    v.col("loader", ui.Box { w: ui.Sizing.Fixed { pt: 240.0 }, h: .Hug, gap: 9.0 }) { mut v =>
+                        v.row("far", ui.Box { w: .Fill, h: .Hug, align: .Center }) { mut v =>
+                            dictation.kit.text(mut v, t, "percent", s.mind_percent(), .Words, .Primary)
+                            v.spacer("gap", .Fill, ui.Sizing.Fixed { pt: 1.0 })
+                            dictation.kit.text(mut v, t, "left", s.mind_left(), .Body, .Secondary)
+                        }
+                        dictation.kit.progress(mut v, t, "progress", s.mind_part(), 240.0)
+                    }
                     dictation.kit.button(mut v, t, "stop", "Pause", .Secondary, .StopMind)
                 }
                 _ => dictation.kit.button(mut v, t, "get", if s.mind_bytes > 0u64 { "Go on" } else { "Download, ${dictation.state.tenths(dictation.state.MIND_BYTES)} GB" }, .Primary, .GetMind)

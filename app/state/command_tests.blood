@@ -131,6 +131,30 @@ test "the download goes on where it was, and ends with a model" {
     assert s.follow_control() && s.has_mind && s.mind == .Idle
 }
 
+test "the download says how far it is and how long the rest takes" {
+    let s = dictation.state.with_control()
+    dictation.state.send(mut s, .GetMind)
+    s.ms = 10000u64
+    s.mind_came(341336151u64)
+    assert s.mind_percent() == "10%" && s.mind_left() == ""
+    // 3.2 MB a second.
+    for i in 1u64..=20u64 { s.ms = 10000u64 + i * 500u64; s.mind_came(341336151u64 + i * 1600000u64) }
+    assert s.mind_percent() == "10%" && s.mind_left() == "16 minutes left"
+    // A slow moment doesn't make it jump.
+    s.ms += 3000u64
+    s.mind_came(s.mind_bytes + 4800000u64)
+    assert s.mind_left() == "18 minutes left"
+    // After a break it starts to count again.
+    s.ms += 60000u64
+    s.mind_came(s.mind_bytes + 100u64)
+    assert s.mind_left() == ""
+    s.ms += 3000u64
+    s.mind_came(dictation.state.MIND_BYTES - 1000000u64)
+    assert s.mind_percent() == "99%" && s.mind_left() == "Under a minute left"
+    s.mind_came(dictation.state.MIND_BYTES)
+    assert s.mind_percent() == "100%" && s.mind_left() == ""
+}
+
 test "the list says how long a thing took" {
     let e = control.state.Entry { number: 1u32, goal: .Wish { words: "hi" }, stage: .Done, ms: 1849u64 }
     assert dictation.state.took(e) == " · 1.8 s"
