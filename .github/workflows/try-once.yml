@@ -1,34 +1,26 @@
-# For one run only, to see the new look on a real Windows desktop. Taken out again right after.
+# For one run only, to see a change on a real Windows desktop. Taken out again right after.
 name: Try it once on Windows
 on:
   push:
-    paths: [.github/workflows/try-once.yml]
+    paths: [.github/workflows/try-once.yml, control/**, scripts/try-once*]
 permissions:
   contents: read
 jobs:
   try:
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 15
+    env:
+      BLOOD_CPU: x86-64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: ./.github/actions/setup
-      - shell: bash
-        run: |
-          cp scripts/try-once/look.blood.txt app/look.blood
-          python -c "p='app/main.blood'; s=open(p,encoding='utf-8').read(); open(p,'w',encoding='utf-8',newline='\n').write(s[:s.index('pub fn main()')])"
-          rm app/*_tests.blood
-          blood build --target windows-x64 dictation.main -o look.exe
-          cp app/platform/native/*.dll . 2>/dev/null || true
-      - shell: pwsh
-        run: |
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force
-          $env:DICTATION_ASSETS = "$PWD\app\assets"
-          python scripts/try-once/see.py
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: seen
-          path: seen/*.png
-          retention-days: 1
+      - name: Build it
+        shell: bash
+        run: mkdir -p dist && blood build trycontrol.main --target windows-x64 -o dist/trycontrol.exe
+      - name: Try it
+        shell: pwsh
+        timeout-minutes: 7
+        run: scripts/try-once.ps1 -Exe dist\trycontrol.exe

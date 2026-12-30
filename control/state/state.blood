@@ -477,7 +477,7 @@ pub fn State.stop(mut s: control.state.State, note: str) {
 }
 
 /// Whether it still looks at the screen or reads it, ahead of a request.
-pub fn State.reads(s: control.state.State) -> bool { s.peek || s.reading || s.now is .Some(_) || s.look_at || s.eyes == .Wanted || s.eyes == .Watching }
+pub fn State.reads(s: control.state.State) -> bool { s.peek || s.reading || s.rules == .Wanted || s.rules == .Reading || s.now is .Some(_) || s.look_at || s.eyes == .Wanted || s.eyes == .Watching }
 
 /// Whether anything is going on that Esc should stop.
 pub fn State.busy(s: control.state.State) -> bool {
