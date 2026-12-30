@@ -73,6 +73,8 @@ function Ask($name, [string[]]$words, $check) {
     Start-Sleep 3
     $now = @{ Title = [Win]::Front(); Address = (Address) }
     $ok = [bool](& $check $was $now)
+    # A slow page gets a little longer.
+    if (-not $ok) { Start-Sleep 4; $now = @{ Title = [Win]::Front(); Address = (Address) }; $ok = [bool](& $check $was $now) }
     # Some sites turn the machines of a cloud away. What can't be done there by anybody says nothing about voice control.
     if (-not $ok -and (Sees "not a bot|Too many requests")) {
         Write-Host "   NOT COUNTED, the site turns this machine away: $name"
@@ -114,7 +116,7 @@ Ask "tab-again" @("go back to the wikipedia tab") { param($was, $now) $now.Addre
 Ask "wiki-find" @("find red pandas on wikipedia") { param($was, $now) $now.Address -match "wikipedia.org/wiki/Red_panda" }
 # Wikipedia turns searches from the machines of a cloud away. The article itself comes.
 if ([Win]::Front() -notlike "*Red panda*") { Go "wiki-" "https://en.wikipedia.org/wiki/Red_panda" }
-Ask "wiki-section" @("jump to the part about their diet") { param($was, $now) $now.Address -like "*#*" }
+Ask "wiki-section" @("jump to the part about their diet") { param($was, $now) $now.Address -like "*#Diet*" }
 Ask "wiki-link" @("open the article about giant pandas") { param($was, $now) $now.Address -like "*iant_panda*" }
 Ask "wiki-history" @("who edited this page last, show me the history") { param($was, $now) $now.Address -like "*action=history*" }
 

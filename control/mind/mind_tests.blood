@@ -107,6 +107,14 @@ test "a place in a picture" {
     assert t.steps == [.Press { n: 1i32 }, .Look]
 }
 
+test "what a page says twice is said once" {
+    let s = control.mind.sight("News\nNews\nedit\tAddress and search bar\tnews.com\t\nrow\t3.\t\t\nlink\tHow LLMs work\t\t\nrow\t18 points by jo | 1 comment\t\t\nlink\tjo\t\t\nlist item\tA Light in the ...£51.77 In stockAdd to basket\t\t\nlink\tA Light in the Attic\t\t\nlink\tA Light in the ...\t\t\ntext\t£51.77\nbutton\tAdd to basket\t\t\nlist item\tPosted 8 hours ago\t\t\nlink\tSport\t\t")
+    assert s.show() == "Open windows: News\nIn front: News\nControls:\n1 edit Address and search bar = news.com\n- 3.\n3 link How LLMs work\n- 18 points by jo | 1 comment\n5 link jo\n7 link A Light in the Attic\n- £51.77\n9 button Add to basket\n10 list item Posted 8 hours ago\n11 link Sport"
+    assert control.mind.read("click \"3\" 3\ndone", s).steps == [.Press { n: 3i32 }, .Done]
+    // In a program a row is there to be pressed.
+    assert control.mind.sight("Mail\nMail\nrow\tSara, lunch\t\t\nlink\tSara\t\t").things.len() == 2u64
+}
+
 test "the name decides when the number is off" {
     let s = control.mind.sight("Chat\nChat\nbutton\tKarim\t\t\nbutton\tSara Adel\t\t\nbutton\tAdd\t\t\nbutton\tAdd\t\t\nedit\tAddress and search bar\tx.com\t\nedit\tSearch\t\t")
     assert control.mind.read("click \"Karim\" 2\ndone", s).steps == [.Press { n: 1i32 }, .Done]
@@ -132,6 +140,7 @@ test "what needs no thinking gets none" {
     assert control.mind.at_once("show me the sound settings") == "open “sound settings”"
     assert control.mind.at_once("open my homework folder on the desktop") == "open “homework folder”"
     assert control.mind.at_once("Open the budget sheet.") == "open “budget sheet”"
+    assert control.mind.at_once("show me the next page") == "scroll bottom"
     for hard in ["open the newest file", "open the second folder", "open a new document", "open the file from Sara", "open this folder", "open the folder"] { assert control.mind.at_once(hard) == "think" }
     for hard in ["find the cheapest one", "look for tree houses on this site", "find a lamp and put it in the basket on amazon", "open the second video", "open chrome settings", "show me what I downloaded"] { assert control.mind.at_once(hard) == "think" }
 }

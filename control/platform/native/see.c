@@ -208,7 +208,7 @@ static void list_window(HWND w, IUIAutomationCacheRequest *cache, IUIAutomationC
             keep = false; // to be read, and not to be used
         }
         if (!keep) { IUIAutomationElement_Release(e); continue; }
-        if (type == UIA_TabItemControlTypeId) { wchar_t *more = wcsstr(name, L" - Memory usage - "); if (more) *more = 0; } // Edge says it, and it changes all the time
+        if (type == UIA_TabItemControlTypeId) { wchar_t *more = wcsstr(name, L" - Memory usage - "); if (!more) more = wcsstr(name, L" - High memory usage - "); if (more) *more = 0; } // Edge says it, and it changes all the time
         // The title of a link comes before it as a text of its own.
         if (l->line && name[0]) {
             char same[NAME * 4 + 8] = "text\t";

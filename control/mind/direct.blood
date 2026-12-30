@@ -44,6 +44,8 @@ pub fn direct(text: str) -> Option<control.mind.Thought> {
     let s = control.words.plain(text)
     while control.mind.past(s, control.mind.POLITE) is .Some(rest) { s = rest }
     if s.ends_with(" please") { s = s[0u64..s.len() - 7u64].trim().clone() }
+    // The way to the next page of a list is at its end, where nobody sees it before going there.
+    if control.words.plain(control.mind.past(s, control.mind.GOES) ?? s).replace("the ", "") == "next page" { return .Some(control.mind.Thought { goal: "Go to the next page", steps: [.Scroll { n: 2i32 }, .Look] }) }
     if control.mind.past(s, control.mind.FINDS) is .Some(what) {
         for site in control.mind.SITES {
             // "Search youtube for cats"

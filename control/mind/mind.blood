@@ -66,7 +66,43 @@ pub fn sight(text: str) -> control.mind.Sight {
         if !text { number += 1i32 }
         s.things.push(control.mind.Thing { number: if text { 0i32 } else { number }, kind: p[0].clone(), name: p[1].clone(), value: control.mind.part(p, 2u64), how: control.mind.part(p, 3u64) })
     }
+    s.tidy()
     s
+}
+
+/// The first words of a name, enough to know it by. A page cuts long names off with dots.
+fn start_of(name: str) -> str {
+    let words = name.split(" ")
+    let out = ""
+    for i in 0u64..words.len() { if i == 3u64 || words[i].starts_with("...") || words[i].starts_with("…") { break }; if i > 0u64 { out.push(" ") }; out.push(words[i]) }
+    out.replace("…", "").replace("...", "")
+}
+
+/// Takes out what a page says twice, because a small model presses the wrong one of the two: the row around a link, a list
+/// entry that is only what is in it, and the same link once more with its name cut off. Every number stays what it was.
+fn Sight.tidy(mut s: control.mind.Sight) {
+    let page = false
+    for t in s.things { if control.mind.says(t.name, control.mind.BARS) { page = true } }
+    if !page { return }
+    let out: Vec<control.mind.Thing> = []
+    let link = ""
+    for i in 0u64..s.things.len() {
+        let t = s.things[i].clone()
+        // Edge's own words for a picture that has none.
+        if t.name.starts_with("To get missing image descriptions") { continue }
+        let next = i + 1u64
+        while next < s.things.len() && s.things[next].number == 0i32 { next += 1u64 }
+        let inner = next < s.things.len() && (s.things[next].kind == "link" || s.things[next].kind == "button")
+        if inner && t.kind == "row" { out.push(control.mind.Thing { number: 0i32, kind: "text", name: t.name.clone() }); link = ""; continue }
+        if inner && t.kind == "list item" { let first = control.mind.start_of(s.things[next].name); if !first.is_empty() && t.name.contains(first) { continue } }
+        if t.kind == "link" {
+            let whole = t.name.replace("…", "...")
+            if whole.ends_with("...") && link.starts_with(whole[0u64..whole.len() - 3u64].trim()) && !link.is_empty() { continue }
+            link = t.name.clone()
+        }
+        out.push(t)
+    }
+    s.things = out
 }
 
 /// The thing with this number.
@@ -205,7 +241,8 @@ fn Sight.meant(s: control.mind.Sight, name: str, n: i32) -> i32 {
     if count == 0u64 && times == 1u64 { return within }
     // Another way to say it, such as "the search button" for "Search".
     if s.thing(n) is .Some(t) { let have = " ${control.words.plain(t.name)} "; for word in want.split(" ") { if word.len() > 3u64 && have.contains(" $word ") { return n } } }
-    0i32 - n
+    // Now and then it writes the number twice and no name.
+    if control.mind.number(want) == n { n } else { 0i32 - n }
 }
 
 /// A name, a number and what follows them: `"Message Tom" 14 "On my way"`. The name can be missing.
