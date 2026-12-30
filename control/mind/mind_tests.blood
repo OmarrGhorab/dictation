@@ -281,6 +281,13 @@ test "an English name on the screen is found when it's said in Arabic" {
 
 const VIDEOS: str = "red pandas - YouTube\nred pandas - YouTube\nlink\tHome\t\t\nlink\tRed Pandas Playing in the Snow 4 minutes, 12 seconds\t\t\nlink\tRed Pandas Playing in the Snow 4 minutes, 12 seconds\t\t\nlink\tGo to channel Smithsonian Zoo\t\t\nbutton\tAction menu\t\t\nlink\tRed Panda Facts for Kids 7 minutes, 3 seconds\t\t\nbutton\tAction menu\t\t\nlink\tWhy They Are Disappearing 1 hour, 2 minutes\t\t\nbutton\tAction menu\t\t"
 
+test "enter is pressed once, unless they said how often" {
+    let s = control.mind.sight("Chat\nChat\nedit\tMessage\t\tcursor here")
+    let two = "write \"Hi\"\nkey enter\nkey enter\nkey enter\ndone"
+    assert control.mind.mend(control.mind.read("goal \"Say hi\"\n$two", s), s).steps.len() == 3u64
+    assert control.mind.mend(control.mind.read("goal \"Say hi and press enter three times\"\n$two", s), s).steps.len() == 5u64
+}
+
 test "a video is picked by its place in the list" {
     let s = control.mind.sight(control.mind.VIDEOS)
     for (say, name) in [("play the second video", "Red Panda Facts for Kids 7 minutes, 3 seconds"), ("open the first one", "Red Pandas Playing in the Snow 4 minutes, 12 seconds"), ("click on the third", "Why They Are Disappearing 1 hour, 2 minutes"), ("play the last video", "Why They Are Disappearing 1 hour, 2 minutes"), ("شغل الفيديو التاني", "Red Panda Facts for Kids 7 minutes, 3 seconds"), ("افتح التالت", "Why They Are Disappearing 1 hour, 2 minutes")] {
@@ -300,5 +307,8 @@ test "text at the end of an answer is only the text" {
     assert control.mind.text_of("answer \"It’s 36.\"") == "It’s 36."
     assert control.mind.text_of("answer\n## Tea\n* **green**\n* black") == "Tea\n- green\n- black"
     assert control.mind.text_of("insert\n```python\ndef f(**k):\n    pass\n```") == "def f(**k):\n    pass"
+    assert control.mind.text_of("insert\nThe key point\nkey points are three\nkey enter\ndone") == "The key point\nkey points are three"
+    let two = control.mind.tail("goal \"Answer both\"\ninsert\nCanberra\ninsert\nNile\nkey enter\nclick \"Submit\" 6\ndone")
+    assert (if two is .Some(t) { t.text == "Canberra\nNile" && !t.types } else { false })
     assert control.mind.text_of("goal \"answer it\"\nfill \"Answer 1\" 5 \"Lima\"\ndone") == "(none)"
 }

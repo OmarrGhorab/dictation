@@ -620,7 +620,7 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
             s.fit_eyes()
             if !ready && !s.went_far { if s.errand is .Some(e) { s.end(e.number, false, "The language model stopped") } }
         }
-        .Thought { .. } | .Pointed { .. } | .Judged { .. } => {}
+        .Writes | .Thought { .. } | .Pointed { .. } | .Judged { .. } => {}
         .Got { how } => s.got = .Some(how)
         .Seen => if s.errand is .None && s.now is .None { s.look_at = true; s.untouched = true }
         .Spot { x, y, hand } => { s.spot = .Some((x, y)); s.touch = .Some(control.state.Touch { x, y, hand, words: s.label.clone() }) }
