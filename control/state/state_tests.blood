@@ -140,10 +140,10 @@ test "what it won't do never reaches the computer" {
 
 test "a long text is cut in the list, and typed in full" {
     let s = control.state.fresh()
-    let long = "ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé"
+    let long = "ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé ééééé"
     s.ask("type $long")
     let shown = control.state.wish(s.list[0].goal)
-    assert shown.ends_with("…”") && shown.len() < 100u64
+    assert shown.ends_with("…”") && shown.len() < 180u64
     assert (s.next(control.state.page()) ?? control.state.Task { number: 0u32, job: .None }).a == long
 }
 

@@ -162,3 +162,34 @@ test "yes and no in Arabic" {
     assert control.words.arabic_yes("لأ") == .Some(false) && control.words.arabic_yes("بلاش.") == .Some(false)
     assert control.words.arabic_yes("لا أعرف") is .None && control.words.arabic_yes("maybe") is .None
 }
+
+/// Programs that many people have.
+fn many() -> control.words.Book {
+    control.words.book([
+        "Claude", "Discord", "Spotify", "Steam", "Google Chrome", "Brave", "Visual Studio Code", "Notepad", "Obsidian", "Slack", "Telegram", "Zoom Workplace", "Photoshop", "Figma", "Cursor", "Docker Desktop", "Postman",
+        "WhatsApp", "VLC media player", "OBS Studio", "Blender", "Epic Games Launcher", "Microsoft Edge", "Outlook", "Microsoft Teams", "Notion", "Riot Client", "Valorant", "Minecraft Launcher", "Snipping Tool", "Calculator", "Dictation",
+    ])
+}
+
+test "a program that is here is meant, and not the site with its name" {
+    let b = control.words.many()
+    for text in ["open Claude", "Open Claude desktop.", "open the Claude app", "launch the Claude desktop application", "افتح كلود", "افتح كلود ديسكتوب", "عاوزك تفتح كلود ديسكتوب", "أيوا، افتح كلود ديسكتوب", "افتح برنامج كلود"] { assert "$text: ${control.words.said(b.read(text, true))}" == "$text: app Claude" }
+    // Without it the site is what there is.
+    assert control.words.book([]).read("open Claude", true).steps[0u64].goal is .Page { .. }
+    assert b.reads("open Docker Desktop", "app Docker Desktop")
+}
+
+test "names said in an Arabic sentence are known by their sound" {
+    let b = control.words.many()
+    for (text, name) in [
+        ("افتح فيجوال ستوديو كود", "Visual Studio Code"), ("افتح اوبسيديان", "Obsidian"), ("افتح سلاك", "Slack"), ("افتح تليجرام", "Telegram"), ("افتح فوتوشوب", "Photoshop"), ("افتح فيجما", "Figma"), ("افتح كيرسور", "Cursor"),
+        ("افتح بوستمان", "Postman"), ("افتح بليندر", "Blender"), ("افتح نوشن", "Notion"), ("افتح فالورانت", "Valorant"), ("افتح بريف", "Brave"), ("افتح اوتلوك", "Outlook"), ("ممكن تفتحلي ديسكورد", "Discord"),
+    ] { let r = b.read(text, true); assert (if r.steps.is_empty() { "nothing for $text" } else { control.words.said(r) }) == "app $name" }
+    // Everything else is left to who can understand it.
+    let wrong: Vec<str> = []
+    for text in [
+        "افتح الصورة", "افتح الباب", "افتح الفيديو التاني", "افتح الرسالة", "افتح الملف", "افتح المجلد", "افتح القائمة", "افتح الموقع", "افتح الصفحة", "افتح اللعبة", "افتح الكتاب", "افتح المشروع", "افتح الرابط", "افتح البريد", "افتح الجدول",
+        "افتح التقويم", "افتح السلة", "افتح الحساب", "افتح النافذة", "افتح الاشعارات", "افتح الدرج", "افتح المتصفح", "افتح الاخبار", "افتح الخريطة", "افتح الترجمة", "افتح القناة", "افتح اول واحد", "افتح اللي تحت", "افتح النور", "افتح الشباك",
+    ] { let r = b.read(text, true); if !r.steps.is_empty() { wrong.push("$text: ${control.words.said(r)}") } }
+    assert std.text.join(wrong, ", ") == ""
+}

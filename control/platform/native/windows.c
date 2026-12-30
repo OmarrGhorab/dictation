@@ -464,6 +464,17 @@ uint64_t ctl_apps(uint8_t *out, size_t cap) {
 }
 
 // The program with this name, or the shortest name that starts with it: "Word" finds "Word 2021".
+// People say "Claude desktop" or "the Spotify app" for what the Start menu calls "Claude" and "Spotify".
+static bool cut_kind(wchar_t *name) {
+    static const wchar_t *const KINDS[] = { L" desktop", L" app", L" application", L" program", L" for windows" };
+    size_t n = wcslen(name);
+    for (size_t i = 0; i < sizeof KINDS / sizeof *KINDS; i++) {
+        size_t k = wcslen(KINDS[i]);
+        if (n > k && !_wcsicmp(name + n - k, KINDS[i])) { name[n - k] = 0; return true; }
+    }
+    return false;
+}
+
 static const App *find_app(const wchar_t *name) {
     const App *best = NULL;
     size_t n = wcslen(name);
@@ -635,6 +646,11 @@ static uint32_t open_app(const Job *j) {
     static wchar_t file[1024];
     static Before before;
     const App *app = j->a[0] ? find_app(j->a) : NULL;
+    if (!app && j->a[0]) {
+        wchar_t name[128];
+        wcsncpy_s(name, 128, j->a, _TRUNCATE);
+        while (!app && cut_kind(name)) app = find_app(name);
+    }
     HWND was = GetForegroundWindow();
     note_windows(&before);
     if (app) {

@@ -35,13 +35,73 @@ fn State.look_closer(mut s: control.state.State) {
 }
 
 fn State.picture_taken(mut s: control.state.State, answer: control.platform.Answer) {
+    s.shot_at = if answer == .Done { s.ms } else { 0u64 }
+    if s.errand.take() is .Some(e) {
+        let waits = e.phase == .Showing
+        if waits { e.phase = .Thinking; e.blind = answer != .Done; s.eyes = if answer == .Done && s.asks_far() { .Open } else { .Shut } }
+        s.errand = .Some(move e)
+        if waits { s.put_errand(); return }
+    }
     match answer {
         // Another computer's model only gets the picture when it asks for something in it.
-        .Done => if s.asks_far() { s.eyes = .Open; s.watched = true; s.point_out() } else { s.eyes = .Watching; s.watched = false; s.eyes_far = false; s.ask_eyes = .Some(control.mind.watch()) }
+        .Done => if s.asks_far() { s.eyes = .Open; s.watched = true; s.point_out(); let heard = s.sees_first.clone(); if s.talking && !heard.is_empty() { s.sees_first = ""; s.think_ahead(heard) } } else { s.eyes = .Watching; s.watched = false; s.eyes_far = false; s.ask_eyes = .Some(control.mind.watch()) }
         // The window looks as it did, and the model knows that picture.
         .Same => { s.eyes = .Open; s.point_out() }
         _ => { s.eyes = .Shut; s.missed() }
     }
+}
+
+/// Whether the last picture still shows the screen as it is.
+fn State.picture_new(s: control.state.State) -> bool { s.eyes == .Open && s.shot_at != 0u64 && s.ms - s.shot_at < control.state.SHOT_MS }
+const SHOT_MS: u64 = 5000u64
+
+/// Whether ChatGPT should see the screen for this, and not only read what is on it. A picture takes longer to answer, so most
+/// requests go without: only where the list says little, where the words are about what can be seen, or when something went wrong.
+fn State.worth_showing(s: control.state.State, words: str) -> bool {
+    if !s.asks_far() || s.eyes == .None { return false }
+    let first = true
+    if s.errand is .Some(e) {
+        if e.blind { return false }
+        if e.wants || e.slips > 0u64 || e.stuck { return true }
+        first = e.thoughts == 0u64
+    }
+    s.sight.poor || (first && (control.mind.about_looks(words) || s.once_more(words)))
+}
+
+/// Whether this is about the request just before it, which didn't do what they wanted.
+fn State.once_more(s: control.state.State, words: str) -> bool {
+    if s.last_ended() is .Some(e) { e.stage == .Failed || control.mind.wrong(words) || control.mind.much_alike(words, if e.goal is .Wish { words: before } { before } else { control.state.wish(e.goal) }) } else { false }
+}
+
+/// The last thing they asked for, when that was a moment ago.
+fn State.last_ended(s: control.state.State) -> Option<control.state.Entry> {
+    let i = s.list.len()
+    while i > 0u64 {
+        i = i - 1u64
+        if s.list[i].stage == .Waiting || s.list[i].stage == .Working { continue }
+        return if s.list[i].ended_at != 0u64 && s.ms - s.list[i].ended_at < control.state.READ_ON_MS { .Some(s.list[i].clone()) } else { .None }
+    }
+    .None
+}
+
+/// The last few things they asked for within the last two minutes and what came of them, oldest first.
+fn State.just_before(s: control.state.State) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0u64..s.list.len() {
+        let e = s.list[i]
+        if e.stage == .Waiting || e.stage == .Working || e.ended_at == 0u64 || s.ms - e.ended_at > 2u64 * control.state.READ_ON_MS || i + 4u64 < s.list.len() { continue }
+        let did = if e.did.is_empty() { "" } else { " ${e.did}." }
+        out.push("- ${control.state.wish(e.goal)}:$did ${if e.stage == .Failed { "It didn’t work: " } else { "" }}${e.note}")
+    }
+    out
+}
+
+/// The question as it goes out with a picture of this size. Without one it goes out as it is.
+pub fn State.shown(mut s: control.state.State, question: str, wide: u32, high: u32) -> str {
+    if wide == 0u32 || high == 0u32 { s.shows = false; return question.clone() }
+    s.read_sight.wide = wide
+    s.read_sight.high = high
+    control.mind.with_picture(question, wide, high)
 }
 
 /// Asks for the thing the errand wants pointed out, once the picture is there and taken in.

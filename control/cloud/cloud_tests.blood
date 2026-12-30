@@ -45,7 +45,7 @@ fn failed(thread: str, info: str) -> str { "{\"method\":\"turn/completed\",\"par
 /// A question that Codex has taken, in thread "t".
 fn asked() -> control.cloud.Cloud {
     let c = control.cloud.signed_in()
-    c.ask(.Request, "open it", false, false)
+    c.ask(.Request, "open it", false, false, false)
     c.reply("{\"thread\":{\"id\":\"t\"}}")
     c.reply("{\"turn\":{\"id\":\"u\"}}")
     let _ = c.take_out()
@@ -145,7 +145,7 @@ test "a computer without Codex is looked at again" {
 
 test "a question gets a thread of its own, with these rules and no tools" {
     let c = control.cloud.signed_in()
-    c.ask(.Request, "say \"hi\"\nnow", false, false)
+    c.ask(.Request, "say \"hi\"\nnow", false, false, false)
     let start = control.cloud.sent(mut c)
     assert start.contains("\"thread/start\"") && start.contains("\"model\":\"gpt-6.1-terra\"") && start.contains("\"ephemeral\":true") && start.contains("\"dynamicTools\":[]") && start.contains("You operate a Windows 11 computer")
     assert !start.contains("\n") && !start.contains("\\\"hi\\\"")
@@ -168,13 +168,13 @@ test "the next step of a request goes on in the same thread, and a new request d
     c.hear(control.cloud.said("t", "look"))
     let _ = c.take_answers()
     c.hear("{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"t\",\"turn\":{\"id\":\"u\",\"status\":\"completed\"}}}")
-    c.ask(.Request, "the next screen", true, false)
+    c.ask(.Request, "the next screen", true, false, false)
     let next = control.cloud.sent(mut c)
     assert next.contains("turn/start") && next.contains("\"threadId\":\"t\"") && !next.contains("thread/")
     c.hear(control.cloud.said("t", "done"))
     let _ = c.take_answers()
     c.hear("{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"t\",\"turn\":{\"id\":\"u\",\"status\":\"completed\"}}}")
-    c.ask(.Request, "something else", false, false)
+    c.ask(.Request, "something else", false, false, false)
     let new = control.cloud.sent(mut c)
     assert new.contains("thread/unsubscribe") && new.contains("thread/start") && !new.contains("something else")
 }
@@ -188,14 +188,14 @@ test "a model that has to think is asked once more, and from then on it may thin
     assert again.contains("open it") && again.contains("\"effort\":\"low\"")
     c.hear(control.cloud.said("t2", "done"))
     assert control.cloud.told(mut c) == "Request done"
-    c.ask(.Whom, "hello", false, false)
+    c.ask(.Whom, "hello", false, false, false)
     c.reply("{\"thread\":{\"id\":\"w\"}}")
     assert control.cloud.sent(mut c).contains("\"effort\":\"low\"")
 }
 
 test "what went wrong before is thought about first" {
     let c = control.cloud.signed_in()
-    c.ask(.Request, "open it", false, true)
+    c.ask(.Request, "open it", false, true, false)
     c.reply("{\"thread\":{\"id\":\"t\"}}")
     assert control.cloud.sent(mut c).contains("\"effort\":\"low\"")
 }
@@ -207,18 +207,18 @@ test "a thread begun while somebody talks has nothing of theirs in it, and the q
     assert control.cloud.sent(mut c).split("thread/start").len() == 3u64
     c.reply("{\"thread\":{\"id\":\"t\"}}")
     assert control.cloud.sent(mut c).is_empty()
-    c.ask(.Request, "open it", false, false)
+    c.ask(.Request, "open it", false, false, false)
     let now = control.cloud.sent(mut c)
     assert now.contains("turn/start") && !now.contains("thread/start")
     // A picture goes along where the computer puts it in.
-    c.ask(.Picture, "where", false, false)
+    c.ask(.Picture, "where", false, false, true)
     c.reply("{\"thread\":{\"id\":\"p\"}}")
     assert control.cloud.sent(mut c).contains("{\"type\":\"image\",\"url\":\"(the picture)\"}")
 }
 
 test "a new question calls off the one before" {
     let c = control.cloud.asked()
-    c.ask(.Request, "close it", false, false)
+    c.ask(.Request, "close it", false, false, false)
     assert control.cloud.sent(mut c).contains("turn/interrupt")
     c.hear(control.cloud.said("t", "old"))
     assert control.cloud.told(mut c) == "nothing"
@@ -227,7 +227,7 @@ test "a new question calls off the one before" {
     // It was called off before it was asked, so it isn't asked at all.
     assert !control.cloud.sent(mut c).contains("turn/start")
     // This one was asked, but Codex had no name for it yet.
-    c.ask(.Request, "again", false, false)
+    c.ask(.Request, "again", false, false, false)
     let _ = c.take_out()
     let turn = c.last
     c.call_off(.Request)
@@ -270,7 +270,7 @@ test "nobody waits for ever" {
     let e = control.cloud.asked()
     e.gone(false)
     assert control.cloud.told(mut e) == "Request failed" && e.stage == .Lost
-    e.ask(.Whom, "hello", false, false)
+    e.ask(.Whom, "hello", false, false, false)
     assert control.cloud.told(mut e) == "Whom failed"
 }
 
@@ -287,7 +287,7 @@ test "Codex ends when nobody talks for a while, and is there again when somebody
     // Nothing shows it, and it stays asleep.
     assert c.stage == .Ready && !c.should_start() && !c.can_sleep()
     // What is asked meanwhile waits for it.
-    c.ask(.Whom, "hello", false, false)
+    c.ask(.Whom, "hello", false, false, false)
     assert c.should_start() && control.cloud.sent(mut c).is_empty()
     c.started()
     c.greet()
@@ -320,11 +320,11 @@ test "the fast speed is asked for only when the person wants it, and by name whe
     let _ = c.take_answers()
     assert c.chosen().fast == "priority" && c.models[0].fast == ""
     c.hurry(true)
-    c.ask(.Whom, "hello", false, false)
+    c.ask(.Whom, "hello", false, false, false)
     c.reply("{\"thread\":{\"id\":\"w\"}}")
     assert control.cloud.sent(mut c).contains("\"serviceTier\":\"priority\"")
     c.hurry(false)
-    c.ask(.Whom, "hello again", false, false)
+    c.ask(.Whom, "hello again", false, false, false)
     c.reply("{\"thread\":{\"id\":\"w2\"}}")
     assert control.cloud.sent(mut c).contains("\"serviceTier\":\"default\"")
 }
@@ -332,7 +332,7 @@ test "the fast speed is asked for only when the person wants it, and by name whe
 test "a plan without the fast speed gets the normal one, and still no long think" {
     let c = control.cloud.signed_in()
     c.hurry(true)
-    c.ask(.Request, "open it", false, false)
+    c.ask(.Request, "open it", false, false, false)
     let sent: Vec<str> = []
     for thread in ["a", "b", "d"] {
         c.reply("{\"thread\":{\"id\":\"$thread\"}}")

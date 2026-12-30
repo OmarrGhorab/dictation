@@ -17,6 +17,9 @@ pub struct Entry {
     /// How much of that went into waiting for a model, and how often one was asked.
     pub thought_ms: u64 = 0u64
     pub thoughts: u64 = 0u64
+    /// What was done for it, for the next request to be understood by.
+    did: str = ""
+    ended_at: u64 = 0u64
 }
 
 /// Something to hand to the computer.
@@ -92,6 +95,12 @@ pub struct State {
     pub eyes: control.state.Eyes = .None
     /// They have taken in the last picture.
     watched: bool = false
+    /// When the last picture was taken. 0 once something was done since.
+    shot_at: u64 = 0u64
+    /// The question goes out with a picture of the whole screen.
+    pub shows: bool = false
+    /// What is being said is about what can be seen, and it is asked about as soon as there is a picture.
+    sees_first: str = ""
     /// What becomes of what was found in pictures.
     pub learn: Option<control.platform.Learn> = .None
     /// The computer has looked at the screen, and what it saw has to be fetched.
@@ -240,6 +249,7 @@ pub fn State.talk(mut s: control.state.State) {
     s.early = []
     s.guess = ""
     s.guessed = .None
+    s.sees_first = ""
     s.peek = true
     s.open = false
 }
@@ -454,12 +464,13 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
         s.peek = false
         if s.errand is .None { s.now = .Some(control.state.PEEK); s.untouched = true; return .Some(control.state.Task { number: control.state.PEEK, job: .Look, n: 2i32 }) }
     }
-    if s.eyes == .Wanted { s.now = .Some(control.state.PICTURE); return .Some(control.state.Task { number: control.state.PICTURE, job: .Picture, n: if s.watched { 1i32 } else { 0i32 } }) }
+    if s.eyes == .Wanted { s.now = .Some(control.state.PICTURE); return .Some(control.state.Task { number: control.state.PICTURE, job: .Picture, n: if s.asks_far() { 2i32 } else if s.watched { 1i32 } else { 0i32 } }) }
     for i in 0..s.list.len() {
         if s.list[i].stage != .Waiting { continue }
         // Everything before it is done, so it's its turn.
         if s.list[i].goal is .Wish { .. } { s.list[i].stage = .Working; break }
         s.untouched = false
+        s.shot_at = 0u64
         let number = s.list[i].number
         let goal = s.list[i].goal.clone()
         // Opening a site only to search it right away shows two pages for one wish.
@@ -544,6 +555,7 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
             s.now = .None
             if s.entry(number) is .Some(i) {
                 s.list[i].ms = ms
+                s.list[i].ended_at = s.ms
                 s.list[i].stage = if answer == .Done { .Done } else { .Failed }
                 s.list[i].note = if answer == .Done { control.state.did(s.list[i].goal, app) } else { control.state.failed(s.list[i].goal, answer, app) }
             }
@@ -567,10 +579,14 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
 
 /// Long words cut to what fits a line or two.
 fn short(words: str) -> str {
-    if words.len() <= 90u64 { return words.clone() }
-    let end = 80u64
-    while end > 0u64 && words.byte(end) >= 128u8 && words.byte(end) < 192u8 { end = end - 1u64 }
-    "${words[0u64..end].trim()}…"
+    let letters = 0u64
+    let end = 0u64
+    for i in 0u64..words.len() {
+        if words.byte(i) >= 128u8 && words.byte(i) < 192u8 { continue } // the rest of the letter before
+        if letters == 80u64 { end = i }
+        letters += 1u64
+    }
+    if letters <= 90u64 { words.clone() } else { "${words[0u64..end].trim()}…" }
 }
 
 /// What was asked for, in the program's own words.

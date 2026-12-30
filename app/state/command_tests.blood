@@ -244,15 +244,15 @@ test "the download says how far it is and how long the rest takes" {
 
 test "the list says how long a thing took" {
     let e = control.state.Entry { number: 1u32, goal: .Wish { words: "hi" }, stage: .Done, ms: 1849u64 }
-    assert dictation.state.took(e) == " · 1.8 s"
+    assert dictation.state.took(e) == "· 1.8 s"
     e.ms = 94u64
-    assert dictation.state.took(e) == " · 94 ms"
+    assert dictation.state.took(e) == "· 94 ms"
     e.ms = 6240u64
     e.thoughts = 2u64
     e.thought_ms = 4810u64
     e.note = "Play the second video about blue whales on YouTube"
-    assert dictation.state.took(e) == " · 6.2 s, 4.8 s thinking"
-    assert dictation.state.outcome(e) == "Play the second video about blue w… · 6.2 s, 4.8 s thinking"
+    assert dictation.state.took(e) == "· 6.2 s, 4.8 s thinking"
+    assert dictation.state.outcome(e, 0u64) == "Play the second video about blue w…" && dictation.state.outcome(e, 50u64) == e.note
     e.stage = .Failed
     assert dictation.state.took(e) == ""
 }

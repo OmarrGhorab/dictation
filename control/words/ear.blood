@@ -1,0 +1,101 @@
+/// Names that are English on the screen and come out in Arabic letters when somebody says them in an Arabic sentence: "كلود" for
+/// "Claude". They are matched by how they sound.
+namespace control.words
+
+/// The sound of each Arabic letter, in the letters of `sound`. و and ي are vowels except at the start of a word.
+const LETTER_SOUNDS: [(str, str); 40] = [
+    ("تش", "C"), ("كس", "ks"), ("ا", "a"), ("ع", "a"), ("ه", "a"), ("ء", ""), ("ب", "b"), ("پ", "p"), ("ت", "t"), ("ط", "t"), ("ث", "T"), ("ح", "h"), ("خ", "k"), ("د", "d"), ("ض", "d"),
+    ("ذ", "z"), ("ظ", "z"), ("ر", "r"), ("ز", "z"), ("س", "s"), ("ص", "s"), ("ش", "S"), ("غ", "g"), ("ف", "f"), ("ڤ", "v"), ("ق", "k"), ("ك", "k"), ("ک", "k"), ("گ", "g"), ("ل", "l"),
+    ("م", "m"), ("ن", "n"), ("چ", "C"), ("ی", "a"), ("0", "0"), ("1", "1"), ("2", "2"), ("3", "3"), ("٣", "3"), ("٢", "2"),
+]
+
+/// How this sounds. `soft`: ج as in "Java", and otherwise as in "Google", because it is both.
+fn arabic_sound(text: str, soft: bool) -> str {
+    let out = ""
+    for word in control.words.letters(text).split(" ") {
+        let w = word.clone()
+        if w.starts_with("ه") { w = "h${w[2u64..w.len()]}" }
+        if w.starts_with("و") { w = "w${w[2u64..w.len()]}" } else if w.starts_with("ي") { w = "y${w[2u64..w.len()]}" }
+        w = w.replace("و", "a").replace("ي", "a").replace("ج", if soft { "j" } else { "g" })
+        for (letter, is) in control.words.LETTER_SOUNDS { w = w.replace(letter, is) }
+        out.push(w)
+    }
+    let raw: Vec<u8> = []
+    for i in 0u64..out.len() { let b = out.byte(i); if raw.is_empty() || raw[raw.len() - 1u64] != b { raw.push(b) } }
+    std.text.from_utf8_lossy(raw[..])
+}
+
+/// How far the sound may be from the name, and how much closer than the next name it has to be.
+const FAR_EAR: f32 = 0.26
+const LEAD_EAR: f32 = 0.06
+/// Shorter names sound like anything.
+const SHORT_EAR: f32 = 2.5
+
+/// Nobody writes a foreign name with these, and most Arabic words have one of them.
+const OWN_LETTERS: [str; 12] = ["ق", "ح", "ض", "ظ", "ع", "ص", "ذ", "ط", "ة", "ئ", "ء", "ؤ"]
+
+/// Which of these names was said. `sounds` holds them as `sound` gives them. None when it isn't Arabic, or not surely one of them.
+pub fn by_ear(said: str, sounds: [str]) -> Option<u64> {
+    if !control.words.is_arabic(said) || said.split(" ").len() > 4u64 { return .None }
+    for letter in control.words.OWN_LETTERS { if said.contains(letter) { return .None } }
+    let s = control.words.letters(said)
+    let ways: Vec<str> = [control.words.arabic_sound(s, true), control.words.arabic_sound(s, false)]
+    // "The YouTube".
+    if s.starts_with("ال") && s.len() > 8u64 { let bare = s[4u64..s.len()].clone(); ways.push(control.words.arabic_sound(bare, true)); ways.push(control.words.arabic_sound(bare, false)) }
+    let best = 9u64.to_f32()
+    let second = best
+    let which: Option<u64> = .None
+    for i in 0..sounds.len {
+        if control.words.length(sounds[i]) < control.words.SHORT_EAR { continue }
+        let d = 9u64.to_f32()
+        for way in ways { d = std.num.min(d, control.words.apart(way, sounds[i])) }
+        let same = if which is .Some(w) { sounds[w] == sounds[i] } else { false }
+        if d < best { if !same { second = best }; best = d; which = .Some(i) } else if !same && d < second { second = d }
+    }
+    if best <= control.words.FAR_EAR && second - best >= control.words.LEAD_EAR { which } else { .None }
+}
+
+/// Said with the name of a program, these only say that it is one. The name stands before or after them.
+const KINDS: [str; 6] = ["desktop", "app", "application", "program", "desktop app", "desktop application"]
+const KINDS_ARABIC: [str; 14] = ["ديسكتوب", "دسكتوب", "ديسك توب", "الديسكتوب", "برنامج", "البرنامج", "تطبيق", "التطبيق", "ابلكيشن", "الابلكيشن", "اب", "نفسه", "ذات نفسه", "علي الكمبيوتر"]
+
+/// Which of these names on the screen was said. None when two of them sound like it.
+pub fn name_by_ear(said: str, names: [str]) -> Option<u64> {
+    let sounds: Vec<str> = []
+    for name in names { sounds.push(if name.split(" ").len() > 4u64 || control.words.is_arabic(name) { "" } else { control.words.sound(control.words.plain(name)) }) }
+    let which = if control.words.by_ear(said, sounds) is .Some(i) { i } else { return .None }
+    for i in 0u64..sounds.len() { if i != which && sounds[i] == sounds[which] { return .None } }
+    .Some(which)
+}
+
+/// "Claude" for "Claude desktop". None when there is nothing to take off.
+pub fn without_kind(name: str) -> Option<str> {
+    let s = name.clone()
+    for turn in 0..2 {
+        for kind in control.words.KINDS { if control.words.before(s, kind) is .Some(rest) { s = rest.clone() } }
+        for kind in control.words.KINDS_ARABIC {
+            if control.words.before(s, kind) is .Some(rest) { s = rest.clone() }
+            if control.words.after(s, kind) is .Some(rest) { if !rest.is_empty() { s = rest.clone() } }
+        }
+    }
+    if s == name { .None } else { .Some(s) }
+}
+
+/// "open claude" for "افتح كلود", when a program or site of that name is known.
+fn Book.opened_by_ear(b: control.words.Book, text: str) -> Option<str> {
+    if !control.words.is_arabic(text) { return .None }
+    let s = control.words.bare_request(text)
+    for word in control.words.OPEN {
+        if control.words.after(s, word) is .Some(rest) {
+            if rest.is_empty() { continue }
+            let name = control.words.without_kind(rest) ?? rest.clone()
+            for (say, to) in control.words.NAMES { if name == say { return .Some("open $to") } }
+            let written = control.words.last_words(text, rest.split(" ").len())
+            let sounds: Vec<str> = []
+            for k in b.known { sounds.push(if k.goal is .App { .. } | .Page { .. } { k.opens.clone() } else { "" }) }
+            for letter in control.words.OWN_LETTERS { if written.contains(letter) { return .None } }
+            return if control.words.by_ear(name, sounds) is .Some(i) { .Some(b.known[i].core.clone()) } else { .None }
+        }
+    }
+    .None
+}

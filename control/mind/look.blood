@@ -1,0 +1,49 @@
+/// When the words are about what can be seen, so that a model that can look at a picture gets one along with them.
+namespace control.mind
+
+/// Words for how something looks or where it is. The list of what is on the screen has names, and none of that.
+const LOOKS: [str; 52] = [
+    "look", "looks", "looking", "see", "seeing", "screen", "the picture", "this picture", "the image", "this image", "this photo", "the photo", "icon", "icons", "logo", "taskbar", "task bar", "the bar", "sidebar", "side bar",
+    "dock", "tray", "color", "colour", "red", "blue", "green", "yellow", "orange", "purple", "pink", "below", "above", "under", "underneath", "next to", "beside", "corner", "on the left", "on the right", "the left", "the right",
+    "at the top", "at the bottom", "left side", "right side", "in the middle", "what is this", "whats this", "بص", "بصي", "انظر",
+]
+/// The same in Arabic, where a word has more grown onto it: "بالشاشه", "شايفها".
+const LOOKS_ARABIC: [str; 22] = ["شاشه", "شايف", "شوف", "صوره", "ايقون", "شريط", "يمين", "شمال", "يسار", "تحت", "فوق", "جنب", "بجانب", "لون", "احمر", "ازرق", "اخضر", "اصفر", "برتقالي", "زاويه", "قدامي", "ده ايه"]
+
+pub fn about_looks(text: str) -> bool {
+    if control.mind.says(text, control.mind.LOOKS) { return true }
+    let s = control.words.letters(text)
+    for w in control.mind.LOOKS_ARABIC { if s.contains(w) { return true } }
+    false
+}
+
+/// An answer that says it can't find or do something.
+const GIVES_UP: [str; 27] = [
+    "can t", "cant", "cannot", "couldn t", "couldnt", "not", "isn t", "isnt", "don t", "dont", "unable", "nothing", "مش", "لا", "لم", "ليس", "ليست", "غير", "مفيش", "مافيش", "مو", "ماكو", "nicht", "kein", "keine", "pas", "не",
+]
+pub fn gives_up(answer: str) -> bool { control.mind.says(answer, control.mind.GIVES_UP) }
+
+/// Whether two requests want much the same, as when somebody says it once more because it went wrong.
+pub fn much_alike(a: str, b: str) -> bool {
+    let one: Vec<str> = []
+    for w in control.words.letters(a).split(" ") { if w.len() > 3u64 && !one.contains(w) { one.push(w.clone()) } }
+    let other: Vec<str> = []
+    for w in control.words.letters(b).split(" ") { if w.len() > 3u64 && !other.contains(w) { other.push(w.clone()) } }
+    let both = 0u64
+    for w in one { if other.contains(w) { both += 1u64 } }
+    let less = if one.len() < other.len() { one.len() } else { other.len() }
+    both > 1u64 && both * 2u64 >= less
+}
+
+/// What goes before a question that a picture of the whole screen comes with.
+pub fn with_picture(question: str, wide: u32, high: u32) -> str {
+    "You also get a picture of the whole screen as it is now, $wide by $high pixels.\n\n$question"
+}
+
+/// The place that stands behind the words of `point`, in pixels of the picture that came with the question.
+fn Sight.spot(s: control.mind.Sight, text: str) -> Option<i32> {
+    let all: Vec<u64> = []
+    for part in text.replace(",", " ").replace("(", " ").replace(")", " ").split(" ") { if !part.is_empty() { let n = std.num.parse_i64(part) ?? -1i64; if n < 0i64 { return .None }; all.push(n.to_u64()) } }
+    if all.len() != 2u64 || s.wide == 0u32 || s.high == 0u32 || all[0] >= s.wide.to_u64() || all[1] >= s.high.to_u64() { return .None }
+    .Some((all[0] * 1000u64 / s.wide.to_u64() * 1024u64 + all[1] * 1000u64 / s.high.to_u64()).to_i32())
+}

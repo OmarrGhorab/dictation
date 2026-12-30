@@ -658,3 +658,11 @@ test "only a step that may bring another page is waited for longer" {
     s.finish(.Done)
     assert s.does() == "nothing" && s.does() == "Look 4"
 }
+
+test "a program that ChatGPT names in Arabic or with too many words is still opened" {
+    let s = control.state.thinking()
+    s.book = control.words.book(["Claude", "Docker Desktop"])
+    for name in ["Claude", "Claude Desktop", "the Claude app", "كلود", "كلود ديسكتوب"] { let t = s.open_named(1u32, name); assert "$name: ${t.job} ${t.a}" == "$name: ${control.platform.Job.App} Claude" }
+    s.ask("open the desktop")
+    assert s.does() == "App 0 shell:Desktop"
+}

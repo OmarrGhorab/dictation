@@ -15,13 +15,14 @@
 #define PW_RENDERFULLCONTENT 2
 #endif
 
-enum { LARGEST = 1280 * 720 /* what the model needs to find things, in pixels */, HEAD = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER) };
+enum { LARGEST = 1280 * 720 /* what the model needs to find things, in pixels */, LARGEST_WHOLE = 1536 * 864, HEAD = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER) };
 
 static INIT_ONCE g_once = INIT_ONCE_STATIC_INIT;
 static CRITICAL_SECTION g_lock;
 static uint8_t *g_file; // guarded by g_lock
 static size_t g_size;
 static HWND g_window;
+static bool g_whole; // it shows the whole screen that window is on
 static RECT g_room;
 
 static BOOL CALLBACK make_lock(PINIT_ONCE once, PVOID p, PVOID *q) { (void)once, (void)p, (void)q; InitializeCriticalSection(&g_lock); return TRUE; }
@@ -43,7 +44,7 @@ static void end(Sheet *s) {
     if (s->dc) DeleteDC(s->dc);
 }
 
-typedef struct { HWND of; RECT room; HDC to, screen; Sheet own; bool tried, got; } Clean;
+typedef struct { HWND of; RECT room, of_room; HDC to, screen; Sheet own; bool tried, got; } Clean;
 
 // This program's bar, pointer and window can lie over the other one. There the picture shows what is under them.
 static BOOL CALLBACK take_away(HWND w, LPARAM arg) {
@@ -52,14 +53,13 @@ static BOOL CALLBACK take_away(HWND w, LPARAM arg) {
     RECT r, part;
     if (w == c->of) return FALSE; // from front to back: what comes now is behind it
     GetWindowThreadProcessId(w, &pid);
-    if (pid != GetCurrentProcessId() || !IsWindowVisible(w) || !GetWindowRect(w, &r) || !IntersectRect(&part, &r, &c->room)) return TRUE;
+    if (pid != GetCurrentProcessId() || !IsWindowVisible(w) || !GetWindowRect(w, &r) || !IntersectRect(&r, &r, &c->room) || !IntersectRect(&part, &r, &c->of_room)) return TRUE;
     if (!c->tried) {
         c->tried = true;
-        c->got = begin(&c->own, c->screen, c->room.right - c->room.left, c->room.bottom - c->room.top, 32) && PrintWindow(c->of, c->own.dc, PW_RENDERFULLCONTENT);
+        c->got = begin(&c->own, c->screen, c->of_room.right - c->of_room.left, c->of_room.bottom - c->of_room.top, 32) && PrintWindow(c->of, c->own.dc, PW_RENDERFULLCONTENT);
     }
     if (!c->got) return FALSE;
-    int x = part.left - c->room.left, y = part.top - c->room.top;
-    BitBlt(c->to, x, y, part.right - part.left, part.bottom - part.top, c->own.dc, x, y, SRCCOPY);
+    BitBlt(c->to, part.left - c->room.left, part.top - c->room.top, part.right - part.left, part.bottom - part.top, c->own.dc, part.left - c->of_room.left, part.top - c->of_room.top, SRCCOPY);
     return TRUE;
 }
 
@@ -74,7 +74,7 @@ static bool copy(HWND w, RECT r, HDC screen, Sheet *all) {
     int wide = r.right - r.left, high = r.bottom - r.top;
     if (!screen || !begin(all, screen, wide, high, 32) || !BitBlt(all->dc, 0, 0, wide, high, screen, r.left, r.top, SRCCOPY)) return false;
     Clean c = { .of = w, .room = r, .to = all->dc, .screen = screen };
-    EnumWindows(take_away, (LPARAM)&c);
+    if (GetWindowRect(w, &c.of_room)) EnumWindows(take_away, (LPARAM)&c);
     end(&c.own);
     GdiFlush();
     return true;
@@ -101,12 +101,16 @@ void picture_drop(Shot *s) {
     *s = (Shot){ 0 };
 }
 
-uint32_t picture_take(HWND w, bool may_keep) {
+uint32_t picture_take(HWND w, bool may_keep, bool whole) {
     RECT r;
-    if (!GetWindowRect(w, &r)) return CTL_FAILED;
+    MONITORINFO screen_of = { .cbSize = sizeof screen_of };
+    if (whole) {
+        if (!GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTOPRIMARY), &screen_of)) return CTL_FAILED;
+        r = screen_of.rcMonitor;
+    } else if (!GetWindowRect(w, &r)) return CTL_FAILED;
     int wide = r.right - r.left, high = r.bottom - r.top;
     if (wide < 8 || high < 8) return CTL_FAILED;
-    double by = min(1.0, sqrt((double)LARGEST / ((double)wide * high)));
+    double by = min(1.0, sqrt((double)(whole ? LARGEST_WHOLE : LARGEST) / ((double)wide * high)));
     int little_wide = max(8, (int)(wide * by)), little_high = max(8, (int)(high * by));
     size_t bytes = (size_t)((little_wide * 3 + 3) & ~3) * (size_t)little_high;
     HDC screen = GetDC(NULL);
@@ -126,11 +130,12 @@ uint32_t picture_take(HWND w, bool may_keep) {
         memcpy(file + sizeof f, &i, sizeof i);
         memcpy(file + HEAD, little.pixels, bytes);
         lock();
-        same = may_keep && g_file && g_window == w && g_size == HEAD + bytes && !memcmp(g_file, file, HEAD) && alike(g_file + HEAD, file + HEAD, bytes);
+        same = may_keep && g_file && g_window == w && g_whole == whole && g_size == HEAD + bytes && !memcmp(g_file, file, HEAD) && alike(g_file + HEAD, file + HEAD, bytes);
         free(same ? file : g_file);
         if (!same) g_file = file;
         g_size = HEAD + bytes;
         g_window = w;
+        g_whole = whole;
         g_room = r;
         LeaveCriticalSection(&g_lock);
     }
@@ -140,12 +145,12 @@ uint32_t picture_take(HWND w, bool may_keep) {
     return same ? CTL_SAME : file ? CTL_OK : CTL_FAILED;
 }
 
-HWND picture_of(void) { return g_window; }
+HWND picture_of(bool *whole) { *whole = g_whole; return g_window; }
 
 // The window may have moved since.
 POINT picture_spot(int32_t spot) {
     RECT r = g_room, now;
-    if (GetWindowRect(g_window, &now) && now.right - now.left == r.right - r.left && now.bottom - now.top == r.bottom - r.top) r = now;
+    if (!g_whole && GetWindowRect(g_window, &now) && now.right - now.left == r.right - r.left && now.bottom - now.top == r.bottom - r.top) r = now;
     return (POINT){ r.left + MulDiv(r.right - r.left, spot >> 10, 1000), r.top + MulDiv(r.bottom - r.top, spot & 1023, 1000) };
 }
 

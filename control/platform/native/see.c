@@ -20,12 +20,13 @@ static const GUID IS_TOGGLE = { 0x94cf8058, 0x9b8d, 0x4ab9, { 0x8b, 0xfd, 0x4c, 
 static const GUID IS_CHOICE = { 0xa8efa66a, 0x0fda, 0x421a, { 0x91, 0x94, 0x38, 0x02, 0x1f, 0x35, 0x78, 0xea } }; // SelectionItem
 static const GUID IS_OPENING = { 0x619be086, 0x1f4e, 0x4ee4, { 0xba, 0xfa, 0x21, 0x01, 0x28, 0x73, 0x87, 0x30 } }; // ExpandCollapse
 
-enum { SEEN = 160, NAME = 100, WORDS = 48, TABS = 14, WINDOWS = 12, BARE = 40, DRAWN = 60 };
+enum { SEEN = 200, ON_BAR = 40 /* of those, for the taskbar */, NAME = 100, WORDS = 48, TABS = 14, WINDOWS = 12, BARE = 40, DRAWN = 60 };
 
-typedef struct { IUIAutomationElement *at; CONTROLTYPEID type; RECT where; wchar_t name[NAME]; } Seen;
+typedef struct { IUIAutomationElement *at; CONTROLTYPEID type; RECT where; wchar_t name[NAME]; HWND in; /* only for the taskbar */ } Seen;
 
 static IUIAutomation2 *g_ui;
 static Seen g_seen[SEEN];
+static int g_in_window; // how many of them the window in front has
 static int g_seen_count;
 static HWND g_seen_in;
 static CRITICAL_SECTION g_text_lock;
@@ -177,7 +178,7 @@ static void list_window(HWND w, IUIAutomationCacheRequest *cache, IUIAutomationC
     GetWindowRect(w, &l->room);
     if (SUCCEEDED(IUIAutomation2_ElementFromHandle(g_ui, w, &top)) && top && SUCCEEDED(IUIAutomationElement_FindAllBuildCache(top, TreeScope_Descendants, which, cache, &all)) && all)
         IUIAutomationElementArray_get_Length(all, &count);
-    for (int i = 0; i < count && g_seen_count < SEEN; i++) {
+    for (int i = 0; i < count && g_seen_count < SEEN - ON_BAR; i++) {
         IUIAutomationElement *e = NULL;
         if (FAILED(IUIAutomationElementArray_GetElement(all, i, &e)) || !e) continue;
         CONTROLTYPEID type = prop_int(e, UIA_ControlTypePropertyId, 0);
@@ -251,7 +252,7 @@ static void list_window(HWND w, IUIAutomationCacheRequest *cache, IUIAutomationC
 static void list_spot(const char *kind, const Words *what) {
     wchar_t name[NAME];
     clean(what->text, name, NAME);
-    if (!name[0] || g_seen_count == SEEN) return;
+    if (!name[0] || g_seen_count >= SEEN - ON_BAR) return;
     Seen *s = &g_seen[g_seen_count++];
     *s = (Seen){ .where = what->where };
     wcscpy_s(s->name, NAME, name);
@@ -333,6 +334,43 @@ static bool on_desktop(HWND w) {
     return !wcscmp(class, L"Progman") || !wcscmp(class, L"WorkerW");
 }
 
+static bool tells_time(const wchar_t *name) {
+    for (const wchar_t *c = name; *c; c++) if (c > name && *c == L':' && c[-1] >= L'0' && c[-1] <= L'9' && c[1] >= L'0' && c[1] <= L'9') return true;
+    return false;
+}
+
+// The programs and buttons on the taskbar, which belongs to no window. Its clock is left out, because it changes by itself.
+static void list_taskbar(void) {
+    HWND bar = FindWindowW(L"Shell_TrayWnd", NULL);
+    IUIAutomationCacheRequest *cache = bar && bar != g_seen_in && IsWindowVisible(bar) ? wanted() : NULL;
+    IUIAutomationCondition *buttons = NULL;
+    IUIAutomationElement *top = NULL;
+    IUIAutomationElementArray *all = NULL;
+    VARIANT v = { .vt = VT_I4, .lVal = UIA_ButtonControlTypeId };
+    int count = 0;
+    if (cache && SUCCEEDED(IUIAutomation2_CreatePropertyCondition(g_ui, UIA_ControlTypePropertyId, v, &buttons)) && SUCCEEDED(IUIAutomation2_ElementFromHandle(g_ui, bar, &top)) && top
+        && SUCCEEDED(IUIAutomationElement_FindAllBuildCache(top, TreeScope_Descendants, buttons, cache, &all)) && all) IUIAutomationElementArray_get_Length(all, &count);
+    for (int i = 0; i < count && g_seen_count < SEEN; i++) {
+        IUIAutomationElement *e = NULL;
+        if (FAILED(IUIAutomationElementArray_GetElement(all, i, &e)) || !e) continue;
+        wchar_t name[NAME];
+        RECT r = { 0 };
+        prop_text(e, UIA_NamePropertyId, name, NAME);
+        IUIAutomationElement_get_CachedBoundingRectangle(e, &r);
+        if (!name[0] || tells_time(name) || r.right - r.left < 4 || r.bottom - r.top < 4) { IUIAutomationElement_Release(e); continue; }
+        Seen *s = &g_seen[g_seen_count++];
+        *s = (Seen){ .at = e, .type = UIA_ButtonControlTypeId, .where = r, .in = bar };
+        wcscpy_s(s->name, NAME, name);
+        say("taskbar\t");
+        say_wide(name);
+        say("\t\t\n");
+    }
+    if (all) IUIAutomationElementArray_Release(all);
+    if (top) IUIAutomationElement_Release(top);
+    if (buttons) IUIAutomationCondition_Release(buttons);
+    if (cache) IUIAutomationCacheRequest_Release(cache);
+}
+
 // First line: the title of the window in front, how many things in it have no name, and whether it says so little about itself
 // that a picture is needed. Second: the titles of all open windows. Then what is in it, one per line.
 static void take_in(HWND w) {
@@ -350,7 +388,8 @@ static void take_in(HWND w) {
     Others o = { 0 };
     EnumWindows(name_window, (LPARAM)&o);
     say("\n");
-    if (!w) return;
+    g_in_window = 0;
+    if (!w) { list_taskbar(); return; }
     IUIAutomationCacheRequest *cache = wanted();
     IUIAutomationCondition *which = useful();
     if (cache && which) {
@@ -374,6 +413,8 @@ static void take_in(HWND w) {
     }
     if (cache) IUIAutomationCacheRequest_Release(cache);
     if (which) IUIAutomationCondition_Release(which);
+    g_in_window = g_seen_count;
+    list_taskbar();
 }
 
 static HWND looked_at(void) {
@@ -423,7 +464,7 @@ static uint32_t page_sum(bool title) {
         const char *value = memchr(line, '\t', (size_t)(stop - line));
         value = value ? memchr(value + 1, '\t', (size_t)(stop - value - 1)) : NULL; // text has none
         const char *state = value ? memchr(value + 1, '\t', (size_t)(stop - value - 1)) : NULL;
-        if (i > 1 && value) {
+        if (i > 1 && value && strncmp(line, "taskbar", 7)) {
             h = h * 31 + sum(line, (size_t)(value - line));
             if (state && state + 1 < stop && strncmp(state + 1, "cursor", 6)) h = h * 31 + sum(state, (size_t)(stop - state));
         }
@@ -446,7 +487,7 @@ uint32_t see_look(int32_t how) {
         text_lock();
         take_in(looked_at());
         uint32_t now = sum(g_text, g_text_size);
-        int found = g_seen_count;
+        int found = g_in_window;
         bool other = page_sum(how == 4) != page;
         text_free();
         ULONGLONG spent = GetTickCount64() - begin;
@@ -531,7 +572,7 @@ static bool click_spot(POINT at, HWND in_window) {
 static bool click_at(const Seen *s) {
     RECT r = s->where;
     if (s->at) IUIAutomationElement_get_CurrentBoundingRectangle(s->at, &r);
-    return r.right > r.left && click_spot((POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 }, g_seen_in);
+    return r.right > r.left && click_spot((POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 }, s->in ? s->in : g_seen_in);
 }
 
 // The thing with this number, if it's still the one that was seen.
@@ -579,6 +620,10 @@ bool see_caret(POINT *at) {
 uint32_t see_press(int32_t n, const wchar_t *name) {
     Seen *s = still(n, name);
     if (!s) return CTL_GONE;
+    if (s->in) { // on the taskbar, which is always in front
+        desk_spot((s->where.left + s->where.right) / 2, (s->where.top + s->where.bottom) / 2, CTL_SPOT_PRESS);
+        return click_at(s) || invoke(s->at) || toggle(s->at) ? CTL_OK : CTL_FAILED;
+    }
     if (desk_protected(g_seen_in)) return CTL_PROTECTED;
     if (GetAncestor(g_seen_in, GA_ROOT) != GetForegroundWindow() && !on_desktop(g_seen_in) && !desk_front(g_seen_in)) return CTL_FAILED;
     RECT r = place_of(s);
@@ -603,7 +648,7 @@ uint32_t see_press(int32_t n, const wchar_t *name) {
 uint32_t see_fill(int32_t n, const wchar_t *text) {
     static const WORD ALL[] = { VK_CONTROL, 'A' };
     Seen *s = still(n, NULL);
-    if (!s || !s->at) return CTL_GONE;
+    if (!s || !s->at || s->in) return CTL_GONE;
     if (desk_protected(g_seen_in)) return CTL_PROTECTED;
     if (!desk_front(g_seen_in) || !desk_hands_off()) return CTL_FAILED;
     POINT at = begin_of(place_of(s));
@@ -617,13 +662,15 @@ uint32_t see_fill(int32_t n, const wchar_t *text) {
 
 uint32_t see_picture(int32_t how) {
     HWND w = looked_at();
-    return w ? picture_take(w, how == 1) : CTL_NO_WINDOW;
+    if (!w && how == 2) w = GetDesktopWindow();
+    return w ? picture_take(w, how == 1, how == 2) : CTL_NO_WINDOW;
 }
 
 uint32_t see_at(int32_t spot, wchar_t *name, int cap) {
     IUIAutomationElement *e = NULL;
     BSTR text = NULL;
-    if (!ready() || !picture_of()) return CTL_GONE;
+    bool whole;
+    if (!ready() || !picture_of(&whole)) return CTL_GONE;
     if (SUCCEEDED(IUIAutomation2_ElementFromPoint(g_ui, picture_spot(spot), &e)) && e) {
         if (SUCCEEDED(IUIAutomationElement_get_CurrentName(e, &text)) && text) clean(text, name, cap);
         SysFreeString(text);
@@ -633,11 +680,25 @@ uint32_t see_at(int32_t spot, wchar_t *name, int cap) {
 }
 
 uint32_t see_touch(int32_t spot, const wchar_t *name) {
-    HWND w = picture_of();
+    bool whole;
+    HWND w = picture_of(&whole);
+    POINT at = picture_spot(spot);
+    if (whole) { // it may be in any window, or on the taskbar
+        HWND under = GetAncestor(WindowFromPoint(at), GA_ROOT);
+        DWORD pid = 0;
+        RECT r;
+        if (under) GetWindowThreadProcessId(under, &pid);
+        // This program's own windows aren't in the picture where they lie over the one in front.
+        if (pid != GetCurrentProcessId()) w = under;
+        else if (!GetWindowRect(w, &r) || !PtInRect(&r, at)) return CTL_GONE;
+    }
     if (!w || !IsWindow(w)) return CTL_GONE;
     if (desk_protected(w)) return CTL_PROTECTED;
+    if (whole && !desk_is_place(w)) { // the taskbar, the desktop or a menu: it has no window to bring to the front
+        desk_spot(at.x, at.y, CTL_SPOT_PRESS);
+        return click_spot(at, w) ? CTL_OK : CTL_FAILED;
+    }
     if (!on_desktop(w) && !desk_front(w)) return CTL_FAILED;
-    POINT at = picture_spot(spot);
     desk_spot(at.x, at.y, CTL_SPOT_PRESS);
     wchar_t app[64] = L"";
     Shot s;

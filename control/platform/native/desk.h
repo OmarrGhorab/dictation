@@ -33,8 +33,8 @@ bool see_caret(POINT *at);            // where the keyboard writes now
 void see_quit(void);
 
 // picture.c: pictures of a window. They stay in this program's memory, and only the model that the person chose gets them.
-uint32_t picture_take(HWND w, bool may_keep); // CTL_OK, CTL_FAILED, or CTL_SAME when the last one still shows it
-HWND picture_of(void);                // the window in the last one
+uint32_t picture_take(HWND w, bool may_keep, bool whole); // `whole`: of the screen it is on. CTL_OK, CTL_FAILED, or CTL_SAME when the last one still shows it
+HWND picture_of(bool *whole);         // the window in the last one, and whether that shows the whole screen
 typedef struct { uint8_t *pixels; int wide, high; RECT room; void *sheet; } Shot; // four bytes each, from the top left
 bool picture_shot(HWND w, Shot *s);   // the whole window as it is now, for this program only
 void picture_drop(Shot *s);

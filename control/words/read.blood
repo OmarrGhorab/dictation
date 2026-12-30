@@ -79,7 +79,12 @@ fn Book.add(mut b: control.words.Book, say: str, move goal: control.words.Goal) 
 pub fn book(installed: [str]) -> control.words.Book {
     let b = control.words.Book {}
     for p in control.words.PHRASES { b.add(p.say, .Act { act: p.act }) }
-    for t in control.words.THINGS { b.add("open ${t.say}", t.goal()) }
+    for t in control.words.THINGS {
+        // Somebody who has the program means that and not its site. YouTube and Google are searched, and their sites are known for it.
+        let here = false
+        if !t.url.is_empty() && t.name != "YouTube" && t.name != "Google" { for name in installed { if control.words.plain(name) == control.words.plain(t.name) { here = true } } }
+        if !here { b.add("open ${t.say}", t.goal()) }
+    }
     for i in 0..control.words.ORDER.len() {
         for pick in control.words.PICK {
             for picked in control.words.PICKED { b.add("$pick the ${control.words.ORDER[i]} $picked", .Result { n: i + 1u64 }) }
@@ -104,6 +109,8 @@ fn Book.exact(b: control.words.Book, text: str) -> Option<control.words.Goal> {
             for k in b.known { if k.core == open { return .Some(k.goal.clone()) } }
         }
     }
+    // "Claude desktop" is the program called "Claude".
+    if control.words.without_kind(core) is .Some(short) { if short.contains(" ") { return b.exact(short) } }
     .None
 }
 
@@ -461,7 +468,7 @@ fn Reading.wants_more(r: control.words.Reading) -> bool {
 /// certain and complete count, because the end of a sentence can change its start.
 pub fn Book.read(b: control.words.Book, text: str, done: bool) -> control.words.Reading {
     let out = control.words.Reading {}
-    let all = b.commands_in(control.words.english(text))
+    let all = b.commands_in(b.opened_by_ear(text) ?? control.words.english(text))
     for i in 0..all.len() {
         let piece = all[i]
         let last = i + 1u64 == all.len()

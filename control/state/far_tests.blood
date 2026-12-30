@@ -92,19 +92,122 @@ test "without it ChatGPT is asked about the words alone, and the screen only goe
     assert s.take_up() && s.does() == "Press 3 Mute"
 }
 
-test "ChatGPT only gets a picture when it asks where something is" {
+/// Takes the picture that is wanted, and says what is asked then.
+fn State.shoots(mut s: control.state.State, how: control.platform.Answer) -> str {
+    assert s.does() == "Picture 2"
+    s.finish(how)
+    let q = s.ask_mind.take() ?? ""
+    if s.shows { s.shown(q, 1280u32, 720u32) } else { q }
+}
+
+const GAME: str = "Game\t0\t1\nGame\nbutton\tClose\t\t"
+
+test "where the list says little, ChatGPT gets a picture of the whole screen with the question" {
     let s = control.state.with_chatgpt(false)
-    s.ask("press the red car in the game")
-    let q = s.asks("Game\t0\t1\nGame\nbutton\tClose\t\t")
-    assert q.contains("point \"")
-    // A picture is taken here ahead of time, and stays here.
-    assert s.does().starts_with("Picture")
+    s.ask("press the car in the game")
+    assert s.asks(control.state.GAME).is_empty()
+    let q = s.shoots(.Done)
+    assert s.shows && q.starts_with("You also get a picture of the whole screen") && q.contains("1280 by 720") && q.ends_with("press the car in the game")
+    s.think(.Some(control.mind.as_reply("goal \"Press the car\"\npoint \"the car\" 640 180\nlook")))
+    let spot = 500i32 * 1024i32 + 250i32
+    assert s.does() == "At $spot the car"
+    s.hear(.Finished { number: 1u32, answer: .Done, ms: 5u64, app: "Car" })
+    assert s.does() == "Touch $spot the car"
     s.finish(.Done)
-    assert s.eyes == .Open && s.ask_eyes is .None
-    s.think(.Some(control.mind.as_reply("goal \"Press the red car\"\npoint \"the red car\"\ndone")))
-    assert s.does() == "nothing" && s.ask_eyes.take() == .Some("the red car")
+    // The next question gets a new one.
+    assert s.does() == "nothing" && s.asks("Game\t0\t0\nGame\nbutton\tClose\t\t").is_empty()
+    assert !s.shoots(.Done).is_empty() && s.shows
+}
+
+test "most requests go without a picture" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("mute me and show me the memes")
+    assert !s.asks(control.state.CHAT).is_empty() && !s.shows
+    let t = control.state.with_chatgpt(false)
+    t.ask("press the purple button and mute me")
+    assert t.asks(control.state.CHAT).is_empty() && t.shoots(.Done).contains("purple") && t.shows
+}
+
+test "ChatGPT sees the screen before it says that something isn't there" {
+    for answer in ["goal \"Open Claude\"\nsee", "goal \"Open Claude\"\nsay \"كلود مش ظاهر عندي\""] {
+        let s = control.state.with_chatgpt(false)
+        s.ask("get claude for me and make it large")
+        assert !s.asks(control.state.CHAT).is_empty() && !s.shows
+        s.think(.Some(control.mind.as_reply(answer)))
+        assert s.does() == "nothing" && s.busy()
+        assert s.shoots(.Done).contains("get claude") && s.shows && s.goes_on
+        // Now it knows.
+        s.think(.Some(control.mind.as_reply("goal \"Open Claude\"\nsay \"I can't find Claude\"")))
+        assert s.does() == "nothing" && !s.busy() && s.note() == "I can't find Claude"
+    }
+}
+
+test "without a picture it asks all the same, and never goes round in circles" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("what is on my screen")
+    assert s.asks(control.state.CHAT).is_empty()
+    assert s.shoots(.Failed).contains("what is on my screen") && !s.shows
+    s.think(.Some(control.mind.as_reply("goal \"Tell\"\nsee")))
+    let turns = 0u64
+    while s.busy() && turns < 20u64 {
+        if s.ask_mind.take() is .Some(_) { s.think(.Some(control.mind.as_reply("goal \"Tell\"\nsee"))) }
+        if s.does().starts_with("Look") { s.finish(.Done); s.see(control.state.CHAT) }
+        turns += 1u64
+    }
+    assert !s.busy() && turns < 20u64
+}
+
+test "a request that is said once more comes with what was done before, and with a picture" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("get claude desktop for me")
+    let _ = s.asks(control.state.CHAT)
+    s.think(.Some(control.mind.as_reply("goal \"Open Claude\"\nweb \"claude.ai\"\ndone")))
+    assert s.does().starts_with("Page")
+    s.finish(.Done)
+    assert s.does() == "nothing" && !s.busy()
+    s.ask("no get the claude desktop application")
+    assert s.asks(control.state.CHAT).is_empty()
+    let q = s.shoots(.Done)
+    assert q.contains("Just before this:\n- “get claude desktop for me”: web “claude.ai”. Done")
+    // After a while it is forgotten.
+    let _ = s.think(.Some(control.mind.as_reply("goal \"Open Claude\"\ndone")))
+    let _ = s.does()
+    s.ms += 200000u64
+    s.ask("get claude desktop for me")
+    let later = s.asks(control.state.CHAT)
+    assert !later.is_empty() && !later.contains("Just before") && !s.shows
+}
+
+test "the picture is there before the person is done when they talk about what can be seen" {
+    let s = control.state.with_chatgpt(false)
+    s.talk()
+    assert s.does().starts_with("Look")
+    s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" })
+    s.see(control.state.CHAT)
+    s.listen("press the purple button", .Steady)
+    assert s.ask_mind is .None && s.shoots(.Done).ends_with("press the purple button") && s.shows
+    s.think(.Some(control.mind.as_reply("goal \"Press it\"\nclick \"Mute\" 3\ndone")))
+    s.listen("press the purple button", .Last)
+    assert s.does() == "Press 3 Mute"
+}
+
+test "ChatGPT is asked where something is when it gives no place" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("press the car in the game")
+    let _ = s.asks(control.state.GAME)
+    let _ = s.shoots(.Done)
+    s.think(.Some(control.mind.as_reply("goal \"Press the car\"\npoint \"the car\"\ndone")))
+    assert s.does() == "nothing" && s.ask_eyes.take() == .Some("the car")
     s.found(.Some(control.mind.as_place("{\"point_2d\": [640, 180]}", 1280u32, 720u32)))
-    assert s.does() == "At ${500i32 * 1024i32 + 250i32} the red car"
+    assert s.does() == "At ${500i32 * 1024i32 + 250i32} the car"
+}
+
+test "a model that can't see gets no pictures" {
+    let s = control.state.with_chatgpt(false)
+    s.cloud.models[0u64].sees = false
+    s.fit_eyes()
+    s.ask("press the purple button in the game")
+    assert !s.asks(control.state.GAME).is_empty() && !s.shows
 }
 
 test "what isn't in the picture is no place" {
@@ -128,7 +231,9 @@ test "the next step goes on where the last one was, and thinks when something we
     assert s.does() == "Press 1 memes"
     s.finish(.Failed)
     assert s.does() == "nothing"
-    let q = s.asks(control.state.CHAT)
+    // It gets to see the screen as well, because the list alone wasn't enough.
+    assert s.asks(control.state.CHAT).is_empty()
+    let q = s.shoots(.Done)
     assert q.contains("which didn’t work") && s.goes_on && s.thinks_first
     s.think(.Some(control.mind.as_reply("goal \"Play jazz\"\ndone")))
     let _ = s.does()

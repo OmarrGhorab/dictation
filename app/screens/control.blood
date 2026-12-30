@@ -41,7 +41,7 @@ fn control(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dic
                     let words: Vec<str> = []
                     for one in dictation.state.TRIES { words.push(one.clone()) }
                     dictation.kit.word_chips(mut v, t, "tries", words, std.u64.MAX, 864.0 + dx) { ix => .AskThis { ix } }
-                } else { dictation.screens.asked_for(mut v, s, t) }
+                } else { dictation.screens.asked_for(mut v, s, t, dx) }
             }
         }
     }
@@ -141,14 +141,17 @@ fn mind_note(s: dictation.state.State) -> str {
 }
 
 /// What was asked for and what came of it, the last one first.
-fn asked_for(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
+fn asked_for(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme, dx: f32) {
+    // A letter takes about seven points, and what was asked and what came of it share what there is.
+    let more = (std.num.max(dx, 0.0) / 16.0).to_u64()
     let i = s.control.list.len()
     while i > 0u64 {
         i = i - 1u64
         let e = s.control.list[i]
         let ink: dictation.kit.Ink = match e.stage { .Failed => .Danger, .Working => .Live, _ => .Secondary }
-        dictation.kit.setting(mut v, t, "ask-${e.number}", dictation.words.beginning(control.state.wish(e.goal), 64u64), "", 40.0, .Primary) { mut v =>
-            dictation.kit.text(mut v, t, "note", dictation.state.outcome(e), .Body, ink)
+        dictation.kit.setting(mut v, t, "ask-${e.number}", dictation.words.beginning(control.state.wish(e.goal), 56u64 + more), "", 40.0, .Primary) { mut v =>
+            dictation.kit.text(mut v, t, "note", dictation.state.outcome(e, more), .Body, ink)
+            if e.stage == .Done { dictation.kit.text(mut v, t, "took", dictation.state.took(e), .Body, ink) }
         }
     }
 }

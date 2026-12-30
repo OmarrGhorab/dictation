@@ -105,8 +105,13 @@ pub fn ending(text: str, most: u64) -> str {
     out
 }
 
-/// The start of a long name, with an ellipsis when something is left out.
+/// The start of a long name, with an ellipsis when something is left out. `most` counts letters, whatever language they are from.
 pub fn beginning(text: str, most: u64) -> str {
-    if text.len() <= most { return text.clone() }
-    "${text[0u64..text.floor_char_boundary(most)].trim()}…"
+    let letters = 0u64
+    for i in 0u64..text.len() {
+        if text.byte(i) >= 128u8 && text.byte(i) < 192u8 { continue } // the rest of the letter before
+        if letters == most { return "${text[0u64..i].trim()}…" }
+        letters += 1u64
+    }
+    text.clone()
 }

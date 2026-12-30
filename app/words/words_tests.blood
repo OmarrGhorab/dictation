@@ -27,6 +27,7 @@ test "counting words and writing numbers" {
 test "long text is cut at whole words and whole letters" {
     assert dictation.words.ending("it went well, can we talk on thursday", 20u64) == "we talk on thursday"
     assert dictation.words.beginning("Microphone (Yeti Nano)", 12u64) == "Microphone (…"
-    assert dictation.words.beginning("Zoë", 3u64) == "Zo…"
+    assert dictation.words.beginning("Zoë", 3u64) == "Zoë" && dictation.words.beginning("Zoë Ü", 4u64) == "Zoë…"
+    assert dictation.words.beginning("كلود مش ظاهر", 8u64) == "كلود مش…"
     assert dictation.words.beginning("USB", 12u64) == "USB"
 }

@@ -22,7 +22,8 @@ enum {
     CTL_PRESS,       // n: a number from the last look, a: its name then
     CTL_FILL,        // n: a number from the last look, a: the text that replaces what is there
     CTL_KEYS,        // a: keys pressed together, such as "ctrl+shift+t"
-    CTL_PICTURE,     // takes a picture of the window in front, for ctl_point. n: 1 when it may answer CTL_SAME and keep the last one
+    CTL_PICTURE,     // takes a picture of the window in front, for ctl_point. n: 1 when it may answer CTL_SAME and keep the last one,
+                     // 2 of the whole screen
     CTL_AT,          // n: a spot in that picture, x * 1024 + y in thousandths. The answer's text is the name of what is there
     CTL_TOUCH,       // n: a spot like that, to click
     CTL_LEARN,       // remembers what was found in pictures, or forgets it. n: a CTL_LEARN_... number, a: the file

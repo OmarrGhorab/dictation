@@ -9,7 +9,8 @@ const LETTERS: [(str, str); 20] = [
 ]
 
 /// What may stand before a request and changes nothing.
-const POLITE: [str; 22] = [
+const POLITE: [str; 26] = [
+    "ايوا", "ايوه", "لا", "نعم",
     "من فضلك", "لو سمحت", "لو سمحتي", "ممكن", "عايزك", "عاوزك", "عايز", "عاوز", "عايزه", "عاوزه", "اريد ان", "اريد", "اريدك ان", "ابغي", "ابي", "بدي", "يا ريت", "ياريت", "يلا", "طيب", "طب", "الان",
 ]
 const POLITE_LAST: [str; 7] = ["من فضلك", "لو سمحت", "لو سمحتي", "دلوقتي", "الان", "شويه", "قليلا"]
@@ -40,9 +41,10 @@ const SAID: [(str, str); 101] = [
 ]
 
 /// What opens something, with its name behind it.
-const OPEN: [str; 14] = ["افتحلي", "افتح لي", "افتح", "روح علي", "روح الي", "روح", "اذهب الي", "ادخل علي", "ادخل الي", "ادخل", "وديني علي", "شغلي", "شغل", "انتقل الي"]
+const OPEN: [str; 19] = ["افتحلي", "افتح لي", "افتح", "تفتحلي", "تفتح لي", "تفتح", "يفتح", "فتح", "روح علي", "روح الي", "روح", "اذهب الي", "ادخل علي", "ادخل الي", "ادخل", "وديني علي", "شغلي", "شغل", "انتقل الي"]
 
-const NAMES: [(str, str); 59] = [
+const NAMES: [(str, str); 60] = [
+    ("نوشن", "notion"),
     ("يوتيوب", "youtube"), ("اليوتيوب", "youtube"), ("جوجل", "google"), ("غوغل", "google"), ("قوقل", "google"), ("جي ميل", "gmail"), ("جيميل", "gmail"), ("خرائط جوجل", "google maps"), ("جوجل مابس", "google maps"),
     ("جيت هب", "github"), ("جيتهب", "github"), ("ويكيبيديا", "wikipedia"), ("ريديت", "reddit"), ("تويتش", "twitch"), ("نتفليكس", "netflix"), ("نتفلكس", "netflix"),
     ("فيسبوك", "facebook"), ("فيس بوك", "facebook"), ("الفيسبوك", "facebook"), ("الفيس بوك", "facebook"), ("الفيس", "facebook"), ("انستجرام", "instagram"), ("انستغرام", "instagram"), ("انستقرام", "instagram"), ("الانستجرام", "instagram"), ("انستا", "instagram"),
@@ -84,11 +86,17 @@ fn last_words(text: str, count: u64) -> str {
     s
 }
 
+/// The request without what only makes it polite.
+fn bare_request(text: str) -> str {
+    let s = control.words.letters(text)
+    for turn in 0..2 { for word in control.words.POLITE { if control.words.after(s, word) is .Some(rest) { if !rest.is_empty() { s = rest.clone() } } } }
+    s
+}
+
 /// A request in English when it is one of these in Arabic. Otherwise the same as before.
 pub fn english(text: str) -> str {
     if !control.words.is_arabic(text) { return text.clone() }
-    let s = control.words.letters(text)
-    for word in control.words.POLITE { if control.words.after(s, word) is .Some(rest) { if !rest.is_empty() { s = rest.clone() } } }
+    let s = control.words.bare_request(text)
     for (say, to) in control.words.SEEK {
         if control.words.after(s, say) is .Some(rest) { if !rest.is_empty() { return "$to ${control.words.last_words(text, rest.split(" ").len())}" } }
     }

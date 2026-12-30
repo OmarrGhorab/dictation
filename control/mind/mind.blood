@@ -7,8 +7,8 @@ namespace control.mind
 pub struct Thing { pub number: i32, pub kind: str, pub name: str, pub value: str = "", pub how: str = "" }
 
 /// What the last look saw. `nameless` counts what can be used and has no name. `poor`: the window says so little about itself
-/// that a picture will probably be needed.
-pub struct Sight { pub title: str = "", pub nameless: u64 = 0u64, pub poor: bool = false, pub windows: Vec<str> = [], pub things: Vec<control.mind.Thing> = [] }
+/// that a picture will probably be needed. `wide` and `high`: the size of the picture that a model got with it, in pixels.
+pub struct Sight { pub title: str = "", pub nameless: u64 = 0u64, pub poor: bool = false, pub wide: u32 = 0u32, pub high: u32 = 0u32, pub windows: Vec<str> = [], pub things: Vec<control.mind.Thing> = [] }
 
 /// How much of it was read from a picture, for tests to show.
 pub fn Sight.drawn(s: control.mind.Sight) -> str {
@@ -37,6 +37,8 @@ pub enum Step {
     Then { line: str }
     /// Something is left to do, and the next screen is needed for it.
     Look
+    /// It needs to see the screen, and not only what is on it by name.
+    See
     Done
     /// This has to be asked first. What comes after it is only done with a yes.
     Ask { what: str }
@@ -115,10 +117,15 @@ pub fn Sight.thing(s: control.mind.Sight, n: i32) -> Option<control.mind.Thing> 
     .None
 }
 
-/// The screen as the model reads it.
-fn Sight.show(s: control.mind.Sight) -> str {
+/// What the list calls a program on the taskbar.
+const ON_BAR: str = "taskbar"
+
+/// The screen as the model reads it. `bar`: with what is on the taskbar, which comes last.
+fn Sight.show(s: control.mind.Sight, bar: bool) -> str {
     let out = "Open windows: ${std.text.join(s.windows, ", ")}\nIn front: ${s.title}\nControls:"
+    let below = false
     for t in s.things {
+        if t.kind == control.mind.ON_BAR { if !bar { continue }; if !below { below = true; out.push("\nOn the taskbar, below every window:") } }
         out.push("\n")
         if t.number == 0i32 { out.push("- ${t.name}"); continue }
         out.push("${t.number} ${t.kind} ${t.name}")
@@ -145,7 +152,7 @@ fn Sight.points(s: control.mind.Sight, eyes: bool) -> bool { eyes && s.poor }
 /// Everything before the words. The model takes this in while the person still talks.
 fn before(s: control.mind.Sight, eyes: bool) -> str {
     let more = if s.points(eyes) { "The page shows a picture. What has no number here may be in the picture, so use point for it.\n" } else { "" }
-    "<|im_start|>system\n${control.mind.rules(s.points(eyes))}<|im_end|>\n<|im_start|>user\n${s.show()}\n$more"
+    "<|im_start|>system\n${control.mind.rules(s.points(eyes))}<|im_end|>\n<|im_start|>user\n${s.show(false)}\n$more"
 }
 
 /// Asks for nothing yet, so that the real question is answered sooner.
@@ -277,7 +284,10 @@ fn step(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
     match verb {
         // What isn't in the list may still be in the picture. Pressing the thing that happens to have the number helps nobody.
         "click" => { let (n, _) = s.named(rest); .Some(if n < 0i32 { .Point { what: text } } else { .Press { n } }) }
-        "point" => .Some(.Point { what: text })
+        "point" => {
+            let after = if control.mind.quoted(rest) is .Some((_, more)) { more } else { "" }
+            .Some(if s.spot(after) is .Some(spot) { .Touch { spot, what: text, sure: false } } else { .Point { what: text } })
+        }
         "fill" => { let (n, more) = s.named(rest); let words = if control.mind.quoted(more) is .Some((t, _)) { t } else { "" }; .Some(.Fill { n, text: words }) }
         "write" => .Some(.Write { text })
         "key" => .Some(.Keys { keys: rest })
@@ -287,6 +297,7 @@ fn step(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
         "scroll" => .Some(.Scroll { n: match rest { "up" => -1i32, "top" => -2i32, "bottom" => 2i32, _ => 1i32 } })
         "then" => if rest.starts_with("click \"") || rest.starts_with("fill \"") { .Some(.Then { line: rest.clone() }) } else { .None }
         "look" => .Some(.Look)
+        "see" => .Some(.See)
         "done" => .Some(.Done)
         "ask" => .Some(.Ask { what: text })
         "say" => .Some(.Say { text })
@@ -319,7 +330,7 @@ fn Sight.only(s: control.mind.Sight, want: str, kind: str, part: bool) -> i32 {
     let (same, sames) = (0i32, 0u64)
     let (within, times) = (0i32, 0u64)
     for t in s.things {
-        if t.number <= 0i32 || t.how == "greyed out" || (kind == "edit" && !control.mind.takes_text(t.kind)) || (!kind.is_empty() && kind != "edit" && t.kind != kind) { continue }
+        if t.number <= 0i32 || t.kind == control.mind.ON_BAR || t.how == "greyed out" || (kind == "edit" && !control.mind.takes_text(t.kind)) || (!kind.is_empty() && kind != "edit" && t.kind != kind) { continue }
         let name = control.words.letters(t.name)
         // Calculators call it "7" or "Seven", and so do people.
         if name == want || control.mind.digit(name) == control.mind.digit(want) { same = t.number; sames += 1u64 } else if part && want.len() > 2u64 && " $name ".contains(" $want ") { within = t.number; times += 1u64 }
@@ -371,7 +382,7 @@ pub fn read(text: str, s: control.mind.Sight) -> control.mind.Thought {
             t.steps.push(one)
         }
     }
-    let ends = if t.steps.is_empty() { false } else { match t.steps[t.steps.len() - 1u64] { .Look | .Done | .Ask { .. } | .Say { .. } => true, _ => false } }
+    let ends = if t.steps.is_empty() { false } else { match t.steps[t.steps.len() - 1u64] { .Look | .See | .Done | .Ask { .. } | .Say { .. } => true, _ => false } }
     if !ends { t.steps.push(.Look) }
     t
 }
@@ -414,7 +425,7 @@ fn is_button(kind: str) -> bool { kind == "button" || kind == "menu item" || kin
 fn risky(step: control.mind.Step, s: control.mind.Sight, talks: bool) -> bool {
     match step {
         .Press { n } => if s.thing(n) is .Some(t) { control.mind.is_button(t.kind) && t.name.len() < 60u64 && control.mind.says(t.name, control.mind.RISKY) } else { false }
-        .Point { what } => control.mind.says(what, control.mind.RISKY)
+        .Point { what } | .Touch { what, .. } => control.mind.says(what, control.mind.RISKY)
         .Keys { keys } => keys == "delete" || keys == "del" || keys.ends_with("+delete") || (talks && (keys == "enter" || keys == "return")) || keys == "ctrl+enter"
         _ => false
     }
@@ -500,6 +511,7 @@ pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind
             // The picture is of the screen as it is now, and not as it will be after another step.
             // The example is not an answer.
             .Point { what } => if !out.is_empty() || (what == "the red car on the left" && !t.goal.contains("car")) { out.push(.Look); break }
+            .Touch { .. } => if !out.is_empty() { out.push(.Look); break }
             .Write { .. } => if pressed { out.push(.Look); break }
             .Search { site, words } => if out.is_empty() { if s.own_search(site) is .Some(n) { out.push(.Fill { n, text: words.clone() }); out.push(.Keys { keys: "enter" }); continue } }
             _ => pressed = false
@@ -529,7 +541,7 @@ pub fn guard(move t: control.mind.Thought, s: control.mind.Sight) -> control.min
         }
         if !asked && (final || control.mind.risky(step, s, talks)) { out.push(.Ask { what: t.goal.clone() }); asked = true }
         if step is .Press { n } | .Fill { n, .. } { if s.thing(n) is .Some(x) { if control.mind.takes_text(x.kind) { talks = control.mind.is_talk(x); quiet = !talks } else { quiet = false } } }
-        if step is .Point { what } { talks = control.mind.says(what, control.mind.TALKS) }
+        if step is .Point { what } | .Touch { what, .. } { talks = control.mind.says(what, control.mind.TALKS) }
         out.push(step.clone())
     }
     control.mind.Thought { goal: t.goal.clone(), steps: out }
@@ -551,7 +563,7 @@ pub fn told(step: control.mind.Step, s: control.mind.Sight) -> str {
         .Search { site, words } => "search “$site” for “$words”"
         .Scroll { n } => "scroll ${match n { -1i32 => "up", -2i32 => "top", 2i32 => "bottom", _ => "down" }}"
         .Then { line } => line.clone()
-        .Look | .Done => ""
+        .Look | .See | .Done => ""
         .Ask { what } => "ask “$what”"
         .Say { text } => "say “$text”"
     }
@@ -570,11 +582,13 @@ pub fn yes(text: str) -> Option<bool> {
     control.words.arabic_yes(text)
 }
 
+const WRONG_ARABIC: [str; 9] = ["لا", "غلط", "مش ده", "مش دي", "مش كده", "مش هو", "مش هي", "اقصد", "قصدي"]
+
 /// Whether somebody says that the last request went to the wrong place: "no, the other one".
 pub fn wrong(text: str) -> bool {
     let s = " ${control.words.plain(text)} "
     for w in [" no ", " wrong ", " not that ", " not this ", " not what ", " undo ", " the other one ", " that isn t ", " that isnt "] { if s.contains(w) { return true } }
-    false
+    control.mind.says(text, control.mind.WRONG_ARABIC)
 }
 
 // ---- Where things are ----

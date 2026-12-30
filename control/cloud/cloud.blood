@@ -368,14 +368,14 @@ pub fn Cloud.tired(c: control.cloud.Cloud) -> bool { c.trouble == .Limit && c.ms
 // ---- Questions ----
 
 /// Asks something. What was asked on this line before is called off. `goes_on`: it is the next step of what was asked last.
-/// `deep`: it should think first, because it went wrong without.
-pub fn Cloud.ask(mut c: control.cloud.Cloud, line: control.cloud.Line, text: str, goes_on: bool, deep: bool) {
+/// `deep`: it should think first, because it went wrong without. `picture`: the last picture goes along.
+pub fn Cloud.ask(mut c: control.cloud.Cloud, line: control.cloud.Line, text: str, goes_on: bool, deep: bool, picture: bool) {
     c.call_off(line)
     let i = line.at()
     if c.stage != .Ready { c.answers.push((line, .None)); return }
     c.talks[i].number += 1u32
     c.talks[i].text = text.clone()
-    c.talks[i].picture = line == .Picture
+    c.talks[i].picture = picture
     c.talks[i].busy = true
     c.talks[i].since = c.ms
     c.talks[i].goes_on = goes_on

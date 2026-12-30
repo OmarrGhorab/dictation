@@ -60,16 +60,23 @@ fn keep_cloud(mut s: control.state.State, folder: str) -> bool needs { control.p
 fn ask_models(mut s: control.state.State) needs { control.platform.Computer } {
     if s.ask_mind.take() is .Some(body) {
         s.asked = body.clone()
-        if body.is_empty() || s.went_far { if body.is_empty() { s.cloud.call_off(.Request) } else { s.cloud.ask(.Request, body, s.goes_on, s.thinks_first) } }
+        if body.is_empty() || s.went_far { if body.is_empty() { s.cloud.call_off(.Request) } else {
+            let text = body.clone()
+            if s.shows {
+                let size = control.platform.Computer.picture_size()
+                text = s.shown(body, size / 65536u32, size % 65536u32)
+            }
+            s.cloud.ask(.Request, text, s.goes_on, s.thinks_first, s.shows)
+        } }
         if body.is_empty() || !s.went_far { control.platform.Computer.think(std.bytes.of_str(body)) }
     }
     if s.ask_who.take() is .Some(body) {
-        if s.who_far { s.cloud.ask(.Whom, body, false, false) } else { control.platform.Computer.judge(std.bytes.of_str(body)) }
+        if s.who_far { s.cloud.ask(.Whom, body, false, false, false) } else { control.platform.Computer.judge(std.bytes.of_str(body)) }
     }
     if s.ask_eyes.take() is .Some(body) {
         if body.is_empty() { s.cloud.call_off(.Picture); control.platform.Computer.point([]) } else if s.eyes_far {
             let size = control.platform.Computer.picture_size()
-            s.cloud.ask(.Picture, control.mind.asked_where(body, size / 65536u32, size % 65536u32), false, s.went_badly())
+            s.cloud.ask(.Picture, control.mind.asked_where(body, size / 65536u32, size % 65536u32), false, s.went_badly(), true)
         } else { control.platform.Computer.point(std.bytes.of_str(body)) }
     }
     for line in s.cloud.take_out() { control.platform.Computer.cloud_say(std.bytes.of_str(line)) }

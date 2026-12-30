@@ -18,7 +18,7 @@ test "the screen becomes a numbered list" {
     assert s.title == "#general - Discord"
     assert s.windows.len() == 2u64
     assert s.thing(2i32) == .Some(control.mind.Thing { number: 2i32, kind: "edit", name: "Message #general", value: "", how: "cursor here" })
-    assert s.show().ends_with("Controls:\n1 link memes\n- Karim: who is playing tonight\n2 edit Message #general (cursor here)\n3 button Send\n4 button Mute (on)\n5 button Close tab notes.txt. Unsaved changes")
+    assert s.show(false).ends_with("Controls:\n1 link memes\n- Karim: who is playing tonight\n2 edit Message #general (cursor here)\n3 button Send\n4 button Mute (on)\n5 button Close tab notes.txt. Unsaved changes")
     assert s.thing(9i32) is .None
 }
 
@@ -125,7 +125,7 @@ test "a place in a picture" {
 
 test "what a page says twice is said once" {
     let s = control.mind.sight("News\nNews\nedit\tAddress and search bar\tnews.com\t\nrow\t3.\t\t\nlink\tHow LLMs work\t\t\nrow\t18 points by jo | 1 comment\t\t\nlink\tjo\t\t\nlist item\tA Light in the ...£51.77 In stockAdd to basket\t\t\nlink\tA Light in the Attic\t\t\nlink\tA Light in the ...\t\t\ntext\t£51.77\nbutton\tAdd to basket\t\t\nlist item\tPosted 8 hours ago\t\t\nlink\tSport\t\t")
-    assert s.show() == "Open windows: News\nIn front: News\nControls:\n1 edit Address and search bar = news.com\n- 3.\n3 link How LLMs work\n- 18 points by jo | 1 comment\n5 link jo\n7 link A Light in the Attic\n- £51.77\n9 button Add to basket\n10 list item Posted 8 hours ago\n11 link Sport"
+    assert s.show(false) == "Open windows: News\nIn front: News\nControls:\n1 edit Address and search bar = news.com\n- 3.\n3 link How LLMs work\n- 18 points by jo | 1 comment\n5 link jo\n7 link A Light in the Attic\n- £51.77\n9 button Add to basket\n10 list item Posted 8 hours ago\n11 link Sport"
     assert control.mind.read("click \"3\" 3\ndone", s).steps == [.Press { n: 3i32 }, .Done]
     // In a program a row is there to be pressed.
     assert control.mind.sight("Mail\nMail\nrow\tSara, lunch\t\t\nlink\tSara\t\t").things.len() == 2u64
@@ -237,4 +237,43 @@ test "digits have two names" {
     assert s.only("seven", "", true) == 1i32 && s.only("8", "", true) == 2i32
     assert s.only("nine", "", true) == 0i32
     assert control.mind.on_screen("click seven", s) is .Some(_)
+}
+
+test "the taskbar comes last, and only for a model that can keep it apart" {
+    let s = control.mind.sight("News\t0\t0\nNews\nbutton\tShare\t\t\ntaskbar\tStart\t\t\ntaskbar\tClaude - 1 running window\t\t")
+    assert s.show(true).ends_with("Controls:\n1 button Share\nOn the taskbar, below every window:\n2 taskbar Start\n3 taskbar Claude - 1 running window")
+    assert !s.show(false).contains("Claude")
+    assert control.mind.read("goal \"Open Claude\"\nclick \"Claude\" 3\ndone", s).steps == [.Press { n: 3i32 }, .Done]
+    // A name said out loud means what is in the window.
+    assert control.mind.on_screen("click start", s) is .None
+}
+
+test "a place in the picture that came with the question is where to press" {
+    let s = control.mind.sight("Game\t0\t1\nGame\nbutton\tClose\t\t")
+    assert control.mind.read("point \"the red car\" 640 180\ndone", s).steps == [.Point { what: "the red car" }, .Done]
+    s.wide = 1280u32
+    s.high = 720u32
+    assert control.mind.read("point \"the red car\" 640 180\ndone", s).steps == [.Touch { spot: 500i32 * 1024i32 + 250i32, what: "the red car", sure: false }, .Done]
+    assert control.mind.read("point \"the red car\" (640, 180)\ndone", s).steps == [.Touch { spot: 500i32 * 1024i32 + 250i32, what: "the red car", sure: false }, .Done]
+    for wrong in ["", " 640", " 1280 10", " 4 720", " 1 2 3", " left 5"] { assert control.mind.read("point \"the red car\"$wrong\ndone", s).steps == [.Point { what: "the red car" }, .Done] }
+    // The picture is of the screen as it is now.
+    assert control.mind.mend(control.mind.read("click \"Close\" 1\npoint \"the red car\" 640 180\ndone", s), s).steps == [.Press { n: 1i32 }, .Look]
+    // What sends or buys is asked about first.
+    assert control.mind.guard(control.mind.read("goal \"Buy it\"\npoint \"Buy now\" 640 180\ndone", s), s).steps[0u64] is .Ask { .. }
+}
+
+test "words about what can be seen are told from the rest" {
+    for text in ["look at the sidebar", "press the red one", "what's on my screen", "open claude in the taskbar", "بص على الشريط اللي تحت", "إيه اللي على الشاشة", "دوس على الأيقونة الزرقا"] { assert control.mind.about_looks(text) }
+    for text in ["open youtube", "search for cats", "افتح يوتيوب", "tell sara i am late"] { assert !control.mind.about_looks(text) }
+    for text in ["Claude isn’t on the screen", "I can't find that", "كلود مش ظاهر عندي", "لا أرى ذلك"] { assert control.mind.gives_up(text) }
+    for text in ["62 percent", "It is Tuesday", "الساعة خمسة"] { assert !control.mind.gives_up(text) }
+    assert control.mind.much_alike("عاوزك تفتح كلود ديسكتوب", "أيوا، افتح كلود ديسكتوب")
+    assert !control.mind.much_alike("open youtube", "open the settings") && !control.mind.much_alike("search for cats", "scroll down")
+    assert control.mind.wrong("لا، افتح البرنامج نفسه")
+}
+
+test "an English name on the screen is found when it's said in Arabic" {
+    let s = control.mind.sight("Video\t0\t0\nVideo\nbutton\tSubscribe\t\t\nbutton\tShare\t\t\nbutton\tDownload\t\t\nlink\tSettings\t\t\nbutton\tLike\t\t\nbutton\tLike\t\t")
+    for (text, n) in [("دوس على سبسكرايب", 1i32), ("دوس على زرار شير", 2i32), ("اضغط على داونلود", 3i32), ("اضغط سيتنجز", 4i32)] { assert (if control.mind.on_screen(text, s) is .Some(t) { "$text: ${t.steps[0u64]}" } else { "$text: nothing" }) == "$text: ${control.mind.Step.Press { n }}" }
+    for text in ["دوس على لايك", "دوس على الصورة", "دوس على الاشتراك", "دوس على اول واحد"] { assert control.mind.on_screen(text, s) is .None }
 }
