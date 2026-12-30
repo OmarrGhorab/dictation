@@ -124,3 +124,33 @@ test "moves are made while the answer is still being written" {
     s.came("")
     assert s.sees_game().contains("no, right")
 }
+
+test "chess is played to its end by this computer" {
+    let s = control.state.gaming()
+    s.think_start("plan \"Win\"\nclick 20 20\nchess white 8/P6k/8/8")
+    assert s.does().starts_with("At")
+    s.came("New game")
+    // The position is still being written.
+    assert s.does() == "Play 1 picture 1000 500\nkeep\nclick 20 20"
+    s.came("")
+    s.plays_so("plan \"Win\"\nclick 20 20\nchess\nlook")
+    assert s.does() == "Play 0 picture 1000 500\nchess"
+    s.came("The game is over: checkmate, you won")
+    assert s.sees_game().contains("checkmate, you won")
+}
+
+test "a small model needs no words for chess, and nobody else is played against" {
+    let s = control.state.thinking()
+    s.hear(.Mind { ready: true, eyes: true })
+    s.ask("play this chess game for me")
+    assert s.does() == "Picture 0"
+    s.finish(.Done)
+    let _ = s.ask_eyes.take()
+    s.found(.Some(control.mind.as_reply("click 260 20\nlook 4000")))
+    assert s.does() == "nothing" && s.asking() && s.note().contains("against another person")
+    s.ask("yes")
+    assert s.does().starts_with("At")
+    s.came("New game")
+    assert s.does() == "Play 4000 picture 1000 1000\nclick 260 20\nchess"
+    assert control.mind.against_computer("play chess against the bot") && !control.mind.against_computer("play chess for me")
+}

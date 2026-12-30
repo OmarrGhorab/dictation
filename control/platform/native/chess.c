@@ -391,8 +391,9 @@ bool chess_find(const uint8_t *pixels, int wide, int high, ChessBoard *b) {
     return b->x >= 0 && b->y >= 0 && b->x + best_a->square <= wide && b->y + best_d->square <= high;
 }
 
-// One square as a small gray picture in which everything around the piece is 128. False when it's empty.
-static bool square_of(const uint8_t *pixels, int wide, int high, const ChessBoard *b, int sx, int sy, uint8_t out[CHESS_CELLS * CHESS_CELLS]) {
+// One square as a small gray picture in which everything around the piece is 128, and how many percent of the piece are light and
+// not dark. False when it's empty.
+static bool square_of(const uint8_t *pixels, int wide, int high, const ChessBoard *b, int sx, int sy, uint8_t out[CHESS_CELLS * CHESS_CELLS], int *light) {
     enum { N = 48 };
     static const int8_t STEPS[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
     uint8_t around[N * N] = { 0 };
@@ -421,15 +422,21 @@ static bool square_of(const uint8_t *pixels, int wide, int high, const ChessBoar
     // A dot in the middle shows where a piece may go. A piece reaches further.
     for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) if (!around[y * N + x]) { int dx = 2 * x - N + 1, dy = 2 * y - N + 1; full++; wing += dx * dx + dy * dy > (N * 2 / 5) * (N * 2 / 5) && abs(dx) < N * 4 / 5 && abs(dy) < N * 9 / 10; }
     if (full * 100 < N * N * 6 || wing * 100 < N * N * 3) return false;
+    int lights = 0, darks = 1;
     for (int y = 0; y < CHESS_CELLS; y++) for (int x = 0; x < CHESS_CELLS; x++) {
         int sum = 0;
         for (int v = 0; v < N / CHESS_CELLS; v++) for (int h = 0; h < N / CHESS_CELLS; h++) {
             int ay = y * (N / CHESS_CELLS) + v, ax = x * (N / CHESS_CELLS) + h;
             const uint8_t *q = at[ay][ax];
-            sum += around[ay * N + ax] ? 128 : (q[0] * 29 + q[1] * 150 + q[2] * 77) >> 8;
+            int gray = around[ay * N + ax] ? 128 : (q[0] * 29 + q[1] * 150 + q[2] * 77) >> 8;
+            sum += gray;
+            // Its outline says nothing: white pieces have a dark one, and black ones often a light one.
+            bool inside = ay > 2 && ax > 2 && ay < N - 3 && ax < N - 3 && !around[ay * N + ax - 3] && !around[ay * N + ax + 3] && !around[(ay - 3) * N + ax] && !around[(ay + 3) * N + ax];
+            if (inside) lights += gray > 150, darks += gray < 100;
         }
         out[y * CHESS_CELLS + x] = (uint8_t)(sum / ((N / CHESS_CELLS) * (N / CHESS_CELLS)));
     }
+    *light = lights * 100 / (lights + darks);
     return true;
 }
 
@@ -438,37 +445,58 @@ static int place(int sx, int sy, bool black) { return black ? sy * 8 + 7 - sx : 
 void chess_learn(const uint8_t *pixels, int wide, int high, const ChessBoard *b, const Chess *c, bool black, ChessLook *l) {
     for (int sy = 0; sy < 8; sy++) for (int sx = 0; sx < 8; sx++) {
         uint8_t is[CHESS_CELLS * CHESS_CELLS];
-        int what = c->at[place(sx, sy, black)];
-        if (!what || l->there[what + 6][(sx + sy) & 1] || !square_of(pixels, wide, high, b, sx, sy, is)) continue;
+        int what = c->at[place(sx, sy, black)], light;
+        if (!what || l->there[what + 6][(sx + sy) & 1] || !square_of(pixels, wide, high, b, sx, sy, is, &light)) continue;
+        l->light[what > 0] += light, l->many[what > 0]++;
         memcpy(l->is[what + 6][(sx + sy) & 1], is, sizeof is);
         l->there[what + 6][(sx + sy) & 1] = l->known = true;
     }
 }
 
-bool chess_begins(const uint8_t *pixels, int wide, int high, const ChessBoard *b, ChessLook *l, bool *black) {
+static uint64_t taken(const Chess *c) { uint64_t all = 0; for (int i = 0; i < 64; i++) all |= (uint64_t)(c->at[i] != 0) << i; return all; }
+
+// Finds the first position with pieces on just these squares, at most `deep` moves from here.
+static bool reaches(const Chess *c, uint64_t squares, int deep, Chess *found) {
+    if (taken(c) == squares) { *found = *c; return true; }
+    ChessMove all[CHESS_MOVES];
+    int n = deep ? chess_moves(c, all) : 0;
+    for (int i = 0; i < n; i++) { Chess t = *c; chess_make(&t, all[i]); if (reaches(&t, squares, deep - 1, found)) return true; }
+    return false;
+}
+
+bool chess_begins(const uint8_t *pixels, int wide, int high, const ChessBoard *b, ChessLook *l, bool *black, Chess *c) {
     long sum[2] = { 0 };
+    int many[2] = { 0 };
+    uint64_t squares[2] = { 0 };
     for (int sy = 0; sy < 8; sy++) for (int sx = 0; sx < 8; sx++) {
         uint8_t is[CHESS_CELLS * CHESS_CELLS];
-        bool some = square_of(pixels, wide, high, b, sx, sy, is);
-        if (some != (sy < 2 || sy > 5)) return false;
-        if (some) for (int i = 0; i < CHESS_CELLS * CHESS_CELLS; i++) sum[sy > 5] += is[i];
+        int light;
+        if (!square_of(pixels, wide, high, b, sx, sy, is, &light)) continue;
+        many[sy > 3]++;
+        for (int k = 0; k < 2; k++) squares[k] |= 1ull << place(sx, sy, k);
+        sum[sy > 3] += light;
     }
-    *black = sum[1] < sum[0];
-    Chess c;
-    chess_start(&c);
+    if (many[0] < 15 || many[1] < 15 || many[0] + many[1] < 31) return false;
+    *black = sum[1] * many[0] < sum[0] * many[1];
+    Chess first;
+    chess_start(&first);
+    bool found = false;
+    for (int deep = 0; deep < 4 && !found; deep++) found = reaches(&first, squares[*black], deep, c);
+    if (!found) return false;
     *l = (ChessLook){ 0 };
-    chess_learn(pixels, wide, high, b, &c, *black, l);
+    chess_learn(pixels, wide, high, b, c, *black, l);
     return l->known;
 }
 
 int chess_see(const uint8_t *pixels, int wide, int high, const ChessBoard *b, const ChessLook *l, bool black, int8_t at[64]) {
+    enum { ANOTHER = 7 }; // a kind that wasn't seen before, such as the first queen of an endgame
     int odd = 0;
     for (int sy = 0; sy < 8; sy++) for (int sx = 0; sx < 8; sx++) {
         uint8_t is[CHESS_CELLS * CHESS_CELLS];
-        int here = place(sx, sy, black), best = 0;
+        int here = place(sx, sy, black), best = 0, light;
         long least = 0;
         at[here] = 0;
-        if (!square_of(pixels, wide, high, b, sx, sy, is)) continue;
+        if (!square_of(pixels, wide, high, b, sx, sy, is, &light)) continue;
         for (int k = 0; k < 13; k++) for (int s = 0; s < 2; s++) {
             if (!l->there[k][s]) continue;
             long far_off = 0;
@@ -476,7 +504,10 @@ int chess_see(const uint8_t *pixels, int wide, int high, const ChessBoard *b, co
             if (!best || far_off < least) least = far_off, best = k + 1;
         }
         at[here] = (int8_t)(best - 7);
-        if (!best || least > 1400L * CHESS_CELLS * CHESS_CELLS) odd++;
+        if (best && least <= 1000L * CHESS_CELLS * CHESS_CELLS) continue;
+        if (!l->many[0] || !l->many[1]) { odd++; continue; }
+        int blacks = l->light[0] / l->many[0], whites = l->light[1] / l->many[1], to_black = abs(light - blacks), to_white = abs(light - whites);
+        at[here] = abs(to_black - to_white) * 4 < abs(whites - blacks) ? CHESS_SOME : to_white < to_black ? ANOTHER : -ANOTHER;
     }
     return odd;
 }
@@ -484,20 +515,43 @@ int chess_see(const uint8_t *pixels, int wide, int high, const ChessBoard *b, co
 // How many pieces look like another kind, or -1 when there is something else on the squares. One kind can pass for another, a side can't.
 static int unlike(const Chess *c, const int8_t at[64]) {
     int n = 0;
-    for (int i = 0; i < 64; i++) { if ((c->at[i] > 0) != (at[i] > 0) || (c->at[i] < 0) != (at[i] < 0)) return -1; n += c->at[i] != at[i]; }
+    for (int i = 0; i < 64; i++) { if (at[i] == CHESS_SOME) { if (!c->at[i]) return -1; n += 3; continue; } if ((c->at[i] > 0) != (at[i] > 0) || (c->at[i] < 0) != (at[i] < 0)) return -1; n += c->at[i] != at[i]; }
     return n;
 }
 
-int chess_follow(const Chess *c, const int8_t at[64], ChessMove went[2]) {
+int chess_follow(const Chess *c, const int8_t at[64], const ChessMove *hope, ChessMove went[2]) {
     ChessMove one[CHESS_MOVES], two[CHESS_MOVES];
     if (unlike(c, at) >= 0) return 0;
-    int n = chess_moves(c, one), least = 100, found = -1;
+    int n = chess_moves(c, one), least = 1000, found = -1;
     for (int i = 0; i < n; i++) { Chess t = *c; chess_make(&t, one[i]); int u = unlike(&t, at); if (u >= 0 && u < least) went[0] = one[i], least = u, found = 1; }
     for (int i = 0; i < n && found < 0; i++) {
         Chess t = *c;
         chess_make(&t, one[i]);
         int m = chess_moves(&t, two);
-        for (int k = 0; k < m; k++) { Chess v = t; chess_make(&v, two[k]); int u = unlike(&v, at); if (u >= 0 && u < least) went[0] = one[i], went[1] = two[k], least = u, found = 2; }
+        for (int k = 0; k < m; k++) { Chess v = t; chess_make(&v, two[k]); int u = unlike(&v, at); if (u >= 0 && !(hope && same(*hope, one[i]))) u += 100; if (u >= 0 && u < least) went[0] = one[i], went[1] = two[k], least = u, found = 2; }
     }
     return found;
+}
+
+bool chess_dead(const Chess *c) {
+    int light = 0;
+    for (int i = 0; i < 64; i++) { int k = abs(c->at[i]); if (k == P || k == R || k == Q) return false; light += k == N || k == B; }
+    return light < 2;
+}
+
+bool chess_guess(Chess *c, const int8_t at[64], bool black) {
+    int kings[2] = { 0 };
+    for (int i = 0; i < 64; i++) {
+        if (abs(at[i]) > K || (abs(at[i]) == P && (i < 8 || i > 55))) return false;
+        if (abs(at[i]) == K) kings[at[i] > 0]++;
+    }
+    if (kings[0] != 1 || kings[1] != 1) return false;
+    Chess t = { .black = black, .castles = c->castles, .passed = -1 };
+    memcpy(t.at, at, 64);
+    static const struct { uint8_t right, king, rook; int8_t side; } HOMES[4] = { { 1, 4, 7, 1 }, { 2, 4, 0, 1 }, { 4, 60, 63, -1 }, { 8, 60, 56, -1 } };
+    for (int i = 0; i < 4; i++) if (at[HOMES[i].king] != K * HOMES[i].side || at[HOMES[i].rook] != R * HOMES[i].side) t.castles &= (uint8_t)~HOMES[i].right;
+    if (!safe(&t)) return false; // whose turn it is can't take a king
+    t.key = key_of(&t);
+    *c = t;
+    return true;
 }

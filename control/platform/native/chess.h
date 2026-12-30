@@ -26,15 +26,20 @@ bool chess_think(const Chess *c, const ChessPast *p, uint32_t ms, uint32_t (*clo
 
 typedef struct { int x, y; float square; } ChessBoard;        // its left and top edge, and how wide a square is
 // How each kind of piece looks, one side at the bottom and the other at the top, on light and dark squares.
-enum { CHESS_CELLS = 12 };
-typedef struct { bool known, there[13][2]; uint8_t is[13][2][CHESS_CELLS * CHESS_CELLS]; } ChessLook;
+enum { CHESS_CELLS = 12, CHESS_SOME = 100 /* a piece of which not even the side can be told */ };
+typedef struct { bool known, there[13][2]; int light[2], many[2]; /* how light the pieces of Black and White are, added up */ uint8_t is[13][2][CHESS_CELLS * CHESS_CELLS]; } ChessLook;
 bool chess_find(const uint8_t *pixels, int wide, int high, ChessBoard *b);
 // Learns the pieces from a board of which the position is known. `black`: Black is at the bottom.
 void chess_learn(const uint8_t *pixels, int wide, int high, const ChessBoard *b, const Chess *c, bool black, ChessLook *l);
-// Learns them from a board where a game begins, and says who is at the bottom. False when it's another position.
-bool chess_begins(const uint8_t *pixels, int wide, int high, const ChessBoard *b, ChessLook *l, bool *black);
+// Learns them from a board where a game begins, up to three moves after that, and says who is at the bottom and where the game
+// stands. False when it's any other position.
+bool chess_begins(const uint8_t *pixels, int wide, int high, const ChessBoard *b, ChessLook *l, bool *black, Chess *c);
 // What stands on each square, from a1 on, as in Chess. How sure that is comes back too: how many squares can't be told.
 int chess_see(const uint8_t *pixels, int wide, int high, const ChessBoard *b, const ChessLook *l, bool black, int8_t at[64]);
-// Finds the one or two moves that lead from the position to what is seen. How many, 0 when nothing has changed, or -1.
-int chess_follow(const Chess *c, const int8_t at[64], ChessMove went[2]);
+// Finds the one or two moves that lead from the position to what is seen. How many, 0 when nothing has changed, or -1. `hope`: what
+// the first one should be, or NULL.
+int chess_follow(const Chess *c, const int8_t at[64], const ChessMove *hope, ChessMove went[2]);
+// Takes what is seen for the position when the moves to it are lost. False when that can't be.
+bool chess_guess(Chess *c, const int8_t at[64], bool black);
+bool chess_dead(const Chess *c);                              // nobody can win any more
 #endif
