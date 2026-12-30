@@ -41,8 +41,8 @@ pub struct Settings {
     pub press: bool = false
     /// Voice control is on.
     pub control: bool = false
-    /// Voice control listens all the time, and not only while its keys are held.
-    pub always: bool = false
+    /// Voice control only listens while its keys are held or pressed. Otherwise it always does while it is on.
+    pub by_key: bool = false
     /// The keys to talk and the bar are for voice control now, and not for dictation. Voice control's own keys always are.
     pub to_control: bool = false
     /// Where the bar is: how far to the right and down on its screen, from 0 to 1, and that screen's upper left corner.

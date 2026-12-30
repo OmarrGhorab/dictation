@@ -82,6 +82,7 @@ enum {
     OVER = DICT_RATE / 2,             // 0.5 s
     OPEN = DICT_RATE * 9 / 10,        // 0.9 s
     NOTHING = DICT_RATE * 9 / 10,     // no word in it, such as a door or a cough
+    NO_MORE = DICT_RATE * 5 / 2,      // 2.5 s without a new word, for a room with music in it
     TALK = DICT_RATE * 25,            // nobody asks for something this long: a film, or people talking
 };
 
@@ -491,14 +492,14 @@ static void publish(uint32_t take, Text *settled, Text *open) {
 }
 
 // Whether a command's words stand still, said once for the same words.
-typedef struct { Text words; size_t changed, quiet; float loudest, room, ends; bool told; } Steady;
+typedef struct { Text words; size_t changed, quiet; float loudest, room, ends; bool told, over; } Steady;
 
-static void steady_clear(Steady *s) { text_clear(&s->words); s->changed = s->quiet = 0; s->loudest = s->room = -90.0f; s->ends = 0; s->told = false; }
+static void steady_clear(Steady *s) { text_clear(&s->words); s->changed = s->quiet = 0; s->loudest = s->room = -90.0f; s->ends = 0; s->told = s->over = false; }
 
-// Without a key to let go, this is how it knows that the person is done.
+// Without a key to let go, this is how it knows that the person is done: it is quiet, or no more words come where it never is.
 static bool stopped(const Steady *s, size_t fed) {
-    if (fed > TALK) return true;
-    return s->quiet >= (s->words.n < 2 ? NOTHING : s->ends > 0.5f ? OVER : OPEN);
+    if (s->words.n < 2) return s->quiet >= NOTHING;
+    return s->quiet >= (s->ends > 0.5f ? OVER : OPEN) || fed - s->changed >= NO_MORE;
 }
 
 static bool steady(Steady *s, const float *pcm, size_t n, size_t fed, const Text *settled, const Text *open) {
@@ -516,7 +517,7 @@ static bool steady(Steady *s, const float *pcm, size_t n, size_t fed, const Text
         s->words = all;
         all = was;
         s->changed = fed;
-        s->told = false;
+        s->told = s->over = false;
         s->ends = 0;
     }
     free(all.p);
@@ -610,7 +611,14 @@ THREAD_FN(work) {
                 if (ends >= 0) still.ends = ends;
             }
             lock(&g_lock);
-            if (g_ear && take == g_take && g_mode == LISTENING && (!session || stopped(&still, fed))) {
+            // After a click or a short press nothing is held either. The app knows which of them it was.
+            if (!g_ear && command && take == g_take && g_mode == LISTENING && !still.over && still.words.n >= 2 && stopped(&still, fed)) {
+                still.over = true;
+                unlock(&g_lock);
+                dict_post(DICT_EV_VOICE, 0, 0);
+                lock(&g_lock);
+            }
+            if (g_ear && take == g_take && g_mode == LISTENING && (!session || fed > TALK || stopped(&still, fed))) {
                 g_mode = FINISHING;
                 g_taken_to = g_ear_n;
                 g_voice = 0;

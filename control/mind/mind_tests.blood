@@ -188,3 +188,24 @@ test "the question whom words are for is short and has its own place" {
     assert q.contains("\"id_slot\":1") && q.contains("say 'hi' to Sara") && q.contains("n_predict\":4")
     assert control.mind.is_meant("{\"content\":\"computer\"}") && !control.mind.is_meant("{\"content\":\"people\"}") && !control.mind.is_meant("?")
 }
+
+/// What becomes of words in the address bar while this page is in front.
+fn in_the_bar(goal: str, text: str, address: str) -> Vec<control.mind.Step> {
+    let s = control.mind.sight("Page\nPage\nedit\tAddress and search bar\t$address\t\nlink\tNews\t\t")
+    control.mind.mend(control.mind.Thought { goal: goal.clone(), steps: [.Fill { n: 1i32, text: text.clone() }, .Keys { keys: "enter" }, .Done] }, s).steps
+}
+
+test "words in the address bar search the site in front when it is good at that" {
+    let wiki = "https://en.wikipedia.org/wiki/Red_panda#Diet"
+    assert control.mind.in_the_bar("Open the article about giant pandas", "giant pandas", wiki) == [.Search { site: "wikipedia.org", words: "giant pandas" }, .Done]
+    for (goal, text, address) in [("Search the web for flights", "flights", wiki.clone()), ("Open the BBC", "bbc.com", wiki), ("Find flights", "flights", "https://notwikipedia.org.evil.com/"), ("Find flights", "flights", "https://news.site/")] {
+        assert control.mind.in_the_bar(goal, text, address) == [.Fill { n: 1i32, text: text.clone() }, .Keys { keys: "enter" }, .Done]
+    }
+}
+
+test "a project on GitHub has pages of its own" {
+    assert control.mind.results("github", "ggml-org/llama.cpp releases") == "https://github.com/ggml-org/llama.cpp/releases"
+    assert control.mind.results("github.com", "ggml-org/llama.cpp") == "https://github.com/ggml-org/llama.cpp"
+    assert control.mind.results("github", "fast json parser") == "https://github.com/search?q=fast+json+parser"
+    assert control.mind.results("github", "and/or logic") == "https://github.com/search?q=and%2For+logic"
+}

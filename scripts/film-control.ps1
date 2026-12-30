@@ -55,7 +55,7 @@ if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffm
 $data = "$env:APPDATA\Dictation"
 New-Item -ItemType Directory "$data\languages" -Force | Out-Null
 Copy-Item $Speech "$data\languages\en-ru-uk.tzf"
-'{"welcomed":true,"language":"en","languages":["en"],"autostart":false,"control":true}' | Set-Content "$data\settings.json" -Encoding utf8NoBOM
+'{"welcomed":true,"language":"en","languages":["en"],"autostart":false,"control":true,"by_key":true}' | Set-Content "$data\settings.json" -Encoding utf8NoBOM
 $env:DICTATION_MIND = (Resolve-Path $Mind).Path.Replace('\', '/')
 $env:DICTATION_SOUND = "$env:TEMP\said.wav".Replace('\', '/')
 

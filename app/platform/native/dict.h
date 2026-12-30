@@ -24,7 +24,8 @@ enum {
     DICT_EV_CHORD_PART = 11,   // a: the modifiers held so far, while dict_record is on
     DICT_EV_CHORD = 12,        // a: modifiers, b: key. The person pressed a shortcut for dict_record, which is now off
     DICT_EV_STEADY = 13,       // a command's words stand still, though the person may go on
-    DICT_EV_VOICE = 14,        // a: 1 when somebody began to speak while it waited for that, 0 when they stopped. DICT_EV_TEXT comes next
+    DICT_EV_VOICE = 14,        // a: 1 when somebody began to speak while it waited for that, 0 when they stopped, and DICT_EV_TEXT comes next. While a
+                               // command is heard the other way, 0 only says that they stopped, and it goes on
 };
 
 // How an insert went. Words that could not be typed are on the clipboard.

@@ -93,7 +93,7 @@ const EAR_AGAIN_MS: u64 = 10000u64
 
 /// Whether voice control should listen without a key now. While the person dictates, the microphone is for that.
 fn State.wants_ear(s: dictation.state.State) -> bool {
-    s.settings.always && s.can_command() && s.step == .Done && s.speech == .Ready && s.now >= s.paused && !s.mic_blocked && s.recording.is_none() && s.ms >= s.ear_at
+    !s.settings.by_key && s.can_command() && s.step == .Done && s.speech == .Ready && s.now >= s.paused && !s.mic_blocked && s.recording.is_none() && s.ms >= s.ear_at
 }
 
 /// Lets the microphone wait for a voice whenever nothing else needs it.
@@ -108,7 +108,11 @@ fn State.keep_ear(mut s: dictation.state.State) {
 
 /// Somebody began to speak without a key, or stopped.
 fn State.voice(mut s: dictation.state.State, on: bool) {
-    if !on { if s.by_ear && s.phase == .HandsFree { s.phase = .Finishing }; return }
+    if !on {
+        // After a click or a short press nobody lets go of anything, so it ends when the person stops talking.
+        if s.phase == .HandsFree && s.commanding { if s.by_ear { s.phase = .Finishing } else { s.finish() } }
+        return
+    }
     if !s.ear || s.phase != .Resting { return }
     s.ear_lost = false
     let notice = s.notice
@@ -127,8 +131,8 @@ fn State.voice(mut s: dictation.state.State, on: bool) {
 
 /// Whether voice control listens all the time, or only while its keys are held.
 fn State.always(mut s: dictation.state.State, on: bool) {
-    if !s.controls || s.settings.always == on { return }
-    s.settings.always = on
+    if !s.controls || s.settings.by_key != on { return }
+    s.settings.by_key = !on
     s.ear_at = 0u64
     if on { s.mic_blocked = false }
     if on && !s.settings.control { s.switch_control() }

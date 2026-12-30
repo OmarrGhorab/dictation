@@ -5,7 +5,7 @@ fn control(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dic
     let t = dictation.screens.theme(s)
     let on = s.can_command()
     dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "Ask, and", "it’s done.", 72.0) }
-    if on && s.settings.always {
+    if on && !s.settings.by_key {
         dictation.screens.at(mut v, "always", 236.0, 236.0) { mut v => dictation.kit.text(mut v, t, "text", "Just talk. No key needed.", .Lead, .On { room: dictation.screens.room(s) }) }
     } else if on { dictation.screens.keys(mut v, s, .Command, 232.0, 226.0, s.commanding && s.phase == .Held) } else {
         dictation.screens.at(mut v, "off", 236.0, 236.0) { mut v =>
@@ -19,7 +19,7 @@ fn control(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dic
             v.row("top", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 44.0 }, gap: 12.0 }) { mut v =>
                 v.col("name", ui.Box { w: .Hug, pad: ui.Insets { top: 3.0 } }) { mut v => dictation.kit.text(mut v, t, "text", "What do you want done?", .Title, .Primary) }
                 v.spacer("gap", .Fill, ui.Sizing.Fixed { pt: 1.0 })
-                if on { dictation.kit.segments(mut v, t, "how", ["With a key", "Always on"], if s.settings.always { 1u64 } else { 0u64 }) { ix => .Always { on: ix == 1u64 } } }
+                if on { dictation.kit.segments(mut v, t, "how", ["With a key", "Always on"], if s.settings.by_key { 0u64 } else { 1u64 }) { ix => .Always { on: ix == 1u64 } } }
                 if s.controls { v.col("switch", ui.Box { w: .Hug, pad: ui.Insets { top: 6.0 } }) { mut v => dictation.kit.toggle(mut v, t, "on", "Voice control", s.settings.control, .Control) } }
             }
             if s.controls && !s.has_mind { dictation.screens.mind_offer(mut v, s, t) }

@@ -5,6 +5,7 @@ fn with_control() -> dictation.state.State {
     let s = dictation.state.ready()
     s.controls = true
     s.settings.control = true
+    s.settings.by_key = true
     s.control.book = control.words.book([])
     s
 }
@@ -137,6 +138,34 @@ test "always on, it does what is said without a key" {
     s.hear(.Voice { on: false })
     s.heard("")
     assert s.control.list.len() == 1u64 && s.notice == .Resting
+}
+
+test "after a click it ends when the person stops talking" {
+    let s = dictation.state.with_control()
+    s.settings.to_control = true
+    s.hear(.KeyDown { key: .HandsFree })
+    assert s.phase == .HandsFree && s.commanding && !s.by_ear
+    s.hear(.Voice { on: false })
+    assert s.phase == .Finishing
+    // While the keys are held, letting go says it. And dictation goes on through every pause.
+    s = dictation.state.with_control()
+    s.hear(.KeyDown { key: .Command })
+    s.hear(.Voice { on: false })
+    assert s.phase == .Held
+    s.stop()
+    s.hear(.KeyDown { key: .HandsFree })
+    s.hear(.Voice { on: false })
+    assert s.phase == .HandsFree && !s.commanding
+}
+
+test "voice control listens without a key unless somebody chose the key" {
+    let s = dictation.state.with_control()
+    s.settings = dictation.store.Settings { language: s.settings.language.clone(), languages: s.settings.languages.clone(), welcomed: true }
+    s.pulse(1000i64, 1000u64)
+    assert !s.ear
+    s.settings.control = true
+    s.pulse(1001i64, 1100u64)
+    assert s.ear
 }
 
 test "always on, the keys to dictate still go first" {

@@ -381,13 +381,32 @@ fn Sight.own_search(s: control.mind.Sight, site: str) -> Option<i32> {
     .None
 }
 
+/// Sites that find things best themselves, when somebody asks for something while one of them is in front.
+const FINDERS: [str; 5] = ["wikipedia.org", "github.com", "youtube.com", "amazon.com", "reddit.com"]
+const ELSEWHERE: [str; 6] = ["google", "web", "internet", "online", "bing", "website"]
+
+/// The site in front, when these words in the address bar were meant as a search of it.
+fn Sight.searches(s: control.mind.Sight, n: i32, text: str, goal: str) -> Option<str> {
+    if control.mind.address(text) is .Some(_) || text.trim().is_empty() || control.mind.says(goal, control.mind.ELSEWHERE) { return .None }
+    if s.thing(n) is .Some(t) {
+        if !control.mind.says(t.name, control.mind.BARS) { return .None }
+        let host = t.value.replace("https://", "").split("/")[0u64].clone()
+        for site in control.mind.FINDERS { if host == site || host.ends_with(".$site") { return .Some(site.clone()) } }
+    }
+    .None
+}
+
 /// Stops an answer where it goes on about things it can't have seen: words for something that takes none, or typing right
 /// after pressing a button, when what the button opens isn't on the screen yet.
 pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind.Thought {
     let out: Vec<control.mind.Step> = []
     let pressed = false
+    let searched = false
     for raw in t.steps {
         let step = raw.clone()
+        // The search is a page of its own, so there is nothing left to enter.
+        if searched { searched = false; if step is .Keys { keys } { if keys == "enter" { continue } } }
+        if step is .Fill { n, text } { if s.searches(n, text, t.goal) is .Some(site) { out.push(.Search { site, words: text.clone() }); searched = true; pressed = false; continue } }
         // A name that isn't in the list is of something that comes later, or only another word for it. Words never go into a
         // field that may be the wrong one.
         if raw is .Fill { n, .. } { if n < 0i32 { out.push(.Look); break } }
@@ -505,6 +524,19 @@ pub fn known(name: str) -> Option<str> {
 
 fn encoded(words: str) -> str { control.words.encoded(words) }
 
+/// A project's own page, when the words name it: "owner/project releases".
+fn on_github(words: str) -> Option<str> {
+    let all = words.trim().split(" ")
+    let path = all[0u64].split("/")
+    if path.len() != 2u64 || path[0u64].is_empty() || path[1u64].is_empty() { return .None }
+    for b in std.bytes.of_str(all[0u64]) { if !(b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '-' || b == '_' || b == '.' || b == '/') { return .None } }
+    let rest = control.words.plain(words.trim()[all[0u64].len()..].clone())
+    for (say, page) in [("", ""), ("releases", "/releases"), ("release", "/releases"), ("latest release", "/releases"), ("issues", "/issues"), ("pull requests", "/pulls")] {
+        if rest == say { return .Some("https://github.com/${all[0u64]}$page") }
+    }
+    .None
+}
+
 /// The page that has the results of a search.
 pub fn results(site: str, words: str) -> str {
     let q = control.mind.encoded(words)
@@ -513,7 +545,7 @@ pub fn results(site: str, words: str) -> str {
     if s.contains("maps") { return "https://www.google.com/maps/search/$q" }
     if s.contains("amazon") { return "https://www.amazon.com/s?k=$q" }
     if s.contains("wikipedia") { return "https://en.wikipedia.org/w/index.php?search=$q" }
-    if s.contains("github") { return "https://github.com/search?q=$q" }
+    if s.contains("github") { return control.mind.on_github(words) ?? "https://github.com/search?q=$q" }
     if s.contains("reddit") { return "https://www.reddit.com/search/?q=$q" }
     if s.contains("image") { return "https://www.google.com/search?udm=2&q=$q" }
     for b in control.mind.BROWSERS { if b == s { return "https://www.google.com/search?q=$q" } }
