@@ -101,6 +101,7 @@ pub struct State {
     /// What to ask the model on this computer while ChatGPT thinks (`State.ask_first`), the request that is about, the screen it has
     /// read for it, when it read along last, and what it said.
     pub ask_quick: Option<str> = .None
+    rules: control.state.Rules = .Unread
     quick_for: str = ""
     quick_read: str = ""
     quick_at: u64 = 0u64
@@ -430,6 +431,7 @@ fn State.judge(mut s: control.state.State, text: str) {
 
 /// The model said whom the words were meant for, or it couldn't.
 pub fn State.judge_said(mut s: control.state.State, body: Option<str>) {
+    if body is .Some(b) { if control.mind.only_watched(b) { return } } // it read what stands before every sentence
     s.meant = .Some(if body is .Some(b) { control.mind.is_meant(b) } else { false })
     if s.meant == .Some(false) { s.starts_so = false }
     s.look_closer()
@@ -650,6 +652,8 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
             s.own_eyes = eyes
             s.eyes = .None
             s.fit_eyes()
+            s.rules = .Unread
+            if ready && s.ask_who is .None { s.who_far = false; s.ask_who = .Some(control.mind.warm_whom()) }
             if !ready && !s.went_far { if s.errand is .Some(e) { s.end(e.number, false, "The language model stopped") } }
         }
         .Writes | .Thought { .. } | .Pointed { .. } | .Judged { .. } => {}

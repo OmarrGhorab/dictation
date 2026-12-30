@@ -183,6 +183,13 @@ pub fn warm(s: control.mind.Sight, eyes: bool) -> str {
     std.json.encode(control.mind.Question { prompt: control.mind.before(s, eyes), n_predict: 0u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: "" })
 }
 
+/// Reads what stands before every screen. The server can only go on from where a text it was given ended, so with this a new screen
+/// is all it has to read: about 180 tokens instead of 1580. The last line is left out, because what follows it isn't always the same.
+pub fn warm_rules() -> str {
+    let all = control.mind.rules(false)
+    std.json.encode(control.mind.Question { prompt: "<|im_start|>system\n${all[0u64..(all.rfind("\n") ?? 0u64) + 1u64]}", n_predict: 0u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: "" })
+}
+
 /// The question for a request. `done` is what was done for it so far.
 pub fn question(s: control.mind.Sight, words: str, done: [str], eyes: bool) -> str {
     let so_far = if done.is_empty() { "" } else { "Done so far for this:\n${control.mind.lines(done)}\n" }
@@ -195,8 +202,15 @@ pub fn question(s: control.mind.Sight, words: str, done: [str], eyes: bool) -> s
 /// Asks whether words that were heard without a key are for the computer. It has a place in the server of its own, so that what
 /// was read of the screen stays read.
 pub fn meant(words: str) -> str {
-    let prompt = "<|im_start|>system\n${control.mind.lines(control.mind.WHO)}<|im_end|>\n<|im_start|>user\nSentence: \"${words.replace("\"", "'")}\"\nIs it for the computer or for people? Answer with one word.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    let prompt = "${control.mind.before_whom()}${words.replace("\"", "'")}\"\nIs it for the computer or for people? Answer with one word.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
     std.json.encode(control.mind.Question { prompt, n_predict: 4u64, temperature: 0.0, cache_prompt: true, id_slot: 1u64, grammar: control.mind.WHO_SHAPE.clone() })
+}
+
+fn before_whom() -> str { "<|im_start|>system\n${control.mind.lines(control.mind.WHO)}<|im_end|>\n<|im_start|>user\nSentence: \"" }
+
+/// Reads what stands before every sentence, so that the first one is answered as soon as the others.
+pub fn warm_whom() -> str {
+    std.json.encode(control.mind.Question { prompt: control.mind.before_whom(), n_predict: 0u64, temperature: 0.0, cache_prompt: true, id_slot: 1u64, grammar: "" })
 }
 
 /// The answer to that. In doubt nothing is done.

@@ -4,10 +4,13 @@ namespace control.mind
 
 const FIRST: str = "Answer with one line: only the first action, without goal and note. When you have to compare, count or calculate, when they ask a question or want a message written, or when you aren't sure, answer only: think"
 
-/// How likely its first word has to be, and every other one, as natural logarithms: 0.75 and 0.5. Of sixty requests it wasn't made
-/// for it was that sure of 24, and right about all of them. With 0.5 for the first word 9 of 43 were wrong.
+/// How likely its first word has to be, and every other one, as natural logarithms: 0.75 and 0.6. With 0.5 for both, a fifth of what
+/// it did was wrong, such as "Add to cart" for "open the cheaper lamp".
 const SURE: f64 = -0.2877
-const RATHER: f64 = -0.6931
+const RATHER: f64 = -0.5108
+
+/// What rings at somebody else's place isn't pressed on a guess.
+const RINGS: [str; 6] = ["call", "join", "video chat", "start meeting", "اتصال", "مكالمة"]
 
 @derive(std.Json)
 struct Quick { prompt: str, n_predict: u64, temperature: f64, cache_prompt: bool, id_slot: u64, grammar: str, n_probs: u64 }
@@ -35,7 +38,7 @@ pub fn first_step(body: str, words: str, s: control.mind.Sight) -> Option<contro
     if control.mind.step(r.content.trim(), s) is .Some(step) {
         let good = match step {
             // Going into a box alone is nothing. What to write there is left to ChatGPT.
-            .Press { n } => if s.thing(n) is .Some(t) { !control.mind.takes_text(t.kind) } else { false }
+            .Press { n } => if s.thing(n) is .Some(t) { !control.mind.takes_text(t.kind) && !control.mind.says(t.name, control.mind.RINGS) } else { false }
             .Open { .. } | .Search { .. } => true
             _ => false
         }

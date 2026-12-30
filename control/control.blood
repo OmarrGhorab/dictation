@@ -70,9 +70,9 @@ fn ask_models(mut s: control.state.State) needs { control.platform.Computer } {
             }
             s.cloud.ask(.Request, text, s.goes_on, s.thinks_first, s.shows)
         } }
-        if body.is_empty() || !s.went_far { control.platform.Computer.think(std.bytes.of_str(body)) }
+        if body.is_empty() || !s.went_far { s.breaks_off(); control.platform.Computer.think(std.bytes.of_str(body)) }
     }
-    if s.ask_quick.take() is .Some(body) { control.platform.Computer.think(std.bytes.of_str(body)) }
+    if s.ask_quick.take() is .Some(body) { s.hands_mind(); control.platform.Computer.think(std.bytes.of_str(body)) }
     if s.ask_who.take() is .Some(body) {
         if s.who_far { s.cloud.ask(.Whom, body, false, false, false) } else { control.platform.Computer.judge(std.bytes.of_str(body)) }
     }

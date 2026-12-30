@@ -3,6 +3,23 @@
 /// agree, ChatGPT sees what was done and what the screen looks like now.
 namespace control.state
 
+/// Whether the model on this computer has read what stands before every screen (`control.mind.warm_rules`).
+@derive(Copy, Eq, Show)
+enum Rules { Unread, Wanted, Reading, Read }
+
+/// The model on this computer is handed `ask_quick`. What it was reading is broken off by that.
+pub fn State.hands_mind(mut s: control.state.State) { s.rules = match s.rules { .Reading => .Unread, .Wanted => .Reading, _ => s.rules } }
+
+/// The same for `ask_mind`.
+pub fn State.breaks_off(mut s: control.state.State) { if s.rules == .Reading { s.rules = .Unread } }
+
+/// It has read what it was given.
+fn State.has_read(mut s: control.state.State, body: Option<str>) {
+    if s.rules != .Reading { return }
+    s.rules = .Unread
+    if body is .Some(b) { if control.mind.only_watched(b) { s.rules = .Read } }
+}
+
 /// Asks for the first step of what ChatGPT is asked at the same time.
 fn State.ask_first(mut s: control.state.State, words: str, done: [str]) {
     s.quick_for = ""
@@ -24,7 +41,7 @@ fn State.read_for_first(mut s: control.state.State) {
 
 /// Takes in what the model on this computer answered, while ChatGPT is asked for all of it.
 pub fn State.quick_said(mut s: control.state.State, body: Option<str>) {
-    if body is .Some(b) { if control.mind.only_watched(b) { return } }
+    if body is .Some(b) { if control.mind.only_watched(b) { s.has_read(body); return } }
     let words = s.quick_for.clone()
     s.quick_for = ""
     if words.is_empty() || !s.went_far { return }

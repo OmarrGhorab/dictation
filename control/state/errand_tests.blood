@@ -4,7 +4,7 @@ const CHAT: str = "#general - Discord\n#general - Discord\tSpotify\nlink\tmemes\
 
 fn thinking() -> control.state.State {
     let s = control.state.fresh()
-    s.hear(.Mind { ready: true, eyes: false })
+    s.starts_mind(false)
     s
 }
 
@@ -339,7 +339,7 @@ const DRAWING: str = "Paint\t000\t1\nPaint\nbutton\tFile\t\t"
 
 fn seeing() -> control.state.State {
     let s = control.state.fresh()
-    s.hear(.Mind { ready: true, eyes: true })
+    s.starts_mind(true)
     s
 }
 

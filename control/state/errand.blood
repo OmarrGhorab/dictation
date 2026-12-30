@@ -347,7 +347,9 @@ pub fn State.put(mut s: control.state.State, words: str, done: [str]) {
 /// Lets the model read the screen before anything is asked, because reading takes longest. Not all the time while something
 /// moves there, unless the person is speaking.
 pub fn State.read_ahead(mut s: control.state.State) {
-    if s.mind != .Ready || s.saw.is_empty() || s.errand is .Some(_) { return }
+    if s.mind != .Ready || s.errand is .Some(_) { return }
+    if s.rules == .Unread && s.guess.is_empty() { s.rules = .Wanted; s.ask_quick = .Some(control.mind.warm_rules()) }
+    if s.saw.is_empty() || s.rules != .Read { return }
     let used = if s.used_at is .Some(at) { s.ms - at < control.state.READ_ON_MS } else { false }
     if s.asks_far() { if s.talking || used { s.read_for_first() }; return }
     if s.read == s.saw { return }
@@ -364,6 +366,7 @@ pub fn State.read_ahead(mut s: control.state.State) {
 /// Takes in what the model answered. Nothing when it only read along.
 pub fn State.think(mut s: control.state.State, body: Option<str>) {
     s.reading = false
+    s.has_read(body)
     // It read along, or it answers what was heard so far.
     if s.errand is .None {
         // No answer will come to what was heard so far, so nothing may wait for it.
