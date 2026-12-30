@@ -137,6 +137,7 @@ fn State.always(mut s: dictation.state.State, on: bool) {
     if on { s.mic_blocked = false }
     if on && !s.settings.control { s.switch_control() }
     if s.by_ear { s.stop() }
+    if s.settings.chatgpt { s.job(.Control) }
     s.job(.SaveSettings)
 }
 

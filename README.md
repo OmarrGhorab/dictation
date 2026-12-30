@@ -2,7 +2,7 @@
 
 A desktop dictation app for Windows, macOS and Linux: speak, and the text appears where you are typing.
 
-Speech is turned into text on the computer itself. Nothing you say is sent anywhere; the app only goes online to download a language.
+Speech is turned into text on the computer itself. Nothing you dictate is sent anywhere; the app only goes online to download a language. Voice control works on the computer too, unless you choose a model in your ChatGPT account for it: see [control/README.md](control/README.md).
 
 **Status:** early. It works on Windows and on Linux with X11. On macOS only the tests have used it so far.
 

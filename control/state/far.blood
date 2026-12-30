@@ -1,0 +1,42 @@
+/// Who does the thinking: the model on this computer, or one in the person's ChatGPT account.
+namespace control.state
+
+/// Whether the next question goes to ChatGPT. When the account is used up for now, the model on this computer takes over if it runs.
+pub fn State.asks_far(s: control.state.State) -> bool { s.far && s.cloud.stage == .Ready && !(s.mind == .Ready && s.cloud.tired()) }
+
+/// Whether anything can be asked for that isn't a known command.
+pub fn State.thinks(s: control.state.State) -> bool { s.mind == .Ready || s.asks_far() }
+
+/// Whether somebody can tell whom words were meant for. While the model on this computer still loads nobody does, because what is
+/// said meanwhile shouldn't leave this computer.
+fn State.tells_whom(s: control.state.State) -> bool { s.mind == .Ready || (s.mind == .Missing && s.asks_far()) }
+
+/// Whether what is being said is surely for the computer: a key was pressed for it, or somebody told whom it is meant for.
+pub fn State.surely(s: control.state.State) -> bool { !s.open || s.meant == .Some(true) }
+
+/// Whether everything that is heard goes to ChatGPT as text, because nothing on this computer can tell whom it was meant for.
+pub fn State.shares_talk(s: control.state.State) -> bool { s.far && s.mind == .Missing }
+
+/// Whether pictures can be asked about changes with who does the thinking.
+pub fn State.fit_eyes(mut s: control.state.State) {
+    let can = if s.asks_far() { s.cloud.chosen().sees } else { s.own_eyes }
+    if !can { s.eyes = .None } else if s.eyes == .None { s.eyes = .Shut }
+}
+
+/// Why ChatGPT gave no answer.
+fn State.far_trouble(s: control.state.State) -> str {
+    match s.cloud.stage {
+        .Missing => return "I need Codex for ChatGPT, and it isn’t here"
+        .SignedOut | .SigningIn => return "Sign in to ChatGPT first"
+        .Lost => return "Codex doesn’t start"
+        .Starting | .Off => return "One moment, I’m still connecting to ChatGPT"
+        .Ready => {}
+    }
+    match s.cloud.trouble {
+        .Limit => "Your ChatGPT plan is used up for now"
+        .SignIn => "Sign in to ChatGPT first"
+        .Model => "Your plan doesn’t have that model. Choose another"
+        .Away => "I can’t reach ChatGPT"
+        _ => "ChatGPT gave no answer"
+    }
+}

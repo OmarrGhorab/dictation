@@ -1,0 +1,271 @@
+/// The lines here are what Codex 0.180 really says, without the parts nobody reads.
+namespace control.cloud
+
+const ME: str = "{\"id\":2,\"result\":{\"account\":{\"type\":\"chatgpt\",\"email\":\"x@example.com\",\"planType\":\"plus\"},\"requiresOpenaiAuth\":true}}"
+const NOBODY: str = "{\"id\":2,\"result\":{\"account\":null,\"userId\":null,\"requiresOpenaiAuth\":true}}"
+const MODELS: str = "\"result\":{\"data\":[{\"id\":\"gpt-6.3-astra\",\"displayName\":\"GPT-6.3-Astra\",\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"low\"},{\"reasoningEffort\":\"high\"}],\"defaultReasoningEffort\":\"medium\",\"isDefault\":true,\"inputModalities\":[\"text\",\"image\"]},{\"id\":\"gpt-6.1-terra\",\"displayName\":\"GPT-6.1 Terra\",\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"low\"}],\"defaultReasoningEffort\":\"medium\",\"isDefault\":false},{\"id\":\"words\",\"displayName\":\"Words\",\"supportedReasoningEfforts\":[],\"defaultReasoningEffort\":\"medium\",\"isDefault\":false,\"inputModalities\":[\"text\"]}]}"
+
+/// Codex was started and greeted.
+fn begun() -> control.cloud.Cloud {
+    let c = control.cloud.Cloud { wanted: true, ms: 100000u64 }
+    assert c.should_start()
+    c.started()
+    c.greet()
+    c.hear("{\"id\":1,\"result\":{\"userAgent\":\"dictation/0.180.0\"}}")
+    let _ = c.take_out()
+    c
+}
+
+/// Somebody is signed in and there are models.
+fn signed_in() -> control.cloud.Cloud {
+    let c = control.cloud.begun()
+    c.hear(control.cloud.ME)
+    c.hear("{\"id\":3,${control.cloud.MODELS}}")
+    let _ = c.take_out()
+    c
+}
+
+/// Answers whatever was asked last.
+fn Cloud.reply(mut c: control.cloud.Cloud, result: str) { c.hear("{\"id\":${c.last},\"result\":$result}") }
+
+fn sent(mut c: control.cloud.Cloud) -> str { std.text.join(c.take_out(), "\n") }
+
+/// The answer that is there, or nothing.
+fn told(mut c: control.cloud.Cloud) -> str {
+    let all = c.take_answers()
+    if all.is_empty() { return "nothing" }
+    let (line, text) = all[0]
+    "$line ${text ?? "failed"}".replace("Line.", "")
+}
+
+fn said(thread: str, text: str) -> str { "{\"method\":\"item/completed\",\"params\":{\"threadId\":\"$thread\",\"item\":{\"type\":\"agentMessage\",\"text\":${std.json.encode(text)}}}}" }
+
+fn failed(thread: str, info: str) -> str { "{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"$thread\",\"turn\":{\"id\":\"u\",\"status\":\"failed\",\"error\":{\"message\":\"no\",\"codexErrorInfo\":$info}}}}" }
+
+/// A question that Codex has taken, in thread "t".
+fn asked() -> control.cloud.Cloud {
+    let c = control.cloud.signed_in()
+    c.ask(.Request, "open it")
+    c.reply("{\"thread\":{\"id\":\"t\"}}")
+    c.reply("{\"turn\":{\"id\":\"u\"}}")
+    let _ = c.take_out()
+    c
+}
+
+test "somebody who is signed in to Codex needs to do nothing" {
+    let c = control.cloud.Cloud { wanted: true, ms: 100000u64 }
+    c.started()
+    assert c.stage == .Starting
+    c.greet()
+    assert control.cloud.sent(mut c).contains("\"method\":\"initialize\"")
+    c.hear("{\"id\":1,\"result\":{}}")
+    let next = control.cloud.sent(mut c)
+    assert next.contains("\"initialized\"") && next.contains("account/read")
+    c.hear(control.cloud.ME)
+    c.hear("{\"id\":3,${control.cloud.MODELS}}")
+    assert c.stage == .Ready && c.plan_name() == "Plus"
+    // The one for working a computer, with little thought, and what each can see.
+    assert c.model == "gpt-6.1-terra" && c.chosen().effort == "low" && c.chosen().sees
+    assert c.models[0].name == "GPT-6.3 Astra" && c.models[2].effort == "medium" && !c.models[2].sees
+    assert !c.should_start()
+}
+
+test "the model somebody chose is asked, as long as the account has it" {
+    let c = control.cloud.begun()
+    c.choice = "gpt-6.3-astra"
+    c.hear(control.cloud.ME)
+    c.hear("{\"id\":3,${control.cloud.MODELS}}")
+    assert c.model == "gpt-6.3-astra"
+    c.choose("words")
+    assert c.model == "words" && c.choice == "words"
+    let d = control.cloud.begun()
+    d.choice = "gone"
+    d.hear(control.cloud.ME)
+    d.hear("{\"id\":3,${control.cloud.MODELS}}")
+    assert d.model == "gpt-6.1-terra" && d.choice == "gone"
+}
+
+test "signing in opens OpenAI's page and goes on by itself" {
+    let c = control.cloud.begun()
+    c.hear(control.cloud.NOBODY)
+    assert c.stage == .SignedOut && c.open is .None
+    c.sign_in()
+    assert c.stage == .SigningIn && control.cloud.sent(mut c).contains("account/login/start")
+    c.reply("{\"type\":\"chatgpt\",\"loginId\":\"l\",\"authUrl\":\"https://auth.openai.com/oauth/authorize?x=1\"}")
+    assert c.open == .Some("https://auth.openai.com/oauth/authorize?x=1")
+    // Codex isn't started again under their hands.
+    c.tick(c.ms + 120000u64)
+    assert !c.should_start()
+    c.hear("{\"method\":\"account/login/completed\",\"params\":{\"loginId\":\"l\",\"success\":true,\"error\":null}}")
+    c.reply("{\"account\":{\"type\":\"chatgpt\",\"planType\":\"pro\"},\"requiresOpenaiAuth\":true}")
+    c.hear("{\"id\":${c.last},${control.cloud.MODELS}}")
+    assert c.stage == .Ready && c.plan_name() == "Pro"
+}
+
+test "a sign-in can be called off, and a page that comes too late stays shut" {
+    let c = control.cloud.begun()
+    c.hear(control.cloud.NOBODY)
+    c.sign_in()
+    c.stop_sign_in()
+    c.reply("{\"type\":\"chatgpt\",\"loginId\":\"l\",\"authUrl\":\"https://auth.openai.com/\"}")
+    assert c.stage == .SignedOut && c.open is .None && control.cloud.sent(mut c).contains("account/login/cancel")
+    // Nothing but a web page is ever opened.
+    c.sign_in()
+    c.reply("{\"loginId\":\"l\",\"authUrl\":\"file:///c:/x.exe\"}")
+    assert c.open is .None && c.stage == .SignedOut
+}
+
+test "somebody who signs in with Codex elsewhere is found" {
+    let c = control.cloud.begun()
+    c.hear(control.cloud.NOBODY)
+    c.tick(c.ms + 11000u64)
+    assert !c.should_start()
+    c.looked_at = true
+    assert c.should_start()
+    // While Codex starts again, the page keeps showing what it showed.
+    c.started()
+    assert c.stage == .SignedOut
+    c.greet()
+    c.reply("{}")
+    c.reply("{\"account\":{\"type\":\"chatgpt\",\"planType\":\"plus\"}}")
+    c.hear("{\"id\":${c.last},${control.cloud.MODELS}}")
+    assert c.stage == .Ready
+}
+
+test "a computer without Codex is looked at again" {
+    let c = control.cloud.Cloud { wanted: true, looked_at: true, ms: 100000u64 }
+    c.started()
+    c.gone(true)
+    assert c.stage == .Missing && !c.should_start()
+    c.tick(c.ms + 11000u64)
+    assert c.should_start()
+    c.wanted = false
+    assert !c.should_start()
+}
+
+test "a question gets a thread of its own, with these rules and no tools" {
+    let c = control.cloud.signed_in()
+    c.ask(.Request, "say \"hi\"\nnow")
+    let start = control.cloud.sent(mut c)
+    assert start.contains("\"thread/start\"") && start.contains("\"model\":\"gpt-6.1-terra\"") && start.contains("\"ephemeral\":true") && start.contains("\"dynamicTools\":[]") && start.contains("You operate a Windows 11 computer")
+    assert !start.contains("\n") && !start.contains("\\\"hi\\\"")
+    c.reply("{\"thread\":{\"id\":\"t\"}}")
+    let turn = control.cloud.sent(mut c)
+    assert turn.contains("\"turn/start\"") && turn.contains("say \\\"hi\\\"\\nnow") && turn.contains("\"effort\":\"low\"") && !turn.contains("image")
+    c.reply("{\"turn\":{\"id\":\"u\"}}")
+    // What it says to somebody else, or on the way, isn't the answer.
+    c.hear(control.cloud.said("other", "no"))
+    c.hear("{\"method\":\"item/completed\",\"params\":{\"threadId\":\"t\",\"item\":{\"type\":\"agentMessage\",\"phase\":\"commentary\",\"text\":\"hm\"}}}")
+    assert control.cloud.told(mut c) == "nothing"
+    c.hear(control.cloud.said("t", "done"))
+    assert control.cloud.told(mut c) == "Request done"
+    assert control.cloud.sent(mut c).contains("thread/unsubscribe")
+    c.hear("{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"t\",\"turn\":{\"id\":\"u\",\"status\":\"completed\"}}}")
+    assert control.cloud.told(mut c) == "nothing" && c.trouble == .None
+}
+
+test "a thread begun while somebody talks has nothing of theirs in it, and the question goes into it" {
+    let c = control.cloud.signed_in()
+    c.prepare()
+    c.prepare()
+    assert control.cloud.sent(mut c).split("thread/start").len() == 2u64
+    c.reply("{\"thread\":{\"id\":\"t\"}}")
+    assert control.cloud.sent(mut c).is_empty()
+    c.ask(.Request, "open it")
+    let now = control.cloud.sent(mut c)
+    assert now.contains("turn/start") && !now.contains("thread/start")
+    // A picture goes along where the computer puts it in.
+    c.ask(.Picture, "where")
+    c.reply("{\"thread\":{\"id\":\"p\"}}")
+    assert control.cloud.sent(mut c).contains("{\"type\":\"image\",\"url\":\"(the picture)\"}")
+}
+
+test "a new question calls off the one before" {
+    let c = control.cloud.asked()
+    c.ask(.Request, "close it")
+    assert control.cloud.sent(mut c).contains("turn/interrupt")
+    c.hear(control.cloud.said("t", "old"))
+    assert control.cloud.told(mut c) == "nothing"
+    c.call_off(.Request)
+    c.reply("{\"thread\":{\"id\":\"t2\"}}")
+    // It was called off before it was asked, so it isn't asked at all.
+    assert !control.cloud.sent(mut c).contains("turn/start")
+    // This one was asked, but Codex had no name for it yet.
+    c.ask(.Request, "again")
+    let _ = c.take_out()
+    let turn = c.last
+    c.call_off(.Request)
+    c.hear("{\"id\":$turn,\"result\":{\"turn\":{\"id\":\"u3\"}}}")
+    assert control.cloud.sent(mut c).contains("\"turnId\":\"u3\"")
+}
+
+test "what goes wrong is told apart" {
+    for (info, trouble) in [("\"usageLimitExceeded\"", control.cloud.Trouble.Limit), ("{\"httpConnectionFailed\":{\"httpStatusCode\":401}}", .SignIn), ("\"unauthorized\"", .SignIn), ("{\"responseStreamDisconnected\":{\"httpStatusCode\":null}}", .Away), ("\"internalServerError\"", .Away), ("\"other\"", .Other)] {
+        let c = control.cloud.asked()
+        c.hear(control.cloud.failed("t", info))
+        assert c.trouble == trouble && control.cloud.told(mut c) == "Request failed"
+        assert c.tired() == (trouble == .Limit)
+        assert (c.stage == .SignedOut) == (trouble == .SignIn)
+    }
+    let c = control.cloud.asked()
+    c.hear("{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"t\",\"turn\":{\"status\":\"failed\",\"error\":{\"message\":\"The model is not supported when using Codex with a ChatGPT account.\",\"codexErrorInfo\":\"other\"}}}}")
+    assert c.trouble == .Model
+}
+
+test "nobody waits for ever" {
+    let c = control.cloud.asked()
+    c.tick(c.ms + 59000u64)
+    assert control.cloud.told(mut c) == "nothing"
+    c.tick(c.ms + 1000u64)
+    assert control.cloud.told(mut c) == "Request failed" && c.trouble == .Away && control.cloud.sent(mut c).contains("turn/interrupt")
+    // Codex tries again by itself, for a while.
+    let d = control.cloud.asked()
+    let again = "{\"method\":\"error\",\"params\":{\"error\":{\"message\":\"Reconnecting... 1/5\",\"codexErrorInfo\":{\"responseStreamDisconnected\":{\"httpStatusCode\":null}}},\"willRetry\":true,\"threadId\":\"t\"}}"
+    d.hear(again)
+    assert control.cloud.told(mut d) == "nothing"
+    d.tick(d.ms + 6000u64)
+    d.hear(again)
+    assert control.cloud.told(mut d) == "Request failed" && d.trouble == .Away
+    // Codex stopped.
+    let e = control.cloud.asked()
+    e.gone(false)
+    assert control.cloud.told(mut e) == "Request failed" && e.stage == .Lost
+    e.ask(.Whom, "hello")
+    assert control.cloud.told(mut e) == "Whom failed"
+}
+
+test "Codex ends when nobody talks for a while, and is there again when somebody does" {
+    let c = control.cloud.signed_in()
+    c.tick(c.ms + 299000u64)
+    assert !c.can_sleep()
+    c.tick(c.ms + 2000u64)
+    c.looked_at = true
+    assert !c.can_sleep()
+    c.looked_at = false
+    assert c.can_sleep()
+    c.sleep()
+    // Nothing shows it, and it stays asleep.
+    assert c.stage == .Ready && !c.should_start() && !c.can_sleep()
+    // What is asked meanwhile waits for it.
+    c.ask(.Whom, "hello")
+    assert c.should_start() && control.cloud.sent(mut c).is_empty()
+    c.started()
+    c.greet()
+    c.reply("{}")
+    assert !control.cloud.sent(mut c).contains("\"thread/start\"")
+    c.reply("{\"account\":{\"type\":\"chatgpt\",\"planType\":\"plus\"}}")
+    c.hear("{\"id\":${c.last},${control.cloud.MODELS}}")
+    c.reply("{\"thread\":{\"id\":\"t\"}}")
+    assert control.cloud.sent(mut c).contains("hello")
+    c.hear(control.cloud.said("t", "people"))
+    assert control.cloud.told(mut c) == "Whom people"
+}
+
+test "Codex gets no leave to do anything" {
+    let c = control.cloud.asked()
+    c.hear("{\"id\":7,\"method\":\"item/commandExecution/requestApproval\",\"params\":{\"command\":\"dir\"}}")
+    assert control.cloud.sent(mut c) == "{\"id\":7,\"error\":{\"code\":-32601,\"message\":\"Not here\"}}"
+    c.hear("not json")
+    c.hear("{\"id\":999,\"result\":{}}")
+    assert c.stage == .Ready
+}

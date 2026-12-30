@@ -20,7 +20,7 @@ Only `app/main.blood` opens windows. Tests (`*_tests.blood`) may use the parts o
 
 Nothing appears, moves or disappears from one frame to the next. That goes for pages, sheets, menus, notes, buttons, the dictation bar and anything added later.
 
-- **Something that opens** goes in one of the four functions in `app/kit/motion.blood`: `place` and `place_middle` for a piece of a screen, `unfold` for something that opens inside a list, `place_all` for something as large as the window. They fade it in as it rises, and fade it out when it goes. Screens get this from `at`, so draw nothing outside of it.
+- **Something that opens** goes in one of the functions in `app/kit/motion.blood`: `place` and `place_middle` for a piece of a screen, `unfold` for something that opens inside a list, `place_all` for something as large as the window. Put a `room` around an `unfold` when there is something below it, so that it moves along instead of jumping. They fade it in as it rises, and fade it out when it goes. Screens get this from `at`, so draw nothing outside of it.
 - **Something that changes size, place or number** follows a spring: `v.spring` inside a component, as in `bar` and `segments`.
 - **Something that changes color** when it is pointed at, pressed or chosen has `animate: true` in its style.
 - **A page or step** has its own name in the `name` function in `app/screens/screens.blood`. That is what makes the old one leave and the new one arrive.

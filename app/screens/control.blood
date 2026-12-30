@@ -22,14 +22,22 @@ fn control(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dic
                 if on { dictation.kit.segments(mut v, t, "how", ["With a key", "Always on"], if s.settings.by_key { 0u64 } else { 1u64 }) { ix => .Always { on: ix == 1u64 } } }
                 if s.controls { v.col("switch", ui.Box { w: .Hug, pad: ui.Insets { top: 6.0 } }) { mut v => dictation.kit.toggle(mut v, t, "on", "Voice control", s.settings.control, .Control) } }
             }
-            if s.controls && !s.has_mind { dictation.screens.mind_offer(mut v, s, t) }
+            if s.controls {
+                dictation.screens.thinker(mut v, s, t)
+                // What the choice needs opens under it, and everything below makes room little by little.
+                let offers = !s.settings.chatgpt && !s.has_mind
+                dictation.kit.room(mut v, "needs", if s.settings.chatgpt { 74.0 } else if offers { 94.0 } else { 0.0 }) { mut v =>
+                    if s.settings.chatgpt { dictation.screens.account(mut v, s, t) }
+                    if offers { dictation.kit.unfold(mut v, "offer", 0.0, 0.0) { mut v => dictation.screens.mind_offer(mut v, s, t) } }
+                }
+            }
             if on {
                 v.col("type", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { bottom: 14.0 } }) { mut v =>
                     dictation.kit.sunken_field(mut v, t, "ask", "Or type it here", s.ask, 864.0 + dx, 52.0, { move text => .AskDraft { text } }, .Ask)
                 }
             }
             v.scroll("list", ui.Box { w: .Fill, h: .Fill, gap: 2.0, pad: ui.Insets { bottom: 20.0 } }) { mut v =>
-                if s.control.list.is_empty() {
+                if s.choosing_model && s.with_chatgpt() { dictation.screens.models(mut v, s, t, 864.0 + dx) } else if s.control.list.is_empty() {
                     let words: Vec<str> = []
                     for one in dictation.state.TRIES { words.push(one.clone()) }
                     dictation.kit.word_chips(mut v, t, "tries", words, std.u64.MAX, 864.0 + dx) { ix => .AskThis { ix } }
@@ -45,7 +53,54 @@ fn reply(s: dictation.state.State) -> str {
     if s.control.asking() { return "${dictation.words.beginning(s.control.question(), 26u64)}?" }
     if s.control.busy() { return "On it." }
     if s.mind == .Fetching || s.mind == .Unpacking { return "Learning… ${s.mind_percent()}" }
+    if s.with_chatgpt() && (s.control.cloud.stage == .SignedOut || s.control.cloud.stage == .SigningIn) { return "Sign in first." }
     if s.settings.control { "I’m all ears." } else { "Switch me on." }
+}
+
+/// Who does the thinking: the model on this computer, or one in the person's ChatGPT account. What that means for them stands
+/// beside it, before they choose.
+fn thinker(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
+    dictation.screens.explained(mut v, t, "thinker", "Who does the thinking", s.thinker_note(), false) { mut v =>
+        dictation.kit.segments(mut v, t, "who", ["This ${s.computer()}", "ChatGPT"], if s.settings.chatgpt { 1u64 } else { 0u64 }) { ix => .ThinkWith { chatgpt: ix == 1u64 } }
+    }
+}
+
+/// The person's ChatGPT account, or what is missing for it.
+fn account(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
+    let (what, note, bad) = s.account_note()
+    dictation.kit.unfold(mut v, "account", 0.0, 14.0) { mut v =>
+        dictation.screens.explained(mut v, t, "row", what, note, bad) { mut v =>
+            match s.control.cloud.stage {
+                .Missing | .Lost => dictation.kit.button(mut v, t, "codex", "Get Codex", .Primary, .GetCodex)
+                .SignedOut => dictation.kit.button(mut v, t, "sign-in", "Continue with ChatGPT", .Primary, .SignIn)
+                .SigningIn => dictation.kit.button(mut v, t, "stop", "Cancel", .Secondary, .StopSignIn)
+                .Ready => {
+                    if s.control.cloud.trouble == .Limit { dictation.kit.button(mut v, t, "usage", "Manage usage", .Secondary, .SeeUsage) }
+                    dictation.kit.button(mut v, t, "models", if s.choosing_model { "Close" } else { "Change model" }, .Secondary, .ChooseModel)
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// A choice with a line under it that says what it means, and what there is to press on the right.
+fn explained(mut v: ui.View<dictation.state.Msg>, t: dictation.kit.Theme, key: str, what: str, note: str, bad: bool, control: |mut ui.View<dictation.state.Msg>| -> ()) {
+    v.row(key, ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 60.0 }, gap: 12.0, align: .Center }) { mut v =>
+        v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
+            dictation.kit.text(mut v, t, "what", what, .Words, .Primary)
+            dictation.kit.text(mut v, t, "note", note, .Body, if bad { .Danger } else { .Secondary })
+        }
+        control(mut v)
+    }
+}
+
+/// The models the account can use.
+fn models(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme, w: f32) {
+    let names: Vec<str> = []
+    let on = std.u64.MAX
+    for m in s.control.cloud.models { if m.id == s.control.cloud.model { on = names.len() }; names.push(m.name.clone()) }
+    dictation.kit.unfold(mut v, "models", 0.0, 0.0) { mut v => dictation.kit.word_chips(mut v, t, "names", names, on, w) { ix => .UseModel { ix } } }
 }
 
 /// The language model that has to be downloaded first: what it is for, and how far it is.
@@ -80,7 +135,7 @@ fn mind_note(s: dictation.state.State) -> str {
         .Fetching => "${s.mind_so_far()} is here. Simple commands work already."
         .Unpacking => if s.mind_bytes + 50000000u64 < dictation.state.MIND_BYTES { "${s.mind_so_far()} is here. I’m checking it." } else { "Almost there." }
         .Failed => "The connection dropped. I kept the first ${s.mind_so_far()}."
-        .Idle => if s.mind_bytes > 0u64 { "${s.mind_so_far()} is here." } else { "It’s downloaded once and runs on this ${s.computer()}. Nothing you say or see leaves it." }
+        .Idle => if s.mind_bytes > 0u64 { "${s.mind_so_far()} is here." } else { "It’s downloaded once and runs on this ${s.computer()}." }
     }
 }
 

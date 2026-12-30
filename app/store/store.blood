@@ -43,6 +43,9 @@ pub struct Settings {
     pub control: bool = false
     /// Voice control only listens while its keys are held or pressed. Otherwise it always does while it is on.
     pub by_key: bool = false
+    /// A model in the person's ChatGPT account does the thinking for voice control, and which one. Empty: whichever suits best.
+    pub chatgpt: bool = false
+    pub chatgpt_model: str = ""
     /// The keys to talk and the bar are for voice control now, and not for dictation. Voice control's own keys always are.
     pub to_control: bool = false
     /// Where the bar is: how far to the right and down on its screen, from 0 to 1, and that screen's upper left corner.

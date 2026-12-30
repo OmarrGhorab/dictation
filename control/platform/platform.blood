@@ -20,6 +20,12 @@ pub extern service Computer {
     fn judged(mut out: [u8]) -> u64 = "ctl_judged"
     fn point(body: [u8]) = "ctl_point"
     fn pointed(mut out: [u8]) -> u64 = "ctl_pointed"
+    fn cloud(folder: [u8]) = "ctl_cloud"
+    fn cloud_quit() = "ctl_cloud_quit"
+    fn cloud_state() -> u32 = "ctl_cloud_state"
+    fn cloud_say(line: [u8]) = "ctl_cloud_say"
+    fn cloud_said(mut out: [u8]) -> u64 = "ctl_cloud_said"
+    fn picture_size() -> u32 = "ctl_picture_size"
     fn get(folder: [u8]) = "ctl_get"
     fn get_stop() = "ctl_get_stop"
     fn got(folder: [u8]) -> u64 = "ctl_got"
@@ -135,6 +141,17 @@ pub fn judged() -> str needs { control.platform.Computer } { control.platform.lo
 
 /// What it said about the picture.
 pub fn pointed() -> str needs { control.platform.Computer } { control.platform.long_text { mut b => control.platform.Computer.pointed(mut b) } }
+
+/// How Codex is doing, numbered as in `control.h`.
+@derive(Copy, Eq, Show)
+pub enum Codex { Off, Starting, Missing, Up, Said, Ended }
+
+pub fn codex() -> control.platform.Codex needs { control.platform.Computer } {
+    match control.platform.Computer.cloud_state() { 1u32 => .Starting, 2u32 => .Missing, 3u32 => .Up, 4u32 => .Said, 5u32 => .Ended, _ => .Off }
+}
+
+/// The next line from it.
+pub fn codex_said() -> str needs { control.platform.Computer } { control.platform.long_text { mut b => control.platform.Computer.cloud_said(mut b) } }
 
 /// The names of the programs on this computer.
 pub fn apps() -> Vec<str> needs { control.platform.Computer } {

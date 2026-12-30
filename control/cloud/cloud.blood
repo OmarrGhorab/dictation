@@ -1,0 +1,527 @@
+/// The models in somebody's ChatGPT account, through Codex, OpenAI's own program on this computer. This is what is said to it
+/// and what its answers mean. Codex has the sign-in; nothing here sees a password or a token. Nothing here touches the
+/// computer either: lines to send are put in `out`, and lines that came are handed to `hear`.
+namespace control.cloud
+
+/// How far it is.
+@derive(Copy, Eq, Show)
+pub enum Stage {
+    Off
+    /// Codex is being looked for and started.
+    Starting
+    /// There is no Codex on this computer.
+    Missing
+    SignedOut
+    /// The person signs in, in the browser.
+    SigningIn
+    Ready
+    /// Codex doesn't start, or it doesn't understand this program.
+    Lost
+}
+
+/// What went wrong last.
+@derive(Copy, Eq, Show)
+pub enum Trouble { None, Limit, SignIn, Model, Away, Other }
+
+/// One model the account can use.
+@derive(Eq, Show)
+pub struct Model { pub id: str, pub name: str, pub effort: str = "low", pub sees: bool = true }
+
+/// The questions have lines of their own, as with the model on this computer: a request, whom some words were meant for, and
+/// where something is in a picture.
+@derive(Copy, Eq, Show)
+pub enum Line { Request, Whom, Picture }
+
+pub const LINES: [control.cloud.Line; 3] = [.Request, .Whom, .Picture]
+
+/// What was asked under a number.
+@derive(Eq, Show)
+enum Asked { Hello, Account, Models, SignIn, Thread { line: control.cloud.Line }, Turn { line: control.cloud.Line, number: u32, thread: str }, Nothing }
+
+/// One line's question and the thread it is in. Every question gets a thread of its own, so that nothing said before is sent again.
+struct Talk {
+    number: u32 = 0u32
+    text: str = ""
+    picture: bool = false
+    busy: bool = false
+    since: u64 = 0u64
+    thread: str = ""
+    turn: str = ""
+    /// A thread nobody has asked anything in yet, and when it was begun.
+    spare: str = ""
+    spare_at: u64 = 0u64
+    starting: bool = false
+}
+
+pub struct Cloud {
+    /// Somebody wants to use it, or looks at the page that shows it.
+    pub wanted: bool = false
+    pub looked_at: bool = false
+    pub stage: control.cloud.Stage = .Off
+    pub trouble: control.cloud.Trouble = .None
+    trouble_at: u64 = 0u64
+    /// The name of the plan, such as "plus". Empty when the account has none, as with a key.
+    pub plan: str = ""
+    pub models: Vec<control.cloud.Model> = []
+    /// The model that is asked, and the one the person chose.
+    pub model: str = ""
+    pub choice: str = ""
+    /// Lines for Codex.
+    pub out: Vec<str> = []
+    /// A page to open in the browser.
+    pub open: Option<str> = .None
+    pub answers: Vec<(control.cloud.Line, Option<str>)> = []
+    pub ms: u64 = 0u64
+    /// Codex runs, it was greeted, and it said who is signed in.
+    runs: bool = false
+    greeted: bool = false
+    known: bool = false
+    ran_at: u64 = 0u64
+    /// Codex was ended because nobody has talked for a while, and has to be there again.
+    asleep: bool = false
+    wakes: bool = false
+    used_at: u64 = 0u64
+    signs_in: bool = false
+    login: str = ""
+    last: u32 = 0u32
+    asked: Vec<(u32, control.cloud.Asked)> = []
+    talks: Vec<control.cloud.Talk> = [control.cloud.Talk {}, control.cloud.Talk {}, control.cloud.Talk {}]
+}
+
+/// How long an answer may take, how long Codex may try again after something went wrong, and how long a thread is kept for a question.
+const LIMIT_MS: u64 = 60000u64
+const RETRY_MS: u64 = 5000u64
+const SPARE_MS: u64 = 120000u64
+/// How often it is looked whether somebody has installed Codex or signed in to it elsewhere: while they look, and otherwise.
+const AGAIN_MS: u64 = 10000u64
+const SELDOM_MS: u64 = 60000u64
+/// How long an account that is used up is left alone when something else can answer.
+const TIRED_MS: u64 = 600000u64
+
+/// Codex ends after this long without a word. A program that runs can't be updated, and it would be in the way without a window.
+const SLEEP_MS: u64 = 300000u64
+
+fn Line.at(l: control.cloud.Line) -> u64 { match l { .Request => 0u64, .Whom => 1u64, .Picture => 2u64 } }
+
+fn quote(s: str) -> str { std.json.encode(s) }
+
+/// The words under these keys, one inside the other. Empty when they aren't there.
+fn word(j: std.json.Value, keys: [str]) -> str { if control.cloud.inside(j, keys) is .Some(x) { x.as_str() ?? "" } else { "" } }
+
+fn inside(j: std.json.Value, keys: [str]) -> Option<std.json.Value> {
+    let at = j.clone()
+    for key in keys { match try at.get(key) { .Ok(next) => { at = next }, .Err(_) => return .None } }
+    .Some(at)
+}
+
+// ---- Codex itself ----
+
+/// Whether Codex should be started now, or once more.
+pub fn Cloud.should_start(c: control.cloud.Cloud) -> bool {
+    if !c.wanted { return false }
+    if c.asleep { return c.wakes || c.looked_at }
+    if !c.runs && c.stage == .Off { return true }
+    let gone = c.stage == .Missing || c.stage == .Lost || (c.stage == .SignedOut && c.known)
+    gone && c.ms - c.ran_at >= (if c.looked_at { control.cloud.AGAIN_MS } else { control.cloud.SELDOM_MS })
+}
+
+/// Codex is being started. What is known about it stays until it says something else, so that nothing flickers.
+pub fn Cloud.started(mut c: control.cloud.Cloud) {
+    if c.stage == .Off { c.stage = .Starting }
+    c.runs = true
+    c.greeted = false
+    c.known = false
+    c.ran_at = c.ms
+    c.out = []
+    c.asked = []
+    c.login = ""
+    c.used_at = c.ms
+    // What was asked while it slept is asked as soon as it's there.
+    if !c.asleep { c.let_go() }
+    c.asleep = false
+    c.wakes = false
+}
+
+/// Whether Codex can end until somebody talks again.
+pub fn Cloud.can_sleep(c: control.cloud.Cloud) -> bool {
+    if c.asleep || !c.runs || !c.known || c.stage != .Ready || c.looked_at || c.ms - c.used_at < control.cloud.SLEEP_MS { return false }
+    for t in c.talks { if t.busy || t.starting { return false } }
+    true
+}
+
+pub fn Cloud.sleep(mut c: control.cloud.Cloud) {
+    c.let_go()
+    c.asleep = true
+    c.wakes = false
+    c.runs = false
+    c.greeted = false
+    c.known = false
+}
+
+/// Somebody talks, so it will be needed soon.
+pub fn Cloud.wake(mut c: control.cloud.Cloud) { c.used_at = c.ms; if c.asleep { c.wakes = true } }
+
+/// Codex was ended because nobody needs it.
+pub fn Cloud.ended(mut c: control.cloud.Cloud) {
+    c.let_go()
+    c.stage = .Off
+    c.trouble = .None
+    c.runs = false
+    c.greeted = false
+    c.known = false
+    c.asleep = false
+    c.signs_in = false
+    c.out = []
+}
+
+/// Codex isn't there, or it stopped by itself.
+pub fn Cloud.gone(mut c: control.cloud.Cloud, missing: bool) {
+    if !c.runs { return }
+    c.runs = false
+    c.signs_in = false
+    c.stage = if missing { .Missing } else { .Lost }
+    c.let_go()
+}
+
+/// Whoever waits for an answer gets to know that there won't be one.
+fn Cloud.let_go(mut c: control.cloud.Cloud) {
+    for line in control.cloud.LINES {
+        if c.talks[line.at()].busy { c.answers.push((line, .None)) }
+        c.talks[line.at()] = control.cloud.Talk { number: c.talks[line.at()].number + 1u32 }
+    }
+}
+
+/// Codex takes lines now.
+pub fn Cloud.greet(mut c: control.cloud.Cloud) {
+    if !c.runs || c.greeted { return }
+    c.greeted = true
+    let quiet = control.cloud.quote_all(control.cloud.QUIET)
+    c.request(.Hello, "initialize", "{\"clientInfo\":{\"name\":\"dictation\",\"title\":\"Dictation\",\"version\":\"0.1.0\"},\"capabilities\":{\"experimentalApi\":true,\"optOutNotificationMethods\":$quiet}}")
+}
+
+/// News this program has no use for.
+const QUIET: [str; 14] = [
+    "item/started", "item/agentMessage/delta", "item/reasoning/textDelta", "item/reasoning/summaryTextDelta", "item/reasoning/summaryPartAdded", "thread/started", "thread/status/changed", "thread/tokenUsage/updated",
+    "thread/closed", "turn/started", "turn/diff/updated", "turn/plan/updated", "account/rateLimits/updated", "configWarning",
+]
+
+fn quote_all(all: [str]) -> str {
+    let out = "["
+    for i in 0..all.len { if i > 0u64 { out.push(",") }; out.push(control.cloud.quote(all[i])) }
+    out.push("]")
+    out
+}
+
+fn Cloud.request(mut c: control.cloud.Cloud, move what: control.cloud.Asked, method: str, params: str) {
+    c.last += 1u32
+    c.asked.push((c.last, move what))
+    c.out.push("{\"id\":${c.last},\"method\":\"$method\",\"params\":$params}")
+}
+
+/// The lines that wait to be sent, and the answers that wait to be read. They are gone from here then.
+pub fn Cloud.take_out(mut c: control.cloud.Cloud) -> Vec<str> { let all = c.out.clone(); c.out = []; all }
+
+pub fn Cloud.take_answers(mut c: control.cloud.Cloud) -> Vec<(control.cloud.Line, Option<str>)> { let all = c.answers.clone(); c.answers = []; all }
+
+fn Cloud.take_asked(mut c: control.cloud.Cloud, id: u32) -> control.cloud.Asked {
+    for i in 0u64..c.asked.len() {
+        let (n, _) = c.asked[i]
+        if n == id { let (_, what) = c.asked.remove(i) ?? (0u32, .Nothing); return what }
+    }
+    .Nothing
+}
+
+// ---- The account ----
+
+/// The person wants to sign in. Codex opens a page of OpenAI's in their browser for it, and signs itself in.
+pub fn Cloud.sign_in(mut c: control.cloud.Cloud) {
+    if c.stage != .SignedOut { return }
+    c.stage = .SigningIn
+    c.trouble = .None
+    c.signs_in = true
+    c.begin_sign_in()
+}
+
+fn Cloud.begin_sign_in(mut c: control.cloud.Cloud) {
+    if !c.signs_in || !c.known { return }
+    c.signs_in = false
+    c.request(.SignIn, "account/login/start", "{\"type\":\"chatgpt\",\"useHostedLoginSuccessPage\":true,\"appBrand\":\"chatgpt\"}")
+}
+
+/// They changed their mind.
+pub fn Cloud.stop_sign_in(mut c: control.cloud.Cloud) {
+    if c.stage != .SigningIn { return }
+    c.stage = .SignedOut
+    c.signs_in = false
+    if !c.login.is_empty() { c.request(.Nothing, "account/login/cancel", "{\"loginId\":${control.cloud.quote(c.login)}}"); c.login = "" }
+}
+
+fn Cloud.ask_account(mut c: control.cloud.Cloud) { c.request(.Account, "account/read", "{\"refreshToken\":false}") }
+
+fn Cloud.take_account(mut c: control.cloud.Cloud, result: std.json.Value) {
+    c.known = true
+    let kind = control.cloud.word(result, ["account", "type"])
+    c.plan = if kind == "chatgpt" { control.cloud.word(result, ["account", "planType"]) } else { "" }
+    // Somebody who gave Codex a model of their own needs no account.
+    let free = if control.cloud.inside(result, ["requiresOpenaiAuth"]) is .Some(j) { j.as_bool() == .Some(false) } else { false }
+    if kind.is_empty() && !free {
+        if c.stage != .SigningIn { c.stage = .SignedOut }
+        c.begin_sign_in()
+        return
+    }
+    c.signs_in = false
+    c.login = ""
+    c.request(.Models, "model/list", "{\"limit\":100}")
+}
+
+/// "Plus" or "Pro", to stand before "plan". Empty when there is none.
+pub fn Cloud.plan_name(c: control.cloud.Cloud) -> str {
+    if c.plan.is_empty() || c.plan == "unknown" { return "" }
+    if c.plan.starts_with("self_serve_business") { return "Business" }
+    let name = c.plan.replace("_", " ")
+    "${name[0u64..1u64].upper()}${name[1u64..name.len()]}"
+}
+
+// ---- Models ----
+
+fn Cloud.take_models(mut c: control.cloud.Cloud, result: std.json.Value) {
+    let models: Vec<control.cloud.Model> = []
+    let first = ""
+    if control.cloud.inside(result, ["data"]) is .Some(list) {
+        for i in 0u64..list.len() {
+            let j = match try list.at(i) { .Ok(j) => j, .Err(_) => break }
+            let id = control.cloud.word(j, ["id"])
+            if id.is_empty() { continue }
+            let m = control.cloud.Model { id, name: control.cloud.word(j, ["displayName"]).replace("-", " ").replace("GPT ", "GPT-"), effort: control.cloud.word(j, ["defaultReasoningEffort"]), sees: false }
+            // A few steps on a screen take little thought, and the person waits for every bit of it.
+            if control.cloud.inside(j, ["supportedReasoningEfforts"]) is .Some(all) {
+                for k in 0u64..all.len() { if (try all.at(k)) is .Ok(e) { if control.cloud.word(e, ["reasoningEffort"]) == "low" { m.effort = "low" } } }
+            }
+            match control.cloud.inside(j, ["inputModalities"]) {
+                .Some(all) => for k in 0u64..all.len() { if (try all.at(k)) is .Ok(one) { if one.as_str() == .Some("image") { m.sees = true } } }
+                .None => { m.sees = true }
+            }
+            if control.cloud.inside(j, ["isDefault"]) is .Some(is) { if is.as_bool() == .Some(true) { first = m.id.clone() } }
+            models.push(m)
+        }
+    }
+    if models.is_empty() { c.stage = .Lost; return }
+    c.models = models
+    // Terra is what OpenAI makes for working a computer, and it is quick. Without it the account's usual model does it.
+    c.model = first
+    for m in c.models { if m.id.contains("terra") { c.model = m.id.clone(); break } }
+    if c.model.is_empty() { c.model = c.models[0].id.clone() }
+    for m in c.models { if m.id == c.choice { c.model = m.id.clone() } }
+    c.stage = .Ready
+    for line in control.cloud.LINES { let i = line.at(); if c.talks[i].busy && c.talks[i].thread.is_empty() { c.begin_thread(line) } }
+}
+
+/// The person chose a model.
+pub fn Cloud.choose(mut c: control.cloud.Cloud, id: str) {
+    c.choice = id.clone()
+    for m in c.models { if m.id == id && c.model != id { c.model = m.id.clone(); for line in control.cloud.LINES { c.talks[line.at()].spare = "" } } }
+}
+
+/// The model that is asked.
+pub fn Cloud.chosen(c: control.cloud.Cloud) -> control.cloud.Model {
+    for m in c.models { if m.id == c.model { return m.clone() } }
+    control.cloud.Model { id: c.model.clone(), name: c.model.clone() }
+}
+
+/// Whether the account is used up for now, so that something else should answer when it can.
+pub fn Cloud.tired(c: control.cloud.Cloud) -> bool { c.trouble == .Limit && c.ms - c.trouble_at < control.cloud.TIRED_MS }
+
+// ---- Questions ----
+
+/// Asks something. What was asked on this line before is called off.
+pub fn Cloud.ask(mut c: control.cloud.Cloud, line: control.cloud.Line, text: str) {
+    c.call_off(line)
+    let i = line.at()
+    if c.stage != .Ready { c.answers.push((line, .None)); return }
+    c.talks[i].number += 1u32
+    c.talks[i].text = text.clone()
+    c.talks[i].picture = line == .Picture
+    c.talks[i].busy = true
+    c.talks[i].since = c.ms
+    c.wake()
+    if !c.known { return }
+    if c.talks[i].spare.is_empty() { c.begin_thread(line) } else { c.begin_turn(line) }
+}
+
+/// The answer isn't wanted any more.
+pub fn Cloud.call_off(mut c: control.cloud.Cloud, line: control.cloud.Line) {
+    let i = line.at()
+    if !c.talks[i].busy { return }
+    c.talks[i].busy = false
+    if !c.talks[i].thread.is_empty() && !c.talks[i].turn.is_empty() { let (thread, turn) = (c.talks[i].thread.clone(), c.talks[i].turn.clone()); c.interrupt(thread, turn) }
+    c.leave(line)
+}
+
+fn Cloud.interrupt(mut c: control.cloud.Cloud, thread: str, turn: str) {
+    c.request(.Nothing, "turn/interrupt", "{\"threadId\":${control.cloud.quote(thread)},\"turnId\":${control.cloud.quote(turn)}}")
+}
+
+/// Lets Codex forget a thread.
+fn Cloud.leave(mut c: control.cloud.Cloud, line: control.cloud.Line) {
+    let i = line.at()
+    if !c.talks[i].thread.is_empty() { c.request(.Nothing, "thread/unsubscribe", "{\"threadId\":${control.cloud.quote(c.talks[i].thread)}}") }
+    c.talks[i].thread = ""
+    c.talks[i].turn = ""
+}
+
+/// Begins a thread before there is a question. Codex connects to OpenAI meanwhile, so the answer comes sooner. Nothing the person
+/// said or sees is in it.
+pub fn Cloud.prepare(mut c: control.cloud.Cloud) {
+    if c.stage != .Ready || !c.known { return }
+    let t = c.talks[0u64]
+    if t.busy || t.starting || (!t.spare.is_empty() && c.ms - t.spare_at < control.cloud.SPARE_MS) { return }
+    c.begin_thread(.Request)
+}
+
+fn Cloud.begin_thread(mut c: control.cloud.Cloud, line: control.cloud.Line) {
+    let i = line.at()
+    if c.talks[i].starting { return }
+    c.talks[i].starting = true
+    c.talks[i].spare = ""
+    let (who, rules) = control.mind.told_first(line)
+    // It gets these rules and nothing else: none of Codex's own, no tools, none of the person's settings, and no record is kept of it.
+    c.request(.Thread { line }, "thread/start", "{\"model\":${control.cloud.quote(c.model)},\"ephemeral\":true,\"isolatedDynamicTools\":true,\"dynamicTools\":[],\"environments\":[],\"baseInstructions\":${control.cloud.quote(who)},\"developerInstructions\":${control.cloud.quote(rules)},\"approvalPolicy\":\"never\",\"sandbox\":\"read-only\"}")
+}
+
+fn Cloud.begin_turn(mut c: control.cloud.Cloud, line: control.cloud.Line) {
+    let i = line.at()
+    c.talks[i].thread = c.talks[i].spare.clone()
+    c.talks[i].turn = ""
+    c.talks[i].spare = ""
+    let picture = if c.talks[i].picture { "{\"type\":\"image\",\"url\":\"${control.mind.PICTURE}\"}," } else { "" }
+    let thread = c.talks[i].thread.clone()
+    let params = "{\"threadId\":${control.cloud.quote(thread)},\"input\":[$picture{\"type\":\"text\",\"text\":${control.cloud.quote(c.talks[i].text)}}],\"effort\":${control.cloud.quote(c.chosen().effort)},\"summary\":\"none\"}"
+    c.request(.Turn { line, number: c.talks[i].number, thread }, "turn/start", params)
+}
+
+fn Cloud.finish(mut c: control.cloud.Cloud, line: control.cloud.Line, move text: Option<str>) {
+    let i = line.at()
+    if !c.talks[i].busy { return }
+    c.talks[i].busy = false
+    if text is .Some(_) { c.trouble = .None }
+    c.answers.push((line, move text))
+    c.leave(line)
+}
+
+fn Cloud.fail(mut c: control.cloud.Cloud, line: control.cloud.Line, why: control.cloud.Trouble) {
+    c.trouble = why
+    c.trouble_at = c.ms
+    c.finish(line, .None)
+    // Somebody signed out elsewhere. Codex only finds out when it starts again.
+    if why == .SignIn { c.stage = .SignedOut; c.known = true; c.ran_at = 0u64 }
+}
+
+/// Gives up on what takes too long.
+pub fn Cloud.tick(mut c: control.cloud.Cloud, ms: u64) {
+    c.ms = ms
+    for line in control.cloud.LINES {
+        let i = line.at()
+        if !c.talks[i].busy || c.ms - c.talks[i].since < control.cloud.LIMIT_MS { continue }
+        let (thread, turn) = (c.talks[i].thread.clone(), c.talks[i].turn.clone())
+        if !turn.is_empty() { c.interrupt(thread, turn) }
+        c.fail(line, .Away)
+    }
+}
+
+// ---- What Codex says ----
+
+/// What an error means, from the kind Codex gives it.
+fn trouble_of(error: std.json.Value) -> control.cloud.Trouble {
+    let info = match control.cloud.inside(error, ["codexErrorInfo"]) { .Some(j) => if j.as_str() is .Some(s) { s } else { j.encode() }, .None => "" }
+    let status = info.contains("401") || info.contains("403")
+    if info.contains("usageLimit") || info.contains("sessionBudget") || info.contains("429") { return .Limit }
+    if info == "unauthorized" || status { return .SignIn }
+    if info.contains("onnection") || info.contains("Stream") || info.contains("verloaded") || info.contains("internalServer") || info.contains("TooManyFailed") { return .Away }
+    let words = control.cloud.word(error, ["message"])
+    if words.contains("model") && (words.contains("not supported") || words.contains("not exist") || words.contains("not found") || words.contains("newer version")) { return .Model }
+    .Other
+}
+
+/// Takes in one line.
+pub fn Cloud.hear(mut c: control.cloud.Cloud, text: str) {
+    let j = match try std.json.Value.parse(text) { .Ok(j) => j, .Err(_) => return }
+    let method = control.cloud.word(j, ["method"])
+    let id = control.cloud.inside(j, ["id"])
+    if !method.is_empty() {
+        // It asks for something, such as leave to run a program. It never gets any.
+        if id is .Some(n) { c.out.push("{\"id\":${n.encode()},\"error\":{\"code\":-32601,\"message\":\"Not here\"}}"); return }
+        if control.cloud.inside(j, ["params"]) is .Some(p) { c.news(method, p) }
+        return
+    }
+    let what = if id is .Some(n) { c.take_asked((n.as_u64() ?? 0u64).to_u32()) } else { return }
+    if control.cloud.inside(j, ["result"]) is .Some(r) { c.answered(move what, r) } else { c.refused(move what, control.cloud.inside(j, ["error"]) ?? std.json.Value.Null) }
+}
+
+fn Cloud.answered(mut c: control.cloud.Cloud, move what: control.cloud.Asked, r: std.json.Value) {
+    match what {
+        .Hello => { c.out.push("{\"method\":\"initialized\"}"); c.ask_account() }
+        .Account => c.take_account(r)
+        .Models => c.take_models(r)
+        .SignIn => {
+            c.login = control.cloud.word(r, ["loginId"])
+            let page = control.cloud.word(r, ["authUrl"])
+            if c.stage != .SigningIn { c.request(.Nothing, "account/login/cancel", "{\"loginId\":${control.cloud.quote(c.login)}}"); c.login = ""; return }
+            if page.starts_with("https://") { c.open = .Some(page) } else { c.stage = .SignedOut; c.trouble = .Other }
+        }
+        .Thread { line } => {
+            let i = line.at()
+            c.talks[i].starting = false
+            c.talks[i].spare = control.cloud.word(r, ["thread", "id"])
+            c.talks[i].spare_at = c.ms
+            if c.talks[i].busy && c.talks[i].thread.is_empty() { c.begin_turn(line) }
+        }
+        .Turn { line, number, thread } => {
+            let turn = control.cloud.word(r, ["turn", "id"])
+            let i = line.at()
+            // It was called off before Codex had a name for it.
+            if c.talks[i].busy && c.talks[i].number == number { c.talks[i].turn = turn } else if c.talks[i].number != number || c.talks[i].thread != thread { c.interrupt(thread, turn) }
+        }
+        .Nothing => {}
+    }
+}
+
+fn Cloud.refused(mut c: control.cloud.Cloud, move what: control.cloud.Asked, error: std.json.Value) {
+    match what {
+        .Hello | .Account | .Models => c.stage = .Lost
+        .SignIn => { if c.stage == .SigningIn { c.stage = .SignedOut }; c.trouble = .Other }
+        .Thread { line } => { c.talks[line.at()].starting = false; c.fail(line, control.cloud.trouble_of(error)) }
+        .Turn { line, number, .. } => if c.talks[line.at()].number == number { c.fail(line, control.cloud.trouble_of(error)) }
+        .Nothing => {}
+    }
+}
+
+fn Cloud.news(mut c: control.cloud.Cloud, method: str, p: std.json.Value) {
+    match method {
+        "account/updated" => if c.greeted { c.ask_account() }
+        "account/login/completed" => {
+            if control.cloud.inside(p, ["success"]) is .Some(j) { if j.as_bool() == .Some(true) { c.login = ""; c.ask_account(); return } }
+            if c.stage == .SigningIn { c.stage = .SignedOut; c.trouble = .Other; c.login = "" }
+        }
+        "item/completed" => {
+            if control.cloud.word(p, ["item", "type"]) != "agentMessage" || control.cloud.word(p, ["item", "phase"]) == "commentary" { return }
+            if c.line_of(control.cloud.word(p, ["threadId"])) is .Some(line) { c.finish(line, .Some(control.cloud.word(p, ["item", "text"]))) }
+        }
+        // It tries again by itself, up to half a minute long. Nobody waits that long for a click.
+        "error" => if c.line_of(control.cloud.word(p, ["threadId"])) is .Some(line) {
+            let i = line.at()
+            if c.ms - c.talks[i].since < control.cloud.RETRY_MS { return }
+            let (thread, turn) = (c.talks[i].thread.clone(), c.talks[i].turn.clone())
+            if !turn.is_empty() { c.interrupt(thread, turn) }
+            c.fail(line, control.cloud.trouble_of(control.cloud.inside(p, ["error"]) ?? std.json.Value.Null))
+        }
+        "turn/completed" => if c.line_of(control.cloud.word(p, ["threadId"])) is .Some(line) { c.fail(line, control.cloud.trouble_of(control.cloud.inside(p, ["turn", "error"]) ?? std.json.Value.Null)) }
+        _ => {}
+    }
+}
+
+/// The line whose question is in this thread.
+fn Cloud.line_of(c: control.cloud.Cloud, thread: str) -> Option<control.cloud.Line> {
+    if thread.is_empty() { return .None }
+    for line in control.cloud.LINES { if c.talks[line.at()].busy && c.talks[line.at()].thread == thread { return .Some(line) } }
+    .None
+}

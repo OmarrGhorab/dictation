@@ -58,7 +58,7 @@ fn measure(folder: str) -> u8 needs { std.sys.Host, control.platform.Computer } 
     let s = control.state.State {}
     let from = std.sys.Clock.now()
     if !control.wake_mind(mut s, folder) { trycontrol.print("The language model isn’t in $folder"); return 2u8 }
-    while s.mind == .Loading { let _ = control.turn(mut s); std.time.sleep(std.time.millis(5)) }
+    while s.mind == .Loading { let _ = control.turn(mut s, "."); std.time.sleep(std.time.millis(5)) }
     if s.mind != .Ready { trycontrol.print("The language model didn’t start"); return 2u8 }
     let out: Vec<str> = ["The language model is ready | ${(std.sys.Clock.now() - from) / 1000000u64} ms"]
     let eyes = s.eyes != .None

@@ -167,7 +167,7 @@ pub fn meant(words: str) -> str {
 }
 
 /// The answer to that. In doubt nothing is done.
-pub fn is_meant(body: str) -> bool { match try std.json.decode<control.mind.Reply>(body) { .Ok(r) => r.content.trim() == "computer", .Err(_) => false } }
+pub fn is_meant(body: str) -> bool { match try std.json.decode<control.mind.Reply>(body) { .Ok(r) => std.text.ascii_lower_str(r.content.trim()).starts_with("computer"), .Err(_) => false } }
 
 // ---- Pictures ----
 

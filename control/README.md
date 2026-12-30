@@ -2,7 +2,7 @@
 
 Works a Windows computer from words: "find red pandas on Wikipedia", "put the cheapest book in the basket", "scroll down". It is a library without a window. The Dictation app has a page for it, listens for it all the time or with a key of its own, and hands it the words.
 
-Everything happens on the computer: the words, the pictures of the screen and the language model never leave it.
+As it comes, everything happens on the computer: the words, the pictures of the screen and the language model never leave it. Whoever wants can let a model in their ChatGPT account do the thinking instead: see below.
 
 ## From words to a click
 
@@ -27,6 +27,17 @@ Before anything is sent, bought or deleted, it asks, and waits for a yes. That i
 | Looks only when something changed | A look or a picture that would show the same as the last one is skipped. |
 | Reads words in games and drawings | Windows' own text reader, when a window says little about itself. |
 
+## With a ChatGPT account
+
+The person can choose "ChatGPT" on the page. Then the third and fourth step go to a model in their own account, and the page says so before they choose.
+
+- **Codex has the sign-in.** Voice control starts [Codex](https://learn.chatgpt.com/docs/codex/cli), OpenAI's own program, as `codex app-server` and talks with it over its input and output. Somebody who is signed in to Codex has nothing to do. "Continue with ChatGPT" lets Codex open OpenAI's page in the browser. Voice control never sees a password or a token, and doesn't read Codex's files.
+- **What OpenAI gets:** the request in words, the list of what is in the window, and a picture of the window when the model asks where something is. Never the sound of a voice.
+- **What it doesn't get:** without a key, the model on this computer still decides whom words were meant for, if it was downloaded. Without it, every sentence that is heard goes to OpenAI as text, and the page says that too.
+- **What Codex gets to do:** nothing. Each question is a thread of its own without tools, without the person's settings, and without a record.
+- When the plan is used up or OpenAI can't be reached, the model on this computer takes over if it runs. Otherwise the list says why nothing was done.
+- What needs a yes is still decided in code here, whatever model it was.
+
 ## Try it without the app
 
 ```shell
@@ -34,7 +45,7 @@ blood build trycontrol.main --target windows-x64 -o dist/trycontrol.exe
 dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scroll down"
 ```
 
-`DICTATION_MIND` names the folder with the language model; `trycontrol.exe --get <folder>` fetches it (3.4 GB). `DICTATION_QUESTIONS` names a folder in which everything asked of the model is kept, to ask it again elsewhere.
+`DICTATION_MIND` names the folder with the language model; `trycontrol.exe --get <folder>` fetches it (3.4 GB). `DICTATION_QUESTIONS` names a folder in which everything asked of the model is kept, to ask it again elsewhere. `trycontrol.exe --chatgpt` asks a model in the ChatGPT account ten things about made-up screens, and says what it would do and how long it took. `DICTATION_CODEX` names another program to take for Codex.
 
 ## How it's built
 
@@ -42,6 +53,7 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 |---|---|
 | `words/` | From words to commands. While somebody still talks, only commands that are exact and complete count. Once they are done, the closest one wins if it is close enough and clearly ahead of the next. |
 | `mind/` | What the model is told, the only shape its answers can have, and what is made of them. |
+| `cloud/` | What is said to Codex and what its answers mean. Touches nothing either. |
 | `state/` | What was asked, what waits and what came of it. Touches nothing, so tests can follow every step. |
 | `platform/` | The computer, in C behind one interface, `native/control.h`. Only Windows can be worked today; on macOS and Linux every command answers that it can't. |
 
@@ -51,8 +63,10 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 | `see.c` | The list of what is in a window, from UI Automation, and pressing and filling it |
 | `picture.c`, `words.c`, `icons.c` | Pictures of a window, the words in them, and the icons that were found in them |
 | `mind.c` | Starts llama.cpp's server on this computer and talks to it. The same on every system. |
+| `codex.c` | Finds Codex on this computer, starts it, and carries lines to it and back. The same on every system. |
+| `small.c` | The last picture as a JPEG file, for ChatGPT |
 | `get.c` | Fetches the model, goes on where it stopped, and checks it |
 
 ## Checks
 
-`blood test` runs the tests beside each file. They need no language model and no Windows. To try it by hand on Windows without the app, use `tools/trycontrol` as shown above.
+`blood test` runs the tests beside each file. They need no language model, no account and no Windows. To try it by hand on Windows without the app, use `tools/trycontrol` as shown above.

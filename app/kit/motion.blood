@@ -42,6 +42,13 @@ pub fn unfold<Msg>(mut v: ui.View<Msg>, key: str, x: f32, bottom: f32, body: |mu
     dictation.kit.opening(mut v, key, dictation.kit.coming(-10.0, 0.3), ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: x, bottom } }) { mut v => body(mut v) }
 }
 
+/// The place in a sheet where things open and close, `h` high for what is in it now. What is below moves along little by little.
+/// Figma: Opening
+pub fn room<Msg>(mut v: ui.View<Msg>, key: str, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    let now = v.spring("$key-room", h, motion.REFLOW)
+    v.stack(key, ui.Box { w: .Fill, h: dictation.kit.pt(now) }) { mut v => body(mut v) }
+}
+
 /// Something as large as the window, such as a list that scrolls behind everything else, `y` from its top.
 /// Figma: Opening
 pub fn place_all<Msg>(mut v: ui.View<Msg>, key: str, y: f32, body: |mut ui.View<Msg>| -> ()) {

@@ -93,6 +93,16 @@ uint64_t ctl_judged(uint8_t *out, size_t cap);
 void ctl_point(const uint8_t *body, size_t len);  // the same, about the last picture: that takes the place of CTL_PICTURE_HERE
 uint64_t ctl_pointed(uint8_t *out, size_t cap);
 
+// Codex, OpenAI's own program, for people who would rather ask a model in their ChatGPT account. It isn't there, it has been
+// started and takes lines, a line from it waits for ctl_cloud_said, or it ended.
+enum { CTL_CLOUD_OFF = 0, CTL_CLOUD_STARTING, CTL_CLOUD_MISSING, CTL_CLOUD_UP, CTL_CLOUD_SAID, CTL_CLOUD_ENDED };
+void ctl_cloud(const uint8_t *folder, size_t len); // looks for it on this computer and starts it in this folder
+void ctl_cloud_quit(void);
+uint32_t ctl_cloud_state(void);
+void ctl_cloud_say(const uint8_t *line, size_t len);  // one message, without a line break. The last picture takes the place of "(the picture)"
+uint64_t ctl_cloud_said(uint8_t *out, size_t cap);    // the next message from it, which is gone from here once it fits
+uint32_t ctl_picture_size(void);                      // of the last picture: its width * 65536 + its height. 0 when there is none
+
 // Fetches the language model and its server into a folder, or goes on with what is there of them.
 void ctl_get(const uint8_t *folder, size_t len);
 void ctl_get_stop(void);
@@ -102,5 +112,6 @@ uint64_t ctl_got(const uint8_t *folder, size_t len); // how many bytes of the mo
 #define CTL_PICTURE_HERE "(the picture)"      // in a question's data
 #define CTL_PICTURE_MARK "<__the_picture__>"  // in its text, where the picture belongs
 uint8_t *ctl_picture(size_t *size); // the last picture, as a BMP file for the caller to free. NULL when there is none
+uint8_t *ctl_picture_small(size_t *size); // the same as a JPEG file
 void ctl_tell(uint32_t kind, int32_t a); // puts an event in the queue
 #endif

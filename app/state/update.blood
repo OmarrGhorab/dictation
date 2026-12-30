@@ -221,6 +221,13 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         }
         .GetMind => s.get_mind()
         .StopMind => { s.mind = .Idle; s.job(.StopFetchMind) }
+        .ThinkWith { chatgpt } => s.think_with(chatgpt)
+        .SignIn => s.control.cloud.sign_in()
+        .StopSignIn => s.control.cloud.stop_sign_in()
+        .GetCodex => { s.control.cloud.open = .Some(dictation.state.CODEX_PAGE.clone()) }
+        .SeeUsage => { s.control.cloud.open = .Some(dictation.state.USAGE_PAGE.clone()) }
+        .ChooseModel => { s.choosing_model = !s.choosing_model }
+        .UseModel { ix } => s.choose_model(ix)
         .AskDraft { text } => { s.ask = move text }
         .Ask => {
             let words = s.ask.trim().clone()

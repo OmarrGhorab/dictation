@@ -1,5 +1,6 @@
 // Windows: pictures of a window for the language model to look at, when what somebody means has no name. A picture stays in
-// memory and only goes to the model's server on this computer. The next one takes its place.
+// memory and only goes to the model that the person chose: the one on this computer, or one in their ChatGPT account (small.c).
+// The next one takes its place.
 #define WIN32_LEAN_AND_MEAN
 #ifndef UNICODE
 #define UNICODE

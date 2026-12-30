@@ -32,7 +32,7 @@ uint32_t see_touch(int32_t spot, const wchar_t *name); // clicks it, and learns 
 bool see_caret(POINT *at);            // where the keyboard writes now
 void see_quit(void);
 
-// picture.c: pictures of a window. They stay in this program's memory, and only the model on this computer gets them.
+// picture.c: pictures of a window. They stay in this program's memory, and only the model that the person chose gets them.
 uint32_t picture_take(HWND w, bool may_keep); // CTL_OK, CTL_FAILED, or CTL_SAME when the last one still shows it
 HWND picture_of(void);                // the window in the last one
 typedef struct { uint8_t *pixels; int wide, high; RECT room; void *sheet; } Shot; // four bytes each, from the top left

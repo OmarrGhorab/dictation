@@ -108,6 +108,14 @@ pub enum Msg {
     SwitchTo { control: bool }
     GetMind
     StopMind
+    /// Whether a model in the ChatGPT account does the thinking.
+    ThinkWith { chatgpt: bool }
+    SignIn
+    StopSignIn
+    GetCodex
+    SeeUsage
+    ChooseModel
+    UseModel { ix: u64 }
     AskDraft { text: str }
     Ask
     AskThis { ix: u64 }
@@ -284,6 +292,8 @@ pub struct State {
     /// What the bar says about it.
     pub news: str = ""
     pub ask: str = ""
+    /// The models in the ChatGPT account are shown, to choose one.
+    pub choosing_model: bool = false
     /// Fetching its language model: what happens now, and how much is here.
     pub mind: dictation.state.Get = .Idle
     pub has_mind: bool = false

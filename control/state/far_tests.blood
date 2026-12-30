@@ -1,0 +1,120 @@
+namespace control.state
+
+/// ChatGPT does the thinking. `own`: the model on this computer runs too.
+fn with_chatgpt(own: bool) -> control.state.State {
+    let s = control.state.fresh()
+    s.far = true
+    s.cloud.stage = .Ready
+    s.cloud.models = [control.cloud.Model { id: "m", name: "M" }]
+    s.cloud.model = "m"
+    s.fit_eyes()
+    if own { s.hear(.Mind { ready: true, eyes: true }) }
+    s
+}
+
+/// The question that would go out next, after a look at this screen.
+fn State.asks(mut s: control.state.State, screen: str) -> str {
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(screen)
+    s.ask_mind.take() ?? ""
+}
+
+test "a request goes to ChatGPT in plain words" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("mute me and show me the memes")
+    let q = s.asks(control.state.CHAT)
+    assert s.went_far && !q.contains("<|im_start|>") && q.contains("3 button Mute") && q.ends_with("The person said: mute me and show me the memes")
+    s.think(.Some(control.mind.as_reply("goal \"Mute\"\nnote \"-\"\nclick \"Mute\" 3\ndone")))
+    assert s.does() == "Press 3 Mute"
+}
+
+test "sending still needs a yes when ChatGPT wants it" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("tell them that I will be late")
+    let _ = s.asks(control.state.CHAT)
+    s.think(.Some(control.mind.as_reply("goal \"Send “I’ll be late”\"\nfill \"Message #general\" 2 \"I’ll be late\"\nkey enter\ndone")))
+    assert s.does().starts_with("Fill 2")
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.asking()
+}
+
+test "the model on this computer steps in when ChatGPT gives no answer" {
+    let s = control.state.with_chatgpt(true)
+    s.ask("mute me and show me the memes")
+    let _ = s.asks(control.state.CHAT)
+    assert s.went_far
+    s.cloud.trouble = .Limit
+    s.think(.None)
+    assert !s.went_far && s.busy() && (s.ask_mind.take() ?? "").contains("<|im_start|>")
+    // The next one isn't tried there for a while.
+    assert !s.asks_far() && s.thinks()
+    // Without it, it says why.
+    let t = control.state.with_chatgpt(false)
+    t.ask("mute me and show me the memes")
+    let _ = t.asks(control.state.CHAT)
+    t.cloud.trouble = .Limit
+    t.think(.None)
+    assert !t.busy() && t.note() == "Your ChatGPT plan is used up for now"
+}
+
+test "talk that nobody pressed a key for stays here when something here can tell what it is" {
+    let s = control.state.with_chatgpt(true)
+    s.overhear()
+    s.listen("could you mute me and show me the memes", .Steady)
+    assert (s.ask_who.take() ?? "").contains("<|im_start|>") && s.ask_mind is .None
+    // While that model still loads, nothing is sent instead.
+    let t = control.state.with_chatgpt(false)
+    t.mind = .Loading
+    t.overhear()
+    t.listen("could you mute me and show me the memes", .Steady)
+    t.listen("could you mute me and show me the memes", .Last)
+    assert t.ask_who is .None && t.ask_mind is .None && t.list.is_empty() && !t.shares_talk()
+}
+
+test "without it ChatGPT is asked about the words alone, and the screen only goes along once they are meant for the computer" {
+    let s = control.state.with_chatgpt(false)
+    assert s.shares_talk()
+    s.overhear()
+    s.listen("could you mute me and show me the memes", .Steady)
+    assert s.ask_who.take() == .Some("Sentence: \"could you mute me and show me the memes\"")
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.CHAT)
+    s.read_ahead()
+    s.think_ahead("could you mute me and show me the memes")
+    assert s.ask_mind is .None
+    s.judge_said(.Some(control.mind.as_reply("Computer.")))
+    assert (s.ask_mind.take() ?? "").contains("show me the memes")
+    // The answer is there before the person is done.
+    s.think(.Some(control.mind.as_reply("goal \"Mute\"\nclick \"Mute\" 3\ndone")))
+    s.listen("could you mute me and show me the memes", .Last)
+    assert s.take_up() && s.does() == "Press 3 Mute"
+}
+
+test "ChatGPT only gets a picture when it asks where something is" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("press the red car in the game")
+    let q = s.asks("Game\t0\t1\nGame\nbutton\tClose\t\t")
+    assert q.contains("point \"")
+    // A picture is taken here ahead of time, and stays here.
+    assert s.does().starts_with("Picture")
+    s.finish(.Done)
+    assert s.eyes == .Open && s.ask_eyes is .None
+    s.think(.Some(control.mind.as_reply("goal \"Press the red car\"\npoint \"the red car\"\ndone")))
+    assert s.does() == "nothing" && s.ask_eyes.take() == .Some("the red car")
+    s.found(.Some(control.mind.as_place("{\"point_2d\": [640, 180]}", 1280u32, 720u32)))
+    assert s.does() == "At ${500i32 * 1024i32 + 250i32} the red car"
+}
+
+test "what isn't in the picture is no place" {
+    for text in ["none", "[5]", "{\"point_2d\": [1, 2, 3]}", "[5000, 10]"] { assert control.mind.place(control.mind.as_place(text, 1280u32, 720u32)) is .None }
+    assert control.mind.place(control.mind.as_place("[10, 10]", 0u32, 0u32)) is .None
+}
+
+test "who isn't signed in is told so" {
+    let s = control.state.with_chatgpt(false)
+    s.cloud.stage = .SignedOut
+    s.ask("mute me and show me the memes")
+    assert s.note() == "Sign in to ChatGPT first"
+}

@@ -46,6 +46,8 @@ void ctl_do(uint32_t number, uint32_t job, int32_t n, const uint8_t *a, size_t a
 }
 
 uint8_t *ctl_picture(size_t *size) { *size = 0; return NULL; }
+uint8_t *ctl_picture_small(size_t *size) { *size = 0; return NULL; }
+uint32_t ctl_picture_size(void) { return 0; }
 void ctl_get(const uint8_t *folder, size_t len) { (void)folder, (void)len; tell(CTL_EV_GOT, CTL_GOT_FAILED, 0); }
 void ctl_get_stop(void) {}
 uint64_t ctl_got(const uint8_t *folder, size_t len) { (void)folder, (void)len; return 0; }

@@ -63,10 +63,13 @@ fn State.wish(mut s: control.state.State, words: str, done: Vec<str>) {
 /// Asks the model while the person still talks, once the words stand still. If those were all of them, the answer is there sooner.
 /// Nothing is done before they are sure.
 fn State.think_ahead(mut s: control.state.State, text: str) {
-    let known = s.untouched && !s.look_at && s.now is .None && s.read == s.saw && !s.saw.is_empty()
-    if !known || s.mind != .Ready || s.errand is .Some(_) || !s.early.is_empty() || control.words.plain(text).split(" ").len() < 3u64 { return }
+    let far = s.asks_far()
+    let known = s.untouched && !s.look_at && s.now is .None && (far || s.read == s.saw) && !s.saw.is_empty()
+    // What nobody pressed a key for only leaves this computer once it is known to be for the computer.
+    if far && !s.surely() { return }
+    if !known || !s.thinks() || s.errand is .Some(_) || !s.early.is_empty() || control.words.plain(text).split(" ").len() < 3u64 { return }
     if control.words.plain(text) == control.words.plain(s.guess) || s.book.read(text, true).sure(text) || control.mind.direct(text) is .Some(_) { return }
-    s.put(control.mind.question(s.sight, text, [], s.eyes != .None))
+    s.put(text, [])
     s.reading = false
     s.guess = text.clone()
     s.guessed = .None
@@ -125,14 +128,16 @@ pub fn State.see(mut s: control.state.State, text: str) {
     s.look_at = false
     if s.errand.take() is .Some(e) {
         e.phase = .Thinking
-        s.put(control.mind.question(s.sight, e.words, e.done, s.eyes != .None))
+        s.put(e.words, e.done)
         s.errand = .Some(move e)
     }
     s.look_closer()
 }
 
-fn State.put(mut s: control.state.State, move body: str) {
-    s.ask_mind = .Some(move body)
+/// Asks for the next steps of a request, on this computer or in the person's ChatGPT account.
+pub fn State.put(mut s: control.state.State, words: str, done: [str]) {
+    s.went_far = s.asks_far()
+    s.ask_mind = .Some(if s.went_far { control.mind.asked(s.sight, words, done, s.eyes != .None) } else { control.mind.question(s.sight, words, done, s.eyes != .None) })
     s.read = s.saw.clone()
     s.read_at = s.ms
 }
@@ -140,9 +145,15 @@ fn State.put(mut s: control.state.State, move body: str) {
 /// Lets the model read the screen before anything is asked, because reading takes longest. Not all the time while something
 /// moves there, unless the person is speaking.
 pub fn State.read_ahead(mut s: control.state.State) {
-    if s.mind != .Ready || s.saw.is_empty() || s.read == s.saw || s.errand is .Some(_) { return }
+    if s.mind != .Ready || s.asks_far() || s.saw.is_empty() || s.read == s.saw || s.errand is .Some(_) { return }
     let used = if s.used_at is .Some(at) { s.ms - at < control.state.READ_ON_MS } else { false }
-    if s.talking || (used && s.ms - s.read_at >= control.state.READ_MS) { s.put(control.mind.warm(s.sight, s.eyes != .None)); s.reading = true }
+    if s.talking || (used && s.ms - s.read_at >= control.state.READ_MS) {
+        s.ask_mind = .Some(control.mind.warm(s.sight, s.eyes != .None))
+        s.went_far = false
+        s.read = s.saw.clone()
+        s.read_at = s.ms
+        s.reading = true
+    }
 }
 
 /// Takes in what the model answered. Nothing when it only read along.
@@ -157,6 +168,13 @@ pub fn State.think(mut s: control.state.State, body: Option<str>) {
     if s.errand.take() is .Some(e) {
         let number = e.number
         if e.phase != .Thinking { s.errand = .Some(move e); return }
+        // The model on this computer steps in when there is one.
+        if body is .None && s.went_far && s.mind == .Ready {
+            s.ask_mind = .Some(control.mind.question(s.sight, e.words, e.done, s.eyes != .None))
+            s.went_far = false
+            s.errand = .Some(move e)
+            return
+        }
         let thought: Option<control.mind.Thought> = if body is .Some(b) { control.mind.answer(b, s.sight) } else { .None }
         if thought is .Some(raw) {
             let t = control.mind.mend(move raw, s.sight)
@@ -183,7 +201,7 @@ pub fn State.think(mut s: control.state.State, body: Option<str>) {
             } else { e.plan = move again; e.saw = s.saw.clone() }
             if s.entry(number) is .Some(i) { s.list[i].note = if e.goal.is_empty() { "Working on it" } else { e.goal.clone() } }
             s.errand = .Some(move e)
-        } else { s.errand = .Some(move e); s.end(number, false, "I couldn’t work that out") }
+        } else { s.errand = .Some(move e); s.end(number, false, if body is .None && s.went_far { s.far_trouble() } else { "I couldn’t work that out" }) }
     }
 }
 
@@ -196,7 +214,7 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
             if e.looks == 0u64 && s.seen_at != 0u64 && s.ms - s.seen_at < control.state.FRESH_MS && !s.look_at && s.untouched {
                 e.looks = 1u64
                 e.phase = .Thinking
-                s.put(control.mind.question(s.sight, e.words, e.done, s.eyes != .None))
+                s.put(e.words, e.done)
                 s.errand = .Some(move e)
                 return .None
             }
@@ -299,7 +317,7 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
         }
         if answer != .Done {
             e.slips += 1u64
-            if e.slips >= control.state.SLIPS || s.mind != .Ready { s.errand = .Some(move e); s.end(number, false, "I tried, but it didn’t work"); return }
+            if e.slips >= control.state.SLIPS || !s.thinks() { s.errand = .Some(move e); s.end(number, false, "I tried, but it didn’t work"); return }
             e.steps = [.Look]
             e.at = 0u64
         }

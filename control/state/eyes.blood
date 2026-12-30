@@ -36,7 +36,8 @@ fn State.look_closer(mut s: control.state.State) {
 
 fn State.picture_taken(mut s: control.state.State, answer: control.platform.Answer) {
     match answer {
-        .Done => { s.eyes = .Watching; s.watched = false; s.ask_eyes = .Some(control.mind.watch()) }
+        // Another computer's model only gets the picture when it asks for something in it.
+        .Done => if s.asks_far() { s.eyes = .Open; s.watched = true; s.point_out() } else { s.eyes = .Watching; s.watched = false; s.eyes_far = false; s.ask_eyes = .Some(control.mind.watch()) }
         // The window looks as it did, and the model knows that picture.
         .Same => { s.eyes = .Open; s.point_out() }
         _ => { s.eyes = .Shut; s.missed() }
@@ -48,7 +49,7 @@ fn State.point_out(mut s: control.state.State) {
     let what = if s.errand is .Some(e) { if e.phase != .Pointing { return }; e.what.clone() } else { return }
     match s.eyes {
         .Shut => s.eyes = .Wanted
-        .Open => s.ask_eyes = .Some(control.mind.where_is(what))
+        .Open => { s.eyes_far = s.asks_far(); s.ask_eyes = .Some(if s.eyes_far { what } else { control.mind.where_is(what) }) }
         .None => s.missed()
         _ => {}
     }
