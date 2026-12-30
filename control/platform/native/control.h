@@ -17,8 +17,8 @@ enum {
     CTL_MEDIA,       // n: 0 pause, 1 play, 2 next, 3 previous
     CTL_SOUND,       // n: 0 mute, 1 sound on, 2 louder, 3 quieter
     CTL_TYPE,        // a: the text, typed into the window in front without ever pressing Enter
-    CTL_LOOK,        // takes in what is on the screen, for ctl_sight. n: 1 once it has stopped changing and the page that may come is there,
-                     // 2 only when it isn't known yet, 3 once it has stopped changing
+    CTL_LOOK,        // takes in what is on the screen, for ctl_sight. n: 1 after a step that may bring another page, once that is there,
+                     // 2 only when it isn't known yet, 3 after any other step, once nothing changes, 4 after Enter: a page has a new title
     CTL_PRESS,       // n: a number from the last look, a: its name then
     CTL_FILL,        // n: a number from the last look, a: the text that replaces what is there
     CTL_KEYS,        // a: keys pressed together, such as "ctrl+shift+t"

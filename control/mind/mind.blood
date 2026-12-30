@@ -305,6 +305,14 @@ pub fn came_true(line: str, s: control.mind.Sight) -> Option<control.mind.Step> 
     .None
 }
 
+const DIGITS: [str; 10] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
+
+/// "7" for "seven". Everything else stays as it is.
+fn digit(name: str) -> str {
+    for i in 0..control.mind.DIGITS.len { if control.mind.DIGITS[i] == name { return "$i" } }
+    name.clone()
+}
+
 /// The number of the only control of this kind with this name, or, if a `part` will do, with these words in its name. 0 when
 /// there is none or more than one.
 fn Sight.only(s: control.mind.Sight, want: str, kind: str, part: bool) -> i32 {
@@ -313,7 +321,8 @@ fn Sight.only(s: control.mind.Sight, want: str, kind: str, part: bool) -> i32 {
     for t in s.things {
         if t.number <= 0i32 || t.how == "greyed out" || (kind == "edit" && !control.mind.takes_text(t.kind)) || (!kind.is_empty() && kind != "edit" && t.kind != kind) { continue }
         let name = control.words.letters(t.name)
-        if name == want { same = t.number; sames += 1u64 } else if part && want.len() > 2u64 && " $name ".contains(" $want ") { within = t.number; times += 1u64 }
+        // Calculators call it "7" or "Seven", and so do people.
+        if name == want || control.mind.digit(name) == control.mind.digit(want) { same = t.number; sames += 1u64 } else if part && want.len() > 2u64 && " $name ".contains(" $want ") { within = t.number; times += 1u64 }
     }
     if sames == 1u64 { same } else if sames == 0u64 && times == 1u64 { within } else { 0i32 }
 }
@@ -419,13 +428,14 @@ fn is_talk(t: control.mind.Thing) -> bool {
 
 fn takes_text(kind: str) -> bool { kind == "edit" || kind == "combobox" }
 
-/// Whether another page may come after this step. Typing, scrolling and ticking a box show at once what they do, or do nothing.
-pub fn leads_on(step: control.mind.Step, s: control.mind.Sight) -> bool {
+/// How to look at the screen after this step, as the computer counts it. 1: another page may come. 3: it shows at once what it
+/// does, or does nothing, as typing, scrolling and ticking a box do. 4: Enter, after which a page has another title.
+pub fn look_after(step: control.mind.Step, s: control.mind.Sight) -> i32 {
     match step {
-        .Press { n } => if s.thing(n) is .Some(t) { !(control.mind.takes_text(t.kind) || t.kind == "checkbox" || t.kind == "option" || t.kind == "slider") } else { true }
-        .Keys { keys } => keys == "enter" || keys.contains("+")
-        .Fill { .. } | .Write { .. } | .Scroll { .. } => false
-        _ => true
+        .Press { n } => if s.thing(n) is .Some(t) { if control.mind.takes_text(t.kind) || t.kind == "checkbox" || t.kind == "option" || t.kind == "slider" { 3i32 } else { 1i32 } } else { 1i32 }
+        .Keys { keys } => if keys == "enter" { 4i32 } else if keys.contains("+") { 1i32 } else { 3i32 }
+        .Fill { .. } | .Write { .. } | .Scroll { .. } => 3i32
+        _ => 1i32
     }
 }
 

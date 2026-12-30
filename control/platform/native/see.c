@@ -59,7 +59,7 @@ static bool ready(void) {
     if (g_ui) return true;
     if (FAILED(CoCreateInstance(&MAKE_AUTOMATION, NULL, CLSCTX_INPROC_SERVER, &IS_AUTOMATION, (void **)&g_ui))) { g_ui = NULL; return false; }
     IUIAutomation2_put_ConnectionTimeout(g_ui, 2000); // a program that hangs must not take this one with it
-    IUIAutomation2_put_TransactionTimeout(g_ui, 5000);
+    IUIAutomation2_put_TransactionTimeout(g_ui, 3000);
     IUIAutomation2_put_AutoSetFocus(g_ui, FALSE);
     return true;
 }
@@ -275,8 +275,6 @@ static bool listed(const Words *w, int count) {
 }
 
 // What a window doesn't say about itself is read from a picture of it: words, and icons that were found there before.
-#include <stdio.h>
-#define TELL(what) (fprintf(stderr, "        . look %d %s %llu ms\n", (int)how, what, (unsigned long long)(GetTickCount64() - told)), fflush(stderr)) // for one run only
 static void list_drawn(HWND w, Listing *l) {
     static Words found[DRAWN];
     wchar_t app[64] = L"";
@@ -369,10 +367,7 @@ static void take_in(HWND w) {
             own += PtInRect(&l.page, (POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 });
         }
         l.poor = (own < 8 && l.words < 12) || l.nameless * 3 > own;
-        ULONGLONG told = GetTickCount64();
-        int how = l.poor;
         list_drawn(w, &l);
-        TELL("drawn, poor");
         if (l.poor) g_text[count_at + 4] = '1';
         int n = min(l.nameless, 999);
         for (int i = 2; i >= 0; i--, n /= 10) g_text[count_at + (size_t)i] = (char)('0' + n % 10);
@@ -416,33 +411,57 @@ static bool is_web(HWND w) {
     return web;
 }
 
+// What tells one page from another: the title, and unless `title` is all that counts, everything that can be pressed or written in.
+// What is written there and plain text don't count, because a clock changes all the time and a form shows what was just typed.
+static uint32_t page_sum(bool title) {
+    const char *line = g_text, *end = g_text + g_text_size;
+    const char *tab = memchr(line, '\t', g_text_size);
+    uint32_t h = sum(line, tab ? (size_t)(tab - line) : 0);
+    for (int i = 0; !title && line < end; i++) {
+        const char *stop = memchr(line, '\n', (size_t)(end - line));
+        if (!stop) stop = end;
+        const char *value = memchr(line, '\t', (size_t)(stop - line));
+        value = value ? memchr(value + 1, '\t', (size_t)(stop - value - 1)) : NULL; // text has none
+        const char *state = value ? memchr(value + 1, '\t', (size_t)(stop - value - 1)) : NULL;
+        if (i > 1 && value) {
+            h = h * 31 + sum(line, (size_t)(value - line));
+            if (state && state + 1 < stop && strncmp(state + 1, "cursor", 6)) h = h * 31 + sum(state, (size_t)(stop - state));
+        }
+        line = stop + 1;
+    }
+    return h;
+}
+
 uint32_t see_look(int32_t how) {
-    ULONGLONG told = GetTickCount64();
     static HWND bare; // there is little in this window, and it was waited for before
-    bool after = how == 1 || how == 3, settle = after && !desk_reports(); // something was done
+    enum { PAGE_MS = 1500, SHOWS_MS = 300 };
+    bool after = how == 1 || how == 3 || how == 4, settle = after && !desk_reports(); // something was done
     if (!ready()) return CTL_FAILED;
     if (how == 2 && g_text_size && g_seen_in == looked_at() && desk_known(g_seen_in)) return CTL_OK;
-    TELL("ready");
     if (after && !desk_settle()) return CTL_STOPPED;
-    TELL("settled");
     ULONGLONG begin = GetTickCount64();
-    uint32_t before = 0, last = sum(g_text, g_text_size);
+    uint32_t before = 0, last = sum(g_text, g_text_size), page = page_sum(how == 4);
+    bool waited = false;
     for (int i = 0;; i++) {
         text_lock();
         take_in(looked_at());
         uint32_t now = sum(g_text, g_text_size);
         int found = g_seen_count;
+        bool other = page_sum(how == 4) != page;
         text_free();
         ULONGLONG spent = GetTickCount64() - begin;
-        TELL("taken in");
         // Browsers and the programs built from them only describe their pages once somebody asks, and need a moment for it.
         // Any other window may still be opening, and many just have little in them.
-        bool little = found < 14 && g_seen_in != bare, web = little && is_web(g_seen_in), thin = little && spent < (web ? 1500 : 400);
+        bool little = found < 14 && g_seen_in != bare, web = (little || after) && is_web(g_seen_in), thin = little && spent < (web ? 1500 : 400);
         if (little && !thin && !web) bare = g_seen_in;
-        // A page from the web takes a while to come. Until then everything looks as it did before. Other windows show at once what a
+        // A page from the web takes a while to come, and until then the one before is still there. Other windows show at once what a
         // step does, so when nothing has changed after a moment nothing will.
-        bool late = after && now == last && spent < (how == 1 && is_web(g_seen_in) ? 1500 : 300);
-        if (late) { if (!desk_settle()) return CTL_STOPPED; continue; }
+        bool comes = web && how != 3, late = after && (comes ? !other && spent < PAGE_MS : now == last && spent < SHOWS_MS);
+        if (late || (waited && comes && other)) { // once it is there, the rest of it follows
+            waited = late;
+            if (!desk_settle()) return CTL_STOPPED;
+            continue;
+        }
         if ((!settle && !thin) || (i && now == before && !thin) || spent > 4000) return CTL_OK;
         before = now;
         if (!desk_rest(180)) return CTL_STOPPED;

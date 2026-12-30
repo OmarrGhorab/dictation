@@ -231,3 +231,10 @@ test "the same name twice is only trusted when nothing has moved" {
     assert control.mind.moved(t, old, control.mind.sight("Shop\nShop\nlink\tNew\t\t\nbutton\tAdd to cart\t\t\nlink\tLamp\t\t\nbutton\tAdd to cart\t\t\nlink\tChair\t\t\nbutton\tAdd to cart\t\t")) is .None
     assert control.mind.moved(t, old, old) is .Some(_)
 }
+
+test "digits have two names" {
+    let s = control.mind.sight("Calculator\t000\nCalculator\nbutton\t7\t\t\nbutton\tEight\t\t")
+    assert s.only("seven", "", true) == 1i32 && s.only("8", "", true) == 2i32
+    assert s.only("nine", "", true) == 0i32
+    assert control.mind.on_screen("click seven", s) is .Some(_)
+}

@@ -649,4 +649,12 @@ test "only a step that may bring another page is waited for longer" {
     assert s.does() == "Press 1 New today"
     s.finish(.Done)
     assert s.does() == "nothing" && s.does() == "Look 1"
+    s.finish(.Done)
+    s.see(shop)
+    s.think(control.state.says("goal \"Ask for jokes\"\nfill 2 \"more jokes\"\nkey enter\nlook"))
+    assert s.does() == "Fill 2 more jokes"
+    s.finish(.Done)
+    assert s.does() == "Keys 0 enter"
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.does() == "Look 4"
 }
