@@ -139,7 +139,7 @@ test "a long text is cut in the list, and typed in full" {
 /// What a talk brings, one change at a time. The last of `texts` comes after the key was let go.
 fn State.talk(mut s: control.state.State, texts: [str]) {
     s.hear(.Talking)
-    for i in 0..texts.len { let last = i + 1u64 == texts.len; if last { s.hear(.LetGo) }; s.hear(.Heard { text: texts[i].clone(), last }) }
+    for i in 0..texts.len { let last = i + 1u64 == texts.len; if last { s.hear(.LetGo) }; s.hear(.Heard { text: texts[i].clone(), how: if last { .Last } else { .Steady } }) }
 }
 
 fn State.wishes(s: control.state.State) -> str {
@@ -158,14 +158,15 @@ test "a certain command is carried out before the key is let go, and only once" 
     let s = control.state.ready()
     s.hear(.Talking)
     assert s.ear == .Listening
-    s.hear(.Heard { text: "Scroll.", last: false })
-    assert s.list.is_empty()
-    s.hear(.Heard { text: "Scroll down.", last: false })
+    s.hear(.Heard { text: "Scroll.", how: .Steady })
+    s.hear(.Heard { text: "Scroll up.", how: .Changing })
+    assert s.list.is_empty() && s.heard == "Scroll up."
+    s.hear(.Heard { text: "Scroll down.", how: .Steady })
     assert s.wishes() == "Scroll down"
-    s.hear(.Heard { text: "Scroll down!", last: false })
+    s.hear(.Heard { text: "Scroll down!", how: .Steady })
     s.hear(.LetGo)
     assert s.ear == .Finishing
-    s.hear(.Heard { text: "Scroll down.", last: true })
+    s.hear(.Heard { text: "Scroll down.", how: .Last })
     assert s.wishes() == "Scroll down" && s.ear == .Resting && s.heard.is_empty()
 }
 
@@ -186,7 +187,7 @@ test "silence, a tap and a dropped talk do nothing" {
     s.hear(.Talking)
     s.ms += 1000u64
     s.hear(.LetGo)
-    s.hear(.Heard { text: "", last: true })
+    s.hear(.Heard { text: "", how: .Last })
     assert s.list.is_empty() && s.notice == .NothingHeard
     s.ms += 6000u64
     assert s.tidy() && s.notice == .None
@@ -194,17 +195,17 @@ test "silence, a tap and a dropped talk do nothing" {
     assert s.notice == .TooShort
     s.hear(.Talking)
     s.hear(.Dropped)
-    s.hear(.Heard { text: "Scroll down", last: true })
+    s.hear(.Heard { text: "Scroll down", how: .Last })
     assert s.list.is_empty() && s.ear == .Resting
 }
 
 test "Esc while talking stops the talk too" {
     let s = control.state.ready()
     s.hear(.Talking)
-    s.hear(.Heard { text: "Scroll down", last: false })
+    s.hear(.Heard { text: "Scroll down", how: .Steady })
     s.hear(.Halted)
     assert s.ear == .Resting && s.list[0].stage == .Failed
-    s.hear(.Heard { text: "Scroll down and scroll up", last: true })
+    s.hear(.Heard { text: "Scroll down and scroll up", how: .Last })
     assert s.list.len() == 1u64
 }
 

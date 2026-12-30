@@ -59,11 +59,15 @@ pub enum Event {
     LetGo
     /// It was used for something else, so nothing was said.
     Dropped
-    /// What was heard since the key went down, so far or in full.
-    Heard { text: str, last: bool }
+    /// What was heard since the key went down.
+    Heard { text: str, how: control.platform.Words }
     /// There is no sound to listen to.
     NoSound { why: control.platform.Silence }
 }
+
+/// How far the words are: they may still change, they have stood still for a moment, or they are the last.
+@derive(Copy, Eq, Show)
+pub enum Words { Changing, Steady, Last }
 
 /// Why there is no sound, numbered as in `control.h`.
 @derive(Copy, Eq, Show)
@@ -101,7 +105,7 @@ pub fn next_event() -> Option<control.platform.Event> needs { control.platform.C
         7u32 => {
             let buf = Vec.filled<u8>(8192u64, 0u8)
             let size = control.platform.Computer.heard(mut buf)
-            .Some(.Heard { text: control.platform.read_text(size, buf), last: a == 1i32 })
+            .Some(.Heard { text: control.platform.read_text(size, buf), how: match a { 1i32 => .Last, 2i32 => .Steady, _ => .Changing } })
         }
         8u32 => .Some(.NoSound { why: match a { 1i32 => .Blocked, 2i32 => .Unsupported, _ => .NoMicrophone } })
         _ => .None

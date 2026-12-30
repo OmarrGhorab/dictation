@@ -41,7 +41,7 @@ dist/voice-control --do "open youtube" "until: YouTube" "search for red pandas" 
 
 The microphone is open while right Ctrl is held and for at most a quarter of a second after. Sound is kept in memory until the words are read, and nothing leaves the computer. With another key, right Ctrl is an ordinary Ctrl.
 
-A command that no further word can change, such as "scroll down", is carried out while the key is still held. Searches, text to type and everything that was misheard wait until it is let go.
+A command that no further word can change, such as "scroll down", is carried out while the key is still held, a moment after its last word. Searches, text to type and everything that was misheard wait until it is let go.
 
 TinyASR hears words shorter than about a fifth of a second badly: a quick "play" or "pause" can come out as nothing. "Pause the video" works.
 

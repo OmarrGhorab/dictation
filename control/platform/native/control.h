@@ -41,12 +41,15 @@ enum {
     CTL_EV_APPS,  // the list of installed programs is ready
     CTL_EV_EAR,   // a: 1 when speech can be understood from now on, 0 when its files are missing or broken
     CTL_EV_TALK,  // a: CTL_TALK, CTL_TALK_OVER or CTL_TALK_DROP
-    CTL_EV_WORDS, // what was heard changed (see ctl_heard). a: 1 when these are the last words of this turn
+    CTL_EV_WORDS, // something to read in ctl_heard. a: a CTL_WORDS_... number
     CTL_EV_MIC,   // the microphone can't be used. a: a CTL_MIC_... number
 };
 
 // The key to talk with: held, let go, or used for something else, which drops what was said.
 enum { CTL_TALK_OVER = 0, CTL_TALK, CTL_TALK_DROP };
+
+// The words of a turn: they changed, they are the last, or they have stood still long enough to act on.
+enum { CTL_WORDS_CHANGED = 0, CTL_WORDS_LAST, CTL_WORDS_STEADY };
 
 // Why there is no sound.
 enum { CTL_MIC_NONE = 0, CTL_MIC_BLOCKED, CTL_MIC_UNSUPPORTED };

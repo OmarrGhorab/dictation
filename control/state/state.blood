@@ -106,9 +106,11 @@ pub fn State.ask(mut s: control.state.State, text: str) {
 }
 
 /// Takes in what was heard while the key is held, or all of it when the key was let go. While somebody still talks,
-/// only a command that no further word can change is carried out, and nothing is ever taken back.
-fn State.listen(mut s: control.state.State, text: str, last: bool) {
+/// only a command that stands still and that no further word can change is carried out. Nothing is ever taken back.
+fn State.listen(mut s: control.state.State, text: str, how: control.platform.Words) {
     s.heard = text.clone()
+    if how == .Changing { return }
+    let last = how == .Last
     let read = s.book.read(text, last)
     let done = 0u64
     let from = 0u64
@@ -311,7 +313,7 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
         .Talking => { s.rest(); s.notice = .None; s.levels = [0.0; 14]; s.talk_from = s.ms; if s.ear == .Resting { s.ear = .Listening } }
         .LetGo => if s.ear == .Listening { s.ear = .Finishing }
         .Dropped => s.rest()
-        .Heard { text, last } => if s.hearing() { s.listen(text, last) }
+        .Heard { text, how } => if s.hearing() { s.listen(text, how) }
         .NoSound { why } => { s.rest(); s.tell(match why { .NoMicrophone => .NoMicrophone, .Blocked => .Blocked, .Unsupported => .Unsupported }) }
         .Reopened => s.moved = .Some(.Front)
         .Apps => s.ready = true

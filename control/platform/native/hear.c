@@ -67,6 +67,11 @@ enum {
     QUIET = HEAR_RATE * 4 / 5,    // 0.8 s of quiet before the first word
     HOP = HEAR_RATE / 50,         // 20 ms: how often the loudness is measured
     AFTER = HEAR_RATE / 4,        // at most this much is still heard after the key is let go
+    // The model finishes phrases on its own: "scroll to" is "scroll down" for a moment. So words only count while the key
+    // is held once the person paused and the model looked again, or once they stood unchanged for longer than that.
+    PAUSE = HEAR_RATE * 2 / 25,   // 80 ms
+    LOOKED = REFRESH,
+    STOOD = HEAR_RATE * 8 / 25,   // 320 ms
     LONGEST = HEAR_RATE * 60,
     LEVEL_STEP = HEAR_RATE / 16, TEXT = 4096,
 };
@@ -310,7 +315,9 @@ THREAD_FN(think) {
     tinyasr_models *models = NULL;
     tinyasr_session *session = NULL;
     uint32_t take = 0;
-    size_t fed = 0;
+    size_t fed = 0, changed = 0, quiet = 0; // samples: given to the model, given when its words last changed, quiet at the end
+    float loudest = -90.0f;
+    bool told = false;                      // that the words stand still
     lock(&g_lock);
     while (!g_stop) {
         if (g_load) {
@@ -335,7 +342,9 @@ THREAD_FN(think) {
         if (take != g_take) { // a new take, or the last one was dropped
             bool used = fed > 0;
             take = g_take;
-            fed = 0;
+            fed = changed = quiet = 0;
+            loudest = -90.0f;
+            told = false;
             memset(&w, 0, sizeof w);
             if (used) {
                 unlock(&g_lock);
@@ -354,7 +363,21 @@ THREAD_FN(think) {
             fed += n;
             unlock(&g_lock);
             if (session) take_words(&w, tinyasr_session_push(session, some, n));
-            if (show(take, &w)) tell_plain(CTL_EV_WORDS, 0);
+            float sum = 0;
+            for (size_t i = 0; i < n; i++) sum += some[i] * some[i];
+            float db = loudness(sum, (uint32_t)n);
+            if (db > loudest) loudest = db;
+            quiet = db < loudest - 20.0f ? quiet + n : 0;
+            if (show(take, &w)) {
+                changed = fed;
+                told = false;
+                tell_plain(CTL_EV_WORDS, CTL_WORDS_CHANGED);
+            }
+            bool looked = changed > fed - quiet || fed - changed >= LOOKED;
+            if (!told && w.all[0] && ((quiet >= PAUSE && looked) || fed - changed >= STOOD)) {
+                told = true;
+                tell_plain(CTL_EV_WORDS, CTL_WORDS_STEADY);
+            }
             lock(&g_lock);
             continue;
         }
@@ -366,7 +389,7 @@ THREAD_FN(think) {
             bool wanted = take == g_take;
             if (wanted) g_mode = REST;
             unlock(&g_lock);
-            if (wanted) tell_plain(CTL_EV_WORDS, 1);
+            if (wanted) tell_plain(CTL_EV_WORDS, CTL_WORDS_LAST);
             tinyasr_session_free(session);
             session = fresh(models);
             fed = 0;
