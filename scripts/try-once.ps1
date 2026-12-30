@@ -24,15 +24,19 @@ function State { if (Test-Path "$dir\state.txt") { Get-Content "$dir\state.txt" 
 function Tell($words) { [IO.File]::WriteAllText("$dir\do.tmp", "$words`n"); Move-Item "$dir\do.tmp" "$dir\do.txt" -Force; while (Test-Path "$dir\do.txt") { Start-Sleep -Milliseconds 20 } }
 function Settle($s) { Start-Sleep -Milliseconds 700; $end = (Get-Date).AddSeconds($s); while ((Get-Date) -lt $end -and (State) -match 'busy=true') { Start-Sleep -Milliseconds 50 }; Start-Sleep -Milliseconds 500 }
 function Shot($name) { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$dir\$name.png") }
-function Note { $p = Start-Process notepad -PassThru; for ($i = 0; $i -lt 100 -and !$p.MainWindowHandle; $i++) { Start-Sleep -Milliseconds 100; $p.Refresh() }; [Win]::Front($p.MainWindowHandle); Start-Sleep 1; $p }
-function Box($p) { $e = [Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); $e.FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ClassNameProperty), 'Edit')) }
-function Text($p) { $b = Box $p; if ($b) { $v = $null; if ($b.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$v)) { $v.Current.Value } } }
+function Note { Get-Process notepad -ErrorAction Ignore | Stop-Process -Force; Start-Sleep -Milliseconds 500; Start-Process notepad; $p = $null; for ($i = 0; $i -lt 100 -and !$p; $i++) { Start-Sleep -Milliseconds 100; $p = Get-Process notepad -ErrorAction Ignore | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }; Start-Sleep 2; [Win]::Front($p.MainWindowHandle); Start-Sleep 1; Write-Host "front: $([Win]::Title())"; $p }
+function Box($p) { $e = [Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle); foreach ($c in 'Edit', 'RichEditD2DPT') { $x = $e.FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ClassNameProperty), $c)); if ($x) { return $x } } }
+function Text($p) { $b = Box $p; if (!$b) { return '(no box found)' }; $v = $null; if ($b.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$v)) { $v.Current.Value } elseif ($b.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$v)) { $v.DocumentRange.GetText(-1) } }
 $a = Start-Process $App -ArgumentList '--quiet' -PassThru
 for ($i = 0; $i -lt 200 -and (State) -notmatch 'cloud=(\S*)Ready'; $i++) { Start-Sleep -Milliseconds 100 }
 Write-Host "start: $(State)"
 
+$c = Get-Process | Where-Object { $_.MainWindowTitle -match 'hosted-compute' } | Select-Object -First 1
+Write-Host "`n== 0. In a terminal, front: $([Win]::Title())"
+Set-Clipboard 'old'; Tell 'talk'; Start-Sleep 1; Tell 'write a thank you note to Mia'; Settle 15; Write-Host "$(State)`n--- the clipboard has:`n$(Get-Clipboard -Raw)`n---"; Shot 'terminal'
+
 Write-Host "`n== 1. Written into Notepad"
-$n = Note; Write-Host "front: $([Win]::Title())"
+$n = Note
 Tell 'talk'; Start-Sleep 1; Tell 'write a thank you note to Mia'
 Start-Sleep 3; Shot 'one-growing'; Write-Host "meanwhile: $(State)"
 Settle 15; Write-Host "$(State)`n--- Notepad has:`n$(Text $n)`n---"; Shot 'one'

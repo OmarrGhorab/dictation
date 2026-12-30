@@ -11,7 +11,7 @@ def answer(x):
     said = x.split('The person said:')[-1]
     if 'thank you' in said: return 'goal "Write a thank you note"\nnote "The cursor is in the text"\ninsert\n' + NOTE
     if 'print' in said:
-        m = re.search(r'^(\d+) (menu|menuitem|button|\S+) (File)\b', x, re.M)
+        m = re.search(r'^(\d+) (menu item|button) (File)$', x, re.M)
         return 'goal "Show how to print"\nnote "It is in the File menu"\nshow "File" %s "Open this first"\nanswer\nOpen File, then choose Print.' % (m.group(1) if m else 0)
     if 'tall' in said: return 'goal "Say how tall it is"\nnote "x"\nanswer\nThe Eiffel Tower is about 330 metres tall, with its antennas.'
     return 'goal "x"\nnote "x"\nsay "what?"'
