@@ -1,0 +1,97 @@
+/// While ChatGPT thinks about a request, the model on this computer says what comes first (`control.mind.first`). What it is sure of
+/// is done right away, as if ChatGPT had written that line already, and ChatGPT's own answer goes on from there. When the two don't
+/// agree, ChatGPT sees what was done and what the screen looks like now. Without ChatGPT the model here is asked for the first step
+/// alone, and right after that for all of it.
+namespace control.state
+
+/// Whether the model on this computer has read what stands before every screen (`control.mind.warm_rules`).
+@derive(Copy, Eq, Show)
+enum Rules { Unread, Wanted, Reading, Read }
+
+/// The model on this computer is handed `ask_quick`. What it was reading is broken off by that.
+pub fn State.hands_mind(mut s: control.state.State) { s.rules = match s.rules { .Reading => .Unread, .Wanted => .Reading, _ => s.rules } }
+
+/// The same for `ask_mind`.
+pub fn State.breaks_off(mut s: control.state.State) {
+    if s.rules == .Reading { s.rules = .Unread }
+    s.then_all = .None
+    if s.ask_quick is .None { s.quick_for = "" }
+}
+
+/// Keeps the question for all of it until the model on this computer has said what comes first. False when it isn't asked for that.
+pub fn State.waits_for_first(mut s: control.state.State, all: str) -> bool {
+    if s.ask_quick is .None || s.quick_for.is_empty() || all.is_empty() { return false }
+    s.then_all = .Some(all.clone())
+    true
+}
+
+/// It has read what it was given.
+fn State.has_read(mut s: control.state.State, body: Option<str>) {
+    if s.rules != .Reading { return }
+    s.rules = .Unread
+    if body is .Some(b) { if control.mind.only_watched(b) { s.rules = .Read } }
+}
+
+/// Asks for the first step of what is being asked. In the middle of a request only when it is known that something is left to do.
+fn State.ask_first(mut s: control.state.State, words: str, done: [str]) {
+    s.quick_for = ""
+    s.quick_step = .None
+    // What is about how things look can't be told from a list of names.
+    let more = done.is_empty() || (if s.errand is .Some(e) { e.more } else { false })
+    if s.mind != .Ready || !more || s.shows || s.saw.is_empty() || words.contains("\n") { return }
+    s.quick_for = words.clone()
+    s.quick_read = s.saw.clone()
+    s.ask_quick = .Some(control.mind.first(s.sight, words, done, s.eyes != .None))
+}
+
+/// Lets the model on this computer read the screen, so that it can answer at once when something is asked.
+fn State.read_for_first(mut s: control.state.State) {
+    if s.quick_read == s.saw || (!s.quick_for.is_empty() && !s.guess.is_empty()) || (!s.talking && s.ms - s.quick_at < control.state.READ_MS) { return }
+    s.ask_quick = .Some(control.mind.warm(s.sight, s.eyes != .None))
+    s.quick_read = s.saw.clone()
+    s.quick_at = s.ms
+}
+
+/// Takes in what the model on this computer answered: the first step, or all of it.
+pub fn State.thought(mut s: control.state.State, body: Option<str>) { if s.went_far || !s.quick_for.is_empty() { s.quick_said(body) } else { s.think(body) } }
+
+/// The first step is known, or nobody is sure of one.
+pub fn State.quick_said(mut s: control.state.State, body: Option<str>) {
+    if body is .Some(b) { if control.mind.only_watched(b) { s.has_read(body); return } }
+    let words = s.quick_for.clone()
+    s.quick_for = ""
+    if words.is_empty() { return }
+    if body is .Some(b) { s.quick_step = control.mind.first_step(b, words, s.read_sight) }
+    s.begin_quickly()
+    if s.then_all.take() is .Some(all) { s.ask_mind = .Some(all) }
+}
+
+/// Does that first step, when there is one and ChatGPT hasn't begun to answer.
+fn State.begin_quickly(mut s: control.state.State) {
+    if s.errand.take() is .Some(e) {
+        if e.phase == .Thinking && !e.streams {
+            if s.quick_step.take() is .Some(step) {
+                let t = control.mind.Thought { goal: e.words.clone(), steps: [step] }
+                if s.read != s.saw { t = control.mind.moved(t, s.read_sight, s.sight) ?? control.mind.Thought {} }
+                let told = if t.steps.is_empty() { "" } else { control.mind.told(t.steps[0u64], s.sight) }
+                // The same once more leads nowhere.
+                let twice = !e.done.is_empty() && (e.done[e.done.len() - 1u64] == told || e.plan.starts_with(told))
+                if !t.steps.is_empty() && !twice {
+                    e.goal = t.goal.clone()
+                    e.steps = t.steps.clone()
+                    e.at = 0u64
+                    e.from = 0u64
+                    e.wrote = 1u64
+                    e.first = .None
+                    e.base = s.sight.clone()
+                    e.saw = s.saw.clone()
+                    e.phase = .Acting
+                    e.streams = true
+                    e.quick = true
+                    s.trail.push("${s.ms - e.began} ms | first, from the model on this computer: $told")
+                }
+            }
+        }
+        s.errand = .Some(move e)
+    }
+}

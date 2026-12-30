@@ -23,8 +23,19 @@ fn State.flow(mut s: control.state.State, lines: str, whole: bool) {
         let waits = t.goal.is_empty() || t.steps.is_empty()
         if begins && !waits { waits = match t.steps[0u64] { .Look | .See | .Say { .. } | .Ask { .. } | .Done | .Point { .. } | .Touch { .. } => true, _ => e.plan.starts_with(control.mind.told(t.steps[0u64], s.sight)) } }
         if waits { s.errand = .Some(move e); return }
-        // It was asked while the person still spoke, and something on the screen has changed since.
-        if s.read != s.saw && e.first is .None { if control.mind.moved(t, s.read_sight, e.base) is .Some(now) { t = now } else { e.streams = false; s.errand = .Some(move e); return } }
+        if e.quick {
+            e.quick = false
+            e.goal = t.goal.clone()
+            if s.entry(e.number) is .Some(i) { s.list[i].note = e.goal.clone() }
+            if e.at > 0u64 && control.mind.alike(e.steps[0u64], t.steps[0u64], s.read_sight) { t.steps[0u64] = e.steps[0u64].clone() }
+        }
+        // The first of them is done, and the screen was looked at after it. The rest is on that one now.
+        if e.ahead && e.at > 0u64 {
+            let whole = t.steps.clone()
+            let same = control.mind.alike(e.steps[0u64], whole[0u64], s.read_sight)
+            t.steps = [if same { e.steps[0u64].clone() } else { whole[0u64].clone() }]
+            for step in control.mind.carried(whole[1u64..whole.len()], s.read_sight, e.base) { t.steps.push(step.clone()) }
+        } else if s.read != s.saw && e.first is .None { if control.mind.moved(t, s.read_sight, e.base) is .Some(now) { t = now } else { e.streams = false; s.errand = .Some(move e); return } }
         if begins {
             e.goal = t.goal.clone()
             e.thought_ms += s.ms - e.waits_from
@@ -40,11 +51,24 @@ fn State.flow(mut s: control.state.State, lines: str, whole: bool) {
         if e.first is .Some(one) { steps.push(one.clone()) }
         for k in e.from + steps.len()..t.steps.len() { steps.push(t.steps[k].clone()) }
         let able = s.sees_or_looks(control.mind.Thought { goal: e.goal.clone(), steps }, e.blind)
-        let now = e.made_of(able.steps.clone(), e.base)
+        // The first one was on the screen before, where its number meant something else.
+        let past = if e.ahead && e.at > 0u64 { 1u64 } else { 0u64 }
+        let now: Vec<control.mind.Step> = []
+        for k in 0u64..past { now.push(able.steps[k].clone()) }
+        let coming: Vec<control.mind.Step> = []
+        for k in past..able.steps.len() { coming.push(able.steps[k].clone()) }
+        for step in e.made_of(coming, e.base) { now.push(step.clone()) }
         // What was done stays done, so the rest has to go on from there.
         let same = e.at <= now.len()
         if same { for k in 0u64..e.at { if now[k] != e.steps[k] { same = false } } }
-        if same { e.steps = move now } else { e.steps = [.Look]; e.at = 0u64; e.streams = false }
+        if same { e.steps = move now } else {
+            // What is being done right now can't be taken back, and has to be known.
+            if s.now == .Some(e.number) && e.at > 0u64 { e.done.push(control.mind.told(e.steps[e.at - 1u64], e.base)) }
+            e.steps = [.Look]
+            e.at = 0u64
+            e.streams = false
+            e.more = false
+        }
         s.errand = .Some(move e)
     }
 }
@@ -53,9 +77,10 @@ fn State.flow(mut s: control.state.State, lines: str, whole: bool) {
 fn State.finish_flow(mut s: control.state.State, body: Option<str>) {
     if control.mind.words_of(body) is .Some(text) { s.flow(text, true) }
     if s.errand.take() is .Some(e) {
+        e.more = e.streams && e.ends_with_look()
         e.streams = false
         let plan: Vec<str> = []
-        for step in e.steps { plan.push(match step { .Look => "look", .See => "see", .Done => "done", .Then { line } => "then $line", _ => control.mind.told(step, e.base) }) }
+        for k in 0u64..e.steps.len() { plan.push(match e.steps[k].clone() { .Look => "look", .See => "see", .Done => "done", .Then { line } => "then $line", one => control.mind.told(one, if k == 0u64 && e.ahead { s.read_sight } else { e.base }) }) }
         e.plan = std.text.join(plan, ", ")
         s.trail.push("${s.ms - e.began} ms | all of it: ${e.plan}")
         s.errand = .Some(move e)

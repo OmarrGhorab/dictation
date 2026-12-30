@@ -276,6 +276,18 @@ pub fn word_chips<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, wo
     }
 }
 
+/// How tall `word_chips` are.
+/// Figma: Dictionary chip
+pub fn word_chips_h<Msg>(mut v: ui.View<Msg>, words: Vec<str>, w: f32) -> f32 {
+    let lines: f32 = 0.0
+    let used: f32 = w + 1.0
+    for word in words {
+        let wide = v.measure_text(word, dictation.kit.Type.Label.font()) + 24.0
+        if used + 8.0 + wide > w { lines = lines + 1.0; used = wide } else { used = used + 8.0 + wide }
+    }
+    if lines == 0.0 { 0.0 } else { lines * 50.0 - 10.0 }
+}
+
 /// What a language row says on its right side.
 @derive(Copy, Eq, Show)
 pub enum Offer { SpeakingNow, Switch, Get, Coming { part: f32 } }

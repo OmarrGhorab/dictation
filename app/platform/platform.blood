@@ -18,6 +18,8 @@ pub extern service System {
     fn names(names: [u8]) = "dict_names"
     fn listen(how: u32) = "dict_listen"
     fn commands(on: u32) = "dict_commands"
+    fn few(words: [u8]) = "dict_few"
+    fn whole(how: u32) = "dict_whole"
     fn sound(path: [u8]) = "dict_sound"
     fn finish() = "dict_finish"
     fn cancel() = "dict_cancel"
@@ -64,7 +66,8 @@ pub enum Event {
     Reopened
     SpeechReady
     SpeechFailed
-    Text
+    /// `ago`: how many milliseconds ago the person was done speaking.
+    Text { ago: u64 }
     MicLost
     MicBlocked
     Typed { how: dictation.platform.Typed }
@@ -113,7 +116,7 @@ pub fn next_event() -> Option<dictation.platform.Event> needs { dictation.platfo
         4u32 => .Some(.Reopened)
         5u32 => .Some(.SpeechReady)
         6u32 => .Some(.SpeechFailed)
-        7u32 => .Some(.Text)
+        7u32 => .Some(.Text { ago: if a > 0i32 { a.to_u64() } else { 0u64 } })
         8u32 => .Some(.MicLost)
         9u32 => .Some(.MicBlocked)
         10u32 => .Some(.Typed { how: if a == 0i32 { .Done } else if a == 1i32 { .NoBox } else { .BoxGone } })

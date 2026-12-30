@@ -49,6 +49,13 @@ pub fn room<Msg>(mut v: ui.View<Msg>, key: str, h: f32, body: |mut ui.View<Msg>|
     v.stack(key, ui.Box { w: .Fill, h: dictation.kit.pt(now) }) { mut v => body(mut v) }
 }
 
+/// A list that gets new lines at its top, `h` high. What was there moves down little by little.
+/// Figma: Opening
+pub fn room_above<Msg>(mut v: ui.View<Msg>, key: str, h: f32, body: |mut ui.View<Msg>| -> ()) {
+    let now = v.spring("$key-room", h, motion.REFLOW)
+    v.col(key, ui.Box { w: .Fill, h: dictation.kit.pt(now), justify: .End }) { mut v => body(mut v) }
+}
+
 /// Something as large as the window, such as a list that scrolls behind everything else, `y` from its top.
 /// Figma: Opening
 pub fn place_all<Msg>(mut v: ui.View<Msg>, key: str, y: f32, body: |mut ui.View<Msg>| -> ()) {

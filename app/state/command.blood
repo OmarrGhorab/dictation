@@ -10,22 +10,8 @@ const LAST_WORD: f32 = 0.35
 /// The language model that understands free requests: what it is called, where it comes from, and what has to arrive.
 pub const MIND_BYTES: u64 = 3413361504u64
 
-/// What there is to try.
-pub const TRIES: [str; 8] = ["Open YouTube and find me something about redstone", "Show me my downloads", "Write a shopping list in Notepad", "Where do I change the wallpaper?", "Turn the volume up", "Close this tab", "Scroll down", "Pause"]
-
 /// Whether voice control can be spoken to now.
 pub fn State.can_command(s: dictation.state.State) -> bool { s.controls && s.settings.control }
-
-/// How long something took, to stand behind what came of it: "· 0.8 s". Only for what was done.
-pub fn took(e: control.state.Entry) -> str {
-    if e.stage != .Done { return "" }
-    // Most of it is spent waiting for a model, and that is another matter than how fast the computer does it.
-    "· ${dictation.state.span(e.ms)}${if e.thoughts > 0u64 { ", ${dictation.state.span(e.thought_ms)} thinking" } else { "" }}"
-}
-
-/// What came of it, short enough for one line beside what was asked and how long it took. `more`: how many letters a wide window
-/// has room for beyond that. It stands apart from the time, because an Arabic answer and the time are read in opposite directions.
-pub fn outcome(e: control.state.Entry, more: u64) -> str { dictation.words.beginning(e.note, more + (if e.stage == .Done && e.thoughts > 0u64 { 34u64 } else { 60u64 })) }
 
 fn span(ms: u64) -> str { if ms < 1000u64 { "$ms ms" } else { "${ms / 1000u64}.${ms % 1000u64 / 100u64} s" } }
 

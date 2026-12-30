@@ -1,0 +1,62 @@
+/// What to do first, said by the model on this computer before anybody has thought about all of it. It has read the screen already,
+/// so its answer is there long before the first word from ChatGPT, and before its own goal and note would be. Only what it is sure
+/// of counts.
+namespace control.mind
+
+const FIRST: str = "Answer with one line: only the first action, without goal and note. When you have to compare, count or calculate, when they ask a question or want a message written, or when you aren't sure, answer only: think"
+
+/// How likely its first word has to be, and every other one, as natural logarithms: 0.75 and 0.6. With 0.5 for both, a fifth of what
+/// it did was wrong, such as "Add to cart" for "open the cheaper lamp".
+const SURE: f64 = -0.2877
+const RATHER: f64 = -0.5108
+
+/// What rings at somebody else's place isn't pressed on a guess.
+const RINGS: [str; 6] = ["call", "join", "video chat", "start meeting", "اتصال", "مكالمة"]
+
+@derive(std.Json)
+struct Quick { prompt: str, n_predict: u64, temperature: f64, cache_prompt: bool, id_slot: u64, grammar: str, n_probs: u64 }
+
+@derive(std.Json)
+struct Chance { token: str, logprob: f64 }
+
+@derive(std.Json)
+struct QuickReply { content: str, completion_probabilities: Vec<control.mind.Chance> }
+
+/// The question for the next action. It begins as the question for all of it does, so that nothing is read twice.
+pub fn first(s: control.mind.Sight, words: str, done: [str], eyes: bool) -> str {
+    let so_far = if done.is_empty() { "" } else { "Done so far for this:\n${control.mind.lines(done)}\n" }
+    let shape: Vec<str> = ["root ::= \"think\" | step"]
+    for line in control.mind.SHAPE { if !line.starts_with("root") && !line.starts_with("last") && !line.starts_with("note") { shape.push(line.clone()) } }
+    let prompt = "${control.mind.before(s, eyes)}\n${so_far}The person said: $words\n${control.mind.FIRST}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    std.json.encode(control.mind.Quick { prompt, n_predict: 48u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: std.text.join(shape, "\n"), n_probs: 1u64 })
+}
+
+/// The step in that answer, if it was sure of it and nobody minds when it is done. Pressing, opening and searching are. Keys aren't,
+/// because it takes the sound of the whole computer for the microphone of a call.
+pub fn first_step(body: str, words: str, s: control.mind.Sight) -> Option<control.mind.Step> {
+    let r = match try std.json.decode<control.mind.QuickReply>(body) { .Ok(r) => r, .Err(_) => return .None }
+    if r.completion_probabilities.is_empty() || r.completion_probabilities[0u64].logprob < control.mind.SURE { return .None }
+    for one in r.completion_probabilities { if one.logprob < control.mind.RATHER { return .None } }
+    if control.mind.step(r.content.trim(), s) is .Some(step) {
+        let good = match step {
+            // Going into a box alone is nothing. What to write there is left to ChatGPT.
+            .Press { n } => if s.thing(n) is .Some(t) { !control.mind.takes_text(t.kind) && !control.mind.says(t.name, control.mind.RINGS) } else { false }
+            .Open { .. } | .Search { .. } => true
+            _ => false
+        }
+        let safe = control.mind.guard(control.mind.Thought { goal: words.clone(), steps: [step.clone()] }, s)
+        if good && safe.steps.len() == 1u64 && safe.steps[0u64] == step { return .Some(step) }
+    }
+    .None
+}
+
+/// Whether both do the same, in other words perhaps.
+pub fn alike(did: control.mind.Step, said: control.mind.Step, s: control.mind.Sight) -> bool {
+    if did == said { return true }
+    match did {
+        .Press { n } => if said is .Press { n: other } { if s.thing(n) is .Some(a) { if s.thing(other) is .Some(b) { a.name == b.name && a.kind == b.kind } else { false } } else { false } } else { false }
+        .Open { name } => if said is .Open { name: other } { control.words.plain(name) == control.words.plain(other) } else { false }
+        .Search { site, .. } => if said is .Search { site: other, .. } { control.words.plain(site) == control.words.plain(other) } else { false }
+        _ => false
+    }
+}

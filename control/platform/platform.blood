@@ -18,6 +18,7 @@ pub extern service Computer {
     fn mind_quit() = "ctl_mind_quit"
     fn think(body: [u8]) = "ctl_think"
     fn thought(mut out: [u8]) -> u64 = "ctl_thought"
+    fn thinks(mut out: [u8]) -> u64 = "ctl_thinks"
     fn judge(body: [u8]) = "ctl_judge"
     fn judged(mut out: [u8]) -> u64 = "ctl_judged"
     fn point(body: [u8]) = "ctl_point"
@@ -75,6 +76,8 @@ pub enum Event {
     Mind { ready: bool, eyes: bool }
     /// It answered, or it couldn't.
     Thought { there: bool }
+    /// There is more of the answer that is being written.
+    Writes
     /// It said whom some words were meant for, or it couldn't.
     Judged { there: bool }
     /// It found something in a picture or took the picture in, or it couldn't.
@@ -117,7 +120,7 @@ pub fn next_event() -> Option<control.platform.Event> needs { control.platform.C
             .Some(.Finished { number: a.to_u32(), answer: control.platform.answer_of(b), ms: c.to_u64(), app: control.platform.read_text(n, text) })
         }
         2u32 => .Some(.Apps)
-        3u32 => .Some(match a { 1i32 => .Mind { ready: true, eyes: false }, 4i32 => .Mind { ready: true, eyes: true }, 2i32 => .Thought { there: true }, 3i32 => .Thought { there: false }, 5i32 => .Pointed { there: true }, 6i32 => .Pointed { there: false }, 7i32 => .Judged { there: true }, 8i32 => .Judged { there: false }, _ => .Mind { ready: false, eyes: false } })
+        3u32 => .Some(match a { 1i32 => .Mind { ready: true, eyes: false }, 4i32 => .Mind { ready: true, eyes: true }, 2i32 => .Thought { there: true }, 3i32 => .Thought { there: false }, 5i32 => .Pointed { there: true }, 6i32 => .Pointed { there: false }, 7i32 => .Judged { there: true }, 8i32 => .Judged { there: false }, 9i32 => .Writes, _ => .Mind { ready: false, eyes: false } })
         4u32 => .Some(.Got { how: match a { 1i32 => .All, 2i32 => .Checking, 3i32 => .Fetching, _ => .Failed } })
         5u32 => .Some(.Spot { x: a, y: b, hand: match c { 0i32 => .Press, 1i32 => .Write, _ => .Window } })
         6u32 => .Some(.Seen)
@@ -141,6 +144,9 @@ pub fn numbers() -> str needs { control.platform.Computer } { control.platform.l
 
 /// What the language model gave back.
 pub fn thought() -> str needs { control.platform.Computer } { control.platform.long_text { mut b => control.platform.Computer.thought(mut b) } }
+
+/// The same, as far as it has written it.
+pub fn thinks() -> str needs { control.platform.Computer } { control.platform.long_text { mut b => control.platform.Computer.thinks(mut b) } }
 
 /// Whom it says the words were meant for.
 pub fn judged() -> str needs { control.platform.Computer } { control.platform.long_text { mut b => control.platform.Computer.judged(mut b) } }

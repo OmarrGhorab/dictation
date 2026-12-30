@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the TinyASR speech library for this system into app/vendor, where the app links it.
-# It gets one small addition, tinyasr-refresh.patch: a program may say how often it looks again. Until one does, nothing changes.
+# It gets a small addition, tinyasr-commands.patch, for commands: words come sooner, a program may ask whether a sentence is over, and which of a few short words was said. Until one does, nothing changes.
 # On a Mac the result holds both Apple Silicon and Intel code. Does nothing if it is already built.
 set -euo pipefail
 
@@ -8,7 +8,7 @@ commit=c2e03f26442ab2e4b9e14c3919a85eede2f86d84
 
 cd "$(dirname "$0")/.."
 vendor=app/vendor
-patch=$PWD/scripts/tinyasr-refresh.patch
+patch=$PWD/scripts/tinyasr-commands.patch
 version="$commit $(git hash-object --no-filters "$patch")"
 case "$(uname -s)" in
   Linux) system=linux; lib=libtinyasr.a; targets=(x86_64-unknown-linux-gnu) ;;

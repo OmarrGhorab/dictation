@@ -17,7 +17,8 @@ pub fn text<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, words: s
 fn seen(words: str) -> str { dictation.kit.script.line(words, dictation.kit.script.right_to_left(words)) }
 
 /// Breaks a text into lines no wider than `w`.
-priv fn broken<Msg>(mut v: ui.View<Msg>, words: str, font: ui.Font, w: f32) -> Vec<str> {
+/// Figma: Text
+fn broken<Msg>(mut v: ui.View<Msg>, words: str, font: ui.Font, w: f32) -> Vec<str> {
     let lines: Vec<str> = []
     for part in words.split("\n") {
         let line = ""
