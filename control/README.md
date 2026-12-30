@@ -13,6 +13,8 @@ As it comes, everything happens on the computer: the words, the pictures of the 
 
 5. **A game** (`mind/play.blood`): the model gets a picture of the window, writes moves, and gets the next picture, until it is over or they say stop. No model answers in time for a jump, so it also writes rules, such as `when something in 170 480 70 45 then key space`. This computer follows them at every new picture of the screen by itself, also while the model thinks (`native/game.c`). It doesn't play against other people online for them.
 
+Something asked for by its colour ("press the red button", "the green one on the left") is found here without a model (`mind/colours.blood`), when it is certain which one is meant.
+
 "Show numbers" (`mind/numbers.blood`) puts a number on everything that can be pressed, with a name or without. Then the number is enough.
 
 A request can also be a question, or ask for something to be written (`mind/answer.blood`, `state/answer.blood`):
@@ -93,7 +95,7 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 | `live.c` | The newest picture of the screen, straight from the graphics card |
 | `picture.c`, `words.c`, `icons.c` | Pictures of a window, the words in them, and the icons that were found in them |
 | `hands.c` | The mouse: right and double clicks, dragging, holding, the wheel |
-| `shapes.c` | Finds what stands out in a picture, and moves a click that lies beside a small thing onto it. The same on every system. |
+| `shapes.c` | Finds what stands out in a picture and what colour it has, and moves a click that lies beside a small thing onto it. The same on every system. |
 | `game.c`, `play.c` | Follows the moves and rules of a game, and gives it eyes and hands on a thread of its own |
 | `mind.c` | Starts llama.cpp's server on this computer and talks to it. The same on every system. |
 | `codex.c` | Finds Codex on this computer, starts it, and carries lines to it and back. The same on every system. |

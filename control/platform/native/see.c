@@ -32,7 +32,7 @@ static int g_in_window; // how many of them the window in front has
 static int g_seen_count;
 static RECT g_bare[BARE], g_read[READ]; // what can be used and has no name, and where text stands, at the last look
 static int g_bare_count, g_read_count;
-static struct { RECT where; wchar_t name[NAME]; } g_numbers[NUMBERS];
+static struct { RECT where; wchar_t name[NAME]; int32_t colour; } g_numbers[NUMBERS];
 static int g_numbers_count; // guarded by g_text_lock
 static HWND g_seen_in;
 static char g_chosen[CHOSEN * 3 + 1]; // the text that is selected where the keyboard is
@@ -381,7 +381,16 @@ static void list_taskbar(void) {
 
 // First line: the title of the window in front, how many things in it have no name, and whether it says so little about itself
 // that a picture is needed. Second: the titles of all open windows. Then what is in it, one per line.
+#ifdef TRACE_LOOK
+extern double g_trace_from;
+static double trace_ms(void) { LARGE_INTEGER f, c; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c); return 1e3 * (double)c.QuadPart / (double)f.QuadPart; }
+#define TRACE(what) printf("   %7.0f %s\n", trace_ms() - g_trace_from, what)
+#else
+#define TRACE(what) (void)0
+#endif
+
 static void take_in(HWND w) {
+    TRACE("look begins");
     wchar_t title[256] = L"", name[NAME];
     desk_looked();
     forget();
@@ -405,7 +414,9 @@ static void take_in(HWND w) {
         Popups p = { .main = w, .thread = GetWindowThreadProcessId(w, NULL) };
         EnumWindows(find_popup, (LPARAM)&p);
         for (int i = 0; i < p.count; i++) list_window(p.found[i], cache, which, &l);
+        TRACE("popups");
         list_window(w, cache, which, &l);
+        TRACE("window listed");
         // A browser has buttons of its own around a page that may say nothing. Every window has three to close it and the like.
         bool page = size_of(l.page) > size_of(l.room) / 4;
         int own = page ? 0 : max(0, g_seen_count - 3);
@@ -417,6 +428,7 @@ static void take_in(HWND w) {
         memcpy(g_bare, l.bare, sizeof g_bare);
         l.poor = (own < 8 && l.words < 12) || l.nameless * 3 > own;
         list_drawn(w, &l);
+        TRACE("drawn listed");
         if (l.poor) g_text[count_at + 4] = '1';
         int n = min(l.nameless, 999);
         for (int i = 2; i >= 0; i--, n /= 10) g_text[count_at + (size_t)i] = (char)('0' + n % 10);
@@ -425,6 +437,7 @@ static void take_in(HWND w) {
     if (which) IUIAutomationCondition_Release(which);
     g_in_window = g_seen_count;
     list_taskbar();
+    TRACE("taskbar listed");
 }
 
 static void *pattern(IUIAutomationElement *e, PATTERNID id, const GUID *is);
@@ -848,6 +861,15 @@ uint32_t see_numbers(void) {
     qsort(g_numbers, (size_t)in_window, sizeof *g_numbers, in_order);
     for (int i = g_in_window; i < g_seen_count; i++) add_number(g_seen[i].where, g_seen[i].name); // the taskbar comes last
     int found = g_numbers_count;
+    Shot s;
+    if (w && !IsIconic(w) && picture_shot(w, &s)) {
+        for (int i = 0; i < found; i++) {
+            RECT r = g_numbers[i].where;
+            bool in = i < in_window && r.left >= s.room.left && r.top >= s.room.top && r.right <= s.room.right && r.bottom <= s.room.bottom;
+            g_numbers[i].colour = in ? (int32_t)shapes_colour(s.pixels, s.wide, s.high, (Shape){ r.left - s.room.left, r.top - s.room.top, r.right - s.room.left, r.bottom - s.room.top }) : -1;
+        }
+        picture_drop(&s);
+    } else for (int i = 0; i < found; i++) g_numbers[i].colour = -1;
     text_free();
     return found ? CTL_OK : CTL_NOT_THERE;
 }
@@ -859,7 +881,7 @@ uint64_t ctl_numbers(uint8_t *out, size_t cap) {
         char line[NAME * 4 + 64], name[NAME * 4];
         RECT r = g_numbers[i].where;
         desk_narrow(g_numbers[i].name, name, sizeof name);
-        size_t n = (size_t)snprintf(line, sizeof line, "%ld\t%ld\t%ld\t%ld\t%s\n", r.left, r.top, r.right - r.left, r.bottom - r.top, name);
+        size_t n = (size_t)snprintf(line, sizeof line, "%ld\t%ld\t%ld\t%ld\t%s\t%d\n", r.left, r.top, r.right - r.left, r.bottom - r.top, name, g_numbers[i].colour);
         if (size + n <= cap) memcpy(out + size, line, n);
         size += n;
     }

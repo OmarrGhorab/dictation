@@ -95,7 +95,7 @@ uint64_t ctl_front(uint8_t *out, size_t cap); // the window commands go to: its 
 // is "places", and then for each number where that is on the screen: left, top, width and height in pixels.
 uint64_t ctl_sight(uint8_t *out, size_t cap);
 uint32_t ctl_person(uint32_t follow); // milliseconds since the person moved the mouse or pressed a button on it. It is only followed while this is asked with 1; 0 ends that
-uint64_t ctl_numbers(uint8_t *out, size_t cap); // what CTL_NUMBERS found, one per line in the order it's read: left, top, width, height and the name, with tabs between them
+uint64_t ctl_numbers(uint8_t *out, size_t cap); // what CTL_NUMBERS found, one per line in the order it's read: left, top, width, height, the name and the colour as a number (red * 65536 + green * 256 + blue, or -1), with tabs between them
 void ctl_watch(uint32_t how); // 0: leaves the screen alone, 1: notes when Windows says that the window in front has changed, 2: also looks again by itself then
 
 // The language model, in llama.cpp's server. One question at a time: a new one calls off the one before. Questions about a
