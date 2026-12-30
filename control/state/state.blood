@@ -106,6 +106,8 @@ pub struct State {
     quick_read: str = ""
     quick_at: u64 = 0u64
     quick_step: Option<control.mind.Step> = .None
+    /// The question for all of it, which the model on this computer gets after that one.
+    then_all: Option<str> = .None
     /// The last question it was really asked, for tests to keep.
     pub asked: str = ""
     /// The same for its eyes.

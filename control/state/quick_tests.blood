@@ -153,3 +153,54 @@ test "what was broken off is read again later" {
     s.read_ahead()
     assert s.ask_quick.take() is .Some(_)
 }
+
+test "when ChatGPT says that something is left to do, the model here says what comes next on the new screen" {
+    let s = control.state.at_shop("the usual and then what I am about to buy")
+    s.think(control.state.says("goal \"Green tea in the basket\"\nclick \"Green tea\" 2\nlook"))
+    assert s.does() == "Press 2 Green tea"
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.looks(control.state.SHOP)
+    let asked = s.ask_quick.take() ?? ""
+    assert asked.contains("Done so far for this:\\nclick “Green tea”\\nThe person said: the usual and then")
+    // The same once more would lead nowhere.
+    s.quick_said(control.state.sure("click \"Green tea\" 2", -0.05))
+    assert s.does() == "nothing" && s.live().mode == .Thinking
+    s.quick_for = "again"
+    s.quick_said(control.state.sure("click \"Open basket\" 4", -0.05))
+    assert s.does() == "Press 4 Open basket"
+}
+
+test "after a step that went wrong only the whole answer counts" {
+    let s = control.state.at_shop("get me the usual")
+    s.think(control.state.says("goal \"Green tea\"\nclick \"Green tea\" 2\nlook"))
+    assert s.does() == "Press 2 Green tea"
+    s.finish(.Failed)
+    assert s.does() == "nothing" && s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.SHOP)
+    // ChatGPT gets a picture now, and nobody here may guess before it has seen that.
+    assert s.shoots(.Done).contains("which didn’t work") && s.ask_quick is .None
+}
+
+test "without ChatGPT the model here is asked for the first step, and then for all of it" {
+    let s = control.state.fresh()
+    s.starts_mind(false)
+    s.ask("show me what I'm about to buy, then the menu")
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.SHOP)
+    let all = s.ask_mind.take() ?? ""
+    s.breaks_off()
+    assert !s.went_far && s.waits_for_first(all) && s.ask_quick.take() is .Some(_)
+    s.hands_mind()
+    s.thought(control.state.sure("click \"Open basket\" 4", -0.05))
+    assert s.does() == "Press 4 Open basket" && s.ask_mind.take() == .Some(all.clone())
+    s.breaks_off()
+    assert !s.waits_for_first(all)
+    s.finish(.Done)
+    s.think_start("goal \"Basket, then menu\"\nnote \"x\"\nclick \"Open basket\" 4\nclick \"Menu\" 5\n")
+    assert s.does() == "Press 5 Menu"
+    s.finish(.Done)
+    s.thought(control.state.says("goal \"Basket, then menu\"\nnote \"x\"\nclick \"Open basket\" 4\nclick \"Menu\" 5\ndone"))
+    assert s.does() == "nothing" && !s.busy() && s.note() == "Done"
+}
