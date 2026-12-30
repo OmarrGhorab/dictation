@@ -16,7 +16,7 @@ pub extern service System {
     fn mic_choose(name: [u8]) = "dict_mic_choose"
     fn load(model: [u8], folder: [u8], lang: [u8]) = "dict_load"
     fn names(names: [u8]) = "dict_names"
-    fn listen(recognize: u32) = "dict_listen"
+    fn listen(how: u32) = "dict_listen"
     fn commands(on: u32) = "dict_commands"
     fn sound(path: [u8]) = "dict_sound"
     fn finish() = "dict_finish"
@@ -72,6 +72,8 @@ pub enum Event {
     Chord { mods: u32, key: u32 }
     /// A command's words stand still, though the person may go on.
     Steady
+    /// While it waited for that, somebody began to speak, or stopped.
+    Voice { on: bool }
 }
 
 /// How typing went. Words that could not be typed are on the clipboard.
@@ -117,6 +119,7 @@ pub fn next_event() -> Option<dictation.platform.Event> needs { dictation.platfo
         11u32 => .Some(.ChordPart { mods: a.to_u32() })
         12u32 => .Some(.Chord { mods: a.to_u32(), key: b.to_u32() })
         13u32 => .Some(.Steady)
+        14u32 => .Some(.Voice { on: a == 1i32 })
         _ => .None
     }
 }

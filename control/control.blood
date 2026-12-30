@@ -33,7 +33,7 @@ pub fn turn(mut s: control.state.State) -> bool needs { control.platform.Compute
         if s.look_at { s.see(control.platform.sight()) }
         changed = true
     }
-    if s.tidy() { changed = true }
+    if s.tidy() || s.take_up() { changed = true }
     if s.halt { s.halt = false; control.platform.Computer.halt() }
     if (s.busy() || s.peek || s.eyes == .Wanted) && s.now is .None {
         if s.next(control.platform.front()) is .Some(task) {

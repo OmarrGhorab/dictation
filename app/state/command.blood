@@ -68,6 +68,7 @@ fn State.switch_to(mut s: dictation.state.State, control: bool) {
     if !s.controls || s.phase == .Finishing { return }
     if control && !s.settings.control { s.switch_control() }
     if s.settings.to_control != control { s.settings.to_control = control; s.job(.SaveSettings) }
+    if s.by_ear { s.stop() }
     if s.phase == .Resting || s.commanding == control { return }
     s.commanding = control
     s.job(.Commands { on: control })
@@ -87,11 +88,59 @@ fn State.switch_to(mut s: dictation.state.State, control: bool) {
 /// Bytes as gigabytes with one digit after the point.
 fn tenths(bytes: u64) -> str { let t = (bytes + 50000000u64) / 100000000u64; "${t / 10u64}.${t % 10u64}" }
 
+/// A microphone that went away is looked for this often.
+const EAR_AGAIN_MS: u64 = 10000u64
+
+/// Whether voice control should listen without a key now. While the person dictates, the microphone is for that.
+fn State.wants_ear(s: dictation.state.State) -> bool {
+    s.settings.always && s.can_command() && s.step == .Done && s.speech == .Ready && s.now >= s.paused && !s.mic_blocked && s.recording.is_none() && s.ms >= s.ear_at
+}
+
+/// Lets the microphone wait for a voice whenever nothing else needs it.
+fn State.keep_ear(mut s: dictation.state.State) {
+    if s.phase != .Resting { return }
+    let want = s.wants_ear()
+    if want == s.ear { return }
+    s.ear = want
+    // The settings show how loud it is, and that goes on.
+    if !want && s.measuring { s.job(.Listen { recognize: false }) } else { s.job(.Ear { on: want }) }
+}
+
+/// Somebody began to speak without a key, or stopped.
+fn State.voice(mut s: dictation.state.State, on: bool) {
+    if !on { if s.by_ear && s.phase == .HandsFree { s.phase = .Finishing }; return }
+    if !s.ear || s.phase != .Resting { return }
+    s.ear_lost = false
+    let notice = s.notice
+    s.phase = .HandsFree
+    s.clear_words()
+    s.notice = notice
+    s.by_ear = true
+    s.commanding = true
+    s.own = false
+    s.away = false
+    s.app = ""
+    s.starting = false
+    s.ending = false
+    s.control.overhear()
+}
+
+/// Whether voice control listens all the time, or only while its keys are held.
+fn State.always(mut s: dictation.state.State, on: bool) {
+    if !s.controls || s.settings.always == on { return }
+    s.settings.always = on
+    s.ear_at = 0u64
+    if on { s.mic_blocked = false }
+    if on && !s.settings.control { s.switch_control() }
+    if s.by_ear { s.stop() }
+    s.job(.SaveSettings)
+}
+
 /// Switches voice control on or off.
 fn State.switch_control(mut s: dictation.state.State) {
     if !s.controls { return }
     s.settings.control = !s.settings.control
-    if !s.settings.control { s.control.stop("Voice control was switched off") }
+    if !s.settings.control { if s.by_ear { s.stop() }; s.control.stop("Voice control was switched off") }
     s.job(.Control)
     s.job(.Shortcuts)
     s.job(.SaveSettings)

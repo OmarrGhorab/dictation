@@ -190,6 +190,57 @@ test "the same again on the same screen is no use" {
     assert s.note() == "I got stuck there"
 }
 
+test "without a key, talk that isn't for the computer leaves no trace" {
+    let s = control.state.thinking()
+    s.overhear()
+    s.listen("so I told her we would come on Sunday", .Steady)
+    assert s.peek
+    s.listen("so I told her we would come on Sunday", .Last)
+    let _ = s.does()
+    s.finish(.Done)
+    s.see(control.state.CHAT)
+    assert (s.ask_mind.take() ?? "").contains("answer only with: ignore")
+    s.think(control.state.says("ignore"))
+    assert !s.busy() && s.list.is_empty() && s.news() is .None
+    // One word that is no command, and nothing at all.
+    for words in ["hm", ""] {
+        s.overhear()
+        s.listen(words, .Last)
+        assert !s.busy() && s.list.is_empty()
+    }
+    // A command is one, with or without a key.
+    s.overhear()
+    s.listen("scroll down", .Last)
+    assert s.busy()
+}
+
+test "without a key, only a yes or a no answers a question" {
+    let s = control.state.thinking()
+    s.ask("send it to Karim")
+    assert s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Send it to Karim\"\nask \"Send it to Karim\""))
+    let _ = s.does()
+    assert s.asking()
+    s.overhear()
+    s.listen("and then he went home again", .Last)
+    assert s.asking()
+    s.overhear()
+    s.listen("no", .Last)
+    assert !s.asking() && s.note() == "Left alone"
+}
+
+test "what is asked without a key meanwhile comes next" {
+    let s = control.state.thinking()
+    s.ask("open the second video")
+    assert s.looks(control.state.CHAT)
+    s.overhear()
+    s.listen("and who wrote the first memes there", .Last)
+    assert s.list.len() == 1u64 && !s.take_up()
+    s.think(control.state.says("goal \"Play it\"\nnote \"x\"\ndone"))
+    let _ = s.does()
+    assert !s.busy() && s.take_up() && s.list.len() == 2u64
+}
+
 test "a clear request needs no language model" {
     let s = control.state.fresh()
     s.ask("go to youtube search for i love you im sorry")

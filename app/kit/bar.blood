@@ -27,6 +27,8 @@ pub struct BarInfo {
     /// The keys to talk, such as "Ctrl + Win", and whether they are pressed once or held.
     pub keys: str = ""
     pub press: bool = false
+    /// Voice control listens without the keys.
+    pub always: bool = false
     /// The language spoken and its flag. Empty when the person has only one, because then there is nothing to tell apart.
     pub language: str = ""
     pub flag: ui.ImageId = ui.ImageId.none()
@@ -188,7 +190,7 @@ fn BarInfo.says(info: dictation.kit.BarInfo, state: dictation.kit.BarState) -> d
     let blue = dictation.kit.cobalt()
     match state {
         .Resting | .Held | .HandsFree | .LiveWords => dictation.kit.BarWords { dots: 6u64 }
-        .PointerOver => dictation.kit.BarWords { icon: .Some(.Mic), tint: dictation.kit.white(), words: "${if info.press { "Press" } else { "Hold" }} ${info.keys} and ${if info.command { "ask" } else { "speak" }}", mode: if info.modes { info.mode() } else { "" } }
+        .PointerOver => dictation.kit.BarWords { icon: .Some(.Mic), tint: dictation.kit.white(), words: if info.always { "I’m listening, just ask" } else { "${if info.press { "Press" } else { "Hold" }} ${info.keys} and ${if info.command { "ask" } else { "speak" }}" }, mode: if info.modes { info.mode() } else { "" } }
         .Finishing => dictation.kit.BarWords { dots: 14u64, words: if info.stands { "" } else { "Finishing" }, quiet: true }
         .Inserted => dictation.kit.BarWords { icon: .Some(.Check), tint: blue, words: if info.app.is_empty() { "Inserted" } else { "Inserted in ${info.app}" }, link: "Fix a word", act: .FixWord }
         .NoTextBox => dictation.kit.BarWords { icon: .Some(.Clipboard), tint: blue, words: "No text box selected, so it’s on your clipboard" }

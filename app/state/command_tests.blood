@@ -112,6 +112,64 @@ test "switching to voice control for the first time turns it on and shows its pa
     assert !s.for_control()
 }
 
+/// Voice control that listens all the time.
+fn listening() -> dictation.state.State {
+    let s = dictation.state.with_control()
+    dictation.state.send(mut s, .Always { on: true })
+    s.pulse(1000i64, 1000u64)
+    s
+}
+
+test "always on, it does what is said without a key" {
+    let s = dictation.state.listening()
+    assert s.ear && s.settings.control && dictation.state.asked(mut s, .Ear { on: true })
+    s.hear(.Voice { on: true })
+    // The bar only moves once there are words.
+    assert s.commanding && s.bar() == .Some(.Resting)
+    s.unsettled = "scroll"
+    assert s.bar() != .Some(.Resting)
+    s.hear(.Voice { on: false })
+    assert s.phase == .Finishing
+    s.heard("Scroll down.")
+    assert s.phase == .Resting && s.control.list.len() == 1u64 && s.ear && !s.commanding
+    // Nothing was said after all.
+    s.hear(.Voice { on: true })
+    s.hear(.Voice { on: false })
+    s.heard("")
+    assert s.control.list.len() == 1u64 && s.notice == .Resting
+}
+
+test "always on, the keys to dictate still go first" {
+    let s = dictation.state.listening()
+    s.hear(.Voice { on: true })
+    s.hear(.KeyDown { key: .Hold })
+    assert s.phase == .Held && !s.commanding && !s.by_ear && !s.ear
+    s.pulse(1001i64, 1500u64)
+    assert !s.ear
+    s.heard_ms = 900u64
+    s.hear(.KeyUp { stolen: false })
+    s.heard("Dear Maya")
+    s.hear(.Typed { how: .Done })
+    s.pulse(1002i64, 1600u64)
+    assert s.ear && dictation.state.asked(mut s, .Ear { on: true })
+}
+
+test "always on, a lost microphone is looked for again" {
+    let s = dictation.state.listening()
+    s.hear(.MicLost)
+    assert !s.ear && s.notice == .MicMissing
+    s.notice = .Resting
+    s.pulse(1003i64, 2000u64)
+    assert !s.ear
+    s.pulse(1020i64, 12000u64)
+    assert s.ear
+    s.hear(.MicLost)
+    assert s.notice == .Resting
+    dictation.state.send(mut s, .Always { on: false })
+    s.pulse(1050i64, 90000u64)
+    assert !s.ear
+}
+
 test "the download goes on where it was, and ends with a model" {
     let s = dictation.state.with_control()
     dictation.state.send(mut s, .GetMind)

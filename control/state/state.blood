@@ -48,6 +48,10 @@ pub struct State {
     pub halt: bool = false
     /// Somebody is speaking to it.
     pub talking: bool = false
+    /// They pressed no key for it, so it may be for somebody else, or come from a film.
+    open: bool = false
+    /// What they asked for without a key while something else was being done. It comes next.
+    waits: str = ""
     /// The last command whose outcome was told.
     told: u32 = 0u32
     /// What was carried out while the key was still held.
@@ -201,6 +205,22 @@ pub fn State.talk(mut s: control.state.State) {
     s.guess = ""
     s.guessed = .None
     s.peek = true
+    s.open = false
+}
+
+/// Somebody begins to speak, and nobody pressed a key. Nothing is looked at until there are words.
+pub fn State.overhear(mut s: control.state.State) {
+    let used = s.used_at
+    s.talk()
+    s.used_at = used
+    s.peek = false
+    s.open = true
+}
+
+/// Whether words heard without a key are worth a thought. A single word is only ever a command, and while it waits for a yes
+/// nothing else counts.
+fn State.worth(s: control.state.State, text: str) -> bool {
+    !s.asking() && control.words.plain(text).split(" ").len() > 1u64 && (s.mind == .Ready || s.clear(text))
 }
 
 /// What was said is of no interest after all.
@@ -213,7 +233,14 @@ pub fn State.listen(mut s: control.state.State, text: str, how: control.platform
     let last = how == .Last
     if s.asking() { if !last { return }; if s.answered(text) { s.drop(); return } }
     let read = s.book.read(text, last)
+    if !last && s.open && s.sight_old() && s.worth(text) && s.errand is .None { s.peek = true }
     if !last { s.think_ahead(text) }
+    if last && s.open && !read.sure(text) {
+        if !s.worth(text) || !s.early.is_empty() { s.drop(); return }
+        s.used_at = .Some(s.ms)
+        // What is being done goes on. Only "no, not that" is about it.
+        if s.busy() && !control.mind.wrong(text) { s.waits = text.clone(); s.drop(); return }
+    }
     let done = 0u64
     let from = 0u64
     for i in 0..read.steps.len() { if done < s.early.len() && read.steps[i].goal == s.early[done] { done += 1u64; from = i + 1u64 } }
@@ -263,6 +290,19 @@ fn State.search_waits(s: control.state.State) -> bool {
     false
 }
 
+/// Whether the last look at the screen is too old to answer from.
+fn State.sight_old(s: control.state.State) -> bool { s.look_at || !s.untouched || s.seen_at == 0u64 || s.ms - s.seen_at >= control.state.FRESH_MS / 2u64 }
+
+/// Takes up what was asked for meanwhile. True when there was something.
+pub fn State.take_up(mut s: control.state.State) -> bool {
+    if s.waits.is_empty() || s.talking || s.busy() { return false }
+    let words = s.waits.clone()
+    s.waits = ""
+    s.open = true
+    s.wish(words, [])
+    true
+}
+
 /// Drops everything that hasn't been done.
 pub fn State.stop(mut s: control.state.State, note: str) {
     for i in 0..s.list.len() {
@@ -270,6 +310,7 @@ pub fn State.stop(mut s: control.state.State, note: str) {
     }
     if s.errand is .Some(e) { s.end(e.number, false, note) }
     s.now = .None
+    s.waits = ""
     s.halt = true
     s.drop()
 }

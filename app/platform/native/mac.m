@@ -363,7 +363,8 @@ uint64_t dict_mic_name(uint32_t i, uint8_t *out, size_t cap) {
     return len;
 }
 
-bool sys_mic_open(const char *name) {
+bool sys_mic_open(const char *name, bool open) {
+    (void)open; // voice control, which leaves it on, only works on Windows
     AVAuthorizationStatus may = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
     if (may == AVAuthorizationStatusDenied || may == AVAuthorizationStatusRestricted) { dict_post(DICT_EV_MIC_BLOCKED, 0, 0); return false; }
     if (may == AVAuthorizationStatusNotDetermined)

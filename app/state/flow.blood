@@ -18,14 +18,13 @@ fn State.tell(mut s: dictation.state.State, what: dictation.kit.BarState) {
 fn State.begin(mut s: dictation.state.State, phase: dictation.state.Phase, command: bool) {
     if s.step != .Done && (command || (s.step != .Try && s.step != .Ready)) { return }
     if s.now < s.paused { return }
+    // Keys go before what is heard without them.
+    if s.by_ear { s.stop() }
     if s.phase != .Resting { return }
     if s.speech != .Ready { s.tell(.NotReady); return }
     s.phase = phase
-    s.notice = .Resting
-    s.settled = ""
-    s.unsettled = ""
-    s.heard_ms = 0u64
-    s.levels = [0.0; 14]
+    s.ear = false
+    s.clear_words()
     s.quiet = false
     s.measuring = false
     s.app = ""
@@ -43,8 +42,17 @@ fn State.begin(mut s: dictation.state.State, phase: dictation.state.Phase, comma
     if s.settings.sounds { s.job(.Chime { done: false }) }
 }
 
+fn State.clear_words(mut s: dictation.state.State) {
+    s.notice = .Resting
+    s.settled = ""
+    s.unsettled = ""
+    s.heard_ms = 0u64
+    s.levels = [0.0; 14]
+}
+
 fn State.finish(mut s: dictation.state.State) {
     if s.phase != .Held && s.phase != .HandsFree { return }
+    s.ear = false
     s.phase = .Finishing
     if s.commanding { s.ending_at = std.num.max(s.ms, 1u64) } else { s.job(.Finish) }
     s.cancel_key(s.control.busy())
@@ -64,7 +72,7 @@ fn State.cancel(mut s: dictation.state.State) {
 
 /// The keys to talk went down, or were pressed once.
 fn State.keys_down(mut s: dictation.state.State, command: bool) {
-    if s.phase == .HandsFree {
+    if s.phase == .HandsFree && !s.by_ear {
         // It ends when they are let go: until then they may turn out to be another app's shortcut.
         s.ending = true
         return
@@ -77,6 +85,8 @@ fn State.stop(mut s: dictation.state.State) {
     // Words that are being typed can't be stopped any more.
     if s.phase == .Resting || s.typing { return }
     s.phase = .Resting
+    s.ear = false
+    s.by_ear = false
     if s.commanding { s.commanding = false; s.control.drop() } else { s.job(.DropAim) }
     s.settled = ""
     s.unsettled = ""
@@ -94,7 +104,7 @@ pub fn State.hear(mut s: dictation.state.State, event: dictation.platform.Event)
                 s.keys_down(s.for_control())
             }
             .Command => if s.can_command() { s.keys_down(true) }
-            .HandsFree => match s.phase {
+            .HandsFree => match if s.by_ear { dictation.state.Phase.Resting } else { s.phase } {
                 .Held => { s.phase = .HandsFree }
                 .HandsFree => s.finish()
                 .Resting => s.begin(.HandsFree, s.for_control())
@@ -128,6 +138,10 @@ pub fn State.hear(mut s: dictation.state.State, event: dictation.platform.Event)
         .SpeechFailed => { s.speech = .Failed }
         .Text | .Steady => ()
         .MicLost => {
+            // Listening all the time, it tries again and again, and complains once.
+            let again = s.ear && s.ear_lost
+            if s.ear { s.ear_lost = true; s.ear_at = s.ms + dictation.state.EAR_AGAIN_MS; s.ear = false }
+            if again { return }
             s.measuring = false
             s.mic_lost = s.settings.microphone.clone()
             s.stop()
@@ -140,6 +154,7 @@ pub fn State.hear(mut s: dictation.state.State, event: dictation.platform.Event)
             s.stop()
             if s.step == .Done { s.tell(.MicMissing) }
         }
+        .Voice { on } => s.voice(on)
         .Typed { how } => s.typed(how)
         .ChordPart { mods } => {
             s.record_mods = mods
@@ -163,8 +178,11 @@ pub fn State.heard(mut s: dictation.state.State, words: str) {
     s.settled = ""
     s.unsettled = ""
     let text = s.polish(words)
+    let by_ear = s.by_ear
+    s.by_ear = false
     if s.commanding {
         s.commanding = false
+        if by_ear { if text.is_empty() { s.control.drop() } else { s.control.listen(text, .Last) }; return }
         if text.is_empty() { s.control.drop(); s.tell(.NothingHeard) } else { s.control.listen(text, .Last) }
         return
     }
@@ -343,6 +361,7 @@ pub fn State.pulse(mut s: dictation.state.State, now: i64, ms: u64) -> bool {
     let changed = false
     if s.paused != 0i64 && now >= s.paused { s.paused = 0i64; s.job(.KeysOff { off: false }) }
     if s.let_last_word_end() { changed = true }
+    s.keep_ear()
     if s.notice != .Resting && ms >= s.notice_end { s.notice = .Resting; changed = true }
     if s.typing && ms - s.typing_since > dictation.state.TYPING_MS { s.typed(.BoxGone); changed = true }
     if s.step == .Keys && !s.keys_done && s.held_since != 0u64 && ms - s.held_since >= dictation.state.PRACTICE_MS {

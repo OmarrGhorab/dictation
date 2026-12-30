@@ -396,7 +396,8 @@ uint64_t dict_mic_name(uint32_t i, uint8_t *out, size_t cap) {
     return n;
 }
 
-bool sys_mic_open(const char *name) {
+bool sys_mic_open(const char *name, bool open) {
+    (void)open; // voice control, which leaves it on, only works on Windows
     Mics m = { .find = name };
     if (name[0]) ask_pulse(&m);
     if (name[0] && !m.id[0]) { dict_post(DICT_EV_MIC_LOST, 0, 0); return false; }

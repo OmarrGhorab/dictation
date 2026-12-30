@@ -89,7 +89,7 @@ test "what the server gives back" {
     assert t is .Some(_)
     if t is .Some(x) { assert x.steps == [.Press { n: 3i32 }, .Done] }
     assert control.mind.answer("not json", control.mind.Sight {}) is .None
-    assert control.mind.question(control.mind.sight(control.mind.SCREEN), "say \"hi\"", ["open “Discord”"], false).contains("Done so far")
+    assert control.mind.question(control.mind.sight(control.mind.SCREEN), "say \"hi\"", ["open “Discord”"], false, false).contains("Done so far")
 }
 
 test "an answer stops where it can't know what comes" {
@@ -108,14 +108,14 @@ test "a place in a picture" {
     assert control.mind.only_watched("{\"content\":\"\"}")
     // It is only told about pointing when it has eyes and the window is a picture.
     let s = control.mind.sight(control.mind.SCREEN)
-    assert !control.mind.question(s, "x", [], true).contains("point ")
-    assert !control.mind.question(s, "x", [], false).contains("point ")
+    assert !control.mind.question(s, "x", [], true, false).contains("point ")
+    assert !control.mind.question(s, "x", [], false, false).contains("point ")
     // A page that is a picture says nothing about what is in it, and the model has to know that.
     let drawing = control.mind.sight("Drawing\t0\t1\nDrawing\nbutton\tBack\t\t")
-    assert control.mind.question(drawing, "x", [], true).contains("The page shows a picture")
-    assert !control.mind.question(drawing, "x", [], false).contains("The page shows a picture")
-    assert !control.mind.question(s, "x", [], true).contains("The page shows a picture")
-    assert control.mind.question(drawing, "x", [], true).contains("point \\\"the red car")
+    assert control.mind.question(drawing, "x", [], true, false).contains("The page shows a picture")
+    assert !control.mind.question(drawing, "x", [], false, false).contains("The page shows a picture")
+    assert !control.mind.question(s, "x", [], true, false).contains("The page shows a picture")
+    assert control.mind.question(drawing, "x", [], true, false).contains("point \\\"the red car")
     let same = control.mind.Thought { goal: "Turn on subtitles", steps: [.Point { what: "the red car on the left" }, .Done] }
     assert control.mind.mend(same, drawing).steps == [.Look]
     // A picture of the screen as it is now says nothing about what comes after a press.

@@ -24,6 +24,7 @@ enum {
     DICT_EV_CHORD_PART = 11,   // a: the modifiers held so far, while dict_record is on
     DICT_EV_CHORD = 12,        // a: modifiers, b: key. The person pressed a shortcut for dict_record, which is now off
     DICT_EV_STEADY = 13,       // a command's words stand still, though the person may go on
+    DICT_EV_VOICE = 14,        // a: 1 when somebody began to speak while it waited for that, 0 when they stopped. DICT_EV_TEXT comes next
 };
 
 // How an insert went. Words that could not be typed are on the clipboard.
@@ -53,7 +54,9 @@ void dict_mic_choose(const uint8_t *name, size_t len); // empty: the system's ch
 
 void dict_load(const uint8_t *model, size_t model_len, const uint8_t *folder, size_t folder_len, const uint8_t *lang, size_t lang_len);
 void dict_names(const uint8_t *names, size_t len); // spelled the way they should be written, separated by ", "
-void dict_listen(uint32_t recognize); // 0: only measure how loud it is
+// 0: only measure how loud it is. 1: hear what is said, until dict_finish. 2: wait for somebody to speak, hear what they say until
+// they stop, and wait again, until dict_cancel or another dict_listen. Only what is said between DICT_EV_VOICE and its end is kept.
+void dict_listen(uint32_t how);
 // Whether what is said is a command. Then the words come sooner, and DICT_EV_STEADY says when they stand still.
 void dict_commands(uint32_t on);
 void dict_sound(const uint8_t *path, size_t len); // for tests: a recording in the microphone's place (16 kHz, one channel, 16 bits)
@@ -109,7 +112,8 @@ void dict_audio(const float *pcm, size_t n); // 16 kHz mono, from the microphone
 bool sys_start(void);
 void sys_stop(void);
 void sys_wake(void);
-bool sys_mic_open(const char *name); // false: it posts why itself
+// `open`: the microphone stays on, so what the computer itself plays is taken out where the system can do that.
+bool sys_mic_open(const char *name, bool open); // false: it posts why itself
 void sys_mic_close(void);
 void sys_shortcuts(void);
 extern struct dict_chord { uint32_t mods, key; } g_chords[DICT_KEYS];

@@ -31,6 +31,8 @@ pub enum Get { Idle, Fetching, Unpacking, Failed }
 @derive(Eq, Show)
 pub enum Job {
     Listen { recognize: bool }
+    /// Wait for somebody to speak, or stop waiting.
+    Ear { on: bool }
     /// What is said from now on is for voice control, or no longer.
     Commands { on: bool }
     Finish
@@ -135,6 +137,8 @@ pub enum Msg {
     Sounds
     Dark
     Talk { press: bool }
+    /// Whether voice control listens all the time.
+    Always { on: bool }
     Shortcut { what: dictation.platform.Key }
     ShortcutStop
     ShortcutBack { what: dictation.platform.Key }
@@ -266,6 +270,13 @@ pub struct State {
     pub pointer: dictation.state.Pointer = dictation.state.Pointer {}
     /// The words being said are for voice control, and how long they have stood still.
     pub commanding: bool = false
+    /// The microphone waits for somebody to speak, without a key.
+    pub ear: bool = false
+    /// What is being said began without a key, so it may be for somebody else.
+    pub by_ear: bool = false
+    /// When the microphone is tried again after it was lost. The bar says so only the first time.
+    ear_at: u64 = 0u64
+    ear_lost: bool = false
     /// The key to cancel is taken from other apps now.
     cancels: bool = false
     /// When the keys were let go, while the last word may still be ending. 0: not now.
@@ -362,7 +373,9 @@ pub fn State.when(s: dictation.state.State, at: i64) -> str {
 /// What the bar shows, or `.None` when it is hidden.
 pub fn State.bar(s: dictation.state.State) -> Option<dictation.kit.BarState> {
     if s.step != .Done && s.step != .Try && s.step != .Ready { return .None }
-    match s.phase {
+    // A cough or a door moves nothing.
+    let phase: dictation.state.Phase = if s.by_ear && s.phase != .Resting && s.settled.is_empty() && s.unsettled.is_empty() { .Resting } else { s.phase }
+    match phase {
         .Held => .Some(if s.shows_words() { .LiveWords } else { .Held })
         .HandsFree => .Some(if s.shows_words() { .LiveWords } else { .HandsFree })
         .Finishing => .Some(.Finishing)
@@ -389,7 +402,8 @@ pub fn State.bar_info(s: dictation.state.State, state: dictation.kit.BarState) -
         seconds: s.heard_ms / 1000u64
         keys: s.spoken(.Hold)
         press: s.settings.press
-        command: s.commanding || (s.phase == .Resting && s.for_control())
+        always: s.ear || s.by_ear
+        command: s.commanding || (s.phase == .Resting && (s.for_control() || s.ear))
         modes: s.can_command() && s.step == .Done
         note: dictation.words.beginning(match state { .Asking => s.control.question(), .Working => s.control.doing(), _ => s.news.clone() }, 72u64)
         target: if s.away { dictation.words.beginning(s.app, 18u64) } else { "" }

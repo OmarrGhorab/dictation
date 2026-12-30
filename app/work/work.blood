@@ -131,6 +131,11 @@ fn Work.one(mut w: dictation.work.Work, mut s: dictation.state.State, job: dicta
             if std.sys.Env.var("DICTATION_SOUND") is .Some(path) { dictation.platform.System.sound(std.bytes.of_str(path)) }
             dictation.platform.System.listen(if recognize { 1u32 } else { 0u32 })
         }
+        .Ear { on } => if on {
+            if std.sys.Env.var("DICTATION_SOUND") is .Some(path) { dictation.platform.System.sound(std.bytes.of_str(path)) }
+            dictation.platform.System.commands(1u32)
+            dictation.platform.System.listen(2u32)
+        } else { dictation.platform.System.cancel() }
         .Finish => {
             s.app = dictation.platform.aim_app()
             dictation.platform.System.finish()
@@ -264,7 +269,7 @@ pub fn Work.listen(mut w: dictation.work.Work, mut s: dictation.state.State) -> 
         s.heard_ms = dictation.platform.System.ms()
         s.app = dictation.platform.aim_app()
         s.away = dictation.platform.System.aim_away() == 1u32
-        if s.settings.live {
+        if s.settings.live || s.by_ear {
             s.settled = dictation.platform.words(0u32)
             s.unsettled = dictation.platform.words(1u32)
         }

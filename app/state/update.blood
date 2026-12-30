@@ -33,8 +33,9 @@ pub fn State.watch_microphone(mut s: dictation.state.State) {
     if wanted {
         s.mic_blocked = false
         s.loudest = 0.0
-        s.job(.Listen { recognize: false })
-    } else { s.job(.Cancel) }
+    }
+    // The ear hears how loud it is as well.
+    if !s.ear { s.job(if wanted { .Listen { recognize: false } } else { .Cancel }) }
 }
 
 fn State.step_to(mut s: dictation.state.State, step: dictation.state.Step) {
@@ -127,6 +128,8 @@ fn State.setting(mut s: dictation.state.State) { s.job(.SaveSettings) }
 
 pub fn State.use_microphone(mut s: dictation.state.State, name: str) {
     s.settings.microphone = name.clone()
+    s.ear = false
+    s.ear_at = 0u64
     s.notice = .Resting
     s.job(.Microphone)
     s.job(.SaveSettings)
@@ -283,6 +286,7 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .Sounds => { s.settings.sounds = !s.settings.sounds; s.setting() }
         .Dark => { s.settings.dark = !s.settings.dark; s.setting() }
         .Talk { press } => s.talk(press)
+        .Always { on } => s.always(on)
         .Shortcut { what } => s.record(what)
         .ShortcutStop => ()
         .ShortcutBack { what } => s.give_back(what)
