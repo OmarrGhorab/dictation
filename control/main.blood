@@ -1,0 +1,92 @@
+/// Works the computer from words. For now they are typed; the same words will be spoken.
+namespace control
+
+@derive(Copy, Eq, Show)
+pub enum Win { Main }
+
+struct Stage {
+    state: control.state.State = control.state.State {}
+    screen_w: f32 = 0.0
+    screen_h: f32 = 0.0
+    /// The window that has been given its title bar.
+    dressed: u64 = 0u64
+}
+
+fn draw(_win: control.Win, g: control.Stage, mut v: ui.View<control.state.Msg>) { control.screens.main_window(mut v, g.state) }
+
+fn on(mut g: control.Stage, move msg: control.state.Msg, mut c: ui.Cmds<control.state.Msg>) { control.state.on(mut g.state, move msg, mut c) }
+
+/// At the right edge of the screen, so that what the commands do can be seen beside it.
+fn shell(g: control.Stage, mut sh: ui.app.Shell<control.Win, control.state.Msg>) {
+    let size = ui.Size.new(control.screens.W, control.screens.H)
+    let x = std.num.max(g.screen_w - control.screens.W - 24.0, 0.0)
+    let y = std.num.max(g.screen_h - control.screens.H - 24.0, 0.0)
+    sh.window_with(.Main, "Voice control", ui.app.WindowSpec { theme: .Light, kind: .Standard { initial_size: size, initial_origin: .Some(ui.app.Point.new(x, y)), min: .Some(size), toolbar: .Unified {} } })
+    sh.on_close(.Close)
+}
+
+/// The folder with the fonts: beside the program, or in the source while it is being built.
+fn assets() -> str needs { control.platform.Computer, std.sys.Fs, std.sys.Env } {
+    let beside = "${control.platform.program_folder()}/assets"
+    if std.sys.Fs.exists("$beside/fonts") ?? false { return beside }
+    std.sys.Env.var("DICTATION_ASSETS") ?? "app/assets"
+}
+
+/// Hands the computer the next command, and takes in what it says. True when there is something new to see.
+fn work(mut s: control.state.State) -> bool needs { control.platform.Computer } {
+    let changed = false
+    while control.platform.next_event() is .Some(event) {
+        if event == .Apps { s.book = control.words.book(control.platform.apps()) }
+        s.hear(event)
+        changed = true
+    }
+    if s.halt { s.halt = false; control.platform.Computer.halt() }
+    if s.busy() && s.now is .None {
+        if s.next(control.platform.front()) is .Some(task) {
+            control.platform.Computer.work(task.number, task.job.number(), task.n, std.bytes.of_str(task.a), std.bytes.of_str(task.b))
+            changed = true
+        }
+    }
+    control.platform.Computer.busy(if s.busy() { 1u32 } else { 0u32 })
+    changed
+}
+
+fn run() -> u8 needs { ui.WindowHost, std.sys.Host, control.platform.Computer } {
+    let started = control.platform.Computer.start()
+    if started == 1u32 { return 0u8 }
+    if started != 0u32 { return 1u8 }
+    defer control.platform.Computer.quit()
+    let r = ui.app.Runner.open<control.Win, control.state.Msg>()
+    defer r.close()
+    r.set_quit_policy(.Explicit)
+    r.set_fonts(dictation.kit.fonts(control.assets()))
+    let g = control.Stage {}
+    g.state.book = control.words.book([])
+    let w: i32 = 0i32
+    let h: i32 = 0i32
+    control.platform.Computer.screen(mut w, mut h)
+    g.screen_w = if w > 0i32 { w.to_f32() } else { 1280.0 }
+    g.screen_h = if h > 0i32 { h.to_f32() } else { 800.0 }
+    while r.next(mut g, control.shell, control.draw, control.on) {
+        g.state.ms = r.now_ns() / 1000000u64
+        let handle = r.window_handle(.Main)
+        if handle != g.dressed {
+            g.dressed = handle
+            control.platform.Computer.window(handle, control.platform.Move.Dress.number())
+            let field = ui.key("window").child("page").child("ask").child("words")
+            let _ = r.send(mut g, .Main, .None) { (mut _g: control.Stage, move _m: control.state.Msg, mut c: ui.Cmds<control.state.Msg>) -> () => c.focus(field) }
+        }
+        if g.state.moved.take() is .Some(move_to) { control.platform.Computer.window(handle, move_to.number()) }
+        if control.work(mut g.state) { r.invalidate(.Main) }
+        if g.state.quit { break }
+        r.set_idle_wait_ms(if g.state.busy() { 15u64 } else { 200u64 })
+    }
+    0u8
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, std.sys.Host, control.platform.Computer } {
+        let args = std.os.args()
+        if args.len() > 1u64 && args[0u64] == "--do" { control.say(args[1u64..args.len()]) } else { control.run() }
+    }
+}

@@ -1,0 +1,109 @@
+/// The computer, behind one interface. `native/control.h` says what each call does. Nothing here waits.
+namespace control.platform
+
+pub extern service Computer {
+    fn start() -> u32 = "ctl_start"
+    fn quit() = "ctl_quit"
+    fn event(mut a: i32, mut b: i32, mut c: i32, mut text: [u8]) -> u32 = "ctl_event"
+    fn work(number: u32, job: u32, n: i32, a: [u8], b: [u8]) = "ctl_do"
+    fn halt() = "ctl_halt"
+    fn busy(on: u32) = "ctl_busy"
+    fn apps(mut out: [u8]) -> u64 = "ctl_apps"
+    fn front(mut out: [u8]) -> u64 = "ctl_front"
+    fn window(handle: u64, action: u32) = "ctl_window"
+    fn screen(mut w: i32, mut h: i32) = "ctl_screen"
+    fn program(mut out: [u8]) -> u64 = "ctl_program"
+}
+
+/// Something the computer can be asked to do, numbered as in `control.h`.
+@derive(Copy, Eq, Show)
+@repr(u32)
+pub enum Job { None, App, Page, Replace, Scroll, Back, Forward, Refresh, NextTab, PreviousTab, NewTab, CloseTab, FullScreen, Media, Sound, Type }
+
+pub fn Job.number(j: control.platform.Job) -> u32 {
+    match j {
+        .None => 0u32, .App => 1u32, .Page => 2u32, .Replace => 3u32, .Scroll => 4u32, .Back => 5u32, .Forward => 6u32, .Refresh => 7u32, .NextTab => 8u32
+        .PreviousTab => 9u32, .NewTab => 10u32, .CloseTab => 11u32, .FullScreen => 12u32, .Media => 13u32, .Sound => 14u32, .Type => 15u32
+    }
+}
+
+/// How it went, numbered as in `control.h`.
+@derive(Copy, Eq, Show)
+@repr(u32)
+pub enum Answer { Done, Stopped, NotFound, NoWindow, NotThere, NothingOn, Protected, Failed, Unsupported }
+
+fn answer_of(n: i32) -> control.platform.Answer {
+    match n { 0i32 => .Done, 1i32 => .Stopped, 2i32 => .NotFound, 3i32 => .NoWindow, 4i32 => .NotThere, 5i32 => .NothingOn, 6i32 => .Protected, 8i32 => .Unsupported, _ => .Failed }
+}
+
+@derive(Eq, Show)
+pub enum Event {
+    /// A job ended. `app` is what it was done to, when that matters.
+    Finished { number: u32, answer: control.platform.Answer, ms: u64, app: str }
+    /// Esc was pressed while something was going on. The computer has stopped already.
+    Halted
+    /// The program was started a second time.
+    Reopened
+    /// The list of installed programs is there.
+    Apps
+}
+
+/// What the window's own buttons do, numbered as in `control.h`.
+@derive(Copy, Eq, Show)
+@repr(u32)
+pub enum Move { Dress, Minimize, Maximize, Front, Drag }
+
+pub fn Move.number(m: control.platform.Move) -> u32 { match m { .Dress => 0u32, .Minimize => 1u32, .Maximize => 2u32, .Front => 3u32, .Drag => 4u32 } }
+
+fn read_text(size: u64, buf: [u8]) -> str {
+    let n = if size > buf.len { 0u64 } else { size }
+    std.text.from_utf8_slice(buf[0u64..n]) ?? ""
+}
+
+/// The next thing that happened, if anything did.
+pub fn next_event() -> Option<control.platform.Event> needs { control.platform.Computer } {
+    let a: i32 = 0i32
+    let b: i32 = 0i32
+    let c: i32 = 0i32
+    let text: [u8; 256] = [0u8; 256]
+    match control.platform.Computer.event(mut a, mut b, mut c, mut text) {
+        1u32 => {
+            let n = 0u64
+            while n < 255u64 && text[n] != 0u8 { n += 1u64 }
+            .Some(.Finished { number: a.to_u32(), answer: control.platform.answer_of(b), ms: c.to_u64(), app: control.platform.read_text(n, text) })
+        }
+        2u32 => .Some(.Halted)
+        3u32 => .Some(.Reopened)
+        4u32 => .Some(.Apps)
+        _ => .None
+    }
+}
+
+/// The names of the programs on this computer.
+pub fn apps() -> Vec<str> needs { control.platform.Computer } {
+    let buf = Vec.filled<u8>(16384u64, 0u8)
+    let size = control.platform.Computer.apps(mut buf)
+    if size > buf.len() {
+        buf = Vec.filled<u8>(size + 4096u64, 0u8)
+        size = control.platform.Computer.apps(mut buf)
+    }
+    let names: Vec<str> = []
+    for line in control.platform.read_text(size, buf).split("\n") { if !line.is_empty() { names.push(line.clone()) } }
+    names
+}
+
+/// The window commands go to.
+pub struct Front { pub app: str = "", pub title: str = "" }
+
+pub fn front() -> control.platform.Front needs { control.platform.Computer } {
+    let buf = Vec.filled<u8>(2048u64, 0u8)
+    let size = control.platform.Computer.front(mut buf)
+    let parts = control.platform.read_text(size, buf).split("\n")
+    control.platform.Front { app: parts[0].clone(), title: if parts.len() > 1u64 { parts[1].clone() } else { "" } }
+}
+
+pub fn program_folder() -> str needs { control.platform.Computer } {
+    let buf: [u8; 1024] = [0u8; 1024]
+    let n = control.platform.Computer.program(mut buf)
+    control.platform.read_text(n, buf)
+}

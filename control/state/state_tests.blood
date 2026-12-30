@@ -1,0 +1,128 @@
+namespace control.state
+
+fn fresh() -> control.state.State {
+    let s = control.state.State {}
+    s.book = control.words.book(["Notepad", "Discord", "Google Chrome"])
+    s.ms = 100000u64
+    s
+}
+
+fn tube() -> control.platform.Front { control.platform.Front { app: "Google Chrome", title: "cats - YouTube - Google Chrome" } }
+fn page() -> control.platform.Front { control.platform.Front { app: "Google Chrome", title: "News - Google Chrome" } }
+
+/// Lets the computer finish what it works on.
+fn State.end(mut s: control.state.State, answer: control.platform.Answer) {
+    s.hear(.Finished { number: s.now ?? 0u32, answer, ms: 40u64, app: "Notepad" })
+}
+
+test "one command at a time, in the order they were said" {
+    let s = control.state.fresh()
+    s.ask("Open Notepad and type hello and scroll down")
+    let first = s.next(control.state.page())
+    assert first == .Some(control.state.Task { number: 1u32, job: .App, a: "Notepad", b: "notepad" })
+    assert s.next(control.state.page()) is .None
+    s.end(.Done)
+    let second = s.next(control.state.page())
+    // Everything after "type" is text.
+    assert second == .Some(control.state.Task { number: 2u32, job: .Type, a: "hello and scroll down" })
+    s.end(.Done)
+    assert !s.busy()
+}
+
+test "a search goes to the site in front" {
+    let s = control.state.fresh()
+    s.ask("search for red stone & more")
+    let task = s.next(control.state.tube()) ?? control.state.Task { number: 0u32, job: .None }
+    assert task.job == .Replace
+    assert task.a == "https://www.youtube.com/results?search_query=red+stone+more"
+    assert task.b == "YouTube"
+    s.end(.Done)
+    s.ask("search google for café")
+    let other = s.next(control.state.tube()) ?? control.state.Task { number: 0u32, job: .None }
+    assert other.a == "https://www.google.com/search?q=caf%C3%A9"
+    s.end(.Done)
+    s.ask("search for cats")
+    let third = s.next(control.state.page()) ?? control.state.Task { number: 0u32, job: .None }
+    assert third.a == "https://www.google.com/search?q=cats"
+}
+
+test "opening YouTube to search it is one step" {
+    let s = control.state.fresh()
+    s.ask("Open YouTube and search for cats")
+    let task = s.next(control.state.page()) ?? control.state.Task { number: 0u32, job: .None }
+    assert task.number == 2u32
+    assert task.a == "https://www.youtube.com/results?search_query=cats"
+}
+
+test "a search right after opening YouTube waits for that page" {
+    let s = control.state.fresh()
+    s.ask("Open YouTube")
+    let _ = s.next(control.state.page())
+    s.end(.Done)
+    s.ms = s.ms + 1500u64
+    s.ask("search for cats")
+    let task = s.next(control.state.page()) ?? control.state.Task { number: 0u32, job: .None }
+    assert task.a == "https://www.youtube.com/results?search_query=cats"
+    assert task.n == 1i32
+}
+
+test "make that changes the last search on the same site" {
+    let s = control.state.fresh()
+    s.ask("make that dogs")
+    assert s.list[0].stage == .Failed
+    s.ask("Search for redstone. No, make that stop motion.")
+    let task = s.next(control.state.tube()) ?? control.state.Task { number: 0u32, job: .None }
+    assert task.a == "https://www.youtube.com/results?search_query=stop+motion"
+    s.end(.Done)
+    assert !s.busy()
+    s.ask("make that dogs")
+    let again = s.next(control.state.page()) ?? control.state.Task { number: 0u32, job: .None }
+    assert again.a == "https://www.youtube.com/results?search_query=dogs"
+}
+
+test "Esc forgets everything that waits, and a late answer changes nothing" {
+    let s = control.state.fresh()
+    s.ask("open notepad then scroll down then pause")
+    let _ = s.next(control.state.page())
+    let number = s.now ?? 0u32
+    s.hear(.Halted)
+    assert !s.busy()
+    assert s.halt
+    s.hear(.Finished { number, answer: .Done, ms: 5u64, app: "" })
+    for e in s.list { assert e.stage == .Failed }
+}
+
+test "stop doesn't wait for its turn" {
+    let s = control.state.fresh()
+    s.ask("open notepad then scroll down")
+    let _ = s.next(control.state.page())
+    s.ask("stop")
+    let task = s.next(control.state.page()) ?? control.state.Task { number: 0u32, job: .None }
+    assert task == control.state.Task { number: 3u32, job: .Media, n: 0i32 }
+}
+
+test "when a step fails the ones after it are skipped" {
+    let s = control.state.fresh()
+    s.ask("open discord then type hello")
+    let _ = s.next(control.state.page())
+    s.end(.NotFound)
+    assert !s.busy()
+    assert s.list[1].stage == .Failed
+}
+
+test "what it won't do never reaches the computer" {
+    let s = control.state.fresh()
+    for words in ["send it", "delete this file", "open the first result", "make me a sandwich", "buy it"] { s.ask(words) }
+    assert s.next(control.state.page()) is .None
+    assert s.list.len() == 5u64
+    for e in s.list { assert e.stage == .Failed }
+}
+
+test "the field empties when a command is given" {
+    let s = control.state.fresh()
+    let c = ui.Cmds.new<control.state.Msg>()
+    control.state.on(mut s, .Draft { text: "scroll down" }, mut c)
+    control.state.on(mut s, .Enter, mut c)
+    assert s.draft == ""
+    assert s.list.len() == 1u64
+}

@@ -1,5 +1,5 @@
-/// `app` is the program. `tools/*` are the repo's own checks.
+/// `app` is the dictation app and `control` works the computer by voice. Both draw with `app/kit`. `tools/*` are the repo's own checks.
 Workspace {
-    members: ["app", "tools/*"]
+    members: ["app", "app/kit", "control", "tools/*"]
     toolchain: "0.0.27"
 }

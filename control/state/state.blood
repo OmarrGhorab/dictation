@@ -1,0 +1,310 @@
+/// What was asked for, what is being done and what came of it. Nothing here touches the computer.
+namespace control.state
+
+/// How one command is getting on.
+@derive(Copy, Eq, Show)
+pub enum Stage { Waiting, Working, Done, Failed }
+
+/// One line in the list: what was understood and what happened.
+pub struct Entry {
+    pub number: u32
+    pub goal: control.words.Goal
+    pub stage: control.state.Stage = .Waiting
+    pub note: str = ""
+    pub ms: u64 = 0u64
+}
+
+/// Something to hand to the computer.
+@derive(Eq, Show)
+pub struct Task {
+    pub number: u32
+    pub job: control.platform.Job
+    pub n: i32 = 0i32
+    pub a: str = ""
+    pub b: str = ""
+}
+
+@derive(Eq, Show)
+pub enum Msg {
+    None
+    Draft { text: str }
+    Enter
+    Try { ix: u64 }
+    Minimize
+    Maximize
+    Close
+    Drag
+}
+
+pub struct State {
+    pub book: control.words.Book = control.words.Book {}
+    pub draft: str = ""
+    /// Oldest first.
+    pub list: Vec<control.state.Entry> = []
+    /// The command the computer is working on.
+    pub now: Option<u32> = .None
+    pub last_number: u32 = 0u32
+    /// The list of installed programs has been read.
+    pub ready: bool = false
+    /// The last search, for "make that redstone".
+    searched: Option<(control.words.Site, str)> = .None
+    /// The site opened last and when, because a page that is still loading has no title.
+    site: control.words.Site = .Here
+    site_at: u64 = 0u64
+    pub ms: u64 = 0u64
+    pub w: f32 = 0.0
+    pub h: f32 = 0.0
+    pub open: bool = true
+    pub quit: bool = false
+    /// Esc, or a spoken "stop": the computer has to let go of what it does.
+    pub halt: bool = false
+    pub moved: Option<control.platform.Move> = .None
+}
+
+/// What there is to try, shown until the first command.
+pub const TRIES: [str; 9] = ["Open YouTube", "Search for Minecraft redstone", "Scroll down", "Make that stop motion", "Pause", "New tab", "Volume up", "Open the calculator", "Go back"]
+
+fn State.entry(s: control.state.State, number: u32) -> Option<u64> {
+    for i in 0..s.list.len() { if s.list[i].number == number { return .Some(i) } }
+    .None
+}
+
+fn State.add(mut s: control.state.State, move goal: control.words.Goal, stage: control.state.Stage, note: str) {
+    s.last_number += 1u32
+    s.list.push(control.state.Entry { number: s.last_number, goal: move goal, stage, note: note.clone() })
+    // The list is for looking back a little, not a record.
+    if s.list.len() > 60u64 && s.list[0].stage != .Waiting && s.list[0].stage != .Working { let _ = try s.list.remove(0u64) }
+}
+
+/// Takes in everything one sentence asked for.
+pub fn State.ask(mut s: control.state.State, text: str) {
+    let read = s.book.read(text, true)
+    for step in read.steps { s.take(step.goal.clone()) }
+    if !read.lost.is_empty() { s.add(.Refused { words: read.lost }, .Failed, "I don’t know that one yet") }
+}
+
+fn State.take(mut s: control.state.State, move goal: control.words.Goal) {
+    match goal {
+        .Act { act } => if act == .Stop {
+            // Stopping can't wait for its turn.
+            s.stop("Stopped")
+        }
+        .Refused { .. } => { s.add(goal.clone(), .Failed, "I don’t send, buy, delete or close things yet"); return }
+        .Result { .. } => { s.add(goal.clone(), .Failed, "I can’t pick results yet. That comes next"); return }
+        .Change { words } => {
+            if s.searched is .None && !s.search_waits() { s.add(goal.clone(), .Failed, "There is no search to change"); return }
+            // "Search for redstone. No, make that stop motion": only the second one is worth doing.
+            let i = s.list.len()
+            while i > 0u64 {
+                i = i - 1u64
+                if s.list[i].stage != .Waiting { break }
+                if s.list[i].goal is .Search { site, .. } { s.list[i].goal = .Search { site, words: words.clone() }; return }
+            }
+        }
+        _ => {}
+    }
+    s.add(goal.clone(), .Waiting, "")
+}
+
+fn State.search_waits(s: control.state.State) -> bool {
+    for e in s.list { if e.stage == .Waiting || e.stage == .Working { if e.goal is .Search { .. } { return true } } }
+    false
+}
+
+/// Drops everything that hasn't been done.
+pub fn State.stop(mut s: control.state.State, note: str) {
+    for i in 0..s.list.len() {
+        if s.list[i].stage == .Waiting || s.list[i].stage == .Working { s.list[i].stage = .Failed; s.list[i].note = note.clone() }
+    }
+    s.now = .None
+    s.halt = true
+}
+
+/// Whether anything is going on that Esc should stop.
+pub fn State.busy(s: control.state.State) -> bool {
+    if s.now is .Some(_) { return true }
+    for e in s.list { if e.stage == .Waiting { return true } }
+    false
+}
+
+/// An address with the words in it: spaces become `+`, and everything that isn't a plain letter or digit is written as its bytes.
+fn address(site: control.words.Site, words: str) -> str {
+    let hex = "0123456789ABCDEF"
+    let q = ""
+    for i in 0..words.len() {
+        let b = words.byte(i)
+        if b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' { q.push(words[i..i + 1u64]) } else if b == ' ' { q.push("+") } else {
+            let high = (b / 16u8).to_u64()
+            let low = (b % 16u8).to_u64()
+            q.push("%${hex[high..high + 1u64]}${hex[low..low + 1u64]}")
+        }
+    }
+    if site == .YouTube { "https://www.youtube.com/results?search_query=$q" } else { "https://www.google.com/search?q=$q" }
+}
+
+/// What a tab that shows this site has in its title.
+fn mark_of(site: control.words.Site) -> str { if site == .YouTube { "YouTube" } else { "Google Search" } }
+
+/// The site a search goes to: the one named, the one in front, or the one that was opened a moment ago.
+fn State.site_for(s: control.state.State, asked: control.words.Site, front: control.platform.Front) -> control.words.Site {
+    if asked != .Here { return asked }
+    if front.title.contains("YouTube") { return .YouTube }
+    if front.title.contains("Google Search") { return .Google }
+    if s.site == .YouTube && s.ms - s.site_at < 20000u64 { return .YouTube }
+    .Google
+}
+
+/// The next thing for the computer, when it has nothing to do. `front` is the window in front now.
+pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> Option<control.state.Task> {
+    if s.now is .Some(_) { return .None }
+    for i in 0..s.list.len() {
+        if s.list[i].stage != .Waiting { continue }
+        let number = s.list[i].number
+        let goal = s.list[i].goal.clone()
+        // Opening a site only to search it right away shows two pages for one wish.
+        if goal is .Page { name, .. } {
+            if name == "YouTube" && i + 1u64 < s.list.len() && s.list[i + 1u64].stage == .Waiting {
+                if s.list[i + 1u64].goal is .Search { site, words } {
+                    if site != .Google {
+                        s.list[i].stage = .Done
+                        s.list[i].note = "Went straight to the search"
+                        s.list[i + 1u64].goal = .Search { site: .YouTube, words: words.clone() }
+                        continue
+                    }
+                }
+            }
+        }
+        let fresh = if s.ms - s.site_at < 6000u64 { 1i32 } else { 0i32 }
+        let task = match goal {
+            .App { name, run } => control.state.Task { number, job: .App, a: name, b: run }
+            .Page { name, url } => { s.site = if name == "YouTube" { .YouTube } else { .Here }; s.site_at = s.ms; control.state.Task { number, job: .Page, a: url } }
+            .Search { site, words } => {
+                let to = s.site_for(site, front)
+                s.searched = .Some((to, words.clone()))
+                s.list[i].goal = .Search { site: to, words: words.clone() }
+                let same = to == s.site
+                s.site = to
+                s.site_at = s.ms
+                control.state.Task { number, job: .Replace, n: if same { fresh } else { 0i32 }, a: control.state.address(to, words), b: control.state.mark_of(to) }
+            }
+            .Change { words } => {
+                let to = if s.searched is .Some((site, _)) { site } else { control.words.Site.Google }
+                s.searched = .Some((to, words.clone()))
+                s.site = to
+                s.site_at = s.ms
+                control.state.Task { number, job: .Replace, n: fresh, a: control.state.address(to, words), b: control.state.mark_of(to) }
+            }
+            .Type { words } => control.state.Task { number, job: .Type, a: words }
+            .Act { act } => control.state.act(number, act)
+            .Result { .. } | .Refused { .. } => control.state.Task { number, job: .None }
+        }
+        s.list[i].stage = .Working
+        s.now = .Some(number)
+        return .Some(task)
+    }
+    .None
+}
+
+fn act(number: u32, act: control.words.Act) -> control.state.Task {
+    let (job, n): (control.platform.Job, i32) = match act {
+        .ScrollDown => (.Scroll, 1i32)
+        .ScrollUp => (.Scroll, -1i32)
+        .Bottom => (.Scroll, 2i32)
+        .Top => (.Scroll, -2i32)
+        .Pause | .Stop => (.Media, 0i32)
+        .Play => (.Media, 1i32)
+        .NextTrack => (.Media, 2i32)
+        .PreviousTrack => (.Media, 3i32)
+        .Mute => (.Sound, 0i32)
+        .Unmute => (.Sound, 1i32)
+        .Louder => (.Sound, 2i32)
+        .Quieter => (.Sound, 3i32)
+        .Back => (.Back, 0i32)
+        .Forward => (.Forward, 0i32)
+        .NextTab => (.NextTab, 0i32)
+        .PreviousTab => (.PreviousTab, 0i32)
+        .NewTab => (.NewTab, 0i32)
+        .CloseTab => (.CloseTab, 0i32)
+        .Refresh => (.Refresh, 0i32)
+        .FullScreen => (.FullScreen, 1i32)
+        .LeaveFullScreen => (.FullScreen, 0i32)
+    }
+    control.state.Task { number, job, n }
+}
+
+/// Takes in what the computer says. An answer to something that was stopped is of no interest.
+pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
+    match event {
+        .Finished { number, answer, ms, app } => {
+            if s.now != .Some(number) { return }
+            s.now = .None
+            if s.entry(number) is .Some(i) {
+                s.list[i].ms = ms
+                s.list[i].stage = if answer == .Done { .Done } else { .Failed }
+                s.list[i].note = if answer == .Done { control.state.did(s.list[i].goal, app) } else { control.state.failed(s.list[i].goal, answer, app) }
+            }
+            // What comes next may rest on this one.
+            if answer != .Done { for i in 0..s.list.len() { if s.list[i].stage == .Waiting { s.list[i].stage = .Failed; s.list[i].note = "Skipped, because the one before didn’t work" } } }
+        }
+        .Halted => s.stop("Stopped with Esc")
+        .Reopened => s.moved = .Some(.Front)
+        .Apps => s.ready = true
+    }
+}
+
+/// What was asked for, in the program's own words.
+pub fn wish(goal: control.words.Goal) -> str {
+    match goal {
+        .App { name, .. } => "Open $name"
+        .Page { name, .. } => "Open $name"
+        .Search { site, words } => match site { .YouTube => "Search YouTube for “$words”", .Google => "Search Google for “$words”", .Here => "Search for “$words”" }
+        .Change { words } => "Make that “$words”"
+        .Type { words } => "Type “$words”"
+        .Result { n } => "Open result $n"
+        .Refused { words } => "“$words”"
+        .Act { act } => match act {
+            .ScrollDown => "Scroll down", .ScrollUp => "Scroll up", .Top => "Scroll to the top", .Bottom => "Scroll to the bottom"
+            .Pause => "Pause", .Play => "Play", .Stop => "Stop", .NextTrack => "Next video or song", .PreviousTrack => "Previous video or song"
+            .Mute => "Mute", .Unmute => "Sound on", .Louder => "Volume up", .Quieter => "Volume down"
+            .Back => "Go back", .Forward => "Go forward", .NextTab => "Next tab", .PreviousTab => "Previous tab", .NewTab => "New tab", .CloseTab => "Close this tab"
+            .Refresh => "Refresh the page", .FullScreen => "Full screen", .LeaveFullScreen => "Leave full screen"
+        }
+    }
+}
+
+fn did(goal: control.words.Goal, app: str) -> str {
+    let place = if app.is_empty() { "" } else { " in $app" }
+    match goal {
+        .App { .. } | .Page { .. } => "Opened"
+        .Search { .. } | .Change { .. } => "Searched"
+        .Type { .. } => "Typed$place"
+        _ => "Done$place"
+    }
+}
+
+fn failed(goal: control.words.Goal, answer: control.platform.Answer, app: str) -> str {
+    match answer {
+        .Done => ""
+        .Stopped => "Stopped"
+        .NotFound => if goal is .App { name, .. } { "I can’t find $name on this computer" } else { "I can’t find that" }
+        .NoWindow => "No window is open to do that in"
+        .NotThere => "$app has nothing like that"
+        .NothingOn => if goal == (control.words.Goal.Act { act: .Play }) { "There is nothing to play" } else { "Nothing is playing" }
+        .Protected => "$app runs as administrator, so Windows doesn’t let me"
+        .Failed => "That didn’t work"
+        .Unsupported => "I can only do this on Windows for now"
+    }
+}
+
+pub fn on(mut s: control.state.State, move msg: control.state.Msg, mut _c: ui.Cmds<control.state.Msg>) {
+    match msg {
+        .None => {}
+        .Draft { text } => s.draft = text
+        .Enter => { let text = s.draft.trim().clone(); s.draft = ""; if !text.is_empty() { s.ask(text) } }
+        .Try { ix } => if ix < control.state.TRIES.len() { s.ask(control.state.TRIES[ix]) }
+        .Minimize => s.moved = .Some(.Minimize)
+        .Maximize => s.moved = .Some(.Maximize)
+        .Drag => s.moved = .Some(.Drag)
+        .Close => s.quit = true
+    }
+}

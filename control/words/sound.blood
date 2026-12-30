@@ -1,0 +1,82 @@
+/// How alike two phrases sound. A speech model that mishears "open" writes "Obin" or "I've been", so spelling alone says little.
+namespace control.words
+
+/// What a phrase sounds like: one letter per sound, every run of vowels as one `a`. "tab" and "tap" come out one near sound apart.
+fn sound(text: str) -> str {
+    let raw: Vec<u8> = []
+    let at = 0u64
+    let n = text.len()
+    while at < n {
+        let c = text.byte(at)
+        let next = if at + 1u64 < n { text.byte(at + 1u64) } else { ' ' }
+        let first = at == 0u64 || text.byte(at - 1u64) == ' '
+        let used = 1u64
+        let s: u8 = match c {
+            'a' | 'e' | 'i' | 'o' | 'u' => 'a'
+            'y' => if first { 'y' } else { 'a' }
+            'c' => if next == 'h' { used = 2u64; if at + 2u64 < n && text.byte(at + 2u64) == 'r' { 'k' } else { 'C' } } else if next == 'k' { used = 2u64; 'k' } else if next == 'e' || next == 'i' || next == 'y' { 's' } else { 'k' }
+            's' => if next == 'h' { used = 2u64; 'S' } else { 's' }
+            't' => if next == 'h' { used = 2u64; 'T' } else if next == 'c' { ' ' } else { 't' }
+            'p' => if next == 'h' { used = 2u64; 'f' } else { 'p' }
+            'q' => 'k'
+            'k' => if first && next == 'n' { ' ' } else { 'k' }
+            'w' => {
+                let vowel = next == 'a' || next == 'e' || next == 'i' || next == 'o' || next == 'u' || next == 'h'
+                if first && next == 'r' { ' ' } else if first || vowel { 'w' } else { 'a' }
+            }
+            'x' => 'X'
+            _ => if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c >= 128u8 { c } else { ' ' }
+        }
+        at += used
+        if s == ' ' { continue }
+        if s == 'X' { raw.push('k'); raw.push('s'); continue }
+        if raw.len() > 0u64 && raw[raw.len() - 1u64] == s { continue }
+        raw.push(s)
+    }
+    std.text.from_utf8_lossy(raw[..])
+}
+
+/// How much of a phrase one sound is. Vowels are what a model gets wrong most, so they count half.
+fn weight(s: u8) -> f32 { if s == 'a' { 0.5 } else { 1.0 } }
+
+fn length(sound: str) -> f32 {
+    let n: f32 = 0.0
+    for i in 0..sound.len() { n = n + control.words.weight(sound.byte(i)) }
+    n
+}
+
+/// Pairs of sounds that are easily taken for each other.
+const NEAR: [str; 15] = ["bp", "dt", "gk", "sz", "fv", "vb", "sS", "SC", "tT", "dT", "sT", "fT", "mn", "lr", "jC"]
+
+fn swap(a: u8, b: u8) -> f32 {
+    if a == b { return 0.0 }
+    if a == 'a' || b == 'a' { return 1.0 }
+    for pair in control.words.NEAR {
+        let x = pair.byte(0u64)
+        let y = pair.byte(1u64)
+        if a == x && b == y || a == y && b == x { return 0.35 }
+    }
+    1.0
+}
+
+/// How far apart two sounds-like texts are: 0 for the same, 1 for nothing in common.
+fn apart(a: str, b: str) -> f32 {
+    let row: Vec<f32> = [0.0]
+    let total_b: f32 = 0.0
+    for j in 0..b.len() { total_b = total_b + control.words.weight(b.byte(j)); row.push(total_b) }
+    let total_a: f32 = 0.0
+    for i in 0..a.len() {
+        let x = a.byte(i)
+        let corner = row[0u64]
+        total_a = total_a + control.words.weight(x)
+        row[0u64] = total_a
+        for j in 0..b.len() {
+            let y = b.byte(j)
+            let best = std.num.min(corner + control.words.swap(x, y), std.num.min(row[j + 1u64] + control.words.weight(x), row[j] + control.words.weight(y)))
+            corner = row[j + 1u64]
+            row[j + 1u64] = best
+        }
+    }
+    let most = std.num.max(total_a, total_b)
+    if most == 0.0 { 1.0 } else { row[b.len()] / most }
+}

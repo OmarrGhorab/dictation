@@ -1,0 +1,51 @@
+/// Carries out commands without a window: `control --do "open youtube" "until: YouTube" "scroll down"`. Tests use it.
+namespace control
+
+/// Waits until the title of the window in front has these words, for up to 20 seconds.
+fn until(words: str) -> bool needs { std.sys.Clock, control.platform.Computer } {
+    let from = std.sys.Clock.now()
+    while std.sys.Clock.now() - from < 20000000000u64 {
+        if control.platform.front().title.contains(words) { return true }
+        std.time.sleep(std.time.millis(50))
+    }
+    false
+}
+
+fn print(line: str) needs { std.sys.Stdio } {
+    let gone = try std.sys.Stdio.write_out("$line\n")
+    if gone is .Err(_) { std.sys.Stdio.eprintln("I can't write") }
+}
+
+/// 0 when everything that was asked for was done.
+fn say(words: [str]) -> u8 needs { std.sys.Host, control.platform.Computer } {
+    let started = control.platform.Computer.start()
+    if started != 0u32 { control.print("It is running already"); return 2u8 }
+    defer control.platform.Computer.quit()
+    let s = control.state.State {}
+    s.book = control.words.book([])
+    let from = std.sys.Clock.now()
+    // The list of programs is there after a moment. Only Windows has one.
+    while !s.ready && std.sys.Clock.now() - from < 3000000000u64 { let _ = control.work(mut s); std.time.sleep(std.time.millis(10)) }
+    let bad = 0u64
+    for one in words {
+        if one.starts_with("until: ") {
+            let there = control.until(one[7u64..one.len()].clone())
+            if !there { bad += 1u64 }
+            control.print("${if there { "seen" } else { "FAIL" }} | $one | in front: ${control.platform.front().title}")
+            continue
+        }
+        let before = s.last_number
+        s.ask(one)
+        while s.busy() {
+            s.ms = (std.sys.Clock.now() - from) / 1000000u64
+            let _ = control.work(mut s)
+            std.time.sleep(std.time.millis(5))
+        }
+        for e in s.list {
+            if e.number <= before { continue }
+            if e.stage != .Done { bad += 1u64 }
+            control.print("${if e.stage == .Done { "done" } else { "FAIL" }} | $one | ${control.state.wish(e.goal)} | ${e.note} | ${e.ms} ms")
+        }
+    }
+    if bad == 0u64 { 0u8 } else { 1u8 }
+}

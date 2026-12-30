@@ -1,0 +1,390 @@
+/// From what was heard to a list of steps.
+namespace control.words
+
+/// Two spellings of one thing. The left one is what a speech model may write.
+const SAME: [(str, str); 15] = [
+    ("you two", "youtube"),     ("you tube", "youtube"), ("note pad", "notepad"), ("fullscreen", "full screen"), ("face book", "facebook"), ("git hub", "github"),
+    ("chat gpt", "chatgpt"), ("power point", "powerpoint"), ("1st", "first"), ("2nd", "second"), ("3rd", "third"), ("4th", "fourth"),
+    ("forth", "fourth"), ("paws", "pause"), ("5th", "fifth"),
+]
+
+/// Words that change nothing.
+const FILLERS: [str; 20] = ["the", "a", "an", "this", "that", "please", "um", "uh", "okay", "ok", "hey", "can", "you", "could", "just", "my", "i", "want", "to", "now"]
+
+fn keeps(b: u8) -> bool { b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b >= 128u8 }
+
+/// Small letters and single spaces, without punctuation: "what's up?" is "whats up".
+pub fn plain(text: str) -> str {
+    let out: Vec<u8> = []
+    for i in 0..text.len() {
+        let b = std.text.ascii_lower(text.byte(i))
+        if control.words.keeps(b) { out.push(b) } else if b != '\'' && out.len() > 0u64 && out[out.len() - 1u64] != ' ' { out.push(' ') }
+    }
+    let s = std.text.from_utf8_lossy(out[..])
+    // A curly apostrophe is three bytes that all count as letters.
+    s = s.replace("’", "").trim().clone()
+    for (from, to) in control.words.SAME { s = control.words.swap_words(s, from, to) }
+    s
+}
+
+fn swap_words(s: str, from: str, to: str) -> str {
+    let padded = " $s "
+    if !padded.contains(" $from ") { return s.clone() }
+    padded.replace(" $from ", " $to ").trim().clone()
+}
+
+/// What is left of a command when the words that change nothing are gone.
+fn core(text: str) -> str {
+    let out: Vec<str> = []
+    for w in control.words.plain(text).split(" ") {
+        let filler = false
+        for f in control.words.FILLERS { if w == f { filler = true } }
+        if !filler && !w.is_empty() { out.push(w.clone()) }
+    }
+    std.text.join(out, " ")
+}
+
+/// The words after `start`, when the text starts with those words.
+fn after(s: str, start: str) -> Option<str> {
+    if s == start { return .Some("") }
+    if s.starts_with(start) && s.byte(start.len()) == ' ' { .Some(s[start.len() + 1u64..s.len()].clone()) } else { .None }
+}
+
+/// The words before `end`, when the text ends with those words.
+fn before(s: str, end: str) -> Option<str> {
+    if s.ends_with(" $end") { .Some(s[0u64..s.len() - end.len() - 1u64].clone()) } else { .None }
+}
+
+/// A command that never changes and the words for it.
+struct Known {
+    core: str
+    sound: str
+    /// What comes after "open", as it sounds.
+    opens: str
+    goal: control.words.Goal
+}
+
+/// Everything there is to say that needs no free words, ready to compare with.
+pub struct Book { known: Vec<control.words.Known> = [] }
+
+fn Book.add(mut b: control.words.Book, say: str, move goal: control.words.Goal) {
+    let core = control.words.core(say)
+    for k in b.known { if k.core == core { return } }
+    let words = control.words.plain(say)
+    let opens = control.words.sound(control.words.after(words, "open") ?? "")
+    b.known.push(control.words.Known { core, sound: control.words.sound(words), opens, goal: move goal })
+}
+
+/// `installed` holds the names of the programs on this computer.
+pub fn book(installed: [str]) -> control.words.Book {
+    let b = control.words.Book {}
+    for p in control.words.PHRASES { b.add(p.say, .Act { act: p.act }) }
+    for t in control.words.THINGS { b.add("open ${t.say}", t.goal()) }
+    for i in 0..control.words.ORDER.len() {
+        for pick in control.words.PICK {
+            for picked in control.words.PICKED { b.add("$pick the ${control.words.ORDER[i]} $picked", .Result { n: i + 1u64 }) }
+        }
+    }
+    for name in installed {
+        let say = control.words.plain(name)
+        if say.len() > 1u64 { b.add("open $say", .App { name: name.clone(), run: "" }) }
+    }
+    b
+}
+
+const OPENERS: [str; 5] = ["launch", "start", "run", "open up", "go"]
+
+/// The one goal these words name exactly.
+fn Book.exact(b: control.words.Book, text: str) -> Option<control.words.Goal> {
+    let core = control.words.core(text)
+    for k in b.known { if k.core == core { return .Some(k.goal.clone()) } }
+    for o in control.words.OPENERS {
+        if control.words.after(core, o) is .Some(rest) {
+            let open = "open $rest"
+            for k in b.known { if k.core == open { return .Some(k.goal.clone()) } }
+        }
+    }
+    .None
+}
+
+/// The goals these words are only the start of: "volume" may become "volume up" or "volume down",
+/// and "open dis" is "open discord" cut short.
+fn Book.grows_into(b: control.words.Book, text: str) -> Vec<control.words.Goal> {
+    let start = control.words.core(text)
+    let out: Vec<control.words.Goal> = []
+    for k in b.known { if k.core.starts_with(start) && k.core != start && !out.contains(k.goal) { out.push(k.goal.clone()) } }
+    out
+}
+
+/// Whether more words could turn this into something else: "open google" may become "open google maps".
+fn Book.may_change(b: control.words.Book, text: str, goal: control.words.Goal) -> bool {
+    for g in b.grows_into(text) { if g != goal { return true } }
+    false
+}
+
+/// How far a phrase may be from a known command, and how much closer than the next one it has to be.
+const FAR: f32 = 0.36
+/// The same for short phrases and for names, where one other sound is another word: "skip" is not "stop".
+const FAR_SHORT: f32 = 0.24
+const FAR_NAME: f32 = 0.3
+const SHORT: f32 = 5.0
+/// So close that it's a command even in the middle of a search.
+const SURE: f32 = 0.15
+const LEAD: f32 = 0.03
+/// The same for a guess that is far off already.
+const LEAD_FAR: f32 = 0.09
+
+@derive(Show)
+pub struct Closest { pub goal: Option<control.words.Goal>, pub far: f32, pub lead: f32 }
+
+/// The known command these words sound most like. After a clear "open" only what follows it is compared,
+/// so that "open dis" isn't close to every short name.
+pub fn Book.closest(b: control.words.Book, text: str) -> control.words.Closest {
+    let words = control.words.plain(text)
+    let opened = control.words.after(words, "open") ?? ""
+    let sound = control.words.sound(if opened.is_empty() { words } else { opened })
+    let best = 9u64.to_f32()
+    let second = best
+    let goal: Option<control.words.Goal> = .None
+    if sound.is_empty() { return control.words.Closest { goal, far: best, lead: 0.0 } }
+    for k in b.known {
+        if !opened.is_empty() && k.opens.is_empty() { continue }
+        let d = control.words.apart(sound, if opened.is_empty() { k.sound } else { k.opens })
+        let same = if goal is .Some(g) { g == k.goal } else { false }
+        if d < best {
+            if !same { second = best }
+            best = d
+            goal = .Some(k.goal.clone())
+        } else if !same && d < second { second = d }
+    }
+    control.words.Closest { goal, far: best, lead: second - best }
+}
+
+const FIRST: [str; 6] = ["actually", "no", "sorry", "wait", "now", "and"]
+const CHANGE: [str; 8] = ["make that", "make it", "change that to", "change it to", "i mean", "i meant", "i said", "instead"]
+const SEARCH_YOUTUBE: [str; 5] = ["search youtube for", "search on youtube for", "search in youtube for", "search youtube", "look on youtube for"]
+const SEARCH_GOOGLE: [str; 5] = ["search google for", "search on google for", "search the web for", "search the internet for", "google"]
+const SEARCH_HERE: [str; 6] = ["search for", "search", "look up", "look for", "find me", "find"]
+
+/// What a speech model writes when somebody says one of these words at the start.
+const MISHEARD: [(str, str); 26] = [
+    ("ive been", "open"), ("obin", "open"), ("obins", "open"), ("oben", "open"), ("oven", "open"), ("opens", "open"), ("opened", "open"),
+    ("opening", "open"), ("often", "open"), ("happen", "open"), ("having", "open"), ("urban", "open"), ("auburn", "open"), ("abin", "open"),
+    ("tide", "type"), ("tied", "type"), ("tight", "type"), ("typed", "type"), ("types", "type"), ("tie", "type"),
+    ("serge", "search"), ("surge", "search"), ("church", "search"), ("searched", "search"), ("such for", "search for"), ("searching", "search"),
+]
+
+/// The same words with a misheard start put right, or nothing.
+fn mended(s: str) -> Option<str> {
+    for (heard, said) in control.words.MISHEARD {
+        if control.words.after(s, heard) is .Some(rest) { if !rest.is_empty() { return .Some("$said $rest") } }
+    }
+    .None
+}
+
+/// A goal with words of its own: a search, a change or text to type. `raw` is what was heard, `s` the same made plain.
+fn free(raw: str, s: str) -> Option<control.words.Goal> {
+    if control.words.after(s, "type") is .Some(rest) { if !rest.is_empty() { return .Some(.Type { words: control.words.typed(raw) }) } }
+    for c in control.words.CHANGE { if control.words.after(s, c) is .Some(rest) { if !rest.is_empty() { return .Some(.Change { words: rest }) } } }
+    for c in control.words.SEARCH_YOUTUBE { if control.words.after(s, c) is .Some(rest) { if !rest.is_empty() { return .Some(.Search { site: .YouTube, words: rest }) } } }
+    for c in control.words.SEARCH_GOOGLE { if control.words.after(s, c) is .Some(rest) { if !rest.is_empty() { return .Some(.Search { site: .Google, words: rest }) } } }
+    for c in control.words.SEARCH_HERE {
+        if control.words.after(s, c) is .Some(rest) {
+            if rest.is_empty() || rest == "for" { continue }
+            if control.words.before(rest, "on youtube") is .Some(what) { return .Some(.Search { site: .YouTube, words: what }) }
+            if control.words.before(rest, "on google") is .Some(what) { return .Some(.Search { site: .Google, words: what }) }
+            return .Some(.Search { site: .Here, words: rest })
+        }
+    }
+    .None
+}
+
+/// Whether this is "type" with something to type after it.
+fn begins_text(s: str) -> bool {
+    let words = control.words.mended(s) ?? s.clone()
+    let rest = control.words.after(words, "type") ?? ""
+    !rest.is_empty()
+}
+
+/// The words to type, as they were heard: everything after "type", or after what "type" was taken for.
+fn typed(raw: str) -> str {
+    let at = 0u64
+    while at < raw.len() {
+        while at < raw.len() && !control.words.keeps(std.text.ascii_lower(raw.byte(at))) { at += 1u64 }
+        let from = at
+        while at < raw.len() && control.words.keeps(std.text.ascii_lower(raw.byte(at))) { at += 1u64 }
+        let word = std.text.ascii_lower_str(raw[from..at].clone())
+        let found = word == "type"
+        for (heard, said) in control.words.MISHEARD { if said == "type" && word == heard { found = true } }
+        if found { break }
+    }
+    while at < raw.len() && !control.words.keeps(std.text.ascii_lower(raw.byte(at))) { at += 1u64 }
+    raw[at..raw.len()].trim().clone()
+}
+
+/// The best guess at words that aren't exactly a command.
+fn Book.guess(b: control.words.Book, raw: str, s: str) -> Option<control.words.Goal> {
+    let words = s.clone()
+    for no in control.words.REFUSED { if control.words.after(s, no) is .Some(_) { return .Some(.Refused { words: raw.trim().clone() }) } }
+    if control.words.mended(s) is .Some(better) {
+        if b.exact(better) is .Some(goal) { return .Some(goal) }
+        if control.words.free(raw, better) is .Some(goal) { return .Some(goal) }
+        words = better
+    }
+    // The start of only one command is that command: "open the first".
+    let grown = b.grows_into(words)
+    if grown.len() == 1u64 { return .Some(grown[0].clone()) }
+    if grown.len() > 1u64 { return .None }
+    let near = b.closest(words)
+    let name = control.words.after(words, "open") ?? ""
+    let heard = control.words.sound(if name.is_empty() { words } else { name })
+    let far = if control.words.length(heard) < control.words.SHORT { control.words.FAR_SHORT } else if name.is_empty() { control.words.FAR } else { control.words.FAR_NAME }
+    let lead = if near.far > control.words.FAR_NAME { control.words.LEAD_FAR } else { control.words.LEAD }
+    if near.far <= far && near.lead >= lead { near.goal } else { .None }
+}
+
+/// Takes "actually", "no" and the like off the front, as long as something is left.
+fn without_first(s: str) -> str {
+    let out = s.clone()
+    loop {
+        let shorter: Option<str> = .None
+        for f in control.words.FIRST { if control.words.after(out, f) is .Some(rest) { if !rest.is_empty() { shorter = .Some(rest) } } }
+        match shorter { .Some(rest) => { out = rest }, .None => break out }
+    }
+}
+
+/// What was heard cut where a sentence ends.
+fn sentences(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let from = 0u64
+    for i in 0..text.len() {
+        let b = text.byte(i)
+        if b != '.' && b != '?' && b != '!' && b != ';' { continue }
+        // "3.5" and "youtube.com" are one word.
+        if i + 1u64 < text.len() && control.words.keeps(std.text.ascii_lower(text.byte(i + 1u64))) { continue }
+        let part = text[from..i].trim().clone()
+        if !part.is_empty() { out.push(part) }
+        from = i + 1u64
+    }
+    let part = text[from..text.len()].trim().clone()
+    if !part.is_empty() { out.push(part) }
+    out
+}
+
+const JOINS: [str; 4] = [" and then ", ", then ", " then ", " and "]
+
+/// Where the next joining word is, and where the words after it start.
+fn next_join(s: str, from: u64) -> Option<(u64, u64)> {
+    let best: Option<(u64, u64)> = .None
+    for j in control.words.JOINS {
+        let at = s.find_from(j, from) ?? s.len()
+        if at == s.len() { continue }
+        let sooner = if best is .Some((b, _)) { at < b } else { true }
+        if sooner { best = .Some((at, at + j.len())) }
+    }
+    best
+}
+
+/// Whether these words begin a new command, and aren't part of the one before: "cats and dogs" is one search.
+fn Book.begins(b: control.words.Book, text: str) -> bool {
+    let head = if control.words.next_join(text, 0u64) is .Some((at, _)) { text[0u64..at].clone() } else { text.clone() }
+    if b.exact(head) is .Some(_) { return true }
+    let s = control.words.plain(text)
+    for start in ["search for", "search youtube", "search google", "make that", "type"] { if control.words.after(s, start) is .Some(rest) { if !rest.is_empty() { return true } } }
+    false
+}
+
+/// Cuts one sentence where another command starts: "open YouTube and search for cats".
+fn Book.pieces(b: control.words.Book, sentence: str) -> Vec<str> {
+    if control.words.begins_text(control.words.without_first(control.words.plain(sentence))) { return [sentence.clone()] }
+    let out: Vec<str> = []
+    let from = 0u64
+    let look = 0u64
+    while control.words.next_join(sentence, look) is .Some((at, next)) {
+        let rest = sentence[next..sentence.len()].clone()
+        if b.begins(rest) {
+            out.push(sentence[from..at].trim().clone())
+            from = next
+            if control.words.begins_text(control.words.plain(rest)) { break }
+        }
+        look = next
+    }
+    out.push(sentence[from..sentence.len()].trim().clone())
+    out
+}
+
+/// Everything that was said, cut into one piece for each command.
+fn Book.commands_in(b: control.words.Book, text: str) -> Vec<str> {
+    let all: Vec<str> = []
+    for sentence in control.words.sentences(text) {
+        for part in b.pieces(sentence) {
+            // Text to type keeps everything after it, full stops too.
+            if control.words.begins_text(control.words.without_first(control.words.plain(part))) {
+                let at = text.find(part) ?? 0u64
+                all.push(text[at..text.len()].trim().clone())
+                return all
+            }
+            all.push(part.clone())
+        }
+    }
+    all
+}
+
+/// What to do, and the words that made no sense.
+@derive(Show)
+pub struct Reading {
+    pub steps: Vec<control.words.Step> = []
+    pub lost: str = ""
+}
+
+/// Whether the last step so far ends in free words, which may go on.
+fn Reading.wants_more(r: control.words.Reading) -> bool {
+    if r.steps.len() == 0u64 { return false }
+    match r.steps[r.steps.len() - 1u64].goal { .Search { .. } | .Change { .. } => true, _ => false }
+}
+
+/// Everything asked for in what was heard. While the person still talks (`done` is false) only commands that are
+/// certain and complete count, because the end of a sentence can change its start.
+pub fn Book.read(b: control.words.Book, text: str, done: bool) -> control.words.Reading {
+    let out = control.words.Reading {}
+    let all = b.commands_in(text)
+    for i in 0..all.len() {
+        let piece = all[i]
+        let last = i + 1u64 == all.len()
+        let s = control.words.without_first(control.words.plain(piece))
+        if s.is_empty() { continue }
+        let step: Option<control.words.Step> = .None
+        if b.exact(s) is .Some(goal) {
+            if !done && last { if b.may_change(s, goal) { break } }
+            step = .Some(control.words.Step { goal, exact: true })
+        } else if !done { break } else if control.words.free(piece, s) is .Some(goal) {
+            step = .Some(control.words.Step { goal, exact: true })
+        } else if out.wants_more() && b.closest(s).far > control.words.SURE && control.words.mended(s) is .None {
+            // The person paused in the middle of a search, which is written as a full stop.
+        } else if b.guess(piece, s) is .Some(goal) { step = .Some(control.words.Step { goal, exact: false }) }
+        match step {
+            .Some(one) => {
+                // People say a command twice to be sure of it. That is still one command.
+                let again = out.steps.len() > 0u64 && out.steps[out.steps.len() - 1u64].goal == one.goal
+                if !again { out.steps.push(one) }
+            }
+            .None => {
+                let grown = false
+                if out.steps.len() > 0u64 {
+                    let n = out.steps.len() - 1u64
+                    match out.steps[n].goal.clone() {
+                        .Search { site, words } => { out.steps[n].goal = .Search { site, words: "$words $s" }; grown = true }
+                        .Change { words } => { out.steps[n].goal = .Change { words: "$words $s" }; grown = true }
+                        _ => {}
+                    }
+                }
+                if !grown {
+                    if out.lost.is_empty() { out.lost = piece.clone() }
+                    // Later steps may rest on the one that made no sense.
+                    if out.steps.len() > 0u64 { break }
+                }
+            }
+        }
+    }
+    out
+}

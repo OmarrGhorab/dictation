@@ -1,0 +1,51 @@
+# Builds voice control for Windows and tries it on a real desktop. A first version to try: it is not part of any release.
+name: Voice control
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [control/**, app/kit/**, scripts/try-control.ps1, .github/workflows/voice-control.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice-control-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Build and try on Windows
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      BLOOD_CPU: x86-64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Build
+        shell: bash
+        run: |
+          mkdir -p dist/voice-control/assets
+          blood build control.main --target windows-x64 -o dist/voice-control/voice-control.exe
+          cp -r app/assets/fonts dist/voice-control/assets/
+      - name: Add the parts of Microsoft's C++ runtime it needs
+        shell: pwsh
+        run: packaging/windows/runtime.ps1 -Program dist\voice-control\voice-control.exe -To dist\voice-control
+      - name: Try it
+        shell: pwsh
+        run: scripts/try-control.ps1 -Program dist\voice-control\voice-control.exe -Out dist\pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: Voice-control-pictures
+          path: dist/pictures
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Voice-control-windows
+          path: dist/voice-control
+          if-no-files-found: error
+          retention-days: 14

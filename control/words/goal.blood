@@ -1,0 +1,207 @@
+/// Turns words into something to do. Nothing here touches the computer.
+namespace control.words
+
+/// Something that needs no words of its own.
+@derive(Copy, Eq, Show)
+pub enum Act {
+    ScrollDown
+    ScrollUp
+    Top
+    Bottom
+    Pause
+    Play
+    Stop
+    NextTrack
+    PreviousTrack
+    Mute
+    Unmute
+    Louder
+    Quieter
+    Back
+    Forward
+    NextTab
+    PreviousTab
+    NewTab
+    CloseTab
+    Refresh
+    FullScreen
+    LeaveFullScreen
+}
+
+/// Where to search.
+@derive(Copy, Eq, Show)
+pub enum Site {
+    /// The site that is in front, or Google.
+    Here
+    YouTube
+    Google
+}
+
+@derive(Eq, Show)
+pub enum Goal {
+    Act { act: control.words.Act }
+    /// A program on this computer, by its name in the start menu. `run` is how Windows starts it when nothing there has that name.
+    App { name: str, run: str }
+    Page { name: str, url: str }
+    Search { site: control.words.Site, words: str }
+    /// The last search again, with other words.
+    Change { words: str }
+    Type { words: str }
+    /// The result or video at this place, from 1 on.
+    Result { n: u64 }
+    /// Something this program won't do.
+    Refused { words: str }
+}
+
+/// One command out of what was said.
+@derive(Eq, Show)
+pub struct Step {
+    pub goal: control.words.Goal
+    /// The words were exactly a known command, not only close to one.
+    pub exact: bool
+}
+
+struct Phrase { say: str, act: control.words.Act }
+
+/// Every way to say a command that is always the same.
+const PHRASES: [control.words.Phrase; 77] = [
+    Phrase { say: "scroll down", act: .ScrollDown }
+    Phrase { say: "page down", act: .ScrollDown }
+    Phrase { say: "scroll a bit", act: .ScrollDown }
+    Phrase { say: "scroll down a bit", act: .ScrollDown }
+    Phrase { say: "scroll down a little", act: .ScrollDown }
+    Phrase { say: "keep scrolling", act: .ScrollDown }
+    Phrase { say: "scroll up", act: .ScrollUp }
+    Phrase { say: "page up", act: .ScrollUp }
+    Phrase { say: "scroll up a bit", act: .ScrollUp }
+    Phrase { say: "scroll up a little", act: .ScrollUp }
+    Phrase { say: "scroll to the top", act: .Top }
+    Phrase { say: "go to the top", act: .Top }
+    Phrase { say: "scroll to the bottom", act: .Bottom }
+    Phrase { say: "go to the bottom", act: .Bottom }
+    Phrase { say: "pause", act: .Pause }
+    Phrase { say: "pause the video", act: .Pause }
+    Phrase { say: "pause the music", act: .Pause }
+    Phrase { say: "pause it", act: .Pause }
+    Phrase { say: "play", act: .Play }
+    Phrase { say: "play the video", act: .Play }
+    Phrase { say: "play the music", act: .Play }
+    Phrase { say: "resume", act: .Play }
+    Phrase { say: "unpause", act: .Play }
+    Phrase { say: "play it", act: .Play }
+    Phrase { say: "play music", act: .Play }
+    Phrase { say: "play some music", act: .Play }
+    Phrase { say: "keep playing", act: .Play }
+    Phrase { say: "stop", act: .Stop }
+    Phrase { say: "stop the video", act: .Stop }
+    Phrase { say: "stop the music", act: .Stop }
+    Phrase { say: "stop it", act: .Stop }
+    Phrase { say: "next video", act: .NextTrack }
+    Phrase { say: "next song", act: .NextTrack }
+    Phrase { say: "next track", act: .NextTrack }
+    Phrase { say: "skip", act: .NextTrack }
+    Phrase { say: "skip it", act: .NextTrack }
+    Phrase { say: "skip this song", act: .NextTrack }
+    Phrase { say: "skip this video", act: .NextTrack }
+    Phrase { say: "previous video", act: .PreviousTrack }
+    Phrase { say: "previous song", act: .PreviousTrack }
+    Phrase { say: "previous track", act: .PreviousTrack }
+    Phrase { say: "mute", act: .Mute }
+    Phrase { say: "mute the sound", act: .Mute }
+    Phrase { say: "unmute", act: .Unmute }
+    Phrase { say: "sound on", act: .Unmute }
+    Phrase { say: "volume up", act: .Louder }
+    Phrase { say: "turn the volume up", act: .Louder }
+    Phrase { say: "turn it up", act: .Louder }
+    Phrase { say: "louder", act: .Louder }
+    Phrase { say: "make it louder", act: .Louder }
+    Phrase { say: "volume down", act: .Quieter }
+    Phrase { say: "turn the volume down", act: .Quieter }
+    Phrase { say: "turn it down", act: .Quieter }
+    Phrase { say: "quieter", act: .Quieter }
+    Phrase { say: "make it quieter", act: .Quieter }
+    Phrase { say: "go back", act: .Back }
+    Phrase { say: "back", act: .Back }
+    Phrase { say: "go forward", act: .Forward }
+    Phrase { say: "forward", act: .Forward }
+    Phrase { say: "next tab", act: .NextTab }
+    Phrase { say: "go to the next tab", act: .NextTab }
+    Phrase { say: "previous tab", act: .PreviousTab }
+    Phrase { say: "go to the previous tab", act: .PreviousTab }
+    Phrase { say: "last tab", act: .PreviousTab }
+    Phrase { say: "new tab", act: .NewTab }
+    Phrase { say: "open a new tab", act: .NewTab }
+    Phrase { say: "close this tab", act: .CloseTab }
+    Phrase { say: "close the tab", act: .CloseTab }
+    Phrase { say: "close tab", act: .CloseTab }
+    Phrase { say: "refresh", act: .Refresh }
+    Phrase { say: "refresh the page", act: .Refresh }
+    Phrase { say: "reload", act: .Refresh }
+    Phrase { say: "reload the page", act: .Refresh }
+    Phrase { say: "full screen", act: .FullScreen }
+    Phrase { say: "make it full screen", act: .FullScreen }
+    Phrase { say: "exit full screen", act: .LeaveFullScreen }
+    Phrase { say: "leave full screen", act: .LeaveFullScreen }
+]
+
+/// Things people open by name. Without an address it is a program.
+struct Thing { say: str, name: str, url: str = "", run: str = "" }
+
+const THINGS: [control.words.Thing; 40] = [
+    Thing { say: "youtube", name: "YouTube", url: "https://www.youtube.com/" }
+    Thing { say: "google", name: "Google", url: "https://www.google.com/" }
+    Thing { say: "gmail", name: "Gmail", url: "https://mail.google.com/" }
+    Thing { say: "google maps", name: "Google Maps", url: "https://www.google.com/maps" }
+    Thing { say: "github", name: "GitHub", url: "https://github.com/" }
+    Thing { say: "wikipedia", name: "Wikipedia", url: "https://www.wikipedia.org/" }
+    Thing { say: "reddit", name: "Reddit", url: "https://www.reddit.com/" }
+    Thing { say: "twitch", name: "Twitch", url: "https://www.twitch.tv/" }
+    Thing { say: "netflix", name: "Netflix", url: "https://www.netflix.com/" }
+    Thing { say: "facebook", name: "Facebook", url: "https://www.facebook.com/" }
+    Thing { say: "instagram", name: "Instagram", url: "https://www.instagram.com/" }
+    Thing { say: "twitter", name: "X", url: "https://x.com/" }
+    Thing { say: "tiktok", name: "TikTok", url: "https://www.tiktok.com/" }
+    Thing { say: "chatgpt", name: "ChatGPT", url: "https://chatgpt.com/" }
+    Thing { say: "claude", name: "Claude", url: "https://claude.ai/" }
+    Thing { say: "chrome", name: "Google Chrome", run: "chrome" }
+    Thing { say: "google chrome", name: "Google Chrome", run: "chrome" }
+    Thing { say: "edge", name: "Microsoft Edge", run: "msedge" }
+    Thing { say: "microsoft edge", name: "Microsoft Edge", run: "msedge" }
+    Thing { say: "firefox", name: "Firefox", run: "firefox" }
+    Thing { say: "spotify", name: "Spotify", run: "spotify:" }
+    Thing { say: "discord", name: "Discord", run: "discord:" }
+    Thing { say: "steam", name: "Steam", run: "steam:" }
+    Thing { say: "notepad", name: "Notepad", run: "notepad" }
+    Thing { say: "settings", name: "Settings", run: "ms-settings:" }
+    Thing { say: "the calculator", name: "Calculator", run: "calc" }
+    Thing { say: "calculator", name: "Calculator", run: "calc" }
+    Thing { say: "paint", name: "Paint", run: "mspaint" }
+    Thing { say: "file explorer", name: "File Explorer", run: "explorer" }
+    Thing { say: "the files", name: "File Explorer", run: "explorer" }
+    Thing { say: "the terminal", name: "Terminal", run: "wt" }
+    Thing { say: "the task manager", name: "Task Manager", run: "taskmgr" }
+    Thing { say: "task manager", name: "Task Manager", run: "taskmgr" }
+    Thing { say: "the camera", name: "Camera", run: "microsoft.windows.camera:" }
+    Thing { say: "photos", name: "Photos", run: "ms-photos:" }
+    Thing { say: "word", name: "Word", run: "winword" }
+    Thing { say: "excel", name: "Excel", run: "excel" }
+    Thing { say: "powerpoint", name: "PowerPoint", run: "powerpnt" }
+    Thing { say: "whatsapp", name: "WhatsApp", run: "whatsapp:" }
+    Thing { say: "minecraft", name: "Minecraft Launcher" }
+]
+
+fn Thing.goal(t: control.words.Thing) -> control.words.Goal {
+    if t.url.is_empty() { .App { name: t.name.clone(), run: t.run.clone() } } else { .Page { name: t.name.clone(), url: t.url.clone() } }
+}
+
+/// First words of things that can't be taken back, or that this program doesn't do. They are never guessed at.
+const REFUSED: [str; 26] = [
+    "send", "submit", "post", "reply", "buy", "order", "pay", "purchase", "delete", "remove", "erase", "uninstall", "format",
+    "shut", "restart", "log", "sign", "install", "accept", "confirm",
+    "close the window", "close this window", "close the app", "close it", "close everything", "close all",
+]
+
+const ORDER: [str; 5] = ["first", "second", "third", "fourth", "fifth"]
+/// What goes before a place in the list, and after it.
+const PICK: [str; 4] = ["open", "click", "click on", "play"]
+const PICKED: [str; 3] = ["result", "video", "one"]

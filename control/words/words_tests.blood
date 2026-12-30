@@ -1,0 +1,102 @@
+namespace control.words
+
+fn sample() -> control.words.Book {
+    control.words.book(["Google Chrome", "Discord", "Spotify", "Steam", "Notepad", "Calculator", "Settings", "Clock", "Tips", "Photos", "OBS Studio", "Visual Studio Code"])
+}
+
+/// What was read, short enough to compare with one line.
+fn said(r: control.words.Reading) -> str {
+    let out: Vec<str> = []
+    for s in r.steps {
+        out.push(match s.goal {
+            .Act { act } => "$act".replace("Act.", "")
+            .App { name, .. } => "app $name"
+            .Page { name, .. } => "page $name"
+            .Search { site, words } => "${site}: $words".replace("Site.", "")
+            .Change { words } => "change: $words"
+            .Type { words } => "type: $words"
+            .Result { n } => "result $n"
+            .Refused { .. } => "refused"
+        })
+    }
+    if !r.lost.is_empty() { out.push("lost") }
+    std.text.join(out, ", ")
+}
+
+fn Book.reads(b: control.words.Book, text: str, want: str) -> bool { control.words.said(b.read(text, true)) == want }
+
+test "commands as people type them" {
+    let b = control.words.sample()
+    assert b.reads("Open YouTube", "page YouTube")
+    assert b.reads("open the calculator", "app Calculator")
+    assert b.reads("launch visual studio code", "app Visual Studio Code")
+    assert b.reads("could you please pause the video", "Pause")
+    assert b.reads("go to youtube", "page YouTube")
+    assert b.reads("make it full screen", "FullScreen")
+    assert b.reads("make it louder", "Louder")
+    assert b.reads("Click the 4th video", "result 4")
+}
+
+test "searches and changes keep their own words" {
+    let b = control.words.sample()
+    assert b.reads("Search for Minecraft building tutorials.", "Here: minecraft building tutorials")
+    assert b.reads("search youtube for minecraft redstone", "YouTube: minecraft redstone")
+    assert b.reads("search for relaxing piano music on YouTube", "YouTube: relaxing piano music")
+    assert b.reads("search google for pizza near me", "Google: pizza near me")
+    assert b.reads("search for tom and jerry", "Here: tom and jerry")
+    assert b.reads("Actually, make that redstone tutorials", "change: redstone tutorials")
+    assert b.reads("I mean Minecraft houses", "change: minecraft houses")
+    assert b.reads("search for", "lost")
+    assert b.reads("Search for relaxing. Piano music", "Here: relaxing piano music")
+}
+
+test "text to type is kept as it was heard" {
+    let b = control.words.sample()
+    assert b.reads("Type hello, how are you?", "type: hello, how are you?")
+    assert b.reads("Type Dear Sam. Thank you! Open the door and close tab.", "type: Dear Sam. Thank you! Open the door and close tab.")
+    assert b.reads("Tight hello, how are you?", "type: hello, how are you?")
+}
+
+test "several commands in one breath" {
+    let b = control.words.sample()
+    assert b.reads("Open YouTube and search for Minecraft redstone and scroll down", "page YouTube, Here: minecraft redstone, ScrollDown")
+    assert b.reads("Scroll down, then pause", "ScrollDown, Pause")
+    assert b.reads("Open YouTube. Search for red stone tutorials. No, make that stop motion.", "page YouTube, Here: red stone tutorials, change: stop motion")
+    assert b.reads("Go back. Go back...", "Back")
+    assert b.reads("I've been Spotify. Open Spotify?", "app Spotify")
+}
+
+test "words a speech model got wrong still find their command" {
+    let b = control.words.sample()
+    for (heard, want) in [
+        ("Open crown.", "app Google Chrome"), ("Open you two.", "page YouTube"), ("I've been Discord.", "app Discord"), ("I've been not bad.", "app Notepad"),
+        ("Obin calculator.", "app Calculator"), ("Obins are third result.", "result 3"), ("Next step.", "NextTab"), ("Previous tap.", "PreviousTab"),
+        ("Clothed the step.", "CloseTab"), ("Follow the screen.", "FullScreen"), ("scrawled down", "ScrollDown"), ("Scroll out.", "ScrollUp"),
+        ("New.", "NewTab"), ("Open dis", "app Discord"), ("Open the first", "result 1"),
+    ] { assert b.reads(heard, want) }
+}
+
+test "words that aren't a command do nothing" {
+    let b = control.words.sample()
+    for heard in ["", "Real.", "Real tap", "hello", "volume", "scroll", "open the", "open slack", "open teams", "open photoshop", "what time is it", "click the button", "copy this", "I'm talking to my friend now", "go home"] {
+        let r = b.read(heard, true)
+        assert r.steps.len() == 0u64
+    }
+}
+
+test "nothing is sent, bought or deleted" {
+    let b = control.words.sample()
+    for heard in ["send it", "Send the message.", "buy this", "delete this file", "shut down", "close everything", "confirm the order"] { assert b.reads(heard, "refused") }
+    assert b.reads("search for cats and send it", "Here: cats and send it")
+}
+
+test "while somebody still talks only certain commands count" {
+    let b = control.words.sample()
+    assert control.words.said(b.read("Scroll down", false)) == "ScrollDown"
+    assert control.words.said(b.read("Open YouTube and search for mine", false)) == "page YouTube"
+    // These may still become something else.
+    assert control.words.said(b.read("Open Google", false)) == ""
+    assert control.words.said(b.read("Search for cats", false)) == ""
+    assert control.words.said(b.read("Volume", false)) == ""
+    assert control.words.said(b.read("Open crown", false)) == ""
+}

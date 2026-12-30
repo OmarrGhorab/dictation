@@ -1,0 +1,25 @@
+/// `control`: works the computer by voice. A program of its own that borrows the dictation app's components.
+Package {
+    name: "control"
+    version: "0.1.0"
+    entry: "control.main"
+    deps: [
+        Dep { name: "dictation.kit", allow_ffi: true }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood }
+    ]
+    windows: Windows { icon: "icon.ico", product: "Voice control", description: "Voice control" }
+    ffi: .Some { value: Ffi {
+        symbols: ["ctl_*"]
+        linux: Link { c_sources: ["platform/native/other.c"], c_flags: ["-std=c23", "-D_GNU_SOURCE"] }
+        macos: Link { c_sources: ["platform/native/other.c"], c_flags: ["-std=c23"] }
+        windows: Link {
+            c_sources: ["platform/native/windows.c"]
+            c_flags: ["-std=c23"]
+            libs: ["ole32", "oleaut32", "user32", "shell32", "advapi32", "version", "dwmapi", "uiautomationcore", "runtimeobject"]
+            // Without this, Windows opens a console behind the window.
+            ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
+        }
+    } }
+}
