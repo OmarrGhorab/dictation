@@ -31,6 +31,9 @@ enum {
     CTL_GRIP,        // anything a hand does with the mouse beside a click. a: the name of what it is done to, b: five numbers: a CTL_GRIP_... number, where
                      // as a number from the last look below zero as a spot in the last picture (-1 - spot), or from 1000 on as one of ctl_numbers, where to in the same way, and how much
     CTL_NUMBERS,     // finds everything in the window in front that could be pressed, with a name or without, for ctl_numbers
+    CTL_PLAY,        // plays in the window that was in the last picture. a: what to do, as control/mind/play.blood writes it, n: for how many milliseconds after the moves
+                     // before the next look, or 0 until it stands still. What answers to the screen goes on after the job is over, until the next one
+                     // or ctl_halt. The answer's text says what it did; CTL_GONE when another window came to the front
     CTL_COME_BACK = 256, // added to any of them: afterwards this program's own window is in front again, when it was before
 };
 

@@ -1,0 +1,103 @@
+/// Playing, from the words to what the computer is handed, picture after picture.
+namespace control.state
+
+/// Lets the computer take the picture, and gives back what the model is asked with it.
+fn State.sees_game(mut s: control.state.State) -> str {
+    assert s.does() == "Picture 0"
+    s.finish(.Done)
+    let q = s.ask_mind.take() ?? ""
+    if s.shows { s.shown(q, 1000u32, 500u32) } else { q }
+}
+
+fn State.plays_so(mut s: control.state.State, answer: str) { s.think(.Some(control.mind.as_reply(answer))) }
+fn State.came(mut s: control.state.State, app: str) { s.hear(.Finished { number: s.now ?? 0u32, answer: .Done, ms: 5u64, app: app.clone() }) }
+
+fn gaming() -> control.state.State {
+    let s = control.state.with_chatgpt(false)
+    s.ask("play this game for me")
+    let q = s.sees_game()
+    assert s.went_far && s.shows && !s.goes_on && q.starts_with("The picture is 1000 by 500 pixels.") && q.ends_with("What they want: play this game for me\n(Play the game)")
+    s
+}
+
+test "it plays picture after picture until it is over" {
+    let s = control.state.gaming()
+    s.plays_so("plan \"Big numbers into the corner\"\nkey left x2\nkey down\nlook")
+    assert s.does() == "Play 0 picture 1000 500\nkey left x2\nkey down"
+    assert s.live().mode == .Acting && s.live().steps[0u64].words == "Big numbers into the corner"
+    s.came("")
+    let q = s.sees_game()
+    assert s.goes_on && q.ends_with("This is the game now.")
+    s.plays_so("when something in 1 2 30 40 then key space\nthink")
+    assert s.does().starts_with("Play 0 ")
+    s.came("rule 1 acted 7 times")
+    assert s.sees_game().ends_with("This is the game now. rule 1 acted 7 times.") && s.thinks_first
+    s.halt = false
+    s.plays_so("over \"You have 2048\"")
+    assert s.does() == "nothing" && !s.busy() && s.note() == "You have 2048" && s.halt
+}
+
+test "a model may ask for it itself, and rules get time" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("could you beat the dinosaur for me")
+    let _ = s.asks(control.state.CHAT)
+    s.plays_so("goal \"Beat the dinosaur\"\nplay \"the dinosaur game\"")
+    let q = s.sees_game()
+    assert q.contains("sixty times a second") && q.contains("(Beat the dinosaur)")
+    s.plays_so("when something in 1 2 30 40 then key space\nlook 4000")
+    assert s.does().starts_with("Play 4000 ")
+}
+
+test "what it would click is looked at first, and what costs something needs a yes" {
+    let s = control.state.gaming()
+    s.plays_so("click 500 250\nlook")
+    assert s.does() == "At ${500i32 * 1024i32 + 500i32}"
+    s.came("Buy now")
+    assert s.does() == "nothing" && s.asking() && s.question() == "Press “Buy now”"
+    s.agree(true)
+    assert s.does().starts_with("Play 0 ")
+    let t = control.state.gaming()
+    t.plays_so("click 500 250\nlook")
+    assert t.does().starts_with("At")
+    t.came("Red card")
+    assert t.does().starts_with("Play 0 ")
+}
+
+test "stop ends it, and other words change what it does" {
+    let s = control.state.gaming()
+    assert s.redirect("only use the left side")
+    assert s.ask_mind.take() == .Some("")
+    let q = s.sees_game()
+    assert !s.goes_on && q.contains("The person said: only use the left side")
+    s.plays_so("down w\nlook 500")
+    assert s.does().starts_with("Play 500 ")
+    s.halt = false
+    s.stop("Stopped")
+    assert s.halt && !s.busy()
+    s.came("")
+    assert s.does() == "nothing"
+}
+
+test "no answer is tried again, and after three it gives up" {
+    let s = control.state.gaming()
+    s.think(.None)
+    let _ = s.sees_game()
+    s.think(.None)
+    let _ = s.sees_game()
+    s.think(.None)
+    assert !s.busy()
+}
+
+test "the model on this computer plays with its own eyes" {
+    let s = control.state.thinking()
+    s.hear(.Mind { ready: true, eyes: true })
+    s.ask("play this game for me")
+    assert s.does() == "Picture 0"
+    s.finish(.Done)
+    assert (s.ask_eyes.take() ?? "").contains("1000 by 1000")
+    s.found(.Some(control.mind.as_reply("key up\nlook")))
+    assert s.does() == "Play 0 picture 1000 1000\nkey up"
+    let blind = control.state.thinking()
+    blind.ask("play this game for me")
+    assert blind.does() == "nothing" && !blind.busy()
+}

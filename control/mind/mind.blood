@@ -32,6 +32,8 @@ pub enum Step {
     Touch { spot: i32, what: str, sure: bool }
     /// Puts a number on everything (`numbers.blood`).
     Numbers
+    /// Plays the game in front (`play.blood`).
+    Play { what: str }
     /// Something else a hand does there (`grip.blood`). `at` and `to` are numbers from the list, or places in the picture below zero.
     Grip { how: control.mind.Grip, at: i32, to: i32, much: i32, what: str, sure: bool }
     Fill { n: i32, text: str }
@@ -323,6 +325,7 @@ fn step(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
         "search" => if control.mind.quoted(rest) is .Some((site, more)) { if control.mind.quoted(more) is .Some((words, _)) { .Some(.Search { site, words }) } else { .Some(.Search { site: "google", words: site }) } } else { .None }
         "scroll" => .Some(.Scroll { n: match rest { "up" => -1i32, "top" => -2i32, "bottom" => 2i32, _ => 1i32 } })
         "then" => if rest.starts_with("click \"") || rest.starts_with("fill \"") { .Some(.Then { line: rest.clone() }) } else { .None }
+        "play" => .Some(.Play { what: text })
         "look" => .Some(.Look)
         "see" => .Some(.See)
         "done" => .Some(.Done)
@@ -419,7 +422,7 @@ fn is_browser(name: str) -> bool {
 /// Reads an answer about this screen. It always ends with one of the four ways to end.
 pub fn read(text: str, s: control.mind.Sight) -> control.mind.Thought {
     let t = control.mind.read_lines(text, s)
-    let ends = if t.steps.is_empty() { false } else { match t.steps[t.steps.len() - 1u64] { .Look | .See | .Done | .Ask { .. } | .Say { .. } => true, _ => false } }
+    let ends = if t.steps.is_empty() { false } else { match t.steps[t.steps.len() - 1u64] { .Look | .See | .Done | .Ask { .. } | .Say { .. } | .Play { .. } => true, _ => false } }
     if !ends { t.steps.push(.Look) }
     t
 }
@@ -636,6 +639,7 @@ pub fn told(step: control.mind.Step, s: control.mind.Sight) -> str {
         .Then { line } => line.clone()
         .Look | .See | .Done => ""
         .Numbers => "show numbers"
+        .Play { what } => "play “$what”"
         .Ask { what } => "ask “$what”"
         .Say { text } => "say “$text”"
     }

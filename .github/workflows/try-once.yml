@@ -1,0 +1,32 @@
+# For one run only, to see a change on a real Windows desktop. Taken out again right after.
+name: Try it once on Windows
+on:
+  push:
+    paths: [.github/workflows/try-once.yml, scripts/try-once/**]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          mkdir seen | Out-Null; cd seen
+          $n = "../control/platform/native"
+          clang -std=c23 -O2 -D_CRT_SECURE_NO_WARNINGS ../scripts/try-once/play.c (Get-ChildItem "$n/*.c" | Where-Object Name -ne other.c | ForEach-Object FullName) -o play.exe -lole32 -loleaut32 -luser32 -lshell32 -ladvapi32 -lversion -ldwmapi -lgdi32 -luiautomationcore -lruntimeobject -lws2_32 -lbcrypt -lwindowscodecs
+          if (!(Test-Path play.exe)) { exit 1 }
+          New-Item HKLM:\SOFTWARE\Policies\Microsoft\Edge -Force | New-ItemProperty -Name HideFirstRunExperience -Value 1 -PropertyType DWord -Force | Out-Null
+          Start-Process msedge -ArgumentList "--app=file:///$((Resolve-Path ../scripts/try-once/page.html).Path.Replace('\','/'))", "--window-size=960,700", "--window-position=20,10"; Start-Sleep 6
+          ./play.exe
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: seen
+          path: |
+            seen/*.jpg
+            seen/*.txt
+          retention-days: 1

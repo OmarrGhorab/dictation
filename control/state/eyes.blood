@@ -103,6 +103,7 @@ pub fn State.shown(mut s: control.state.State, question: str, wide: u32, high: u
     if wide == 0u32 || high == 0u32 { s.shows = false; return question.clone() }
     s.read_sight.wide = wide
     s.read_sight.high = high
+    if s.plays() { return control.mind.with_game(question, wide, high) }
     control.mind.with_picture(question, wide, high)
 }
 
@@ -136,6 +137,7 @@ fn State.missed(mut s: control.state.State) {
 
 /// Takes in what the model says about the picture.
 pub fn State.found(mut s: control.state.State, body: Option<str>) {
+    if s.plays() { if s.errand is .Some(e) { if e.phase == .Pointing { s.play_said(control.mind.words_of(body)) } }; return }
     if s.eyes == .Watching {
         s.watched = body is .Some(_)
         s.eyes = if s.watched { .Open } else { .Shut }

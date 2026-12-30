@@ -4,11 +4,11 @@ Package {
     version: "0.1.0"
     ffi: .Some { value: Ffi {
         symbols: ["ctl_*"]
-        common: Link { c_sources: ["platform/native/shapes.c", "platform/native/mind.c", "platform/native/codex.c"] }
+        common: Link { c_sources: ["platform/native/shapes.c", "platform/native/game.c", "platform/native/mind.c", "platform/native/codex.c"] }
         linux: Link { c_sources: ["platform/native/other.c"], c_flags: ["-std=c23", "-D_GNU_SOURCE"], libs: ["pthread"] }
         macos: Link { c_sources: ["platform/native/other.c"], c_flags: ["-std=c23"] }
         windows: Link {
-            c_sources: ["platform/native/windows.c", "platform/native/see.c", "platform/native/person.c", "platform/native/picture.c", "platform/native/live.c", "platform/native/hands.c", "platform/native/small.c", "platform/native/words.c", "platform/native/icons.c", "platform/native/get.c"]
+            c_sources: ["platform/native/windows.c", "platform/native/see.c", "platform/native/person.c", "platform/native/picture.c", "platform/native/live.c", "platform/native/hands.c", "platform/native/play.c", "platform/native/small.c", "platform/native/words.c", "platform/native/icons.c", "platform/native/get.c"]
             c_flags: ["-std=c23"]
             libs: ["ole32", "oleaut32", "user32", "shell32", "advapi32", "version", "dwmapi", "gdi32", "uiautomationcore", "runtimeobject", "ws2_32", "bcrypt"]
         }

@@ -10,6 +10,7 @@ enum { DESK_OURS = 0x44494354 }; // marks the keys and clicks that this program 
 HWND desk_place(void);                // the window a command is for
 bool desk_is_place(HWND w);           // whether somebody works in this window
 bool desk_front(HWND w);              // brings it to the front
+WORD desk_key(const wchar_t *name);   // what Windows calls the key with this name, or 0
 bool desk_rest(DWORD ms);             // waits; false when Esc was pressed
 bool desk_hands_off(void);            // waits until no Ctrl, Alt, Shift or Windows key is held
 bool desk_press(const WORD *keys, UINT n); // together: down in order, up in reverse
@@ -54,6 +55,15 @@ bool picture_shot(HWND w, Shot *s);   // the whole window as it is now, for this
 void picture_drop(Shot *s);
 void picture_hide_ours(void);         // keeps what this program draws over the screen out of every picture of it
 POINT picture_spot(int32_t spot);     // where a spot in it is on the screen
+
+HWND picture_window(RECT *room);      // the window in the last one, and what that shows of the screen, where it is now
+
+// play.c: plays in the window that was in the last picture.
+uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap); // all as with CTL_PLAY
+void play_stop(void);                 // lets go of every key. From any thread
+
+// person.c
+uint32_t person_ago(void);            // milliseconds since the person moved the mouse, as far as that is followed
 
 // live.c: the screen as it is now.
 bool live_copy(RECT r, uint8_t *to, DWORD wait_ms, uint32_t *count); // four bytes for each pixel, from the top left. Waits for something new for at most `wait_ms`; `count` goes up with every new picture. False when Windows has none to give

@@ -212,9 +212,16 @@ uint32_t picture_take(HWND w, bool may_keep, bool whole) {
 HWND picture_of(bool *whole) { *whole = g_whole; return g_window; }
 
 // The window may have moved since.
-POINT picture_spot(int32_t spot) {
+HWND picture_window(RECT *room) {
     RECT r = g_room, now;
     if (!g_whole && GetWindowRect(g_window, &now) && now.right - now.left == r.right - r.left && now.bottom - now.top == r.bottom - r.top) r = now;
+    *room = r;
+    return g_window;
+}
+
+POINT picture_spot(int32_t spot) {
+    RECT r;
+    picture_window(&r);
     return (POINT){ r.left + MulDiv(r.right - r.left, spot >> 10, 1000), r.top + MulDiv(r.bottom - r.top, spot & 1023, 1000) };
 }
 

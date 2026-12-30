@@ -171,6 +171,7 @@ const READ_ON_MS: u64 = 60000u64
 /// How closely the screen should be followed now. Looking on its own must not get in the way of what is being done.
 pub fn State.watch(s: control.state.State) -> control.state.Watch {
     if !s.thinks() { return .Off }
+    if s.plays() { return .Off } // it has pictures
     if s.busy() { return .Notes }
     if s.talking { return .Looks }
     if s.used_at is .Some(at) { if s.ms - at < control.state.FOLLOW_MS { return .Looks } }
@@ -493,7 +494,7 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
         s.peek = false
         if s.errand is .None { s.now = .Some(control.state.PEEK); s.untouched = true; return .Some(control.state.Task { number: control.state.PEEK, job: .Look, n: 2i32 }) }
     }
-    if s.eyes == .Wanted { s.now = .Some(control.state.PICTURE); return .Some(control.state.Task { number: control.state.PICTURE, job: .Picture, n: if s.asks_far() { 2i32 } else if s.watched { 1i32 } else { 0i32 } }) }
+    if s.eyes == .Wanted { s.now = .Some(control.state.PICTURE); return .Some(control.state.Task { number: control.state.PICTURE, job: .Picture, n: if s.plays() { 0i32 } else if s.asks_far() { 2i32 } else if s.watched { 1i32 } else { 0i32 } }) }
     for i in 0..s.list.len() {
         if s.list[i].stage != .Waiting { continue }
         // Everything before it is done, so it's its turn.

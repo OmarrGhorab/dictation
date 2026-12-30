@@ -129,6 +129,7 @@ fn State.mode(s: control.state.State) -> control.state.Mode {
     if s.talking && !(s.heard_so.is_empty() && s.hears_so.is_empty()) && !s.busy() { return .Hearing }
     if s.asking() { return .Asking }
     if s.held() { return .Yours }
+    if s.plays() { return .Acting }
     if s.errand is .Some(e) { return if e.phase == .Thinking || e.phase == .Showing || (e.phase == .Looking && e.past.is_empty()) { .Thinking } else { .Acting } }
     if s.busy() { return .Acting }
     if s.talking { return .Hearing }
@@ -179,6 +180,7 @@ fn in_words(step: control.mind.Step, s: control.mind.Sight) -> str {
             } else { "" }
         }
         .Numbers => "Number everything"
+        .Play { what } => if what.is_empty() { "Play" } else { "Play ${control.state.short(what)}" }
         .Look | .See | .Done | .Ask { .. } | .Say { .. } => ""
     }
 }

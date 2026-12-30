@@ -12,6 +12,7 @@ pub fn State.think_start(mut s: control.state.State, so_far: str) {
 
 /// Does what these lines say, as far as it isn't done yet. `whole`: nothing comes after them.
 fn State.flow(mut s: control.state.State, lines: str, whole: bool) {
+    if s.plays() { return }
     if s.errand.take() is .Some(e) {
         let begins = e.phase == .Thinking && !e.streams
         if !begins && !e.streams { s.errand = .Some(move e); return }
