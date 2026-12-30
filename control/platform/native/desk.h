@@ -40,6 +40,7 @@ HWND picture_of(bool *whole);         // the window in the last one, and whether
 typedef struct { uint8_t *pixels; int wide, high; RECT room; void *sheet; } Shot; // four bytes each, from the top left
 bool picture_shot(HWND w, Shot *s);   // the whole window as it is now, for this program only
 void picture_drop(Shot *s);
+void picture_hide_ours(void);         // keeps what this program draws over the screen out of every picture of it
 POINT picture_spot(int32_t spot);     // where a spot in it is on the screen
 
 // live.c: the screen as it is now.

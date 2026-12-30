@@ -6,11 +6,15 @@
 #define UNICODE
 #endif
 #include "desk.h"
+#include <dwmapi.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "control.h"
 
+#ifndef WDA_EXCLUDEFROMCAPTURE
+#define WDA_EXCLUDEFROMCAPTURE 0x11
+#endif
 #ifndef PW_RENDERFULLCONTENT // MinGW's header doesn't have it
 #define PW_RENDERFULLCONTENT 2
 #endif
@@ -44,6 +48,26 @@ static void end(Sheet *s) {
     if (s->dc) DeleteDC(s->dc);
 }
 
+// What this program draws over the whole screen while it works, such as its pointer. Clicks go through it.
+static bool is_layer(HWND w) {
+    enum { THROUGH = WS_EX_LAYERED | WS_EX_TRANSPARENT };
+    return (GetWindowLongPtrW(w, GWL_EXSTYLE) & THROUGH) == THROUGH;
+}
+
+static BOOL CALLBACK hide_layer(HWND w, LPARAM arg) {
+    DWORD pid = 0, now = 0;
+    GetWindowThreadProcessId(w, &pid);
+    if (pid == GetCurrentProcessId() && IsWindowVisible(w) && is_layer(w) && GetWindowDisplayAffinity(w, &now) && !now && SetWindowDisplayAffinity(w, WDA_EXCLUDEFROMCAPTURE)) *(bool *)arg = true;
+    return TRUE;
+}
+
+// Windows leaves the layer out of every picture of the screen once it is told to, which shows with the next one it draws.
+void picture_hide_ours(void) {
+    bool some = false;
+    EnumWindows(hide_layer, (LPARAM)&some);
+    if (some) { DwmFlush(); DwmFlush(); }
+}
+
 typedef struct { HWND of; RECT room, of_room; HDC to, screen; Sheet own; bool tried, got; } Clean;
 
 // This program's bar, pointer and window can lie over the other one. There the picture shows what is under them.
@@ -53,7 +77,7 @@ static BOOL CALLBACK take_away(HWND w, LPARAM arg) {
     RECT r, part;
     if (w == c->of) return FALSE; // from front to back: what comes now is behind it
     GetWindowThreadProcessId(w, &pid);
-    if (pid != GetCurrentProcessId() || !IsWindowVisible(w) || !GetWindowRect(w, &r) || !IntersectRect(&r, &r, &c->room) || !IntersectRect(&part, &r, &c->of_room)) return TRUE;
+    if (pid != GetCurrentProcessId() || is_layer(w) || !IsWindowVisible(w) || !GetWindowRect(w, &r) || !IntersectRect(&r, &r, &c->room) || !IntersectRect(&part, &r, &c->of_room)) return TRUE;
     if (!c->tried) {
         c->tried = true;
         c->got = begin(&c->own, c->screen, c->of_room.right - c->of_room.left, c->of_room.bottom - c->of_room.top) && PrintWindow(c->of, c->own.dc, PW_RENDERFULLCONTENT);
@@ -72,6 +96,7 @@ static bool alike(const uint8_t *a, const uint8_t *b, size_t bytes) {
 
 static bool copy(HWND w, RECT r, HDC screen, Sheet *all) {
     int wide = r.right - r.left, high = r.bottom - r.top;
+    picture_hide_ours();
     if (!screen || !begin(all, screen, wide, high)) return false;
     if (!live_copy(r, all->pixels, 0, NULL) && !BitBlt(all->dc, 0, 0, wide, high, screen, r.left, r.top, SRCCOPY)) return false;
     Clean c = { .of = w, .room = r, .to = all->dc, .screen = screen };
