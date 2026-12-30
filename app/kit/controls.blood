@@ -4,7 +4,7 @@ namespace dictation.kit
 /// The window's own color, edge to edge.
 /// Figma: Window
 pub fn window<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, room: dictation.kit.Room, body: |mut ui.View<Msg>| -> ()) {
-    let skin = v.style(ui.Style { bg: .Some(room.fill(t)) })
+    let skin = v.style(ui.Style { bg: .Some(room.fill(t)), transition: .Curve(motion.Spring { duration: 0.45, bounce: 0.0 }) })
     v.stack("window", ui.Box { style: skin, w: .Fill, h: .Fill }) { mut v => body(mut v) }
 }
 
@@ -54,14 +54,25 @@ pub fn title_bar<Msg: std.Clone>(mut v: ui.View<Msg>, t: dictation.kit.Theme, ro
     }
 }
 
+/// The places in the app, one under the other. The pill behind the open one slides to the next.
+/// Figma: Side item
+pub fn side_list<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, h: f32, open: u64, body: |mut ui.View<Msg>| -> ()) {
+    let y = v.spring("$key-pill", open.to_f32() * 46.0, motion.REFLOW)
+    let skin = v.style(ui.Style { radius: 10.0, bg: .Some(dictation.kit.pill(t)) })
+    v.stack(key, ui.Box { w: .Hug, h: dictation.kit.pt(h) }) { mut v =>
+        v.col("behind", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { top: y } }) { mut v => v.rect("pill", ui.Box { style: skin, w: dictation.kit.pt(184.0), h: dictation.kit.pt(42.0) }) }
+        v.col("items", ui.Box { w: .Hug, h: .Fill, gap: 4.0 }) { mut v => body(mut v) }
+    }
+}
+
 /// One place in the side list.
 /// Figma: Side item
 pub fn side_item<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, room: dictation.kit.Room, key: str, icon: dictation.kit.Icon, label: str, selected: bool, move msg: Msg) {
     let color = if selected { dictation.kit.on_pill(t) } else { room.text(t) }
     let skin = v.style(ui.Style {
         radius: 10.0
-        bg: .Some(if selected { dictation.kit.pill(t) } else { ui.Color.clear() })
-        hover_bg: .Some(if selected { dictation.kit.pill(t) } else { color.with_alpha(0.10) })
+        bg: .Some(ui.Color.clear())
+        hover_bg: .Some(if selected { ui.Color.clear() } else { color.with_alpha(0.10) })
     })
     v.row(key, ui.Box { style: skin, w: dictation.kit.pt(184.0), h: dictation.kit.pt(42.0), gap: 12.0, align: .Center, pad: ui.Insets.xy(14.0, 0.0) }) { mut v =>
         v.on_click(move msg)
@@ -99,7 +110,7 @@ pub fn sheet<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, w: f32,
 /// A small round-cornered button that is only an icon.
 /// Figma: History row
 pub fn icon_button<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, label: str, icon: dictation.kit.Icon, move msg: Msg) {
-    let skin = v.style(ui.Style { radius: 6.0, bg: .Some(ui.Color.clear()), hover_bg: .Some(t.chosen()) })
+    let skin = v.style(ui.Style { radius: 6.0, bg: .Some(ui.Color.clear()), hover_bg: .Some(t.chosen()), fade_enter: true, transition: .Curve(dictation.kit.SMALL) })
     v.row(key, ui.Box { style: skin, w: dictation.kit.pt(30.0), h: dictation.kit.pt(30.0), align: .Center, justify: .Center }) { mut v =>
         v.on_click(move msg)
         v.describe_click_label(label)
@@ -115,7 +126,7 @@ pub fn history_row<Msg>(
     move choose: Msg, move play: Msg, move fix: Msg, move copy: Msg, press: |u64| -> Msg,
 ) {
     let over = chosen || v.hover_within(v.id_at("row", ix))
-    let skin = v.style(ui.Style { radius: 10.0, bg: .Some(if over { t.hover() } else { ui.Color.clear() }) })
+    let skin = v.style(ui.Style { radius: 10.0, animate: true, bg: .Some(if over { t.hover() } else { ui.Color.clear() }) })
     v.row_at("row", ix, ui.Box { style: skin, w: .Fill, min_h: 72.0, gap: 20.0, pad: ui.Insets.xy(16.0, 14.0) }) { mut v =>
         v.on_click(move choose)
         v.row("time", ui.Box { w: dictation.kit.pt(44.0), h: .Hug, pad: ui.Insets { top: 1.0 } }) { mut v =>
@@ -217,6 +228,7 @@ pub fn choices<Msg>(mut v: ui.View<Msg>, key: str, labels: Vec<str>, on: u64, w:
                 for k in i..end {
                     let skin = v.style(ui.Style {
                         radius: 10.0
+                        animate: true
                         bg: .Some(if k == on { dictation.kit.white() } else { dictation.kit.bar_raised() })
                         hover_bg: .Some(if k == on { dictation.kit.white() } else { dictation.kit.bar_border() })
                     })
@@ -251,7 +263,7 @@ pub fn word_chips<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, wo
             v.row_ix(i, ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
                 for k in i..end {
                     let on = k == chosen
-                    let skin = v.style(ui.Style { radius: 8.0, bg: .Some(if on { dictation.kit.cobalt() } else { t.chip() }), hover_bg: .Some(if on { dictation.kit.cobalt() } else { t.chosen() }) })
+                    let skin = v.style(ui.Style { radius: 8.0, animate: true, bg: .Some(if on { dictation.kit.cobalt() } else { t.chip() }), hover_bg: .Some(if on { dictation.kit.cobalt() } else { t.chosen() }) })
                     v.row_ix(k, ui.Box { style: skin, w: .Hug, h: dictation.kit.pt(40.0), align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
                         v.on_click(choose(k))
                         v.describe_radio(on)
@@ -272,7 +284,7 @@ pub enum Offer { SpeakingNow, Switch, Get, Coming { part: f32 } }
 /// Figma: Language row
 pub fn language_row<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, ix: u64, flag: ui.ImageId, name: str, size: str, offer: dictation.kit.Offer, h: f32, move msg: Msg) {
     let now = offer == .SpeakingNow
-    let skin = v.style(ui.Style { radius: 10.0, bg: .Some(if now { t.chosen() } else { ui.Color.clear() }), hover_bg: .Some(if now { t.chosen() } else { t.hover() }) })
+    let skin = v.style(ui.Style { radius: 10.0, animate: true, bg: .Some(if now { t.chosen() } else { ui.Color.clear() }), hover_bg: .Some(if now { t.chosen() } else { t.hover() }) })
     v.row_at("language", ix, ui.Box { style: skin, w: .Fill, h: dictation.kit.pt(h), gap: 14.0, align: .Center, pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
         v.on_click(move msg)
         v.describe_radio(now)
@@ -307,7 +319,7 @@ pub fn language_cell<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, ix: u64, 
 /// Everything behind an open sheet, faded. A press on it closes the sheet.
 /// Figma: Window
 pub fn dimmed<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, move close: Msg) {
-    let skin = v.style(ui.Style { bg: .Some(t.pick(0xeef0f4u32, 0x0b0d12u32).with_alpha(0.86)) })
+    let skin = v.style(ui.Style { bg: .Some(t.pick(0xeef0f4u32, 0x0b0d12u32).with_alpha(0.86)), fade_enter: true, fade_exit: true, transition: .Curve(motion.Spring { duration: 0.3, bounce: 0.0 }) })
     v.stack(key, ui.Box { style: skin, w: .Fill, h: .Fill }) { mut v =>
         v.on_click(move close)
         v.describe_click_label("Close")
@@ -325,13 +337,65 @@ pub fn progress<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, part
     }
 }
 
-/// A setting with its name on the left and its control on the right.
+/// A setting with its name on the left and its control on the right. `note` is a smaller line under the name, for what
+/// the person should know about their choice. Without one it is empty.
 /// Figma: Setting row
-pub fn setting<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, label: str, h: f32, control: |mut ui.View<Msg>| -> ()) {
+pub fn setting<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, label: str, note: str, h: f32, ink: dictation.kit.Ink, control: |mut ui.View<Msg>| -> ()) {
     v.row(key, ui.Box { w: .Fill, h: dictation.kit.pt(h), gap: 6.0, align: .Center }) { mut v =>
-        dictation.kit.caption(mut v, "label", label, .Words, t.primary())
+        // Another label comes in on its own, so that a question or an answer in its place is noticed.
+        let words = v.style(ui.Style { font: dictation.kit.Type.Words.font(), color: .Some(ink.color(t)), fade_enter: true, transition: .Curve(dictation.kit.SMALL) })
+        let small = v.style(ui.Style { font: dictation.kit.Type.Small.font(), color: .Some(t.secondary()), fade_enter: true, transition: .Curve(dictation.kit.SMALL) })
+        let room = v.spring("$key-note", if note.is_empty() { 0.0 } else { 14.0 }, motion.REFLOW)
+        v.stack("name", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { bottom: room } }) { mut v =>
+            v.text(label, dictation.kit.seen(label), words)
+            if !note.is_empty() { v.col("under", ui.Box { w: .Hug, h: dictation.kit.pt(0.0), pad: ui.Insets { top: 19.0 } }) { mut v => v.text(note, dictation.kit.seen(note), small) } }
+        }
         v.spacer("gap", .Fill, dictation.kit.pt(1.0))
         control(mut v)
+    }
+}
+
+/// A few words of which one is chosen. The light under it slides to the next one.
+/// Figma: Segmented choice
+pub fn segments<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, labels: Vec<str>, on: u64, choose: |u64| -> Msg) {
+    let font = dictation.kit.Type.Label.font()
+    let wide: f32 = 0.0
+    for one in labels { wide = std.num.max(wide, v.measure_text(one, font) + 24.0) }
+    let x = v.spring("$key-light", on.to_f32() * wide, motion.REFLOW)
+    let track = v.style(ui.Style { radius: 8.0, bg: .Some(t.chip()) })
+    let light = v.style(ui.Style { radius: 6.0, bg: .Some(dictation.kit.cobalt()) })
+    v.stack(key, ui.Box { style: track, w: .Hug, h: dictation.kit.pt(32.0), pad: ui.Insets.all(3.0) }) { mut v =>
+        v.row("behind", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: x } }) { mut v => v.rect("light", ui.Box { style: light, w: dictation.kit.pt(wide), h: dictation.kit.pt(26.0) }) }
+        v.row("choices", ui.Box { w: .Hug, h: .Hug }) { mut v =>
+            for i in 0..labels.len() {
+                let skin = v.style(ui.Style { radius: 6.0, bg: .Some(ui.Color.clear()), hover_bg: .Some(if i == on { ui.Color.clear() } else { t.chosen() }) })
+                v.row_ix(i, ui.Box { style: skin, w: dictation.kit.pt(wide), h: dictation.kit.pt(26.0), align: .Center, justify: .Center }) { mut v =>
+                    v.on_click(choose(i))
+                    v.describe_radio(i == on)
+                    dictation.kit.caption(mut v, "label", labels[i], .Label, if i == on { dictation.kit.white() } else { t.secondary() })
+                }
+            }
+        }
+    }
+}
+
+/// The keys of a shortcut. A press on them asks for new ones, and then they show what is held down.
+/// Figma: Shortcut field
+pub fn shortcut_field<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, label: str, keys: Vec<str>, waiting: bool, move msg: Msg) {
+    let skin = v.style(ui.Style {
+        radius: 8.0
+        bg: .Some(if waiting { t.chosen() } else { ui.Color.clear() })
+        hover_bg: .Some(t.chosen())
+        border_w: 1.5
+        border: .Some(if waiting { dictation.kit.cobalt() } else { ui.Color.clear() })
+        hover_border: .Some(if waiting { dictation.kit.cobalt() } else { t.border_strong() })
+        transition: .Curve(dictation.kit.SMALL)
+    })
+    v.row(key, ui.Box { style: skin, w: .Hug, h: dictation.kit.pt(32.0), min_w: if waiting { 116.0 } else { 0.0 }, gap: 6.0, align: .Center, justify: if waiting { .Center } else { .End }, pad: ui.Insets.xy(6.0, 0.0) }) { mut v =>
+        v.on_click(move msg)
+        v.describe_click_label("Change the keys for $label")
+        for i in 0..keys.len() { dictation.kit.keycap(mut v, t, "key-$i-${keys[i]}", keys[i]) }
+        if keys.is_empty() { dictation.kit.caption(mut v, "none", if waiting { "Press keys" } else { "None" }, .Label, if waiting { t.live_text() } else { t.tertiary() }) }
     }
 }
 
@@ -340,7 +404,7 @@ pub fn setting<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, label
 pub fn snippet<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, ix: u64, say: str, types: str, w: f32, h: f32, move edit: Msg, move remove: Msg) {
     let over = v.hover_within(v.id_at("card", ix))
     let skin = v.style(ui.Style { bg: .Some(t.sheet()), radius: 14.0, shadow_blur: 36.0, shadow_dy: 12.0, shadow_alpha: 0.12, clip_children: true })
-    let chip = v.style(ui.Style { bg: .Some(if over { dictation.kit.cobalt() } else { t.chip() }), radius: 10.0 })
+    let chip = v.style(ui.Style { bg: .Some(if over { dictation.kit.cobalt() } else { t.chip() }), radius: 10.0, animate: true })
     v.col_at("card", ix, ui.Box { style: skin, w: dictation.kit.pt(w), h: dictation.kit.pt(h), pad: ui.Insets { left: 28.0, top: 22.0, right: 28.0, bottom: 20.0 } }) { mut v =>
         v.on_click(move edit)
         v.describe_click_label("Edit $say")
@@ -397,7 +461,7 @@ pub fn fix_word<Msg: std.Clone>(mut v: ui.View<Msg>, key: str, value: str, remem
 /// A box to tick, on dark.
 /// Figma: Fix the word
 fn checkbox<Msg>(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
-    let box = v.style(ui.Style { radius: 5.0, bg: .Some(if on { dictation.kit.cobalt() } else { dictation.kit.bar_raised() }), border_w: if on { 0.0 } else { 1.0 }, border: .Some(dictation.kit.bar_muted()) })
+    let box = v.style(ui.Style { radius: 5.0, animate: true, bg: .Some(if on { dictation.kit.cobalt() } else { dictation.kit.bar_raised() }), border_w: if on { 0.0 } else { 1.0 }, border: .Some(dictation.kit.bar_muted()) })
     v.row(key, ui.Box { w: .Hug, h: dictation.kit.pt(24.0), gap: 10.0, align: .Center }) { mut v =>
         v.on_click(move msg)
         v.describe_switch(on)
@@ -448,10 +512,11 @@ pub fn menu_item<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, lab
     }
 }
 
-/// The menu itself.
+/// The menu itself. It grows out of the pointer and fades away.
 /// Figma: Tray menu
-pub fn menu<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, w: f32, body: |mut ui.View<Msg>| -> ()) {
-    let skin = v.style(ui.Style { radius: 10.0, bg: .Some(t.raised()), border_w: 1.0, border: .Some(t.border()), shadow_blur: 28.0, shadow_dy: 8.0, shadow_alpha: 0.16 })
+pub fn menu<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, w: f32, open: bool, body: |mut ui.View<Msg>| -> ()) {
+    let part = v.spring("$key-open", if open { 1.0 } else { 0.0 }, motion.SETTLE)
+    let skin = v.style(ui.Style { radius: 10.0, bg: .Some(t.raised()), border_w: 1.0, border: .Some(t.border()), shadow_blur: 28.0, shadow_dy: 8.0, shadow_alpha: 0.16 * part, opacity: part, group_opacity: true, scale: 0.94 + 0.06 * part, anchor_y: 1.0 })
     v.col(key, ui.Box { style: skin, w: dictation.kit.pt(w), h: .Hug, pad: ui.Insets.all(6.0) }) { mut v => body(mut v) }
 }
 

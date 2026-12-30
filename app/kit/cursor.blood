@@ -1,0 +1,35 @@
+/// What the mouse pointer looks like. It is decided here for every window at once, so a component gets the hand by being
+/// something to press, and has nothing to do for it.
+namespace dictation.kit
+
+/// The parts that take a press without being a button: they move the window or close what is open.
+fn is_backdrop(id: ui.Id) -> bool {
+    id == ui.key("window").child("title-bar").child("handle") || id == ui.key("window").child("dimmed")
+}
+
+/// Shows a hand over whatever a click does something to, and the text cursor over fields.
+pub fn show_cursor<WinId: std.Eq, Msg>(mut r: ui.app.Runner<WinId, Msg>, win: WinId) needs { ui.WindowHost } {
+    let Option.Some(ix) = r.find_slot(win) else { return }
+    if r.take_slot(ix) is .Some(slot) {
+        let cursor = dictation.kit.cursor_over(slot.session.scene)
+        let _ = slot.sh.set_cursor(cursor)
+        r.restore_slot(ix, move slot)
+    }
+}
+
+fn cursor_over<Msg>(scene: ui.Scene<Msg>) -> ui.PointerCursor {
+    let id = scene.hovered()
+    if id.is_none() || dictation.kit.is_backdrop(id) { return .Default }
+    let .Some(what) = scene.control(id) else { return .Default }
+    if what.target.action == ui.engine.Action.Field.to_u32() { .Text } else { .Pointer }
+}
+
+/// Where the bar is in its window, from the window's corner, and how wide and tall it is.
+pub fn bar_place<WinId: std.Eq, Msg>(mut r: ui.app.Runner<WinId, Msg>, win: WinId) -> Option<(f32, f32, f32, f32)> {
+    let ix = r.find_slot(win)?
+    let slot = r.take_slot(ix)?
+    let rect = slot.session.scene.rect_of(ui.key("bar-window").child("bar"))
+    r.restore_slot(ix, move slot)
+    let at = rect?
+    .Some((at.x, at.y, at.w, at.h))
+}

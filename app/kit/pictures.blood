@@ -9,12 +9,22 @@ pub struct Pictures {
     pub character: ui.ImageId = ui.ImageId.none()
     pub character_w: f32 = 0.0
     pub character_h: f32 = 0.0
+    /// The next frame begins another scene.
+    pub turned: bool = false
+    /// The last frame of the scene before, which its page still shows while it fades out.
+    before: ui.ImageId = ui.ImageId.none()
 }
 
 pub fn Pictures.flag(p: dictation.kit.Pictures, i: u64) -> ui.ImageId { if i < p.flags.len() { p.flags[i] } else { ui.ImageId.none() } }
 
 /// Shows the character's next frame, at its size in points.
 pub fn Pictures.act(mut p: dictation.kit.Pictures, mut w: ui.Window, frame: image.Image, wide: f32, tall: f32) needs { ui.WindowHost } {
+    if p.turned {
+        w.release_image(p.before)
+        p.before = p.character
+        p.character = ui.ImageId.none()
+        p.turned = false
+    }
     p.character = w.replace_image(p.character, frame.pixels, frame.w.to_u64(), frame.h.to_u64())
     p.character_w = wide
     p.character_h = tall
@@ -28,11 +38,12 @@ pub fn load(mut w: ui.Window, path: str) -> ui.ImageId needs { ui.WindowHost, st
     w.upload_image(img.pixels, img.w.to_u64(), img.h.to_u64())
 }
 
-/// Makes everything in a small window smaller, so the design's 1160 by 760 points fit. True when that changed something.
-pub fn fit(mut w: ui.Window, wide: f32, tall: f32) -> bool needs { ui.WindowHost } {
+/// Makes everything in a small window smaller, so the design's 1160 by 760 points fit, and in a large one up to `most` times
+/// larger. True when that changed something.
+pub fn fit(mut w: ui.Window, wide: f32, tall: f32, most: f32) -> bool needs { ui.WindowHost } {
     let now = w.ui_scale()
-    let part = std.num.min(1.0, std.num.min(wide * now / 1160.0, tall * now / 760.0))
-    let want = if part > 0.97 { 1000u64 } else { (part * 1000.0).to_u64() }
+    let part = std.num.min(most, std.num.min(wide * now / 1160.0, tall * now / 760.0))
+    let want = if part > 0.97 && part < 1.03 { 1000u64 } else { (part * 1000.0).to_u64() }
     let is = (now * 1000.0 + 0.5).to_u64()
     if want < 750u64 || (want <= is + 8u64 && is <= want + 8u64) { return false }
     let _ = w.set_ui_scale(want)

@@ -22,3 +22,14 @@ test "the flag is printed on the cloth" {
         assert red > 1000u64
     }
 }
+
+test "a scene that stands free fades out at its sides and its foot" {
+    let img = image.Image { w: 100u32, h: 100u32, pixels: [] }
+    for i in 0..40000 { img.pixels.push(255u8) }
+    dictation.clips.fade_edges(mut img)
+    assert cover(img, 50u64, 0u64) == 255u8 && cover(img, 50u64, 50u64) == 255u8
+    assert cover(img, 0u64, 50u64) == 0u8 && cover(img, 99u64, 50u64) == 0u8 && cover(img, 50u64, 99u64) == 0u8
+    assert cover(img, 5u64, 50u64) < cover(img, 10u64, 50u64) && cover(img, 10u64, 50u64) < cover(img, 20u64, 50u64)
+}
+
+fn cover(img: image.Image, x: u64, y: u64) -> u8 { img.pixels[(y * 100u64 + x) * 4u64 + 3u64] }

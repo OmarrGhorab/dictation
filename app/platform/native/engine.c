@@ -81,9 +81,6 @@ static uint32_t g_take;       // counts listens, so work for an old one is dropp
 static enum { IDLE, MEASURING, LISTENING, FINISHING } g_mode;
 static Text g_settled, g_open, g_final;
 
-struct dict_chord g_chords[DICT_KEYS];
-volatile uint32_t g_keys_on = 1;
-
 static char *dup_n(const uint8_t *s, size_t n) {
     char *p = malloc(n + 1);
     if (!p) return NULL;

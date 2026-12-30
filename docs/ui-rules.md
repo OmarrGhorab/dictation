@@ -14,6 +14,35 @@ Everything people see is one of the app's own components, and every component co
 
 Only `app/main.blood` opens windows. Tests (`*_tests.blood`) may use the parts of `ui` that inspect a window.
 
+## Motion
+
+Nothing appears, moves or disappears from one frame to the next. That goes for pages, sheets, menus, notes, buttons, the dictation bar and anything added later.
+
+- **Something that opens** goes in one of the four functions in `app/kit/motion.blood`: `place` and `place_middle` for a piece of a screen, `unfold` for something that opens inside a list, `place_all` for something as large as the window. They fade it in as it rises, and fade it out when it goes. Screens get this from `at`, so draw nothing outside of it.
+- **Something that changes size, place or number** follows a spring: `v.spring` inside a component, as in `bar` and `segments`.
+- **Something that changes color** when it is pointed at, pressed or chosen has `animate: true` in its style.
+- **A page or step** has its own name in the `name` function in `app/screens/screens.blood`. That is what makes the old one leave and the new one arrive.
+- **A window that closes with a fade** stays open until the fade is over: see `Visit` in `app/main.blood`.
+
+Opening takes less than two thirds of a second and leaving about a tenth, so nobody waits for either. When the system is set to reduce motion, things still fade but don't slide.
+
+## The dictation bar
+
+People put the bar anywhere on any screen, lying or standing. `app/state/place.blood` decides where it is, and `edges` in `app/kit/bar.blood` which way it grows from there.
+
+- The small bar is always in the middle of its window. A new shape only needs its size in `bar_shape`, and grows away from the nearest edge by itself.
+- What the bar holds is laid out at its final size, and the moving edges uncover it (`still`). Never let a line of text get its width from an edge that moves: it breaks into two lines and jumps on the way.
+- Look at a new shape in the middle, at each edge and in a corner, lying and standing. A test in `app/main_tests.blood` checks that it fits and stays on the screen.
+- `tests/bar/bar_test.py PROGRAM` drags the bar of the finished app around, on every system. CI runs it.
+
+## Mouse pointer
+
+Everything a click does something to shows the hand, and every text field shows the text cursor. `app/kit/cursor.blood` decides that for all windows at once: something you can press gets the hand by itself. Don't set a cursor anywhere else. If a click does something but the thing isn't a button to the eye, such as the dimmed area behind a sheet, name it in `is_backdrop`.
+
+## Large windows
+
+Look at every screen at 1160 by 760 and maximized at 1920 by 1080. Nothing may be cut off, and a large window may not leave a hole in the middle: sheets get wider and the character grows (`grown` in `app/screens/screens.blood`).
+
 ## Adding a component
 
 1. Check that it is in the design file. If it isn't, it has to be designed first.
@@ -33,4 +62,4 @@ Move the drawing into a component, or use the component that already exists. The
 
 ## What the check can't see
 
-It reads names, not pictures, so it can't tell whether a component looks like its design. Compare them by eye when you add or change one.
+It reads names, not pictures, so it can't tell whether a component looks like its design, whether it moves smoothly, or whether a large window looks right. Run the app and look when you add or change one. The tests in `app/main_tests.blood` check the pointer over buttons, fields and backdrops.

@@ -3,7 +3,9 @@ namespace dictation.screens
 fn dictionary(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, dx: f32, dy: f32) {
     let t = dictation.screens.theme(s)
     let names = s.settings.names
-    dictation.screens.actor(mut v, p, 554.0 + dx, dy / 2.0)
+    // The names hang from the window's upper edge.
+    let k = dictation.screens.grown(634.0, 729.0, s.w - 704.0, s.h)
+    dictation.screens.actor(mut v, p, std.num.min(554.0 + dx, 704.0 + (s.w - 704.0 - 634.0 * k) / 2.0), 0.0, k)
     dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "Names", "I know.", 72.0) }
     dictation.screens.at(mut v, "teach", 232.0, 226.0) { mut v =>
         v.row("row", ui.Box { w: .Hug, h: .Hug, gap: 12.0, align: .Center }) { mut v =>

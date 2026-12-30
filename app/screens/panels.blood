@@ -1,41 +1,32 @@
 /// The app's two small windows: the dictation bar, and the menu of the tray icon.
 namespace dictation.screens
 
-/// How large the bar's window has to be for what it shows, shadow and all. It is no larger than that,
-/// because whatever is under it can't be pressed.
-pub fn bar_size(state: dictation.kit.BarState) -> (f32, f32) {
-    match state {
-        .Resting => (130.0, 62.0)
-        .PointerOver => (330.0, 90.0)
-        .Held => (330.0, 90.0)
-        .HandsFree => (400.0, 92.0)
-        .LiveWords => (540.0, 220.0)
-        .Finishing => (330.0, 90.0)
-        _ => (640.0, 90.0)
-    }
-}
+/// How large the bar's window is. The small bar is always in its middle, and there is room on every side for the largest
+/// shape and its shadow, so the window moves only when the person carries the bar.
+/// Presses beside the bar go to whatever is under the window: see `System.bar`.
+pub const BAR_W: f32 = 1440.0
+pub const BAR_H: f32 = 600.0
 
-pub fn bar_window(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
-    let .Some(state) = s.bar() else { return }
-    v.col("bar-window", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { bottom: 26.0 } }) { mut v =>
-        dictation.kit.bar(mut v, "bar", s.bar_info(state)) { act => .Bar { act } }
-    }
+/// `open` is false in the bar's first moment and its last, while it fades.
+pub fn bar_window(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, state: dictation.kit.BarState, open: bool) {
+    dictation.kit.bar(mut v, s.bar_info(state), BAR_W, BAR_H, open) { act => .Bar { act } }
 }
 
 pub const MENU_W: f32 = 320.0
-pub const MENU_H: f32 = 310.0
+pub const MENU_H: f32 = 346.0
 
-pub fn tray_menu(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
+pub fn tray_menu(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, open: bool) {
     let t = dictation.screens.theme(s)
     v.col("tray", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(20.0) }) { mut v =>
-        dictation.kit.menu(mut v, t, "menu", 280.0) { mut v =>
+        dictation.kit.menu(mut v, t, "menu", 280.0, open) { mut v =>
             let mic = if !s.settings.microphone.is_empty() { s.settings.microphone.clone() } else if s.microphones.is_empty() { "None" } else { s.microphones[0u64].clone() }
             dictation.kit.menu_item(mut v, t, "open", "Open Dictation", "", .Open)
-            dictation.kit.menu_item(mut v, t, "paste", "Paste last dictation", "${s.alt_key()} + Shift + Z", .PasteLast)
+            dictation.kit.menu_item(mut v, t, "paste", "Paste last dictation", s.spoken(.PasteLast), .PasteLast)
             dictation.kit.divider(mut v, t, "a")
             dictation.kit.menu_item(mut v, t, "microphone", "Microphone", dictation.words.beginning(mic, 20u64), .NextMicrophone)
             dictation.kit.menu_item(mut v, t, "language", "Language", dictation.speech.LANGUAGES[s.language()].name, .NextLanguage)
-            dictation.kit.menu_item(mut v, t, "hide", if s.hidden { "Show the bar" } else { "Hide the bar" }, "", .HideBar)
+            dictation.kit.menu_item(mut v, t, "hide", if s.menu_hidden { "Show the bar" } else { "Hide the bar" }, "", .HideBar)
+            if !s.menu_hidden { dictation.kit.menu_item(mut v, t, "turn", if s.menu_stands { "Lay the bar down" } else { "Stand the bar up" }, "", .TurnBar) }
             dictation.kit.divider(mut v, t, "b")
             dictation.kit.menu_item(mut v, t, "pause", if s.paused != 0i64 { "Start listening again" } else { "Pause for an hour" }, "", .Pause)
             dictation.kit.menu_item(mut v, t, "quit", "Quit Dictation", "", .Quit)

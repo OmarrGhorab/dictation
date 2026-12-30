@@ -1,30 +1,22 @@
-// Windows: WASAPI for the microphone, a keyboard hook for keys held down, SendInput for typing, a tray icon.
-#define WIN32_LEAN_AND_MEAN
-#define COBJMACROS
-#define UNICODE
-#include <windows.h>
+// Windows: WASAPI for the microphone, a keyboard hook for keys held down, a tray icon. Typing is in win_aim.c.
+#include "win.h"
 #include <audioclient.h>
 #include <mmdeviceapi.h>
 #include <mmsystem.h>
 #include <shellapi.h>
-#include <uiautomation.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "dict.h"
 
 #define HIDDEN_CLASS L"DictationHidden"
 #define APP_TITLE L"Dictation"
-enum { TRAY_ID = 1, WM_TRAY = WM_APP + 1, WM_REOPEN = WM_APP + 2, OURS = 0x44494354 };
+enum { TRAY_ID = 1, WM_TRAY = WM_APP + 1, WM_REOPEN = WM_APP + 2, WM_KEEP_KEYS = WM_APP + 3, WM_RECORD = WM_APP + 4 };
 
 // The Windows SDK names these but has no library that holds them for C.
 static const GUID MAKE_DEVICES = { 0xbcde0395, 0xe52f, 0x467c, { 0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e } }; // CLSID_MMDeviceEnumerator
 static const GUID IS_DEVICES = { 0xa95664d2, 0x9614, 0x4f35, { 0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6 } }; // IID_IMMDeviceEnumerator
 static const GUID IS_AUDIO = { 0x1cb9ad4c, 0xdbfa, 0x4c32, { 0xb1, 0x78, 0xc2, 0xf5, 0x68, 0xa7, 0x03, 0xb2 } }; // IID_IAudioClient
 static const GUID IS_CAPTURE = { 0xc8adbd64, 0xe71e, 0x48a0, { 0xa4, 0xde, 0x18, 0x5c, 0x39, 0x5c, 0xd3, 0x17 } }; // IID_IAudioCaptureClient
-static const GUID MAKE_AUTOMATION = { 0xff48dba4, 0x60ef, 0x4201, { 0xaa, 0x87, 0x54, 0x10, 0x3e, 0xef, 0x59, 0x4e } }; // CLSID_CUIAutomation
-static const GUID IS_AUTOMATION = { 0x30cbe57d, 0xd9d0, 0x452a, { 0xab, 0x13, 0x7a, 0xc5, 0xac, 0x48, 0x25, 0xee } }; // IID_IUIAutomation
-static const GUID IS_VALUE = { 0xa94cd8b1, 0x0844, 0x4cd6, { 0x9d, 0x2d, 0x64, 0x05, 0x37, 0xab, 0x39, 0xe9 } }; // IID_IUIAutomationValuePattern
 static const PROPERTYKEY KEY_FRIENDLY_NAME = { { 0xa45c254e, 0xdf1c, 0x4efd, { 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0 } }, 14 }; // PKEY_Device_FriendlyName
 
 // Blood's window code, in this same program: it ends the interface's wait, and lets the app draw its own title bar.
@@ -32,18 +24,19 @@ void blood_win_wake_ui(void);
 uint32_t blood_win_set_titlebar(void *hwnd, float height_pt, uint32_t flags, const float *client_rects_xywh, uint32_t rect_count);
 
 static HANDLE g_thread, g_ready, g_mic_thread, g_mic_stop, g_once;
-static HWND g_hidden;
+HWND g_hidden;
 static HHOOK g_hook;
+static HWINEVENTHOOK g_switch, g_front;
 static UINT g_taskbar_made;
 static char g_mic_name[256];
 
-static int wide(const uint8_t *s, size_t n, wchar_t *out, int cap) {
+int wide(const uint8_t *s, size_t n, wchar_t *out, int cap) {
     int w = n ? MultiByteToWideChar(CP_UTF8, 0, (const char *)s, (int)n, out, cap - 1) : 0;
     out[w] = 0;
     return w;
 }
 
-static uint64_t narrow(const wchar_t *s, uint8_t *out, size_t cap) {
+uint64_t narrow(const wchar_t *s, uint8_t *out, size_t cap) {
     char b[1024];
     int n = WideCharToMultiByte(CP_UTF8, 0, s, -1, b, sizeof b, NULL, NULL);
     if (n < 1) return 0;
@@ -51,77 +44,278 @@ static uint64_t narrow(const wchar_t *s, uint8_t *out, size_t cap) {
     return (uint64_t)(n - 1);
 }
 
-static float screen_scale(void) { return (float)GetDpiForSystem() / 96.0f; }
+// ---- Screens ----
+// Blood counts a screen's points from that screen's own corner, which stays where it is in pixels.
+
+typedef HRESULT(WINAPI *GetDpi)(HMONITOR, int, UINT *, UINT *);
+typedef struct { MONITORINFO m; float k; } Screen;
+
+static bool screen_of(HMONITOR at, Screen *s) {
+    static GetDpi get;
+    static bool looked;
+    UINT dpi = 0, same = 0;
+    s->m = (MONITORINFO){ .cbSize = sizeof s->m };
+    if (!looked) {
+        HMODULE lib = LoadLibraryExW(L"shcore.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (lib) get = (GetDpi)(void *)GetProcAddress(lib, "GetDpiForMonitor");
+        looked = true;
+    }
+    if (!get || get(at, 0, &dpi, &same) != S_OK || !dpi) dpi = GetDpiForSystem();
+    s->k = (float)dpi / 96.0f;
+    return GetMonitorInfoW(at, &s->m);
+}
+
+static void to_points(POINT p, int32_t *x, int32_t *y) {
+    Screen s;
+    *x = p.x;
+    *y = p.y;
+    if (!screen_of(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), &s)) return;
+    *x = s.m.rcMonitor.left + (int32_t)((float)(p.x - s.m.rcMonitor.left) / s.k);
+    *y = s.m.rcMonitor.top + (int32_t)((float)(p.y - s.m.rcMonitor.top) / s.k);
+}
 
 // ---- Keys ----
 
-static bool g_holding;
-static uint32_t g_swallow; // the key whose release must not reach other apps
+// The two of each kind stand side by side, in the order of DICT_CTRL, DICT_ALT, DICT_SHIFT and DICT_META.
+static const WORD MODS[8] = { VK_LCONTROL, VK_RCONTROL, VK_LMENU, VK_RMENU, VK_LSHIFT, VK_RSHIFT, VK_LWIN, VK_RWIN };
+enum { KEEP_MS = 2000 };
+
+static int g_talk = -1;      // the shortcut that is held to talk
+static int g_tap = -1;       // the one that counts if its modifiers go up again with nothing else pressed
+static ULONGLONG g_since, g_tap_since; // since when they are down
+static HHOOK g_mouse;        // watches for clicks that belong with those keys
+static uint32_t g_quiet;     // modifiers held down that other apps were told went up: one bit for each of MODS
+static uint32_t g_swallow;   // the key whose repeats and release must not reach other apps
+static bool g_altgr;         // this key also presses a Ctrl that nobody touched
 
 static bool down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
-static uint32_t mods_now(void) {
-    return (down(VK_CONTROL) ? DICT_CTRL : 0) | (down(VK_MENU) ? DICT_ALT : 0) | (down(VK_SHIFT) ? DICT_SHIFT : 0) |
+static uint32_t mods_of(uint32_t bits) {
+    uint32_t mods = 0;
+    for (int i = 0; i < 8; i++) if (bits >> i & 1) mods |= 1u << (i / 2);
+    return mods;
+}
+
+// The modifiers other apps know to be down.
+static uint32_t mods_seen(void) {
+    return (down(VK_CONTROL) && !g_altgr ? DICT_CTRL : 0) | (down(VK_MENU) ? DICT_ALT : 0) | (down(VK_SHIFT) ? DICT_SHIFT : 0) |
            (down(VK_LWIN) || down(VK_RWIN) ? DICT_META : 0);
 }
 
-uint32_t dict_keys_down(void) { return mods_now(); }
+static uint32_t mods_held(void) { return mods_seen() | mods_of(g_quiet); }
+uint32_t dict_keys_down(void) { return mods_held(); }
 
-static uint32_t mod_of(DWORD vk) {
-    switch (vk) {
-        case VK_LCONTROL: case VK_RCONTROL: case VK_CONTROL: return DICT_CTRL;
-        case VK_LMENU: case VK_RMENU: case VK_MENU: return DICT_ALT;
-        case VK_LSHIFT: case VK_RSHIFT: case VK_SHIFT: return DICT_SHIFT;
-        case VK_LWIN: case VK_RWIN: return DICT_META;
-        default: return 0;
-    }
+static int mod_index(DWORD vk) {
+    for (int i = 0; i < 8; i++) if (MODS[i] == vk) return i;
+    return -1;
 }
 
 static void send_key(WORD vk, DWORD flags) {
+    if (vk == VK_RCONTROL || vk == VK_RMENU || vk == VK_LWIN || vk == VK_RWIN) flags |= KEYEVENTF_EXTENDEDKEY;
     INPUT in = { .type = INPUT_KEYBOARD, .ki = { .wVk = vk, .dwFlags = flags, .dwExtraInfo = OURS } };
+    SendInput(1, &in, sizeof in);
+}
+
+// Sends a key again just as it came. `ours` keeps the hook from looking at it twice.
+static void resend(const KBDLLHOOKSTRUCT *k, bool ours) {
+    INPUT in = { .type = INPUT_KEYBOARD, .ki = { .wVk = (WORD)k->vkCode, .wScan = (WORD)k->scanCode, .dwExtraInfo = ours ? OURS : 0 } };
+    in.ki.dwFlags = (k->flags & LLKHF_EXTENDED ? KEYEVENTF_EXTENDEDKEY : 0) | (k->flags & LLKHF_UP ? KEYEVENTF_KEYUP : 0);
     SendInput(1, &in, sizeof in);
 }
 
 // Windows opens Start when its key goes up alone. A key that does nothing, pressed in between, prevents that.
 static void keep_start_closed(void) { send_key(0xE8, 0); send_key(0xE8, KEYEVENTF_KEYUP); }
 
+// While the keys to talk are held, other apps are told they went up. Otherwise every click would be a Ctrl+click,
+// and every turn of the wheel would zoom. `now` is the modifier going down in this very moment, which no app has seen.
+static void hush(int now) {
+    uint32_t seen = 0;
+    for (int i = 0; i < 8; i++) if (i != now && down(MODS[i])) seen |= 1u << i;
+    if (mods_of(seen) & (DICT_ALT | DICT_META)) keep_start_closed();
+    for (int i = 0; i < 8; i++) if (seen >> i & 1) send_key(MODS[i], KEYEVENTF_KEYUP);
+    g_quiet |= seen | (now >= 0 ? 1u << now : 0);
+}
+
+static void unhush(void) {
+    for (int i = 0; i < 8; i++) if (g_quiet >> i & 1) send_key(MODS[i], 0);
+    g_quiet = 0;
+}
+
+static void let_talk_go(bool stolen) {
+    if (g_talk < 0) return;
+    dict_post(DICT_EV_KEY_UP, g_talk, stolen);
+    g_talk = -1;
+}
+
+static bool within(ULONGLONG since, ULONGLONG ms) { return GetTickCount64() - since <= ms; }
+
+// Ctrl and a click are not a tap on Ctrl, and not Ctrl held to talk either.
+static LRESULT CALLBACK on_mouse(int code, WPARAM wp, LPARAM lp) {
+    const MSLLHOOKSTRUCT *m = (const MSLLHOOKSTRUCT *)lp;
+    if (code != HC_ACTION || wp == WM_MOUSEMOVE || m->dwExtraInfo == OURS) return CallNextHookEx(NULL, code, wp, lp);
+    g_tap = -1;
+    if (g_talk < 0 || !chord_is_one_mod(g_talk) || !within(g_since, SHORTCUT_MS)) return CallNextHookEx(NULL, code, wp, lp);
+    DWORD again = wp == WM_LBUTTONDOWN ? MOUSEEVENTF_LEFTDOWN : wp == WM_RBUTTONDOWN ? MOUSEEVENTF_RIGHTDOWN : wp == WM_MBUTTONDOWN ? MOUSEEVENTF_MIDDLEDOWN : wp == WM_MOUSEWHEEL ? MOUSEEVENTF_WHEEL : 0;
+    if (!again) return CallNextHookEx(NULL, code, wp, lp);
+    let_talk_go(true);
+    unhush();
+    INPUT in = { .type = INPUT_MOUSE, .mi = { .dwFlags = again, .mouseData = again == MOUSEEVENTF_WHEEL ? (DWORD)(int)(SHORT)HIWORD(m->mouseData) : 0, .dwExtraInfo = OURS } };
+    SendInput(1, &in, sizeof in);
+    return 1;
+}
+
+static void watch_mouse(bool on) {
+    if (on && !g_mouse) g_mouse = SetWindowsHookExW(WH_MOUSE_LL, on_mouse, GetModuleHandleW(NULL), 0);
+    if (!on && g_mouse) { UnhookWindowsHookEx(g_mouse); g_mouse = NULL; }
+}
+
+// ---- Keys kept back while the words are being typed somewhere else ----
+
+static KBDLLHOOKSTRUCT g_late[64];
+static uint32_t g_late_n;
+static ULONGLONG g_keep_from; // 0: not now
+
+static void give_back(void) {
+    g_keep_from = 0;
+    for (uint32_t i = 0; i < g_late_n; i++) resend(&g_late[i], false);
+    g_late_n = 0;
+}
+
+void keep_keys_back(bool on) { SendMessageTimeoutW(g_hidden, WM_KEEP_KEYS, on, 0, SMTO_ABORTIFHUNG, 1000, NULL); }
+
+// ---- Recording a new shortcut ----
+
+static bool g_record;
+static uint32_t g_rec, g_rec_most; // modifiers pressed for it: held now, and the most at once
+
+static void record_key(DWORD vk, bool press) {
+    int m = mod_index(vk);
+    if (m >= 0) {
+        uint32_t bit = 1u << m;
+        if (press) {
+            if (g_rec & bit) return;
+            g_rec |= bit;
+            g_rec_most |= bit;
+        } else {
+            g_rec &= ~bit;
+            g_quiet &= ~bit;
+        }
+        if (g_rec || !g_rec_most) { dict_post(DICT_EV_CHORD_PART, (int32_t)mods_of(g_rec | g_quiet), 0); return; }
+        // Every key is up again, so the modifiers alone are the shortcut. One on the right can be one by itself.
+        uint32_t most = g_rec_most;
+        bool alone = most == 1u << m && m % 2;
+        g_record = false;
+        g_rec_most = 0;
+        dict_post(DICT_EV_CHORD, alone ? 0 : (int32_t)mods_of(most), alone ? (int32_t)vk : 0);
+        return;
+    }
+    if (!press) { if (g_swallow == vk) g_swallow = 0; return; }
+    if (g_swallow == vk) return;
+    dict_post(DICT_EV_CHORD, (int32_t)mods_of(g_rec | g_quiet), (int32_t)vk);
+    g_swallow = vk;
+    g_quiet |= g_rec; // these are still down, and their release is nobody else's business
+    g_rec = g_rec_most = 0;
+    g_record = false;
+}
+
+void dict_record(uint32_t on) { SendMessageTimeoutW(g_hidden, WM_RECORD, on, 0, SMTO_ABORTIFHUNG, 1000, NULL); }
+
+// ---- The hook ----
+
+static void talk(int which, int now) {
+    let_talk_go(true);
+    g_talk = which;
+    g_since = GetTickCount64();
+    hush(now);
+    dict_post(DICT_EV_KEY_DOWN, which, 0);
+}
+
+// True when the key is for this app and must not go on to others.
+static bool take_mod(int m, DWORD vk, bool press) {
+    uint32_t bit = 1u << m, mod = 1u << (m / 2);
+    if (press) {
+        if (g_quiet & bit || down((int)vk)) return g_quiet & bit; // it repeats
+        int which = chord_by_mod(mods_held(), mods_of(g_quiet), mod, m % 2 ? vk : 0);
+        g_tap = which >= 0 && !chord_talks(which) ? which : -1;
+        if (g_tap >= 0) g_tap_since = GetTickCount64();
+        else if (which >= 0) talk(which, m);
+        watch_mouse(g_tap >= 0 || (g_talk >= 0 && chord_is_one_mod(g_talk)));
+        return which >= 0 && g_tap < 0;
+    }
+    bool quiet = g_quiet & bit;
+    g_quiet &= ~bit;
+    int tap = g_tap;
+    g_tap = -1;
+    watch_mouse(false);
+    if (g_talk >= 0 && chord_ends(g_talk, mods_of(g_quiet) | (quiet ? mods_seen() : mods_seen() & ~mod), vk)) let_talk_go(false);
+    if (tap < 0) return quiet;
+    if (within(g_tap_since, TAP_MS)) dict_post(DICT_EV_KEY_DOWN, tap, 0);
+    // Held longer it does nothing, and doesn't open Start or a menu either: the key belongs to this app now.
+    if (quiet || !(chord_mods(tap) & (DICT_ALT | DICT_META))) return quiet;
+    keep_start_closed();
+    send_key((WORD)vk, KEYEVENTF_KEYUP);
+    return true;
+}
+
+static bool take_key(const KBDLLHOOKSTRUCT *k, bool press) {
+    DWORD vk = k->vkCode;
+    if (!press) {
+        if (g_swallow != vk) return false;
+        g_swallow = 0;
+        if (g_talk >= 0 && chord_ends(g_talk, ~0u, vk)) let_talk_go(false);
+        return true;
+    }
+    if (g_swallow == vk) return true; // it repeats
+    g_tap = -1;
+    int which = chord_by_key(mods_held(), mods_of(g_quiet), vk);
+    if (which >= 0) {
+        g_swallow = vk;
+        if (chord_talks(which)) { talk(which, -1); return true; }
+        if (which != DICT_KEY_HANDS_FREE && which != DICT_KEY_CANCEL) let_talk_go(true);
+        if (mods_seen() & (DICT_META | DICT_ALT)) keep_start_closed();
+        dict_post(DICT_EV_KEY_DOWN, which, 0);
+        return true;
+    }
+    // Pressed right after the keys to talk, it is another app's shortcut that starts with the same keys.
+    // Pressed later, the person is typing while they talk.
+    if (!g_quiet || (g_talk >= 0 && !(chord_is_mods(g_talk) && within(g_since, SHORTCUT_MS)))) return false;
+    let_talk_go(true);
+    unhush();
+    resend(k, true);
+    return true;
+}
+
 static LRESULT CALLBACK on_key(int code, WPARAM wp, LPARAM lp) {
     const KBDLLHOOKSTRUCT *k = (const KBDLLHOOKSTRUCT *)lp;
-    if (code != HC_ACTION || k->dwExtraInfo == OURS || !g_keys_on) return CallNextHookEx(NULL, code, wp, lp);
+    if (code != HC_ACTION || k->dwExtraInfo == OURS) return CallNextHookEx(NULL, code, wp, lp);
     bool press = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
-    uint32_t mod = mod_of(k->vkCode);
-    uint32_t mods = mods_now(); // before this key
-    if (mod) {
-        mods = press ? mods | mod : mods & ~mod;
-        if (press && !g_holding && g_chords[DICT_KEY_HOLD].mods && mods == g_chords[DICT_KEY_HOLD].mods) {
-            g_holding = true;
-            keep_start_closed();
-            dict_post(DICT_EV_KEY_DOWN, DICT_KEY_HOLD, 0);
-        } else if (!press && g_holding && (mod & g_chords[DICT_KEY_HOLD].mods)) {
-            g_holding = false;
-            dict_post(DICT_EV_KEY_UP, DICT_KEY_HOLD, 0);
-        }
-        return CallNextHookEx(NULL, code, wp, lp);
+    if (g_keep_from) {
+        if (GetTickCount64() - g_keep_from < KEEP_MS && g_late_n < 64) { g_late[g_late_n++] = *k; return 1; }
+        give_back();
     }
-    if (!press) {
-        if (g_swallow == k->vkCode) { g_swallow = 0; return 1; }
-        return CallNextHookEx(NULL, code, wp, lp);
+    if (k->vkCode == VK_LCONTROL && k->scanCode == 0x21D) { // comes with AltGr
+        g_altgr = press;
+        return g_record ? 1 : CallNextHookEx(NULL, code, wp, lp);
     }
-    for (uint32_t i = 0; i < DICT_KEYS; i++) {
-        if (g_chords[i].key && k->vkCode == g_chords[i].key && mods == g_chords[i].mods) {
-            if (g_swallow != k->vkCode) {
-                if (mods & (DICT_META | DICT_ALT)) keep_start_closed();
-                dict_post(DICT_EV_KEY_DOWN, (int32_t)i, 0);
-            }
-            g_swallow = k->vkCode;
-            return 1;
-        }
-    }
-    if (g_holding) { // another app's shortcut that starts with the same keys
-        g_holding = false;
-        dict_post(DICT_EV_KEY_UP, DICT_KEY_HOLD, 1);
-    }
-    return CallNextHookEx(NULL, code, wp, lp);
+    if (g_record) { record_key(k->vkCode, press); return 1; }
+    int m = mod_index(k->vkCode);
+    bool taken = m >= 0 ? take_mod(m, k->vkCode, press) : take_key(k, press);
+    return taken ? 1 : CallNextHookEx(NULL, code, wp, lp);
+}
+
+// The lock screen and the permission screen take the keyboard, and this app never hears which keys went up there.
+static void CALLBACK on_switch(HWINEVENTHOOK h, DWORD event, HWND w, LONG object, LONG child, DWORD thread, DWORD ms) {
+    (void)h; (void)event; (void)w; (void)object; (void)child; (void)thread; (void)ms;
+    g_quiet = g_swallow = g_rec = g_rec_most = 0;
+    g_altgr = false;
+    g_tap = -1;
+    watch_mouse(false);
+    let_talk_go(false);
+}
+
+static void CALLBACK on_front(HWINEVENTHOOK h, DWORD event, HWND w, LONG object, LONG child, DWORD thread, DWORD ms) {
+    (void)h; (void)event; (void)w; (void)object; (void)child; (void)thread; (void)ms;
+    aim_warm();
 }
 
 void sys_shortcuts(void) {} // the hook reads g_chords itself
@@ -143,10 +337,14 @@ static LRESULT CALLBACK on_hidden(HWND w, UINT m, WPARAM wp, LPARAM lp) {
     if (m == WM_TRAY && (LOWORD(lp) == WM_LBUTTONUP || LOWORD(lp) == WM_RBUTTONUP)) {
         POINT p;
         GetCursorPos(&p);
-        dict_post(DICT_EV_TRAY, (int32_t)((float)p.x / screen_scale()), (int32_t)((float)p.y / screen_scale()));
+        int32_t x, y;
+        to_points(p, &x, &y);
+        dict_post(DICT_EV_TRAY, x, y);
         return 0;
     }
     if (m == WM_REOPEN) { dict_post(DICT_EV_OPEN, 0, 0); return 0; }
+    if (m == WM_KEEP_KEYS) { if (wp) g_keep_from = GetTickCount64(); else give_back(); return 0; }
+    if (m == WM_RECORD) { g_record = wp != 0; g_rec = g_rec_most = 0; return 0; }
     if (m == g_taskbar_made && m) { tray_add(); return 0; } // Explorer restarted
     if (m == WM_DESTROY) { PostQuitMessage(0); return 0; }
     return DefWindowProcW(w, m, wp, lp);
@@ -161,9 +359,14 @@ static DWORD WINAPI hidden_thread(void *arg) {
     g_hidden = CreateWindowExW(WS_EX_TOOLWINDOW, HIDDEN_CLASS, L"", WS_POPUP, 0, 0, 0, 0, NULL, NULL, me, NULL);
     tray_add();
     g_hook = SetWindowsHookExW(WH_KEYBOARD_LL, on_key, me, 0);
+    g_switch = SetWinEventHook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH, NULL, on_switch, 0, 0, WINEVENT_OUTOFCONTEXT);
+    g_front = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, NULL, on_front, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
     SetEvent(g_ready);
     MSG m;
     while (GetMessageW(&m, NULL, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
+    if (g_switch) UnhookWinEvent(g_switch);
+    if (g_front) UnhookWinEvent(g_front);
+    watch_mouse(false);
     if (g_hook) UnhookWindowsHookEx(g_hook);
     return 0;
 }
@@ -180,6 +383,7 @@ bool sys_start(void) {
     }
     g_ready = CreateEventW(NULL, TRUE, FALSE, NULL);
     g_mic_stop = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (!aim_start()) return false;
     g_thread = CreateThread(NULL, 0, hidden_thread, NULL, 0, NULL);
     WaitForSingleObject(g_ready, 3000);
     return true;
@@ -187,6 +391,7 @@ bool sys_start(void) {
 
 void sys_stop(void) {
     if (!g_thread) return;
+    aim_stop();
     NOTIFYICONDATAW n = { .cbSize = sizeof n, .hWnd = g_hidden, .uID = TRAY_ID };
     Shell_NotifyIconW(NIM_DELETE, &n);
     PostMessageW(g_hidden, WM_CLOSE, 0, 0);
@@ -312,7 +517,7 @@ uint64_t dict_mic_name(uint32_t i, uint8_t *out, size_t cap) {
     return n;
 }
 
-// ---- Typing into other apps ----
+// ---- Other apps ----
 
 void dict_copy(const uint8_t *text, size_t len) {
     if (!OpenClipboard(g_hidden)) return;
@@ -326,95 +531,25 @@ void dict_copy(const uint8_t *text, size_t len) {
     CloseClipboard();
 }
 
-static bool can_type(HWND front) {
-    DWORD pid = 0;
-    wchar_t cls[64] = L"";
-    if (!front) return false;
-    GetWindowThreadProcessId(front, &pid);
-    GetClassNameW(front, cls, 64);
-    if (pid == GetCurrentProcessId() || !wcscmp(cls, L"Progman") || !wcscmp(cls, L"WorkerW") || !wcscmp(cls, L"Shell_TrayWnd")) return false;
-    // Ask what has the focus. Apps that don't say get the benefit of the doubt.
-    bool ok = true;
-    IUIAutomation *ui = NULL;
-    IUIAutomationElement *el = NULL;
-    CONTROLTYPEID type = 0;
-    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-    if (SUCCEEDED(CoCreateInstance(&MAKE_AUTOMATION, NULL, CLSCTX_INPROC_SERVER, &IS_AUTOMATION, (void **)&ui)) &&
-        SUCCEEDED(IUIAutomation_GetFocusedElement(ui, &el)) && el && SUCCEEDED(IUIAutomationElement_get_CurrentControlType(el, &type))) {
-        switch (type) {
-            case UIA_ButtonControlTypeId: case UIA_ImageControlTypeId: case UIA_CheckBoxControlTypeId: case UIA_RadioButtonControlTypeId:
-            case UIA_MenuItemControlTypeId: case UIA_MenuControlTypeId: case UIA_ListControlTypeId: case UIA_ListItemControlTypeId:
-            case UIA_TreeItemControlTypeId: case UIA_TabItemControlTypeId: case UIA_HyperlinkControlTypeId: case UIA_SliderControlTypeId: {
-                // Some editors call their text a list or a button, so a place that takes text still counts.
-                IUnknown *value = NULL;
-                BOOL fixed = TRUE;
-                if (SUCCEEDED(IUIAutomationElement_GetCurrentPatternAs(el, UIA_ValuePatternId, &IS_VALUE, (void **)&value)) && value) {
-                    IUIAutomationValuePattern_get_CurrentIsReadOnly((IUIAutomationValuePattern *)value, &fixed);
-                    IUnknown_Release(value);
-                }
-                ok = !fixed;
-                break;
-            }
-            default: break;
-        }
-    }
-    if (el) IUIAutomationElement_Release(el);
-    if (ui) IUIAutomation_Release(ui);
-    return ok;
-}
-
-static void let_go_of_keys(void) {
-    for (int i = 0; i < 60 && mods_now(); i++) Sleep(10);
-    static const WORD keys[] = { VK_LCONTROL, VK_RCONTROL, VK_LMENU, VK_RMENU, VK_LSHIFT, VK_RSHIFT, VK_LWIN, VK_RWIN };
-    if (mods_now() & (DICT_META | DICT_ALT)) keep_start_closed();
+// Typing while a modifier is down would press shortcuts.
+void let_go_of_keys(void) {
+    for (int i = 0; i < 60 && mods_seen(); i++) Sleep(10);
+    if (mods_seen() & (DICT_META | DICT_ALT)) keep_start_closed();
     for (size_t i = 0; i < 8; i++)
-        if (down(keys[i])) send_key(keys[i], KEYEVENTF_KEYUP);
+        if (down(MODS[i])) send_key(MODS[i], KEYEVENTF_KEYUP);
 }
 
-uint32_t dict_insert(const uint8_t *text, size_t len) {
-    if (!len) return 1;
-    if (!can_type(GetForegroundWindow())) { dict_copy(text, len); return 0; }
-    let_go_of_keys();
-    // Several lines go in as a paste, because Enter would send a half-written message in a chat.
-    if (memchr(text, '\n', len)) {
-        dict_copy(text, len);
-        INPUT in[4] = { 0 };
-        for (int i = 0; i < 4; i++) {
-            in[i].type = INPUT_KEYBOARD;
-            in[i].ki.wVk = i == 0 || i == 3 ? VK_CONTROL : 'V';
-            in[i].ki.dwFlags = i > 1 ? KEYEVENTF_KEYUP : 0;
-            in[i].ki.dwExtraInfo = OURS;
-        }
-        return SendInput(4, in, sizeof in[0]) == 4;
-    }
-    wchar_t *w = malloc((len + 1) * sizeof *w);
-    if (!w) return 0;
-    int n = wide(text, len, w, (int)len + 1);
-    INPUT *in = calloc((size_t)n * 2 + 1, sizeof *in);
-    for (int i = 0; in && i < n * 2; i++) {
-        in[i].type = INPUT_KEYBOARD;
-        in[i].ki.wScan = w[i / 2];
-        in[i].ki.dwFlags = KEYEVENTF_UNICODE | (i % 2 ? KEYEVENTF_KEYUP : 0);
-        in[i].ki.dwExtraInfo = OURS;
-    }
-    bool ok = in && SendInput((UINT)n * 2, in, sizeof *in) == (UINT)n * 2;
-    free(in);
-    free(w);
-    if (!ok) dict_copy(text, len);
-    return ok;
-}
-
-uint64_t dict_front_app(uint8_t *out, size_t cap) {
-    HWND front = GetForegroundWindow();
+void app_name(HWND w, wchar_t *name, int cap) {
     DWORD pid = 0, size = MAX_PATH;
-    wchar_t path[MAX_PATH] = L"", name[256] = L"";
-    GetWindowThreadProcessId(front, &pid);
+    wchar_t path[MAX_PATH] = L"";
+    name[0] = 0;
+    GetWindowThreadProcessId(w, &pid);
     HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (p) { QueryFullProcessImageNameW(p, 0, path, &size); CloseHandle(p); }
     const wchar_t *file = wcsrchr(path, L'\\');
     if (file && !_wcsicmp(file + 1, L"ApplicationFrameHost.exe")) { // a Store app: its window has the name
-        GetWindowTextW(front, name, 256);
-        return narrow(name, out, cap);
+        GetWindowTextW(w, name, cap);
+        return;
     }
     DWORD n = GetFileVersionInfoSizeW(path, NULL);
     void *info = n ? malloc(n) : NULL;
@@ -424,16 +559,15 @@ uint64_t dict_front_app(uint8_t *out, size_t cap) {
         wchar_t *text = NULL, query[64];
         if (VerQueryValueW(info, L"\\VarFileInfo\\Translation", (void **)&tr, &len) && len >= sizeof *tr) {
             swprintf_s(query, 64, L"\\StringFileInfo\\%04x%04x\\FileDescription", tr->lang, tr->page);
-            if (VerQueryValueW(info, query, (void **)&text, &len) && len) wcsncpy_s(name, 256, text, _TRUNCATE);
+            if (VerQueryValueW(info, query, (void **)&text, &len) && len) wcsncpy_s(name, (size_t)cap, text, _TRUNCATE);
         }
     }
     free(info);
     if (!name[0] && file) {
-        wcsncpy_s(name, 256, file + 1, _TRUNCATE);
+        wcsncpy_s(name, (size_t)cap, file + 1, _TRUNCATE);
         wchar_t *dot = wcsrchr(name, L'.');
         if (dot) *dot = 0;
     }
-    return narrow(name, out, cap);
 }
 
 // ---- The app's own window ----
@@ -466,19 +600,63 @@ void dict_window(uint32_t action) {
     }
 }
 
-void dict_screen(int32_t *w, int32_t *h) {
-    RECT r = { 0 };
-    SystemParametersInfoW(SPI_GETWORKAREA, 0, &r, 0);
-    *w = (int32_t)((float)r.right / screen_scale());
-    *h = (int32_t)((float)r.bottom / screen_scale());
+static BOOL CALLBACK pick_bar(HWND w, LPARAM out) {
+    wchar_t title[64] = L"";
+    GetWindowTextW(w, title, 64);
+    if (wcscmp(title, L"Dictation bar")) return TRUE;
+    *(HWND *)out = w;
+    return FALSE;
+}
+
+void dict_bar(int32_t x, int32_t y, int32_t w, int32_t h) {
+    HWND bar = NULL;
+    RECT r;
+    POINT p;
+    if (dict_pressed()) return; // a press ends where it began: the bar is being carried, or something else goes over it
+    EnumThreadWindows(GetCurrentThreadId(), pick_bar, (LPARAM)&bar);
+    if (!bar || !GetWindowRect(bar, &r) || !GetCursorPos(&p)) return;
+    float k = (float)GetDpiForWindow(bar) / 96.0f, px = (float)(p.x - r.left) / k, py = (float)(p.y - r.top) / k;
+    bool on = px >= (float)x && px < (float)(x + w) && py >= (float)y && py < (float)(y + h);
+    LONG_PTR was = GetWindowLongPtrW(bar, GWL_EXSTYLE);
+    LONG_PTR now = on ? was & ~(LONG_PTR)WS_EX_TRANSPARENT : was | WS_EX_TRANSPARENT;
+    if (now != was) SetWindowLongPtrW(bar, GWL_EXSTYLE, now);
+}
+
+typedef struct { int32_t x, y; int64_t off; RECT found; } Nearest;
+
+static BOOL CALLBACK pick_screen(HMONITOR at, HDC dc, RECT *r, LPARAM out) {
+    (void)dc; (void)r;
+    Nearest *n = (Nearest *)out;
+    Screen s;
+    if (!screen_of(at, &s)) return TRUE;
+    RECT all = s.m.rcMonitor, use = s.m.rcWork;
+#define POINTS(v, from) ((from) + (LONG)((float)((v) - (from)) / s.k))
+    LONG right = POINTS(all.right, all.left), bottom = POINTS(all.bottom, all.top);
+    int64_t dx = n->x < all.left ? all.left - n->x : n->x >= right ? n->x - right + 1 : 0;
+    int64_t dy = n->y < all.top ? all.top - n->y : n->y >= bottom ? n->y - bottom + 1 : 0;
+    if (dx * dx + dy * dy >= n->off) return TRUE;
+    n->off = dx * dx + dy * dy;
+    n->found = (RECT){ POINTS(use.left, all.left), POINTS(use.top, all.top), POINTS(use.right, all.left), POINTS(use.bottom, all.top) };
+#undef POINTS
+    return TRUE;
+}
+
+void dict_screen(int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
+    Nearest n = { .x = *x, .y = *y, .off = INT64_MAX };
+    EnumDisplayMonitors(NULL, NULL, pick_screen, (LPARAM)&n);
+    *x = n.found.left;
+    *y = n.found.top;
+    *w = n.found.right - n.found.left;
+    *h = n.found.bottom - n.found.top;
 }
 
 void dict_pointer(int32_t *x, int32_t *y) {
     POINT p = { 0 };
     GetCursorPos(&p);
-    *x = (int32_t)((float)p.x / screen_scale());
-    *y = (int32_t)((float)p.y / screen_scale());
+    to_points(p, x, y);
 }
+
+int32_t dict_origin(int32_t y, int32_t h) { (void)h; return y; }
 
 uint32_t dict_pressed(void) { return down(VK_LBUTTON) || down(VK_RBUTTON); }
 

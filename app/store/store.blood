@@ -18,6 +18,10 @@ pub struct Said {
     pub sound: bool = false
 }
 
+/// A shortcut the person chose. `what` is one of `dictation.keys.saved_as`, and `mods` and `key` are both 0 for none.
+@derive(std.Json, Eq, Show)
+pub struct Shortcut { pub what: str = "", pub mods: u32 = 0u32, pub key: u32 = 0u32 }
+
 @derive(std.Json, Eq, Show)
 pub struct Settings {
     /// Onboarding is behind us.
@@ -33,6 +37,17 @@ pub struct Settings {
     pub keep: bool = true
     pub sounds: bool = false
     pub dark: bool = false
+    /// Talking starts and stops with one press each, instead of while the keys are held.
+    pub press: bool = false
+    /// Where the bar is: how far to the right and down on its screen, from 0 to 1, and that screen's upper left corner.
+    pub bar_x: f32 = 0.5
+    pub bar_y: f32 = 1.0
+    pub bar_screen_x: f32 = 0.0
+    pub bar_screen_y: f32 = 0.0
+    /// The bar stands upright instead of lying flat.
+    pub bar_stands: bool = false
+    /// Only the shortcuts that were changed.
+    pub shortcuts: Vec<dictation.store.Shortcut> = []
     pub names: Vec<dictation.store.Name> = []
     pub snippets: Vec<dictation.store.Snippet> = []
 }

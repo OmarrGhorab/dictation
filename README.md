@@ -4,12 +4,17 @@ A desktop dictation app for Windows, macOS and Linux: speak, and the text appear
 
 Speech is turned into text on the computer itself. Nothing you say is sent anywhere; the app only goes online to download a language.
 
-**Status:** early. It works on Linux with X11. The Windows and macOS versions build, but nobody has used them yet.
+**Status:** early. It works on Windows and on Linux with X11. On macOS only the tests have used it so far.
 
 - Hold <kbd>Ctrl</kbd> + <kbd>Win</kbd> (<kbd>Control</kbd> + <kbd>Option</kbd> on a Mac), talk, let go. Add <kbd>Space</kbd> to go on hands-free.
+- Prefer to press once to start and again to stop? Settings has that too, and every shortcut can be changed there, also to a single key.
+- Drag the small dark bar anywhere, also to another screen. At the left or right edge it stands up, and its menu (right-click) can turn it too. It is in the same place next time.
+- The words go into the text box where you began to talk, even if you switch to another tab or window meanwhile. If that box is closed or shows something else by then, they go to the clipboard, and the bar says so.
 - 81 languages, about 35 MB each.
 - Names it should know, and snippets: say a little, and it writes a lot.
 - On Linux there is no tray icon: right-click the bar for the menu. Wayland doesn't let apps see keys or type into other apps, so dictating into them needs an X11 session.
+- X11 also doesn't tell what is inside a window. Words for a browser tab that isn't open any more go to the clipboard there, instead of into the tab.
+- On Windows it can't type into programs that run as administrator, unless it runs as administrator too.
 
 ## Run it
 

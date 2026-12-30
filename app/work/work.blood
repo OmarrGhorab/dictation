@@ -71,14 +71,12 @@ pub fn wake(mut w: dictation.work.Work, mut s: dictation.state.State) needs { di
 fn there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
 
 fn shortcuts(s: dictation.state.State) needs { dictation.platform.System } {
-    let alt = dictation.platform.ALT | dictation.platform.SHIFT
-    let hold = s.hold_mods()
-    let space: u32 = ' '
-    dictation.platform.System.shortcut(dictation.platform.Key.Hold.number(), hold, 0u32)
-    dictation.platform.System.shortcut(dictation.platform.Key.HandsFree.number(), hold, space)
-    dictation.platform.System.shortcut(dictation.platform.Key.PasteLast.number(), alt, 'Z')
-    dictation.platform.System.shortcut(dictation.platform.Key.Language.number(), alt, 'L')
-    dictation.platform.System.shortcut(dictation.platform.Key.Open.number(), alt, 'S')
+    for what in dictation.keys.ALL {
+        // The key to cancel is only taken from other apps while there is something to cancel.
+        if what == .Cancel { continue }
+        let c = if s.in_use(what) { s.chord(what) } else { dictation.keys.Chord {} }
+        dictation.platform.System.shortcut(what.number(), c.mods, c.key)
+    }
 }
 
 fn Work.pack_path(w: dictation.work.Work, language: u64) -> str {
@@ -122,14 +120,13 @@ fn Work.one(mut w: dictation.work.Work, mut s: dictation.state.State, job: dicta
     match job {
         .Listen { recognize } => dictation.platform.System.listen(if recognize { 1u32 } else { 0u32 })
         .Finish => {
-            s.app = dictation.platform.front_app()
+            s.app = dictation.platform.aim_app()
             dictation.platform.System.finish()
         }
         .Cancel => dictation.platform.System.cancel()
-        .Insert { text } => {
-            let typed = dictation.platform.System.insert(std.bytes.of_str(text)) == 1u32
-            s.inserted(typed)
-        }
+        .Aim => dictation.platform.System.aim()
+        .DropAim => dictation.platform.System.aim_drop()
+        .Insert { text } => dictation.platform.System.insert(std.bytes.of_str(text))
         .Copy { text } => dictation.platform.System.copy(std.bytes.of_str(text))
         .KeepSound { at } => { let _ = dictation.platform.System.save_audio(std.bytes.of_str(dictation.store.sound_path(w.data, at))) }
         .PlaySound { at } => dictation.platform.System.play(std.bytes.of_str(dictation.store.sound_path(w.data, at)))
@@ -142,9 +139,11 @@ fn Work.one(mut w: dictation.work.Work, mut s: dictation.state.State, job: dicta
         .SaveHistory => { if s.settings.keep { let _ = dictation.store.save_history(w.data, s.history) } }
         .Microphone => dictation.platform.System.mic_choose(std.bytes.of_str(s.settings.microphone))
         .CancelKey { on } => {
-            let esc: u32 = if on { 27u32 } else { 0u32 }
-            dictation.platform.System.shortcut(dictation.platform.Key.Cancel.number(), 0u32, esc)
+            let c = if on { s.chord(.Cancel) } else { dictation.keys.Chord {} }
+            dictation.platform.System.shortcut(dictation.platform.Key.Cancel.number(), c.mods, c.key)
         }
+        .Shortcuts => dictation.work.shortcuts(s)
+        .Record { on } => dictation.platform.System.record(if on { 1u32 } else { 0u32 })
         .KeysOff { off } => dictation.platform.System.keys_enabled(if off { 0u32 } else { 1u32 })
         .Autostart => dictation.platform.System.autostart(if s.settings.autostart { 1u32 } else { 0u32 })
         .Window { action } => dictation.platform.System.window(action)
@@ -210,6 +209,7 @@ pub fn Work.listen(mut w: dictation.work.Work, mut s: dictation.state.State) -> 
     let changed = false
     while dictation.platform.next_event() is .Some(event) {
         changed = true
+        if event is .Typed { .. } { s.app = dictation.platform.aim_app() }
         if event == .Text { s.heard(dictation.platform.words(2u32)) } else { s.hear(event) }
         if event == .MicLost || event is .KeyDown { .. } { s.microphones = dictation.platform.microphones() }
         w.run(mut s)
@@ -217,6 +217,8 @@ pub fn Work.listen(mut w: dictation.work.Work, mut s: dictation.state.State) -> 
     if s.phase == .Held || s.phase == .HandsFree {
         dictation.platform.System.levels(mut s.levels)
         s.heard_ms = dictation.platform.System.ms()
+        s.app = dictation.platform.aim_app()
+        s.away = dictation.platform.System.aim_away() == 1u32
         if s.settings.live {
             s.settled = dictation.platform.words(0u32)
             s.unsettled = dictation.platform.words(1u32)
