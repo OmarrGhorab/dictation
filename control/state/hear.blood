@@ -55,6 +55,7 @@ fn State.keep_half(mut s: control.state.State, text: str) {
 fn State.joined(s: control.state.State, text: str) -> str {
     if !s.open || !s.follows || s.half.is_empty() || text.trim().is_empty() || control.mind.wrong(text) { return "" }
     // "Scroll down" is a request, whatever came before it. "For cats" isn't.
+    if s.about_numbers(text) { return "" } // a number on the screen is said alone
     if !control.words.undone(s.half) && s.certain(s.book.read(text, true), text) { return "" }
     let first = s.half.trim().clone()
     for end in [".", ",", "،", "؟", "?"] { if first.ends_with(end) { first = first[0u64..first.len() - end.len()].clone() } }

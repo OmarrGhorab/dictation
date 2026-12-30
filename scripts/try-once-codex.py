@@ -10,7 +10,7 @@ ANSWERS = [
     ('seven', 'goal "Seven times eight"\nopen "Calculator"\nthen click "7"\nthen click "Multiply"\nthen click "8"\nthen click "Equals"\ndone'),
     ('shopping', 'goal "Write a shopping list"\nopen "Notepad"\nthen fill "Text Editor" "Shopping:\\nmilk\\neggs"\ndone'),
     ('panda', 'goal "Red panda, its history and talk"\nsearch "wikipedia" "red panda"\nthen click "View history"\nthen click "Talk"\ndone'),
-    ('long', 'goal "Press many"\n' + ''.join('then click "%s"\n' % d for d in ['1','2','Plus','3','4','Plus','5','6','Plus','7','8','Plus','9','1','Plus','2','3','Plus','4','5','Equals']) + 'done'),
+    ('long', 'goal "Press many"\n' + ''.join('then click "%s"\n' % d for d in ['1','2','Add','3','4','Add','5','6','Add','7','8','Add','9','1','Add','2','3','Add','4','5','Equals']) + 'done'),
 ]
 def turn(p, u):
     t, x, e = p['threadId'], p['input'][-1]['text'], p.get('effort') or 'low'

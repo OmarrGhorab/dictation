@@ -52,6 +52,11 @@ static DWORD WINAPI follow_mouse(void *arg) {
     return 0;
 }
 
+uint32_t person_ago(void) {
+    ULONGLONG at = (ULONGLONG)InterlockedCompareExchange64(&g_moved_at, 0, 0), now = GetTickCount64();
+    return (uint32_t)(!at || now - at > LONG_AGO ? LONG_AGO : now - at);
+}
+
 uint32_t ctl_person(uint32_t follow) {
     if (follow && !g_follows) {
         InterlockedExchange64(&g_moved_at, 0);
@@ -63,6 +68,5 @@ uint32_t ctl_person(uint32_t follow) {
         CloseHandle(g_follows);
         g_follows = NULL;
     }
-    ULONGLONG at = (ULONGLONG)InterlockedCompareExchange64(&g_moved_at, 0, 0), now = GetTickCount64();
-    return (uint32_t)(!follow || !at || now - at > LONG_AGO ? LONG_AGO : now - at);
+    return follow ? person_ago() : (uint32_t)LONG_AGO;
 }

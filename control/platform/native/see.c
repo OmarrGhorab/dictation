@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "control.h"
+#include "shapes.h"
 
 static const GUID MAKE_AUTOMATION = { 0xe22ad333, 0xb25f, 0x460c, { 0x83, 0xd0, 0x05, 0x81, 0x10, 0x73, 0x95, 0xc9 } }; // CLSID_CUIAutomation8
 static const GUID IS_AUTOMATION = { 0x34723aff, 0x0c9d, 0x49d0, { 0x98, 0x96, 0x7a, 0xb5, 0x2d, 0xf8, 0xcd, 0x8a } }; // IID_IUIAutomation2
@@ -20,7 +21,7 @@ static const GUID IS_TOGGLE = { 0x94cf8058, 0x9b8d, 0x4ab9, { 0x8b, 0xfd, 0x4c, 
 static const GUID IS_CHOICE = { 0xa8efa66a, 0x0fda, 0x421a, { 0x91, 0x94, 0x38, 0x02, 0x1f, 0x35, 0x78, 0xea } }; // SelectionItem
 static const GUID IS_OPENING = { 0x619be086, 0x1f4e, 0x4ee4, { 0xba, 0xfa, 0x21, 0x01, 0x28, 0x73, 0x87, 0x30 } }; // ExpandCollapse
 
-enum { SEEN = 200, ON_BAR = 40 /* of those, for the taskbar */, NAME = 100, WORDS = 48, TABS = 14, WINDOWS = 12, BARE = 40, DRAWN = 60 };
+enum { SEEN = 200, ON_BAR = 40 /* of those, for the taskbar */, NAME = 100, WORDS = 48, TABS = 14, WINDOWS = 12, BARE = 40, DRAWN = 60, READ = 300, NUMBERS = 200, FIRST_NUMBER = 1000 };
 
 typedef struct { IUIAutomationElement *at; CONTROLTYPEID type; RECT where; wchar_t name[NAME]; HWND in; /* only for the taskbar */ } Seen;
 
@@ -28,6 +29,10 @@ static IUIAutomation2 *g_ui;
 static Seen g_seen[SEEN];
 static int g_in_window; // how many of them the window in front has
 static int g_seen_count;
+static RECT g_bare[BARE], g_read[READ]; // what can be used and has no name, and where text stands, at the last look
+static int g_bare_count, g_read_count;
+static struct { RECT where; wchar_t name[NAME]; } g_numbers[NUMBERS];
+static int g_numbers_count; // guarded by g_text_lock
 static HWND g_seen_in;
 static CRITICAL_SECTION g_text_lock;
 static INIT_ONCE g_text_once = INIT_ONCE_STATIC_INIT;
@@ -205,6 +210,7 @@ static void list_window(HWND w, IUIAutomationCacheRequest *cache, IUIAutomationC
         bool inner = l->holds && (type == UIA_HyperlinkControlTypeId || type == UIA_ButtonControlTypeId) && letters * 3 >= min(wcslen(l->last), 40) && !wcsncmp(name, l->last, min(letters, NAME - 4));
         if (keep && !inner && !wcscmp(name, l->last) && !writes) keep = false; // a picture and its title, one inside the other
         if (keep && type == UIA_TextControlTypeId) {
+            if (g_read_count < READ) g_read[g_read_count++] = r;
             if (!wcsstr(l->last, name)) list_text(l, name, r);
             keep = false; // to be read, and not to be used
         }
@@ -388,7 +394,7 @@ static void take_in(HWND w) {
     Others o = { 0 };
     EnumWindows(name_window, (LPARAM)&o);
     say("\n");
-    g_in_window = 0;
+    g_in_window = g_bare_count = g_read_count = 0;
     if (!w) { list_taskbar(); return; }
     IUIAutomationCacheRequest *cache = wanted();
     IUIAutomationCondition *which = useful();
@@ -405,6 +411,8 @@ static void take_in(HWND w) {
             RECT r = g_seen[i].where;
             own += PtInRect(&l.page, (POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 });
         }
+        g_bare_count = min(l.nameless, BARE);
+        memcpy(g_bare, l.bare, sizeof g_bare);
         l.poor = (own < 8 && l.words < 12) || l.nameless * 3 > own;
         list_drawn(w, &l);
         if (l.poor) g_text[count_at + 4] = '1';
@@ -737,12 +745,111 @@ uint32_t see_picture(int32_t how) {
     return w ? picture_take(w, how == 1, how == 2) : CTL_NO_WINDOW;
 }
 
+// ---- Numbers on everything ----
+
+// Whether two boxes are the same thing to somebody who wants to press it: a button and the icon in it.
+static bool same_place(RECT a, RECT b) {
+    RECT part;
+    LONG x = size_of(a), y = size_of(b);
+    return IntersectRect(&part, &a, &b) && size_of(part) * 2 > min(x, y) && max(x, y) < 6 * min(x, y);
+}
+
+static void add_number(RECT r, const wchar_t *name) {
+    if (g_numbers_count == NUMBERS || r.right - r.left < 4 || r.bottom - r.top < 4) return;
+    for (int i = 0; i < g_numbers_count; i++) if (same_place(g_numbers[i].where, r)) return;
+    g_numbers[g_numbers_count].where = r;
+    wcscpy_s(g_numbers[g_numbers_count++].name, NAME, name);
+}
+
+// What only the picture shows. Where the window says much about itself only what looks like an icon counts, or every word would.
+static void add_shapes(HWND w) {
+    Shot s;
+    Shape *all = malloc(NUMBERS * 4 * sizeof *all);
+    if (!all || !picture_shot(w, &s)) { free(all); return; }
+    int n = shapes_find(s.pixels, s.wide, s.high, false, all, NUMBERS * 4), named = g_numbers_count;
+    for (int i = 0; i < n; i++) {
+        RECT r = { s.room.left + all[i].left, s.room.top + all[i].top, s.room.left + all[i].right, s.room.top + all[i].bottom }, part;
+        LONG wide = r.right - r.left, high = r.bottom - r.top;
+        bool text = false, inside = false;
+        if (max(wide, high) < 10 || (named > 12 && (max(wide, high) > 72 || wide > 3 * high || high > 3 * wide))) continue;
+        for (int k = 0; k < g_read_count && !text; k++) text = IntersectRect(&part, &g_read[k], &r);
+        // An icon in a button, and a letter in a word.
+        for (int k = 0; k < g_numbers_count && !inside; k++) inside = IntersectRect(&part, &g_numbers[k].where, &r) && EqualRect(&part, &r) && size_of(g_numbers[k].where) < 20000;
+        if (!text && !inside) add_number(r, L"");
+    }
+    picture_drop(&s);
+    free(all);
+}
+
+static int in_order(const void *a, const void *b) { // line by line, as people read
+    const RECT *x = a, *y = b; // the place comes first in each of them
+    LONG up = (x->top + x->bottom) / 2 / 24, down = (y->top + y->bottom) / 2 / 24;
+    return up != down ? (up > down) - (up < down) : (x->left > y->left) - (x->left < y->left);
+}
+
+uint32_t see_numbers(void) {
+    if (!ready()) return CTL_FAILED;
+    text_lock();
+    HWND w = looked_at();
+    if (!(g_text_size && g_seen_in == w && desk_known(w))) take_in(w);
+    g_numbers_count = 0;
+    for (int i = 0; i < g_in_window; i++) add_number(g_seen[i].where, g_seen[i].name);
+    for (int i = 0; i < g_bare_count; i++) add_number(g_bare[i], L"");
+    if (w && !IsIconic(w)) add_shapes(w);
+    int in_window = g_numbers_count;
+    qsort(g_numbers, (size_t)in_window, sizeof *g_numbers, in_order);
+    for (int i = g_in_window; i < g_seen_count; i++) add_number(g_seen[i].where, g_seen[i].name); // the taskbar comes last
+    int found = g_numbers_count;
+    text_free();
+    return found ? CTL_OK : CTL_NOT_THERE;
+}
+
+uint64_t ctl_numbers(uint8_t *out, size_t cap) {
+    uint64_t size = 0;
+    text_lock();
+    for (int i = 0; i < g_numbers_count; i++) {
+        char line[NAME * 4 + 64], name[NAME * 4];
+        RECT r = g_numbers[i].where;
+        desk_narrow(g_numbers[i].name, name, sizeof name);
+        size_t n = (size_t)snprintf(line, sizeof line, "%ld\t%ld\t%ld\t%ld\t%s\n", r.left, r.top, r.right - r.left, r.bottom - r.top, name);
+        if (size + n <= cap) memcpy(out + size, line, n);
+        size += n;
+    }
+    text_free();
+    return size;
+}
+
+static bool number_at(int32_t n, POINT *at) { // from 0
+    if (n < 0 || n >= g_numbers_count) return false;
+    RECT r = g_numbers[n].where;
+    *at = (POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 };
+    return true;
+}
+
+// ---- What a picture showed ----
+
+// A model that looks at a picture points beside small things now and then. When there is nothing where it points, and an icon or a
+// button right beside it, that is what it meant.
+static POINT aimed(POINT at) {
+    enum { ROOM = 160, REACH = 20, LARGEST = 120 };
+    RECT r = { at.x - ROOM, at.y - ROOM, at.x + ROOM, at.y + ROOM };
+    MONITORINFO m = { .cbSize = sizeof m };
+    if (!GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &m) || !IntersectRect(&r, &r, &m.rcMonitor)) return at;
+    int wide = r.right - r.left, high = r.bottom - r.top, x = at.x - r.left, y = at.y - r.top;
+    uint8_t *p = malloc((size_t)wide * (size_t)high * 4);
+    if (p && live_copy(r, p, 0, NULL) && shapes_aim(p, wide, high, REACH, LARGEST, &x, &y)) at = (POINT){ r.left + x, r.top + y };
+    free(p);
+    return at;
+}
+
 uint32_t see_at(int32_t spot, wchar_t *name, int cap) {
     IUIAutomationElement *e = NULL;
     BSTR text = NULL;
     bool whole;
-    if (!ready() || !picture_of(&whole)) return CTL_GONE;
-    if (SUCCEEDED(IUIAutomation2_ElementFromPoint(g_ui, picture_spot(spot), &e)) && e) {
+    POINT at;
+    if (!ready() || (spot < 0 ? !number_at(-1 - spot, &at) : !picture_of(&whole))) return CTL_GONE;
+    if (spot >= 0) at = aimed(picture_spot(spot));
+    if (SUCCEEDED(IUIAutomation2_ElementFromPoint(g_ui, at, &e)) && e) {
         if (SUCCEEDED(IUIAutomationElement_get_CurrentName(e, &text)) && text) clean(text, name, cap);
         SysFreeString(text);
         IUIAutomationElement_Release(e);
@@ -750,10 +857,10 @@ uint32_t see_at(int32_t spot, wchar_t *name, int cap) {
     return CTL_OK;
 }
 
-uint32_t see_touch(int32_t spot, const wchar_t *name) {
+// The window a spot in the last picture belongs to, once it is in front. An answer other than CTL_OK when it can't be.
+static uint32_t reach(POINT at, HWND *in_window) {
     bool whole;
     HWND w = picture_of(&whole);
-    POINT at = picture_spot(spot);
     if (whole) { // it may be in any window, or on the taskbar
         HWND under = GetAncestor(WindowFromPoint(at), GA_ROOT);
         DWORD pid = 0;
@@ -765,15 +872,58 @@ uint32_t see_touch(int32_t spot, const wchar_t *name) {
     }
     if (!w || !IsWindow(w)) return CTL_GONE;
     if (desk_protected(w)) return CTL_PROTECTED;
-    if (whole && !desk_is_place(w)) { // the taskbar, the desktop or a menu: it has no window to bring to the front
-        desk_spot(at.x, at.y, CTL_SPOT_PRESS);
-        return click_spot(at, w) ? CTL_OK : CTL_FAILED;
-    }
-    if (!on_desktop(w) && !desk_front(w)) return CTL_FAILED;
+    *in_window = w;
+    if (whole && !desk_is_place(w)) return CTL_OK; // the taskbar, the desktop or a menu: it has no window to bring to the front
+    return on_desktop(w) || desk_front(w) ? CTL_OK : CTL_FAILED;
+}
+
+uint32_t see_touch(int32_t spot, const wchar_t *name) {
+    POINT at = aimed(picture_spot(spot));
+    HWND w = NULL;
+    uint32_t ok = reach(at, &w);
+    if (ok != CTL_OK) return ok;
     desk_spot(at.x, at.y, CTL_SPOT_PRESS);
     wchar_t app[64] = L"";
     Shot s;
     desk_program(w, app);
-    if (picture_shot(w, &s)) { icons_learn(&s, app, at, name); picture_drop(&s); }
+    if (desk_is_place(w) && picture_shot(w, &s)) { icons_learn(&s, app, at, name); picture_drop(&s); }
     return click_spot(at, w) ? CTL_OK : CTL_FAILED;
+}
+
+// Where one end of a grip is: something from the last look, or a spot in the last picture.
+static uint32_t end_of(int32_t n, const wchar_t *name, POINT *at, HWND *in_window) {
+    if (n < 0) { *at = picture_spot(-1 - n); return reach(*at, in_window); }
+    if (n >= FIRST_NUMBER) {
+        if (!number_at(n - FIRST_NUMBER, at)) return CTL_GONE;
+        HWND w = GetAncestor(WindowFromPoint(*at), GA_ROOT);
+        if (!w) return CTL_GONE;
+        if (desk_protected(w)) return CTL_PROTECTED;
+        *in_window = w;
+        return !desk_is_place(w) || desk_front(w) ? CTL_OK : CTL_FAILED;
+    }
+    Seen *s = still(n, name);
+    if (!s) return CTL_GONE;
+    RECT r = place_of(s);
+    *at = (POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 };
+    *in_window = s->in ? s->in : g_seen_in;
+    if (s->in || on_desktop(g_seen_in)) return CTL_OK;
+    if (desk_protected(g_seen_in)) return CTL_PROTECTED;
+    return desk_front(g_seen_in) ? CTL_OK : CTL_FAILED;
+}
+
+uint32_t see_grip(const wchar_t *name, const wchar_t *what) {
+    int32_t n[4] = { 0 };
+    POINT at = { 0 }, to = { 0 };
+    HWND w = NULL, other = NULL;
+    wchar_t *next = (wchar_t *)what;
+    for (int i = 0; i < 4; i++) n[i] = (int32_t)wcstol(next, &next, 10);
+    uint32_t ok = end_of(n[1], name, &at, &w);
+    if (ok == CTL_OK && n[0] == CTL_GRIP_DRAG) { ok = end_of(n[2], NULL, &to, &other); if (ok == CTL_OK && other != w && n[1] > 0) ok = end_of(n[1], name, &at, &w); }
+    if (ok != CTL_OK) return ok;
+    if (n[1] < 0 && (n[0] <= CTL_GRIP_MIDDLE || n[0] == CTL_GRIP_HOLD)) at = aimed(at);
+    HWND under = GetAncestor(WindowFromPoint(at), GA_ROOT);
+    if (!under || GetWindowThreadProcessId(under, NULL) != GetWindowThreadProcessId(w, NULL)) return CTL_GONE; // something lies over it
+    if (!desk_hands_off()) return CTL_FAILED;
+    desk_spot(at.x, at.y, CTL_SPOT_PRESS);
+    return hands_grip(n[0], at, to, n[3]);
 }
