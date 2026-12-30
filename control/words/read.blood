@@ -389,6 +389,21 @@ fn Book.pieces(b: control.words.Book, sentence: str) -> Vec<str> {
     out
 }
 
+/// Words as they stand in an address: spaces become `+`, and everything that isn't a plain letter or digit is written as its bytes.
+pub fn encoded(words: str) -> str {
+    let hex = "0123456789ABCDEF"
+    let q = ""
+    for i in 0..words.len() {
+        let b = words.byte(i)
+        if b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' { q.push(words[i..i + 1u64]) } else if b == ' ' { q.push("+") } else {
+            let high = (b / 16u8).to_u64()
+            let low = (b % 16u8).to_u64()
+            q.push("%${hex[high..high + 1u64]}${hex[low..low + 1u64]}")
+        }
+    }
+    q
+}
+
 /// Everything that was said, cut into one piece for each command.
 fn Book.commands_in(b: control.words.Book, text: str) -> Vec<str> {
     let all: Vec<str> = []
@@ -411,6 +426,23 @@ fn Book.commands_in(b: control.words.Book, text: str) -> Vec<str> {
 pub struct Reading {
     pub steps: Vec<control.words.Step> = []
     pub lost: str = ""
+    /// Words that were no command of their own went into the one before.
+    pub stretched: bool = false
+}
+
+/// Whether this is surely all that was asked for. Otherwise the language model should have a look at it.
+pub fn Reading.sure(r: control.words.Reading, text: str) -> bool {
+    if r.steps.is_empty() || r.stretched || !r.lost.is_empty() { return false }
+    for step in r.steps {
+        match step.goal {
+            .Refused { .. } | .Result { .. } => return false
+            .Search { words, .. } => if words.split(" ").len() > 6u64 { return false }
+            _ => {}
+        }
+        // A short command that was misheard is still a command. In a longer sentence a likeness is chance.
+        if !step.exact && control.words.plain(text).split(" ").len() > 3u64 { return false }
+    }
+    true
 }
 
 /// Whether the last step so far ends in free words, which may go on.
@@ -463,8 +495,8 @@ pub fn Book.read(b: control.words.Book, text: str, done: bool) -> control.words.
                 if out.steps.len() > 0u64 {
                     let n = out.steps.len() - 1u64
                     match out.steps[n].goal.clone() {
-                        .Search { site, words, tab: own } => { out.steps[n].goal = .Search { site, words: "$words $s", tab: own || tab }; grown = true }
-                        .Change { words } => { out.steps[n].goal = .Change { words: "$words $s" }; grown = true }
+                        .Search { site, words, tab: own } => { out.steps[n].goal = .Search { site, words: "$words $s", tab: own || tab }; grown = true; out.stretched = true }
+                        .Change { words } => { out.steps[n].goal = .Change { words: "$words $s" }; grown = true; out.stretched = true }
                         _ => {}
                     }
                 }

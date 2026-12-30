@@ -11,7 +11,7 @@ fn tube() -> control.platform.Front { control.platform.Front { app: "Google Chro
 fn page() -> control.platform.Front { control.platform.Front { app: "Google Chrome", title: "News - Google Chrome" } }
 
 /// Lets the computer finish what it works on.
-fn State.end(mut s: control.state.State, answer: control.platform.Answer) {
+fn State.finish(mut s: control.state.State, answer: control.platform.Answer) {
     s.hear(.Finished { number: s.now ?? 0u32, answer, ms: 40u64, app: "Notepad" })
 }
 
@@ -21,11 +21,11 @@ test "one command at a time, in the order they were said" {
     let first = s.next(control.state.page())
     assert first == .Some(control.state.Task { number: 1u32, job: .App, a: "Notepad", b: "notepad" })
     assert s.next(control.state.page()) is .None
-    s.end(.Done)
+    s.finish(.Done)
     let second = s.next(control.state.page())
     // Everything after "type" is text.
     assert second == .Some(control.state.Task { number: 2u32, job: .Type, a: "hello and scroll down" })
-    s.end(.Done)
+    s.finish(.Done)
     assert !s.busy()
 }
 
@@ -36,11 +36,11 @@ test "a search goes to the site in front" {
     assert task.job == .Replace
     assert task.a == "https://www.youtube.com/results?search_query=red+stone+more"
     assert task.b == "YouTube"
-    s.end(.Done)
+    s.finish(.Done)
     s.ask("search google for café")
     let other = s.next(control.state.tube()) ?? control.state.Task { number: 0u32, job: .None }
     assert other.a == "https://www.google.com/search?q=caf%C3%A9"
-    s.end(.Done)
+    s.finish(.Done)
     s.ask("search for cats")
     let third = s.next(control.state.page()) ?? control.state.Task { number: 0u32, job: .None }
     assert third.a == "https://www.google.com/search?q=cats"
@@ -51,7 +51,7 @@ test "Google by its address opens Google, also with YouTube in front" {
     s.ask("search google.com")
     let task = s.next(control.state.tube()) ?? control.state.Task { number: 0u32, job: .None }
     assert task == control.state.Task { number: 1u32, job: .Page, a: "https://www.google.com/" }
-    s.end(.Done)
+    s.finish(.Done)
     s.ask("search for cats")
     let then = s.next(control.platform.Front { app: "Google Chrome", title: "Google - Google Chrome" }) ?? control.state.Task { number: 0u32, job: .None }
     assert then.job == .Replace
@@ -78,7 +78,7 @@ test "a search right after opening YouTube waits for that page" {
     let s = control.state.fresh()
     s.ask("Open YouTube")
     let _ = s.next(control.state.page())
-    s.end(.Done)
+    s.finish(.Done)
     s.ms = s.ms + 1500u64
     s.ask("search for cats")
     let task = s.next(control.state.page()) ?? control.state.Task { number: 0u32, job: .None }
@@ -93,7 +93,7 @@ test "make that changes the last search on the same site" {
     s.ask("Search for redstone. No, make that stop motion.")
     let task = s.next(control.state.tube()) ?? control.state.Task { number: 0u32, job: .None }
     assert task.a == "https://www.youtube.com/results?search_query=stop+motion"
-    s.end(.Done)
+    s.finish(.Done)
     assert !s.busy()
     s.ask("make that dogs")
     let again = s.next(control.state.page()) ?? control.state.Task { number: 0u32, job: .None }
@@ -125,7 +125,7 @@ test "when a step fails the ones after it are skipped" {
     let s = control.state.fresh()
     s.ask("open discord then type hello")
     let _ = s.next(control.state.page())
-    s.end(.NotFound)
+    s.finish(.NotFound)
     assert !s.busy()
     assert s.list[1].stage == .Failed
 }

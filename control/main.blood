@@ -38,21 +38,35 @@ fn listen() needs { control.platform.Computer, std.sys.Fs, std.sys.Env } {
     control.platform.Computer.listen(std.bytes.of_str("$folder/en.tzf"), std.bytes.of_str("$folder/silero_vad.onnx"))
 }
 
+/// Starts the language model, when it is there: in a folder beside the program, or in the one a test names.
+fn wake_mind(mut s: control.state.State) needs { control.platform.Computer, std.sys.Fs, std.sys.Env } {
+    let folder = std.sys.Env.var("DICTATION_MIND") ?? "${control.platform.program_folder()}/mind"
+    for server in ["llama-server.exe", "llama-server"] {
+        if !(std.sys.Fs.exists("$folder/$server") ?? false) { continue }
+        s.mind = .Loading
+        control.platform.Computer.mind(std.bytes.of_str("$folder/$server"), std.bytes.of_str("$folder/model.gguf"))
+        return
+    }
+}
+
 /// Hands the computer the next command, and takes in what it says. True when there is something new to see.
 fn work(mut s: control.state.State) -> bool needs { control.platform.Computer } {
     let changed = false
     while control.platform.next_event() is .Some(event) {
         if event == .Apps { s.book = control.words.book(control.platform.apps()) }
         s.hear(event)
+        if event is .Thought { there } { s.think(if there { .Some(control.platform.thought()) } else { .None }) }
+        if s.look_at { s.see(control.platform.sight()) }
         changed = true
     }
     if s.halt { s.halt = false; control.platform.Computer.halt() }
-    if s.busy() && s.now is .None {
+    if (s.busy() || s.peek) && s.now is .None {
         if s.next(control.platform.front()) is .Some(task) {
             control.platform.Computer.work(task.number, task.job.number(), task.n, std.bytes.of_str(task.a), std.bytes.of_str(task.b))
             changed = true
         }
     }
+    if s.ask_mind.take() is .Some(body) { control.platform.Computer.think(std.bytes.of_str(body)) }
     if s.ear == .Listening { control.platform.Computer.levels(mut s.levels); changed = true }
     if s.tidy() { changed = true }
     control.platform.Computer.busy(if s.busy() || s.hearing() { 1u32 } else { 0u32 })
@@ -64,7 +78,7 @@ fn run(sound: str) -> u8 needs { ui.WindowHost, std.sys.Host, control.platform.C
     let started = control.platform.Computer.start()
     if started == 1u32 { return 0u8 }
     if started != 0u32 { return 1u8 }
-    defer control.platform.Computer.quit()
+    defer { control.platform.Computer.mind_quit(); control.platform.Computer.quit() }
     control.listen()
     if !sound.is_empty() { let _ = control.platform.Computer.sound(std.bytes.of_str(sound)) }
     let r = ui.app.Runner.open<control.Win, control.state.Msg>()
@@ -73,6 +87,7 @@ fn run(sound: str) -> u8 needs { ui.WindowHost, std.sys.Host, control.platform.C
     r.set_fonts(dictation.kit.fonts(control.assets()))
     let g = control.Stage {}
     g.state.book = control.words.book([])
+    control.wake_mind(mut g.state)
     let w: i32 = 0i32
     let h: i32 = 0i32
     control.platform.Computer.screen(mut w, mut h)

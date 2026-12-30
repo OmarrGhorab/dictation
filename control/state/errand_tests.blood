@@ -1,0 +1,161 @@
+namespace control.state
+
+const CHAT: str = "#general - Discord\n#general - Discord\tSpotify\nlink\tmemes\t\t\nedit\tMessage #general\t\t\nbutton\tMute\t\t"
+
+fn thinking() -> control.state.State {
+    let s = control.state.fresh()
+    s.hear(.Mind { ready: true })
+    s
+}
+
+fn says(lines: str) -> Option<str> { .Some(std.json.encode(control.state.Said { content: lines.clone() })) }
+
+@derive(std.Json)
+struct Said { content: str }
+
+/// The next task, in a form that is easy to compare.
+fn State.does(mut s: control.state.State) -> str {
+    if s.next(control.state.page()) is .Some(t) { "${t.job} ${t.n} ${t.a}${t.b}".replace("Job.", "").trim().clone() } else { "nothing" }
+}
+
+/// Lets the computer look, and gives it this screen.
+fn State.looks(mut s: control.state.State, screen: str) -> bool {
+    let looking = s.does().starts_with("Look")
+    s.finish(.Done)
+    if !looking || !s.look_at { return false }
+    s.see(screen)
+    s.ask_mind.take() is .Some(_)
+}
+
+fn State.note(s: control.state.State) -> str { s.list[s.list.len() - 1u64].note.clone() }
+
+test "a request in free words is looked at, thought about and done" {
+    let s = control.state.thinking()
+    s.ask("mute me and show me the memes")
+    assert s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Mute and open memes\"\nclick 3\nclick 1\ndone"))
+    assert s.does() == "Press 3 Mute"
+    s.finish(.Done)
+    assert s.does() == "Press 1 memes"
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    assert !s.busy()
+    assert s.list[0].stage == .Done
+    assert s.note() == "Mute and open memes"
+}
+
+test "what a command can do is done without the model" {
+    let s = control.state.thinking()
+    s.ask("scroll down")
+    assert s.does() == "Scroll 1"
+    s.finish(.Done)
+    s.ask("open notepad please")
+    assert s.does() == "App 0 Notepadnotepad"
+}
+
+test "it looks again when something is left, and knows what it did" {
+    let s = control.state.thinking()
+    s.ask("put on some jazz in the music app")
+    assert s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Play jazz\"\nopen \"Discord\"\nlook"))
+    assert s.does().starts_with("App 0 Discord")
+    s.finish(.Done)
+    // This look waits until the screen stands still.
+    assert s.does() == "nothing"
+    assert s.does() == "Look 1"
+    s.finish(.Done)
+    s.see(control.state.CHAT)
+    let body = s.ask_mind.take() ?? ""
+    assert body.contains("Done so far for this")
+    assert body.contains("open “Discord”")
+}
+
+test "a message is only sent after a yes" {
+    let s = control.state.thinking()
+    s.ask("tell them I play after ten")
+    assert s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Tell them I play after ten\"\nfill 2 \"I play after ten\"\nkey enter\ndone"))
+    assert s.does() == "Fill 2 I play after ten"
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    assert s.asking()
+    assert s.note() == "Tell them I play after ten? Say yes or no"
+    assert s.does() == "nothing"
+    s.ask("yes")
+    assert s.does() == "Keys 0 enter"
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    assert s.list[0].stage == .Done
+}
+
+test "a no, a new request and Esc all leave it alone" {
+    for how in 0..3u64 {
+        let s = control.state.thinking()
+        s.ask("tell them I play after ten")
+        assert s.looks(control.state.CHAT)
+        s.think(control.state.says("goal \"Tell them\"\nfill 2 \"after ten\"\nkey enter\ndone"))
+        let _ = s.does()
+        s.finish(.Done)
+        let _ = s.does()
+        assert s.asking()
+        if how == 0u64 { s.ask("no") } else if how == 1u64 { s.ask("what is on the news in my town today") } else { s.hear(.Halted) }
+        assert !s.asking()
+        let next = s.does()
+        assert !next.starts_with("Keys")
+        assert s.list[0].stage != .Working
+    }
+}
+
+test "after the model's own question it looks once more" {
+    let s = control.state.thinking()
+    s.ask("get rid of the first message for me")
+    assert s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Delete it\"\nask \"Delete the first message\""))
+    assert s.does() == "nothing"
+    assert s.asking()
+    s.ask("yes")
+    assert s.does() == "nothing"
+    assert s.does() == "Look 1"
+}
+
+test "a step that fails is told to the model, and it gives up after three" {
+    let s = control.state.thinking()
+    s.ask("mute me in this channel now")
+    assert s.looks(control.state.CHAT)
+    for i in 0..3u64 {
+        s.think(control.state.says("goal \"Mute\"\nclick 3\ndone"))
+        assert s.does() == "Press 3 Mute"
+        s.finish(.Gone)
+        if i == 2u64 { break }
+        assert s.does() == "nothing"
+        assert s.does() == "Look 1"
+        s.finish(.Done)
+        s.see(control.state.CHAT)
+        assert (s.ask_mind.take() ?? "").contains("which didn’t work")
+    }
+    assert !s.busy()
+    assert s.list[0].stage == .Failed
+}
+
+test "the screen is read while the person still speaks" {
+    let s = control.state.thinking()
+    s.hear(.Ear { ready: true })
+    s.hear(.Talking)
+    assert s.does() == "Look 0"
+    s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" })
+    assert s.look_at
+    s.see(control.state.CHAT)
+    assert (s.ask_mind.take() ?? "").contains("\"n_predict\":0")
+    s.hear(.LetGo)
+    s.hear(.Heard { text: "Show me the memes, will you?", how: .Last })
+    // It doesn't look a second time.
+    assert s.does() == "nothing"
+    assert (s.ask_mind.take() ?? "").contains("Show me the memes")
+}
+
+test "without the model it says what it doesn't know" {
+    let s = control.state.fresh()
+    s.ask("mute me and show me the memes")
+    assert s.does() == "nothing"
+    assert s.list[0].stage == .Failed
+}

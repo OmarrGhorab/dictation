@@ -4,7 +4,7 @@ name: Voice control
 on:
   workflow_dispatch:
   pull_request:
-    paths: [control/**, app/kit/**, scripts/try-control.ps1, scripts/*tinyasr*, scripts/get-english.sh, .github/workflows/voice-control.yml]
+    paths: [control/**, app/kit/**, scripts/try-*.ps1, scripts/get-mind.sh, scripts/*tinyasr*, scripts/get-english.sh, .github/workflows/voice-control.yml]
 
 permissions:
   contents: read
@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  windows:
-    name: Build and try on Windows
+  build:
+    name: Build for Windows
     runs-on: windows-2025
     timeout-minutes: 30
     env:
@@ -41,6 +41,20 @@ jobs:
           path: dist/voice-control
           if-no-files-found: error
           retention-days: 14
+
+  control:
+    name: Try the commands
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: Voice-control-windows
+          path: dist/voice-control
       - name: Try it
         shell: pwsh
         run: scripts/try-control.ps1 -Program dist\voice-control\voice-control.exe -Out dist\pictures
@@ -48,5 +62,33 @@ jobs:
         if: always()
         with:
           name: Voice-control-pictures
+          path: dist/pictures
+          retention-days: 3
+
+  mind:
+    name: Ask for things in free words
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: Voice-control-windows
+          path: dist/voice-control
+      - name: Get the language model
+        shell: bash
+        run: |
+          scripts/get-mind.sh dist/mind
+          cp dist/voice-control/*140*.dll dist/mind/
+      - name: Ask
+        shell: pwsh
+        run: scripts/try-mind.ps1 -Program dist\voice-control\voice-control.exe -Mind dist\mind -Out dist\pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: Voice-control-mind-pictures
           path: dist/pictures
           retention-days: 3

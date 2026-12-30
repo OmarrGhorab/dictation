@@ -59,6 +59,7 @@ void ctl_do(uint32_t number, uint32_t job, int32_t n, const uint8_t *a, size_t a
 void ctl_halt(void) {}
 void ctl_busy(uint32_t on) { (void)on; }
 uint64_t ctl_apps(uint8_t *out, size_t cap) { (void)out, (void)cap; return 0; }
+uint64_t ctl_sight(uint8_t *out, size_t cap) { (void)out, (void)cap; return 0; }
 uint64_t ctl_front(uint8_t *out, size_t cap) { (void)out, (void)cap; return 0; }
 void ctl_window(uint64_t handle, uint32_t action) { (void)handle, (void)action; }
 void ctl_screen(int32_t *w, int32_t *h) { *w = *h = 0; } // unknown: the caller has a size for that

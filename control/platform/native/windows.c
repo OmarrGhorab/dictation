@@ -22,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "control.h"
+#include "desk.h"
 #include "hear.h"
 
 // The Windows SDK names these but has no library that holds them for C.
@@ -273,7 +274,7 @@ static bool bring_front(HWND w) {
 // ---- Keys and wheel ----
 
 static void key(INPUT *in, WORD vk, bool up) {
-    bool more = vk == VK_RCONTROL || vk == VK_LEFT || vk == VK_RIGHT || vk == VK_DELETE || vk == VK_HOME || vk == VK_END || (vk >= VK_VOLUME_MUTE && vk <= VK_MEDIA_PLAY_PAUSE);
+    bool more = vk == VK_RCONTROL || vk == VK_LWIN || vk == VK_UP || vk == VK_DOWN || vk == VK_PRIOR || vk == VK_NEXT || vk == VK_INSERT || vk == VK_LEFT || vk == VK_RIGHT || vk == VK_DELETE || vk == VK_HOME || vk == VK_END || (vk >= VK_VOLUME_MUTE && vk <= VK_MEDIA_PLAY_PAUSE);
     *in = (INPUT){ .type = INPUT_KEYBOARD, .ki = { .wVk = vk, .wScan = (WORD)MapVirtualKeyW(vk, MAPVK_VK_TO_VSC), .dwExtraInfo = OURS,
         .dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (more ? KEYEVENTF_EXTENDEDKEY : 0) } };
 }
@@ -304,15 +305,51 @@ static bool write_text(const wchar_t *s) {
     enum { PART = 24 };
     INPUT in[PART * 2];
     for (size_t i = 0, n = wcslen(s); i < n;) {
+        if (s[i] == L'\n') { // Enter alone could send a message
+            if (!press(VK_SHIFT, VK_RETURN, 0) || !rest(5)) return false;
+            i++;
+            continue;
+        }
         UINT k = 0;
-        for (; i < n && k < PART * 2; i++) {
-            wchar_t c = s[i] < 32 ? L' ' : s[i]; // Enter could send a message
+        for (; i < n && k < PART * 2 && s[i] != L'\n'; i++) {
+            wchar_t c = s[i] < 32 ? L' ' : s[i];
             for (int up = 0; up < 2; up++)
                 in[k++] = (INPUT){ .type = INPUT_KEYBOARD, .ki = { .wScan = c, .dwExtraInfo = OURS, .dwFlags = KEYEVENTF_UNICODE | (up ? KEYEVENTF_KEYUP : 0) } };
         }
         if (SendInput(k, in, sizeof *in) != k || !rest(1)) return false;
     }
     return true;
+}
+
+// The keys people name, beside letters and digits.
+static WORD key_named(const wchar_t *s) {
+    static const struct { const wchar_t *say; WORD vk; } NAMES[] = {
+        { L"ctrl", VK_CONTROL }, { L"control", VK_CONTROL }, { L"alt", VK_MENU }, { L"shift", VK_SHIFT }, { L"win", VK_LWIN }, { L"windows", VK_LWIN }, { L"enter", VK_RETURN },
+        { L"return", VK_RETURN }, { L"esc", VK_ESCAPE }, { L"escape", VK_ESCAPE }, { L"tab", VK_TAB }, { L"space", VK_SPACE }, { L"backspace", VK_BACK }, { L"delete", VK_DELETE },
+        { L"del", VK_DELETE }, { L"insert", VK_INSERT }, { L"home", VK_HOME }, { L"end", VK_END }, { L"pageup", VK_PRIOR }, { L"pagedown", VK_NEXT }, { L"up", VK_UP }, { L"down", VK_DOWN },
+        { L"left", VK_LEFT }, { L"right", VK_RIGHT }, { L"plus", VK_OEM_PLUS }, { L"minus", VK_OEM_MINUS }, { L"volumeup", VK_VOLUME_UP }, { L"volumedown", VK_VOLUME_DOWN },
+        { L"volumemute", VK_VOLUME_MUTE }, { L"mute", VK_VOLUME_MUTE }, { L"playpause", VK_MEDIA_PLAY_PAUSE }, { L"nexttrack", VK_MEDIA_NEXT_TRACK }, { L"prevtrack", VK_MEDIA_PREV_TRACK },
+        { L"printscreen", VK_SNAPSHOT },
+    };
+    if (s[0] && !s[1]) return (s[0] >= L'a' && s[0] <= L'z') ? (WORD)(s[0] - 32) : (s[0] >= L'0' && s[0] <= L'9') ? (WORD)s[0] : 0;
+    int f = s[0] == L'f' ? _wtoi(s + 1) : 0;
+    if (f >= 1 && f <= 12) return (WORD)(VK_F1 + f - 1);
+    for (size_t i = 0; i < sizeof NAMES / sizeof *NAMES; i++) if (!wcscmp(s, NAMES[i].say)) return NAMES[i].vk;
+    return 0;
+}
+
+static uint32_t press_named(const wchar_t *keys) {
+    WORD vk[4];
+    UINT n = 0;
+    wchar_t text[64], *next = NULL;
+    wcsncpy_s(text, 64, keys, _TRUNCATE);
+    CharLowerW(text);
+    for (wchar_t *one = wcstok_s(text, L"+", &next); one; one = wcstok_s(NULL, L"+", &next)) {
+        WORD k = key_named(one);
+        if (!k || n == 4) return CTL_NOT_FOUND;
+        vk[n++] = k;
+    }
+    return n && desk_press(vk, n) ? CTL_OK : CTL_FAILED;
 }
 
 // Turns the wheel over a window. The pointer stays where it is: when it's somewhere else, the window gets the message itself.
@@ -661,6 +698,26 @@ static uint32_t sound(int32_t what) {
     return muted == (what == 0) || press(VK_VOLUME_MUTE, 0, 0) ? CTL_OK : CTL_FAILED;
 }
 
+// ---- What see.c needs ----
+
+HWND desk_place(void) { return place(); }
+bool desk_is_place(HWND w) { return is_place(w); }
+bool desk_front(HWND w) { return bring_front(w); }
+bool desk_rest(DWORD ms) { return rest(ms); }
+bool desk_hands_off(void) { return hands_off(); }
+bool desk_write(const wchar_t *text) { return write_text(text); }
+bool desk_protected(HWND w) { return is_protected(w); }
+void desk_narrow(const wchar_t *s, char *out, int cap) { narrow(s, out, cap); }
+
+bool desk_press(const WORD *keys, UINT n) {
+    INPUT in[8];
+    UINT k = 0;
+    if (n > 4) return false;
+    for (UINT i = 0; i < n; i++) key(&in[k++], keys[i], false);
+    for (UINT i = n; i--;) key(&in[k++], keys[i], true);
+    return SendInput(k, in, sizeof *in) == k;
+}
+
 // ---- One job after another ----
 
 static bool fills_screen(HWND w) {
@@ -690,6 +747,7 @@ static uint32_t work_window(const Job *j, HWND w) {
         case CTL_CLOSE_TAB: ok = press(VK_CONTROL, 'W', 0); break;
         case CTL_FULL_SCREEN: ok = press(VK_F11, 0, 0); break;
         case CTL_TYPE: ok = write_text(j->a); break;
+        case CTL_KEYS: return press_named(j->a);
     }
     return ok ? CTL_OK : stopped() ? CTL_STOPPED : CTL_FAILED;
 }
@@ -704,6 +762,9 @@ static void run(const Job *j) {
         case CTL_REPLACE: answer = replace_page(j); break;
         case CTL_MEDIA: answer = media(j->n); break;
         case CTL_SOUND: answer = sound(j->n); break;
+        case CTL_LOOK: answer = see_look(j->n); break;
+        case CTL_PRESS: answer = see_press(j->n, j->a); break;
+        case CTL_FILL: answer = see_fill(j->n, j->a); break;
         default:
             if (w) app_name(w, name);
             answer = work_window(j, w);
@@ -713,7 +774,7 @@ static void run(const Job *j) {
     // Somebody who typed the command wants to type the next one.
     // Keys that a program hasn't read yet are lost when its window leaves the front, so it gets time to read them.
     HWND to = GetForegroundWindow();
-    if (from && ours(from) && to != from) {
+    if (from && ours(from) && to != from && j->job < CTL_LOOK) {
         DWORD_PTR got;
         rest(j->job == CTL_TYPE ? min(60 + 3 * (DWORD)wcslen(j->a), 1500) : 60);
         SendMessageTimeoutW(to, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 500, &got);
@@ -743,6 +804,7 @@ static DWORD WINAPI work_thread(void *arg) {
         MSG m;
         while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
     }
+    see_quit();
     OleUninitialize();
     return 0;
 }

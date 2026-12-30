@@ -18,27 +18,33 @@ pub extern service Computer {
     fn heard(mut out: [u8]) -> u64 = "ctl_heard"
     fn levels(mut out: [f32]) = "ctl_levels"
     fn sound(path: [u8]) -> u32 = "ctl_sound"
+    fn sight(mut out: [u8]) -> u64 = "ctl_sight"
+    fn mind(server: [u8], model: [u8]) = "ctl_mind"
+    fn mind_quit() = "ctl_mind_quit"
+    fn think(body: [u8]) = "ctl_think"
+    fn thought(mut out: [u8]) -> u64 = "ctl_thought"
 }
 
 /// Something the computer can be asked to do, numbered as in `control.h`.
 @derive(Copy, Eq, Show)
 @repr(u32)
-pub enum Job { None, App, Page, Replace, Scroll, Back, Forward, Refresh, NextTab, PreviousTab, NewTab, CloseTab, FullScreen, Media, Sound, Type }
+pub enum Job { None, App, Page, Replace, Scroll, Back, Forward, Refresh, NextTab, PreviousTab, NewTab, CloseTab, FullScreen, Media, Sound, Type, Look, Press, Fill, Keys }
 
 pub fn Job.number(j: control.platform.Job) -> u32 {
     match j {
         .None => 0u32, .App => 1u32, .Page => 2u32, .Replace => 3u32, .Scroll => 4u32, .Back => 5u32, .Forward => 6u32, .Refresh => 7u32, .NextTab => 8u32
         .PreviousTab => 9u32, .NewTab => 10u32, .CloseTab => 11u32, .FullScreen => 12u32, .Media => 13u32, .Sound => 14u32, .Type => 15u32
+        .Look => 16u32, .Press => 17u32, .Fill => 18u32, .Keys => 19u32
     }
 }
 
 /// How it went, numbered as in `control.h`.
 @derive(Copy, Eq, Show)
 @repr(u32)
-pub enum Answer { Done, Stopped, NotFound, NoWindow, NotThere, NothingOn, Protected, Failed, Unsupported }
+pub enum Answer { Done, Stopped, NotFound, NoWindow, NotThere, NothingOn, Protected, Failed, Unsupported, Gone }
 
 fn answer_of(n: i32) -> control.platform.Answer {
-    match n { 0i32 => .Done, 1i32 => .Stopped, 2i32 => .NotFound, 3i32 => .NoWindow, 4i32 => .NotThere, 5i32 => .NothingOn, 6i32 => .Protected, 8i32 => .Unsupported, _ => .Failed }
+    match n { 0i32 => .Done, 1i32 => .Stopped, 2i32 => .NotFound, 3i32 => .NoWindow, 4i32 => .NotThere, 5i32 => .NothingOn, 6i32 => .Protected, 8i32 => .Unsupported, 9i32 => .Gone, _ => .Failed }
 }
 
 @derive(Eq, Show)
@@ -61,6 +67,10 @@ pub enum Event {
     Dropped
     /// What was heard since the key went down.
     Heard { text: str, how: control.platform.Words }
+    /// The language model can be asked, or can't.
+    Mind { ready: bool }
+    /// It answered, or it couldn't.
+    Thought { there: bool }
     /// There is no sound to listen to.
     NoSound { why: control.platform.Silence }
 }
@@ -107,10 +117,25 @@ pub fn next_event() -> Option<control.platform.Event> needs { control.platform.C
             let size = control.platform.Computer.heard(mut buf)
             .Some(.Heard { text: control.platform.read_text(size, buf), how: match a { 1i32 => .Last, 2i32 => .Steady, _ => .Changing } })
         }
-        8u32 => .Some(.NoSound { why: match a { 1i32 => .Blocked, 2i32 => .Unsupported, _ => .NoMicrophone } })
+        8u32 => .Some(match a { 1i32 => .Mind { ready: true }, 2i32 => .Thought { there: true }, 3i32 => .Thought { there: false }, _ => .Mind { ready: false } })
+        9u32 => .Some(.NoSound { why: match a { 1i32 => .Blocked, 2i32 => .Unsupported, _ => .NoMicrophone } })
         _ => .None
     }
 }
+
+/// All the text one of the calls has, however long.
+fn long_text(ask: |mut [u8]| -> u64) -> str {
+    let buf = Vec.filled<u8>(32768u64, 0u8)
+    let size = ask(mut buf)
+    if size > buf.len() { buf = Vec.filled<u8>(size + 1024u64, 0u8); size = ask(mut buf) }
+    control.platform.read_text(size, buf)
+}
+
+/// What the last look saw. `native/control.h` says how it is written.
+pub fn sight() -> str needs { control.platform.Computer } { control.platform.long_text { mut b => control.platform.Computer.sight(mut b) } }
+
+/// What the language model gave back.
+pub fn thought() -> str needs { control.platform.Computer } { control.platform.long_text { mut b => control.platform.Computer.thought(mut b) } }
 
 /// The names of the programs on this computer.
 pub fn apps() -> Vec<str> needs { control.platform.Computer } {

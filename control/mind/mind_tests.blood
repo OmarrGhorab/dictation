@@ -1,0 +1,77 @@
+namespace control.mind
+
+const SCREEN: str = "#general - Discord\n#general - Discord\tSpotify\nlink\tmemes\t\t\ntext\tKarim: who is playing tonight\nedit\tMessage #general\t\tcursor here\nbutton\tSend\t\t\nbutton\tMute\t\ton\nbutton\tClose tab notes.txt. Unsaved changes\t\t"
+
+/// An answer after the rules for what needs a yes, in one line.
+fn after(text: str) -> str {
+    let s = control.mind.sight(control.mind.SCREEN)
+    let out = ""
+    for step in control.mind.guard(control.mind.read(text), s).steps {
+        if !out.is_empty() { out.push(", ") }
+        out.push(match step { .Look => "look", .Done => "done", _ => control.mind.told(step, s) })
+    }
+    out
+}
+
+test "the screen becomes a numbered list" {
+    let s = control.mind.sight(control.mind.SCREEN)
+    assert s.title == "#general - Discord"
+    assert s.windows.len() == 2u64
+    assert s.thing(2i32) == .Some(control.mind.Thing { number: 2i32, kind: "edit", name: "Message #general", value: "", how: "cursor here" })
+    assert s.show().ends_with("Controls:\n1 link memes\n- Karim: who is playing tonight\n2 edit Message #general (cursor here)\n3 button Send\n4 button Mute (on)\n5 button Close tab notes.txt. Unsaved changes")
+    assert s.thing(9i32) is .None
+}
+
+test "an answer is read line by line" {
+    let t = control.mind.read("goal \"Play jazz\"\nopen \"Spotify\"\nfill 12 \"smooth jazz\"\nkey enter\nlook")
+    assert t.goal == "Play jazz"
+    assert t.steps == [.Open { name: "Spotify" }, .Fill { n: 12i32, text: "smooth jazz" }, .Keys { keys: "enter" }, .Look]
+    assert control.mind.read("write \"\\nbring water\"\ndone").steps == [.Write { text: "\nbring water" }, .Done]
+    assert control.mind.read("search \"maps\" \"airport\"\ndone").steps == [.Search { site: "maps", words: "airport" }, .Done]
+    // Cut off, or without an end: look again rather than believe it's done.
+    assert control.mind.read("scroll bottom").steps == [.Scroll { n: 2i32 }, .Look]
+    // The browser doesn't have to be opened first.
+    assert control.mind.read("open \"Brave\"\nweb \"google.com\"\ndone").steps == [.Web { address: "google.com" }, .Done]
+}
+
+test "nothing is sent, deleted or lost without a yes" {
+    let goal = "goal \"Tell them\"\n"
+    assert control.mind.after("${goal}fill 2 \"after ten\"\nkey enter\ndone") == "fill “Message #general” with “after ten”, ask “Tell them”, key enter, done"
+    // The text cursor is in the message already.
+    assert control.mind.after("${goal}write \"after ten\"\nkey enter\ndone") == "write “after ten”, ask “Tell them”, key enter, done"
+    assert control.mind.after("${goal}click 3\ndone") == "ask “Tell them”, click “Send”, done"
+    assert control.mind.after("${goal}click 5\ndone") == "ask “Tell them”, click “Close tab notes.txt. Unsaved changes”, done"
+    assert control.mind.after("${goal}key delete\ndone") == "ask “Tell them”, key delete, done"
+    assert control.mind.after("${goal}key ctrl+enter\ndone") == "ask “Tell them”, key ctrl+enter, done"
+    // These are harmless.
+    assert control.mind.after("${goal}click 4\ndone") == "click “Mute”, done"
+    assert control.mind.after("${goal}click 1\nkey enter\ndone") == "click “memes”, ask “Tell them”, key enter, done"
+}
+
+test "yes and no" {
+    assert control.mind.yes("Yes.") == .Some(true)
+    assert control.mind.yes("Go ahead!") == .Some(true)
+    assert control.mind.yes("No, don't.") == .Some(false)
+    assert control.mind.yes("open Spotify") is .None
+}
+
+test "folders, settings and addresses" {
+    assert control.mind.known("Downloads") == .Some("shell:Downloads")
+    assert control.mind.known("Night light settings") == .Some("ms-settings:nightlight")
+    assert control.mind.known("Settings") == .Some("ms-settings:")
+    assert control.mind.known("Spotify") is .None
+    assert control.mind.address("google.com") == .Some("https://google.com")
+    assert control.mind.address("google") is .None
+    assert control.mind.address("file:///c:/windows") is .None
+    assert control.mind.address("javascript:alert(1)") is .None
+    assert control.mind.results("YouTube", "red pandas") == "https://www.youtube.com/results?search_query=red+pandas"
+    assert control.mind.results("ebay", "mouse") == "https://www.google.com/search?q=mouse+ebay"
+}
+
+test "what the server gives back" {
+    let t = control.mind.answer("{\"index\":0,\"content\":\"goal \\\"Open it\\\"\\nclick 3\\ndone\",\"tokens\":[],\"stop\":true,\"timings\":{\"prompt_n\":3}}")
+    assert t is .Some(_)
+    if t is .Some(x) { assert x.steps == [.Press { n: 3i32 }, .Done] }
+    assert control.mind.answer("not json") is .None
+    assert control.mind.question(control.mind.sight(control.mind.SCREEN), "say \"hi\"", ["open “Discord”"]).contains("Done so far")
+}

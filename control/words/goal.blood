@@ -52,6 +52,8 @@ pub enum Goal {
     Result { n: u64 }
     /// Something this program won't do.
     Refused { words: str }
+    /// A request in free words, which takes the language model.
+    Wish { words: str }
 }
 
 /// One command out of what was said.

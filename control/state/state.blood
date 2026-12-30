@@ -36,6 +36,9 @@ pub enum Notice { None, NothingHeard, TooShort, NoMicrophone, Blocked, Unsupport
 const NOTICE_MS: u64 = 5000u64
 const TAP_MS: u64 = 250u64
 
+/// The number of a look that belongs to no command.
+const PEEK: u32 = 4294967295u32
+
 @derive(Eq, Show)
 pub enum Msg {
     None
@@ -81,6 +84,21 @@ pub struct State {
     /// What was carried out while the key was still held.
     early: Vec<control.words.Goal> = []
     pub levels: [f32; 14] = [0.0; 14]
+    pub mind: control.state.Mind = .Missing
+    /// The request the language model is working on.
+    pub errand: Option<control.state.Errand> = .None
+    /// What to ask the model next. Empty calls off what it was asked before.
+    pub ask_mind: Option<str> = .None
+    /// The computer has looked at the screen, and what it saw has to be fetched.
+    pub look_at: bool = false
+    /// What the last look saw, when that was, and whether nothing was done since.
+    sight: control.mind.Sight = control.mind.Sight {}
+    seen_at: u64 = 0u64
+    untouched: bool = false
+    /// What was thought and done for the last request, for tests to show.
+    pub trail: Vec<str> = []
+    /// The person began to speak, so a look at the screen will be needed soon.
+    peek: bool = false
 }
 
 /// What there is to try, shown until the first command.
@@ -100,9 +118,18 @@ fn State.add(mut s: control.state.State, move goal: control.words.Goal, stage: c
 
 /// Takes in everything one sentence asked for.
 pub fn State.ask(mut s: control.state.State, text: str) {
+    if s.answered(text) { return }
     let read = s.book.read(text, true)
+    if s.mind == .Ready && !read.sure(text) { s.wish(text, []); return }
     for step in read.steps { s.take(step.goal.clone()) }
     if !read.lost.is_empty() { s.add(.Refused { words: read.lost }, .Failed, "I don’t know that one yet") }
+}
+
+/// A yes or a no, when something was asked. Anything else is a new request, and what was asked is left alone.
+fn State.answered(mut s: control.state.State, text: str) -> bool {
+    if !s.asking() || text.trim().is_empty() { return false }
+    if control.mind.yes(text) is .Some(yes) { s.agree(yes); return true }
+    false
 }
 
 /// Takes in what was heard while the key is held, or all of it when the key was let go. While somebody still talks,
@@ -111,12 +138,22 @@ fn State.listen(mut s: control.state.State, text: str, how: control.platform.Wor
     s.heard = text.clone()
     if how == .Changing { return }
     let last = how == .Last
+    if s.asking() {
+        if last { if s.answered(text) { s.rest(); return } } else { return }
+    }
     let read = s.book.read(text, last)
     let done = 0u64
     let from = 0u64
     for i in 0..read.steps.len() { if done < s.early.len() && read.steps[i].goal == s.early[done] { done += 1u64; from = i + 1u64 } }
     // The words of a command that was carried out may have changed since. What stands in its place isn't a new one.
     if done < s.early.len() { from = std.num.max(from, s.early.len()) }
+    if last && s.mind == .Ready && !text.trim().is_empty() && !read.sure(text) {
+        let did: Vec<str> = []
+        for goal in s.early { did.push(control.state.wish(goal)) }
+        s.wish(text, did)
+        s.rest()
+        return
+    }
     for i in from..read.steps.len() {
         if !last { s.early.push(read.steps[i].goal.clone()) }
         s.take(read.steps[i].goal.clone())
@@ -178,6 +215,7 @@ pub fn State.stop(mut s: control.state.State, note: str) {
     for i in 0..s.list.len() {
         if s.list[i].stage == .Waiting || s.list[i].stage == .Working { s.list[i].stage = .Failed; s.list[i].note = note.clone() }
     }
+    if s.errand is .Some(e) { s.end(e.number, false, note) }
     s.now = .None
     s.halt = true
 }
@@ -185,22 +223,14 @@ pub fn State.stop(mut s: control.state.State, note: str) {
 /// Whether anything is going on that Esc should stop.
 pub fn State.busy(s: control.state.State) -> bool {
     if s.now is .Some(_) { return true }
+    if s.errand is .Some(_) { return true }
     for e in s.list { if e.stage == .Waiting { return true } }
     false
 }
 
-/// An address with the words in it: spaces become `+`, and everything that isn't a plain letter or digit is written as its bytes.
+/// The page with the results of a search.
 fn address(site: control.words.Site, words: str) -> str {
-    let hex = "0123456789ABCDEF"
-    let q = ""
-    for i in 0..words.len() {
-        let b = words.byte(i)
-        if b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' { q.push(words[i..i + 1u64]) } else if b == ' ' { q.push("+") } else {
-            let high = (b / 16u8).to_u64()
-            let low = (b % 16u8).to_u64()
-            q.push("%${hex[high..high + 1u64]}${hex[low..low + 1u64]}")
-        }
-    }
+    let q = control.words.encoded(words)
     if site == .YouTube { "https://www.youtube.com/results?search_query=$q" } else { "https://www.google.com/search?q=$q" }
 }
 
@@ -224,8 +254,16 @@ fn State.site_for(s: control.state.State, asked: control.words.Site, front: cont
 /// The next thing for the computer, when it has nothing to do. `front` is the window in front now.
 pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> Option<control.state.Task> {
     if s.now is .Some(_) { return .None }
+    // A look while the person still speaks. The request itself is then answered sooner.
+    if s.peek {
+        s.peek = false
+        if s.errand is .None && s.mind == .Ready { s.now = .Some(control.state.PEEK); s.untouched = true; return .Some(control.state.Task { number: control.state.PEEK, job: .Look }) }
+    }
     for i in 0..s.list.len() {
         if s.list[i].stage != .Waiting { continue }
+        // Everything before it is done, so it's its turn.
+        if s.list[i].goal is .Wish { .. } { s.list[i].stage = .Working; break }
+        s.untouched = false
         let number = s.list[i].number
         let goal = s.list[i].goal.clone()
         // Opening a site only to search it right away shows two pages for one wish.
@@ -263,13 +301,13 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
             }
             .Type { words } => control.state.Task { number, job: .Type, a: words }
             .Act { act } => control.state.act(number, act)
-            .Result { .. } | .Refused { .. } => control.state.Task { number, job: .None }
+            .Result { .. } | .Refused { .. } | .Wish { .. } => control.state.Task { number, job: .None }
         }
         s.list[i].stage = .Working
         s.now = .Some(number)
         return .Some(task)
     }
-    .None
+    s.errand_next()
 }
 
 fn act(number: u32, act: control.words.Act) -> control.state.Task {
@@ -304,6 +342,8 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
     match event {
         .Finished { number, answer, ms, app } => {
             if s.now != .Some(number) { return }
+            if number == control.state.PEEK { s.now = .None; s.look_at = answer == .Done; return }
+            if s.errand is .Some(e) { if e.number == number { s.stepped(answer, app); return } }
             s.now = .None
             if s.entry(number) is .Some(i) {
                 s.list[i].ms = ms
@@ -315,13 +355,15 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
         }
         .Halted => { s.stop("Stopped with Esc"); s.rest() }
         .Ear { ready } => s.ear = if ready { .Resting } else { .Missing }
-        .Talking => { s.rest(); s.notice = .None; s.levels = [0.0; 14]; s.talk_from = s.ms; if s.ear == .Resting { s.ear = .Listening } }
+        .Talking => { s.rest(); s.notice = .None; s.levels = [0.0; 14]; s.talk_from = s.ms; s.peek = true; if s.ear == .Resting { s.ear = .Listening } }
         .LetGo => if s.ear == .Listening { s.ear = .Finishing }
         .Dropped => s.rest()
         .Heard { text, how } => if s.hearing() { s.listen(text, how) }
         .NoSound { why } => { s.rest(); s.tell(match why { .NoMicrophone => .NoMicrophone, .Blocked => .Blocked, .Unsupported => .Unsupported }) }
         .Reopened => s.moved = .Some(.Front)
         .Apps => s.ready = true
+        .Mind { ready } => { s.mind = if ready { .Ready } else { .Missing }; if !ready { if s.errand is .Some(e) { s.end(e.number, false, "The language model stopped") } } }
+        .Thought { .. } => {}
     }
 }
 
@@ -345,7 +387,7 @@ pub fn wish(goal: control.words.Goal) -> str {
         .Change { words } => "Make that “$words”"
         .Type { words } => "Type “${control.state.short(words)}”"
         .Result { n } => "Open result $n"
-        .Refused { words } => "“${control.state.short(words)}”"
+        .Refused { words } | .Wish { words } => "“${control.state.short(words)}”"
         .Act { act } => match act {
             .ScrollDown => "Scroll down", .ScrollUp => "Scroll up", .Top => "Scroll to the top", .Bottom => "Scroll to the bottom"
             .Pause => "Pause", .Play => "Play", .Stop => "Stop", .NextTrack => "Next video or song", .PreviousTrack => "Previous video or song"
@@ -377,6 +419,7 @@ fn failed(goal: control.words.Goal, answer: control.platform.Answer, app: str) -
         .Protected => "$app runs as administrator, so Windows doesn’t let me"
         .Failed => "That didn’t work"
         .Unsupported => "I can only do this on Windows for now"
+        .Gone => "That isn’t there any more"
     }
 }
 

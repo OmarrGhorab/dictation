@@ -17,6 +17,10 @@ enum {
     CTL_MEDIA,       // n: 0 pause, 1 play, 2 next, 3 previous
     CTL_SOUND,       // n: 0 mute, 1 sound on, 2 louder, 3 quieter
     CTL_TYPE,        // a: the text, typed into the window in front without ever pressing Enter
+    CTL_LOOK,        // takes in what is on the screen, for ctl_sight. n: 1 once it has stopped changing
+    CTL_PRESS,       // n: a number from the last look, a: its name then
+    CTL_FILL,        // n: a number from the last look, a: the text that replaces what is there
+    CTL_KEYS,        // a: keys pressed together, such as "ctrl+shift+t"
 };
 
 // Answers.
@@ -30,6 +34,7 @@ enum {
     CTL_PROTECTED,   // the window runs as administrator
     CTL_FAILED,
     CTL_UNSUPPORTED, // not on this system yet
+    CTL_GONE,        // what had this number isn't there any more
 };
 
 // Events.
@@ -42,6 +47,7 @@ enum {
     CTL_EV_EAR,   // a: 1 when speech can be understood from now on, 0 when its files are missing or broken
     CTL_EV_TALK,  // a: CTL_TALK, CTL_TALK_OVER or CTL_TALK_DROP
     CTL_EV_WORDS, // something to read in ctl_heard. a: a CTL_WORDS_... number
+    CTL_EV_MIND,  // a: a CTL_MIND_... number
     CTL_EV_MIC,   // the microphone can't be used. a: a CTL_MIC_... number
 };
 
@@ -50,6 +56,10 @@ enum { CTL_TALK_OVER = 0, CTL_TALK, CTL_TALK_DROP };
 
 // The words of a turn: they changed, they are the last, or they have stood still long enough to act on.
 enum { CTL_WORDS_CHANGED = 0, CTL_WORDS_LAST, CTL_WORDS_STEADY };
+
+// The language model: it can be asked, it can't (its files are missing, or it stopped), an answer stands in ctl_thought, or
+// there won't be one.
+enum { CTL_MIND_MISSING = 0, CTL_MIND_READY, CTL_MIND_THOUGHT, CTL_MIND_FAILED };
 
 // Why there is no sound.
 enum { CTL_MIC_NONE = 0, CTL_MIC_BLOCKED, CTL_MIC_UNSUPPORTED };
@@ -70,9 +80,18 @@ void ctl_halt(void);      // stops the job that runs and forgets the ones that w
 void ctl_busy(uint32_t on); // while on, Esc belongs to this program
 uint64_t ctl_apps(uint8_t *out, size_t cap);  // installed programs, one per line; returns the size it needs
 uint64_t ctl_front(uint8_t *out, size_t cap); // the window commands go to: its app, a line break, its title
+// What the last look saw. First line: the title of the window in front. Second line: the titles of all windows, with tabs
+// between them. Then one thing per line: kind, name, what is in it, how it is. All but "text" have a number, from 1.
+uint64_t ctl_sight(uint8_t *out, size_t cap);
 void ctl_window(uint64_t handle, uint32_t action);
 void ctl_screen(int32_t *w, int32_t *h);          // the part of the screen without the taskbar, in points
 uint64_t ctl_program(uint8_t *out, size_t cap);   // the folder the program is in
+
+// The language model, in llama.cpp's server. One question at a time: a new one calls off the one before.
+void ctl_mind(const uint8_t *server, size_t server_len, const uint8_t *model, size_t model_len); // starts it
+void ctl_mind_quit(void);
+void ctl_think(const uint8_t *body, size_t len);  // what the server's /completion takes; empty only calls off
+uint64_t ctl_thought(uint8_t *out, size_t cap);   // what it gave back
 
 // Speech. Sound is only taken in while the key is held, and none of it is kept.
 void ctl_listen(const uint8_t *model, size_t model_len, const uint8_t *vad, size_t vad_len); // loads the speech model
