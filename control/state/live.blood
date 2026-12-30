@@ -181,6 +181,8 @@ fn in_words(step: control.mind.Step, s: control.mind.Sight) -> str {
         }
         .Numbers => "Number everything"
         .Play { what } => if what.is_empty() { "Play" } else { "Play ${control.state.short(what)}" }
-        .Look | .See | .Done | .Ask { .. } | .Say { .. } => ""
+        .Look | .See | .Done | .Ask { .. } | .Say { .. } | .Answer { .. } => ""
+        .Show { name, .. } => "Show ${control.state.short(name)}"
+        .Insert { text } => "Write “${control.state.short(text.replace("\n", " "))}”"
     }
 }

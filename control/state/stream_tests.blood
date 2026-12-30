@@ -161,3 +161,15 @@ test "the buttons of a keypad follow each other at once, when the first left it 
     }
     assert std.text.join(did, " ") == "App Look Press Look Press Press Press" && s.note() == "Done"
 }
+
+test "an answer shows while it's written, and what stands before it is done meanwhile" {
+    let s = control.state.waiting("how do I mute this", control.state.PLAYER)
+    let said = "goal \"Show how to mute\"\nshow \"Mute\" 3 \"Press this\"\nanswer\nPress Mu"
+    s.think_start(said)
+    assert (if s.reply is .Some(r) { r.text } else { "" }) == "Press Mu"
+    let _ = s.does()
+    assert s.busy() && s.reply is .Some(_)
+    s.think(control.state.says("${said}te.\nclick is only a word here."))
+    assert s.does() == "nothing" && !s.busy()
+    assert s.reply == .Some(control.state.Reply { words: "how do I mute this", text: "Press Mute.\nclick is only a word here." })
+}

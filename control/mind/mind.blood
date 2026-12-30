@@ -53,6 +53,12 @@ pub enum Step {
     /// This has to be asked first. What comes after it is only done with a yes.
     Ask { what: str }
     Say { text: str }
+    /// A frame around something with a few words beside it, and nothing pressed. Without a number it's a spot in the picture.
+    Show { n: i32, spot: i32, name: str, words: str }
+    /// A longer answer to read.
+    Answer { text: str }
+    /// Text written for the person, where their cursor is.
+    Insert { text: str }
 }
 
 /// What the model made of a request.
@@ -164,7 +170,7 @@ struct Question { prompt: str, n_predict: u64, temperature: f64, cache_prompt: b
 /// What the model is told about its work. With `points` it can also point at things. That comes last, so that everything
 /// before it needn't be read again when it comes and goes.
 fn rules(points: bool) -> str {
-    let out = control.mind.lines(control.mind.RULES)
+    let out = "${control.mind.lines(control.mind.RULES)}\n\n${control.mind.answers()}"
     if points { out.push("\n\n"); out.push(control.mind.POINTS) }
     out
 }
@@ -189,7 +195,7 @@ pub fn question(s: control.mind.Sight, words: str, done: [str], eyes: bool) -> s
     let shape = control.mind.lines(control.mind.SHAPE)
     if s.points(eyes) { shape = shape.replace("step ::= ", control.mind.POINTS_SHAPE) }
     let prompt = "${control.mind.before(s, eyes)}\n${so_far}The person said: $words<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
-    std.json.encode(control.mind.Question { prompt, n_predict: 400u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: shape })
+    std.json.encode(control.mind.Question { prompt, n_predict: 700u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: shape })
 }
 
 /// Asks whether words that were heard without a key are for the computer. It has a place in the server of its own, so that what
@@ -331,6 +337,7 @@ fn step(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
         "done" => .Some(.Done)
         "ask" => .Some(.Ask { what: text })
         "say" => .Some(.Say { text })
+        "show" => s.shown(rest)
         _ => .None
     }
 }
@@ -422,6 +429,7 @@ fn is_browser(name: str) -> bool {
 /// Reads an answer about this screen. It always ends with one of the four ways to end.
 pub fn read(text: str, s: control.mind.Sight) -> control.mind.Thought {
     let t = control.mind.read_lines(text, s)
+    if control.mind.tail(text) is .Some(end) { if !end.text.is_empty() { t.steps.push(if end.types { .Insert { text: end.text } } else { .Answer { text: end.text } }); return t } }
     let ends = if t.steps.is_empty() { false } else { match t.steps[t.steps.len() - 1u64] { .Look | .See | .Done | .Ask { .. } | .Say { .. } | .Play { .. } => true, _ => false } }
     if !ends { t.steps.push(.Look) }
     t
@@ -438,7 +446,8 @@ pub fn read_start(text: str, s: control.mind.Sight) -> control.mind.Thought {
 fn read_lines(text: str, s: control.mind.Sight) -> control.mind.Thought {
     let t = control.mind.Thought {}
     let later = false
-    for line in text.split("\n") {
+    let lines = if control.mind.tail(text) is .Some(end) { end.before } else { text.clone() }
+    for line in lines.split("\n") {
         let line = line.trim().clone()
         if line.starts_with("goal ") { if control.mind.quoted(line) is .Some((goal, _)) { t.goal = goal }; continue }
         if control.mind.step(line, s) is .Some(said) {
@@ -585,7 +594,7 @@ pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind
             // Places in one picture can follow each other, as when it draws or plays.
             .Touch { .. } => if !control.mind.only_places(out) { out.push(.Look); break }
             .Grip { at, to, .. } => if (at < 0i32 || to < 0i32) && !control.mind.only_places(out) { out.push(.Look); break }
-            .Write { .. } => if pressed { out.push(.Look); break }
+            .Write { .. } | .Insert { .. } => if pressed { out.push(.Look); break }
             .Search { site, words } => if out.is_empty() { if s.own_search(site) is .Some(n) { out.push(.Fill { n, text: words.clone() }); out.push(.Keys { keys: "enter" }); continue } }
             _ => pressed = false
         }
@@ -642,6 +651,9 @@ pub fn told(step: control.mind.Step, s: control.mind.Sight) -> str {
         .Play { what } => "play “$what”"
         .Ask { what } => "ask “$what”"
         .Say { text } => "say “$text”"
+        .Show { name, words, .. } => "show “$name”: “$words”"
+        .Answer { text } => "answer “$text”"
+        .Insert { text } => "type “$text”"
     }
 }
 

@@ -9,6 +9,7 @@ const FIRST_NUMBER: i32 = 1000i32
 /// Takes in what can be pressed, and shows a number on each.
 pub fn State.number(mut s: control.state.State, all: Vec<control.mind.Numbered>) {
     s.marks = []
+    s.shown = []
     s.numbered = all.clone()
     s.numbered_at = s.ms
     for i in 0u64..all.len() { s.marks.push(control.state.Mark { place: all[i].place, words: "${i + 1u64}" }) }

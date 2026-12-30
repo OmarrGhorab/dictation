@@ -119,6 +119,21 @@ pub fn Play.clicks(p: control.mind.Play, wide: u32, high: u32) -> Vec<i32> {
     }
     out
 }
+
+/// The places to look at once this answer has become `next`, which begins with the same lines: those that still wait, and the new ones.
+pub fn Play.clicks_after(p: control.mind.Play, waiting: Vec<i32>, next: control.mind.Play, wide: u32, high: u32) -> Vec<i32> {
+    let known = p.clicks(wide, high)
+    let out = waiting.clone()
+    for spot in next.clicks(wide, high) { if !known.contains(spot) && !out.contains(spot) { out.push(spot) } }
+    out
+}
+
+/// The moves that come before the first rule.
+pub fn Play.moves_first(p: control.mind.Play) -> control.mind.Play {
+    let lines: Vec<str> = []
+    for line in p.lines { if line.starts_with("when ") || line.starts_with("every ") || line.starts_with("follow ") || line.starts_with("steer ") || line.starts_with("keep") { break }; lines.push(line.clone()) }
+    control.mind.Play { lines, plan: p.plan.clone(), turn: p.turn.clone() }
+}
 const CLICKS: u64 = 6u64
 
 const PLAY_WORDS: [str; 15] = ["play for me", "play this for me", "play this game", "play this game for me", "play it for me", "play the game", "play the game for me", "take over the game", "win this for me", "win this game", "beat this game", "العب", "العب بدالي", "العب مكاني", "كمل اللعبه"]

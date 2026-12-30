@@ -31,9 +31,11 @@ static void send_key(void *to, const char *name, bool down) {
     for (; name[n] && n + 1 < GAME_NAME; n++) wide[n] = (wchar_t)(unsigned char)name[n];
     wide[n] = 0;
     WORD vk = desk_key(wide);
-    UINT scan = vk ? MapVirtualKeyW(vk, MAPVK_VK_TO_VSC_EX) : 0;
+    UINT scan = vk ? MapVirtualKeyW(vk, MAPVK_VK_TO_VSC) : 0;
+    // Without this the arrows would be those of the number pad.
+    bool more = (vk >= VK_PRIOR && vk <= VK_DOWN) || vk == VK_INSERT;
     if (!scan) return;
-    INPUT in = { .type = INPUT_KEYBOARD, .ki = { .wScan = (WORD)(scan & 255), .dwExtraInfo = DESK_OURS, .dwFlags = KEYEVENTF_SCANCODE | (down ? 0 : KEYEVENTF_KEYUP) | (scan >> 8 ? KEYEVENTF_EXTENDEDKEY : 0) } };
+    INPUT in = { .type = INPUT_KEYBOARD, .ki = { .wScan = (WORD)(scan & 255), .dwExtraInfo = DESK_OURS, .dwFlags = KEYEVENTF_SCANCODE | (down ? 0 : KEYEVENTF_KEYUP) | (more ? KEYEVENTF_EXTENDEDKEY : 0) } };
     SendInput(1, &in, sizeof in);
 }
 

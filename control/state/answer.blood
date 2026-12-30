@@ -1,0 +1,177 @@
+/// What it says to a question, what it writes for the person, and what it shows them on the screen. How that looks is up to
+/// whoever draws it.
+namespace control.state
+
+/// Where the text of an answer went.
+@derive(Copy, Eq, Show)
+pub enum Goes {
+    /// It is there to be read.
+    Card
+    /// It is on its way into the box where the person began to talk.
+    Typing
+    Typed
+    /// That box is gone, or there was none, so it's on the clipboard.
+    Copied
+}
+
+/// The answer to the last question. It stays until somebody closes it or asks for something else.
+@derive(Eq, Show)
+pub struct Reply {
+    /// What was asked.
+    pub words: str
+    /// It grows while the model writes. Plain text with line breaks and "- " lists.
+    pub text: str
+    /// More of it is coming.
+    pub writing: bool = false
+    pub goes: control.state.Goes = .Card
+}
+
+/// How putting text into the person's box went.
+@derive(Copy, Eq, Show)
+pub enum Put { Done, NoBox, Gone }
+
+/// Text that was handed over is there within this time, or nobody can say where it went.
+const PUT_MS: u64 = 12000u64
+/// So much of an answer goes along with the next question, for "and in Spanish?".
+const TOLD_LONG: u64 = 600u64
+
+/// The answer so far, while the model still writes it. `all` is everything it has written.
+pub fn State.answer_grows(mut s: control.state.State, all: str) {
+    let words = if s.errand is .Some(e) { if e.phase != .Thinking && !e.streams { return }; e.words.clone() } else { return }
+    if control.mind.tail(all) is .Some(end) {
+        if end.text.is_empty() { return }
+        s.reply = .Some(control.state.Reply { words, text: end.text.clone(), writing: true, goes: if end.types { .Typing } else { .Card } })
+    }
+}
+
+/// An answer that was cut off isn't one.
+fn State.answer_breaks(mut s: control.state.State) { if s.reply is .Some(r) { if r.writing || r.goes == .Typing { s.reply = .None } } }
+
+fn State.answer(mut s: control.state.State, words: str, text: str, goes: control.state.Goes) {
+    s.reply = .Some(control.state.Reply { words: words.clone(), text: text.clone(), goes })
+}
+
+/// Takes the answer and every frame off the screen.
+pub fn State.close_reply(mut s: control.state.State) { s.reply = .None; s.clear_marks() }
+
+/// Types the answer where the cursor is now.
+pub fn State.type_reply(mut s: control.state.State) {
+    if s.putting != 0u32 { return }
+    if s.reply.take() is .Some(r) {
+        let text = r.text.clone()
+        let ready = !r.writing && !text.is_empty()
+        if ready { r.goes = .Typing }
+        s.reply = .Some(move r)
+        if ready { s.aims = .Some(true); s.hand_over(text, control.state.NOBODY) }
+    }
+}
+
+/// The number of a text that belongs to no request.
+const NOBODY: u32 = 4294967293u32
+
+fn State.hand_over(mut s: control.state.State, text: str, number: u32) {
+    s.puts = .Some(text.clone())
+    // The box is let go of once the text is in it.
+    s.aimed = false
+    s.putting = number
+    s.put_at = s.ms
+}
+
+/// Whether text of ours is on its way, so that news about typing is about that.
+pub fn State.is_putting(s: control.state.State) -> bool { s.putting != 0u32 }
+
+/// The text is in the box, or on the clipboard because there was no box for it.
+pub fn State.put_done(mut s: control.state.State, how: control.state.Put, app: str) {
+    let number = s.putting
+    s.putting = 0u32
+    let ok = how == .Done
+    if s.reply.take() is .Some(r) { r.goes = if ok { .Typed } else { .Copied }; r.writing = false; s.reply = .Some(move r) }
+    if number == control.state.NOBODY { return }
+    if s.errand.take() is .Some(e) {
+        if e.number != number || e.phase != .Writing { s.errand = .Some(move e); return }
+        if ok { e.done.push("typed this where the cursor is: ${if s.reply is .Some(r) { control.mind.cut_to(r.text, control.state.TOLD_LONG) } else { "" }}"); e.past.push(control.state.Bit { words: "Write the text", stand: .Done }) }
+        // A reply that has to be sent isn't finished once it's written. Sending asks first.
+        if ok && control.mind.goes_on_after("${e.words} ${e.goal}") { e.phase = .Acting; e.steps = [.Look]; e.at = 0u64; s.errand = .Some(move e); return }
+        s.errand = .Some(move e)
+        s.end(number, true, if ok { "Written${if app.is_empty() { "" } else { " in $app" }}" } else if how == .Gone { "The box is gone, so I copied the text" } else { "I copied the text. Click where it belongs and paste it" })
+    }
+}
+
+/// Keeps the box where the person began to talk, from their first word until what they asked for is done.
+fn State.keep_aim(mut s: control.state.State) {
+    if !s.can_put { return }
+    let begins = s.talking && !s.talked
+    s.talked = s.talking
+    // Words about a request that is being thought about belong to that one, and so does its box.
+    let same = if s.errand is .Some(e) { s.aimed && e.done.is_empty() } else { false }
+    if begins && !same { s.aimed = true; s.aims = .Some(true); return }
+    if s.aimed && !s.talking && s.waits.is_empty() && s.errand is .None { s.aimed = false; s.aims = .Some(false) }
+}
+
+/// The app needs the box for what the person dictates now. Nobody knows ours any more, so a text for it is copied instead.
+pub fn State.lose_aim(mut s: control.state.State) { s.aimed = false; s.aims = .None }
+
+/// Moves it on: keeps the box, and lets go of a text that nobody has reported on.
+pub fn State.keep_answer(mut s: control.state.State) {
+    s.keep_aim()
+    if s.putting != 0u32 && s.ms - s.put_at > control.state.PUT_MS { s.put_done(.NoBox, "") }
+    if s.errand is .None { s.answer_breaks_quietly() }
+}
+
+/// The request was called off while the answer was being written.
+fn State.answer_breaks_quietly(mut s: control.state.State) { if s.putting == 0u32 { s.answer_breaks() } }
+
+/// Something said about the answer that is on the screen: "type it here", "close that". True when it was.
+fn State.about_reply(mut s: control.state.State, text: str) -> bool {
+    if s.reply is .None && s.marks.is_empty() { return false }
+    let what = if control.mind.about_answer(text) is .Some(what) { what } else { return false }
+    let has = if s.reply is .Some(r) { !r.writing && !r.text.is_empty() } else { false }
+    match what {
+        .Close => s.close_reply()
+        .Type => { if !has { return false }; s.type_reply() }
+        .Copy => { if !has { return false }; if s.reply.take() is .Some(r) { s.copies = .Some(r.text.clone()); r.goes = .Copied; s.reply = .Some(move r) } }
+    }
+    true
+}
+
+/// The last answer, for a question that goes on from it. Empty when it's no longer there.
+fn State.said_before(s: control.state.State) -> str {
+    if s.reply is .Some(r) { if !r.writing { return "They asked “${control.state.short(r.words)}” and you ${if r.goes == .Card { "answered" } else { "wrote" }}: ${control.mind.cut_to(r.text, control.state.TOLD_LONG)}" } }
+    ""
+}
+
+/// The words for the model on this computer, which is told only of the last answer and not of everything before.
+fn State.going_on(s: control.state.State, words: str) -> str {
+    let last = if s.errand is .Some(_) { s.before.clone() } else { s.said_before() }
+    if last.is_empty() { words.clone() } else { "$words\n($last)" }
+}
+
+// ---- Frames ----
+
+/// Puts a frame around something. False when it has no place on the screen.
+fn State.show_mark(mut s: control.state.State, n: i32, spot: i32, words: str) -> bool {
+    let place = if s.sight.thing(n) is .Some(t) { t.place } else if n == 0i32 && s.room.w > 0i32 {
+        control.mind.Place { x: s.room.x + s.room.w * (spot / 1024i32) / 1000i32, y: s.room.y + s.room.h * (spot % 1024i32) / 1000i32 }
+    } else { return false }
+    if n > 0i32 && place.w <= 0i32 { return false }
+    if s.shown.is_empty() { s.marks = [] }
+    s.marks.push(control.state.Mark { place, words: words.clone() })
+    s.shown.push(n)
+    true
+}
+
+fn State.clear_marks(mut s: control.state.State) { if !s.shown.is_empty() { s.marks = []; s.shown = [] } }
+
+/// Keeps every frame on what it was put around. One whose thing is gone goes too, and on another window all of them do.
+fn State.move_marks(mut s: control.state.State, before: control.mind.Sight) {
+    if s.shown.is_empty() || s.shown.len() != s.marks.len() { return }
+    if before.title != s.sight.title { s.clear_marks(); return }
+    let marks: Vec<control.state.Mark> = []
+    let shown: Vec<i32> = []
+    for i in 0u64..s.shown.len() {
+        if s.shown[i] == 0i32 { marks.push(s.marks[i].clone()); shown.push(0i32); continue }
+        if s.sight.where_now(s.shown[i], before) is .Some(to) { if s.sight.thing(to) is .Some(t) { if t.place.w > 0i32 { marks.push(control.state.Mark { place: t.place, words: s.marks[i].words.clone() }); shown.push(to) } } }
+    }
+    s.marks = move marks
+    s.shown = move shown
+}

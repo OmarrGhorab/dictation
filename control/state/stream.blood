@@ -4,6 +4,7 @@ namespace control.state
 
 /// Takes in what the model has written so far.
 pub fn State.think_start(mut s: control.state.State, so_far: str) {
+    s.answer_grows(so_far)
     let lines = so_far[0u64..so_far.rfind("\n") ?? 0u64].clone()
     if lines.is_empty() || lines == s.start { return }
     s.start = lines.clone()
@@ -12,7 +13,7 @@ pub fn State.think_start(mut s: control.state.State, so_far: str) {
 
 /// Does what these lines say, as far as it isn't done yet. `whole`: nothing comes after them.
 fn State.flow(mut s: control.state.State, lines: str, whole: bool) {
-    if s.plays() { return }
+    if s.plays() { s.play_flow(lines); return }
     if s.errand.take() is .Some(e) {
         let begins = e.phase == .Thinking && !e.streams
         if !begins && !e.streams { s.errand = .Some(move e); return }

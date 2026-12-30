@@ -101,3 +101,26 @@ test "the model on this computer plays with its own eyes" {
     blind.ask("play this game for me")
     assert blind.does() == "nothing" && !blind.busy()
 }
+
+test "moves are made while the answer is still being written" {
+    let s = control.state.gaming()
+    s.think_start("plan \"Go left\"\nkey left\n")
+    assert s.does() == "Play 1 picture 1000 500\nkeep\nkey left"
+    s.think_start("plan \"Go left\"\nkey left\nclick 500 250\nwhen change in 1 2 3 4 then key up\n")
+    s.came("")
+    assert s.does().starts_with("At")
+    s.came("a card")
+    assert s.does() == "Play 1 picture 1000 500\nkeep\nclick 500 250"
+    s.came("")
+    // The rest isn't there yet.
+    assert s.does() == "nothing" && s.busy()
+    s.plays_so("plan \"Go left\"\nkey left\nclick 500 250\nwhen change in 1 2 3 4 then key up\nlook 900")
+    assert s.does() == "Play 900 picture 1000 500\nwhen change in 1 2 3 4 then key up"
+    s.came("rule 1 acted 2 times")
+    assert s.sees_game().ends_with("rule 1 acted 2 times.")
+    // Words in the middle of an answer call it off.
+    s.think_start("key left\n")
+    assert s.does().starts_with("Play 1 ") && s.redirect("no, right") && s.ask_mind.take() == .Some("")
+    s.came("")
+    assert s.sees_game().contains("no, right")
+}

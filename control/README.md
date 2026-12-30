@@ -15,6 +15,13 @@ As it comes, everything happens on the computer: the words, the pictures of the 
 
 "Show numbers" (`mind/numbers.blood`) puts a number on everything that can be pressed, with a name or without. Then the number is enough.
 
+A request can also be a question, or ask for something to be written (`mind/answer.blood`, `state/answer.blood`):
+
+- **A question** gets an answer to read, `State.reply`. It grows while the model writes, and stays until somebody closes it or asks for something else. The next question knows it.
+- **Text for the person** ("write her that I'm coming") goes into the box where they began to talk, or into the one that was opened for it. The app writes it (`State.aims`, `State.puts`), as it does with dictated words. When that box is gone, or isn't certain, the text is copied and the list says so.
+- **"Where is …" and "how do I …"** put frames with a few words around things, `State.marks`, and press nothing. A frame follows its thing and goes when that goes.
+- "Type it here", "copy the answer" and "got it" are about the answer that is there, and need no model.
+
 Without a key the microphone also hears people talk and films. So before the third step the model gets a short question of its own: is this for the computer or for people (`meant` in `mind/mind.blood`)? In doubt nothing is done.
 
 Commands it knows also work in Arabic (`words/arabic.blood`), when that is the language the app listens in.

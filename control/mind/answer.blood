@@ -1,0 +1,172 @@
+/// Answers to read, words written for the person, and showing where something is. All three are for when somebody doesn't want a
+/// thing done but wants to know it, or wants it written. Nothing here touches the computer.
+namespace control.mind
+
+/// The two ways to end that have text of any length after them. The text goes on to the end of the answer, so it can have
+/// line breaks and quotation marks.
+const ANSWER: str = "answer"
+const INSERT: str = "insert"
+/// Longer than this nobody reads beside their work.
+const LONGEST: u64 = 6000u64
+
+/// How a model ends with text: what stands before it, whether it's to be typed, and the text so far.
+@derive(Eq, Show)
+pub struct Tail { pub before: str, pub types: bool, pub text: str }
+
+/// The text that an answer ends with, if it does. It may still be growing: everything that is there is given back.
+pub fn tail(all: str) -> Option<control.mind.Tail> {
+    let at = 0u64
+    while at < all.len() {
+        let end = all.find_from("\n", at) ?? all.len()
+        let line = all[at..end].trim().clone()
+        for word in [control.mind.ANSWER, control.mind.INSERT] {
+            // The text may begin on the same line. "answer" is no name of anything there.
+            let rest = if line == word || line == "$word:" { "" } else if line.starts_with("$word ") { line[word.len() + 1u64..line.len()].trim().clone() } else { continue }
+            let more = if end < all.len() { all[end + 1u64..all.len()].clone() } else { "" }
+            let text = if rest.is_empty() { more } else if more.is_empty() { rest } else { "$rest\n$more" }
+            return .Some(control.mind.Tail { before: all[0u64..at].clone(), types: word == control.mind.INSERT, text: control.mind.plain_text(text) })
+        }
+        at = end + 1u64
+    }
+    .None
+}
+
+/// The text without the marks of Markdown, which nobody draws, and without quotation marks around all of it.
+fn plain_text(raw: str) -> str {
+    let out: Vec<str> = []
+    let code = false
+    for line in raw.replace("\r", "").split("\n") {
+        // A small model goes on with another example, as it was shown some.
+        if line.starts_with("Said: ") { break }
+        if line.trim().starts_with("```") { code = !code; continue }
+        if code { out.push(line.clone()); continue }
+        let one = line.replace("**", "").trim_end().clone()
+        let hashes = 0u64
+        while hashes < one.len() && one.byte(hashes) == '#' { hashes += 1u64 }
+        if hashes > 0u64 && hashes < one.len() && one.byte(hashes) == ' ' { one = one[hashes + 1u64..one.len()].clone() }
+        if one.starts_with("* ") { one = "- ${one[2u64..one.len()]}" }
+        out.push(one)
+    }
+    // It may also end with the last line that every other answer has.
+    while out.len() > 1u64 && (out[out.len() - 1u64].trim().is_empty() || out[out.len() - 1u64].trim() == "done") { let _ = try out.pop() }
+    let text = std.text.join(out, "\n").trim().clone()
+    let marks = 0u64
+    for i in 0u64..text.len() { if text.byte(i) == '"' { marks += 1u64 } }
+    // One quotation mark at the start is there while the rest is still to come.
+    if text.starts_with("\"") && (marks == 1u64 || (marks == 2u64 && text.ends_with("\""))) { text = text[1u64..text.len()].clone(); if text.ends_with("\"") { text = text[0u64..text.len() - 1u64].clone() } }
+    if text.len() > control.mind.LONGEST { text = control.mind.cut_to(text, control.mind.LONGEST) }
+    text
+}
+
+/// The first bytes of a text, up to the end of a letter.
+pub fn cut_to(text: str, most: u64) -> str {
+    if text.len() <= most { return text.clone() }
+    let end = most
+    while end > 0u64 && text.byte(end) >= 128u8 && text.byte(end) < 192u8 { end = end - 1u64 }
+    text[0u64..end].trim().clone()
+}
+
+/// What somebody can say about the answer that is on the screen.
+@derive(Copy, Eq, Show)
+pub enum About { Type, Copy, Close }
+
+const TYPE_IT: [str; 26] = [
+    "type that", "type it", "type that here", "type it here", "type this here", "type the answer", "type the answer here", "write that", "write it", "write that here", "write it here", "write that down", "write it down", "write the answer", "write the answer here",
+    "put it here", "put that here", "put it there", "insert it", "insert that", "insert the answer", "اكتبها", "اكتبه", "اكتبها هنا", "اكتب الاجابه", "اكتب ده هنا",
+]
+const COPY_IT: [str; 5] = ["copy the answer", "copy your answer", "copy the text", "انسخ الاجابه", "انسخ الرد"]
+const CLOSE_IT: [str; 21] = [
+    "close that", "close it", "close the answer", "close the note", "close the notes", "hide it", "hide that", "hide the answer", "clear it", "clear that", "clear the screen", "clear the notes", "remove the notes", "dismiss", "dismiss it", "dismiss that", "got it", "got it thanks", "اقفلها", "اخفيها", "شيلها",
+]
+
+/// What these words want with the answer, when they are about nothing else.
+pub fn about_answer(text: str) -> Option<control.mind.About> {
+    let s = control.words.letters(text)
+    while control.mind.past(s, control.mind.POLITE) is .Some(rest) { s = rest }
+    if s.ends_with(" please") { s = s[0u64..s.len() - 7u64].trim().clone() }
+    for say in control.mind.TYPE_IT { if say == s { return .Some(.Type) } }
+    for say in control.mind.COPY_IT { if say == s { return .Some(.Copy) } }
+    for say in control.mind.CLOSE_IT { if say == s { return .Some(.Close) } }
+    .None
+}
+
+/// Whether the text was wanted for something that still has to be sent, so that the model goes on after it was written.
+pub fn goes_on_after(goal: str) -> bool { control.mind.says(goal, ["send", "sent", "post", "publish", "submit", "ارسل", "ابعت", "ارسال", "انشر"]) }
+
+/// Whether somebody asks for advice, and not to have it done: "what should I reply". Text for that is shown and not typed.
+pub fn wants_advice(words: str) -> bool {
+    let s = " ${control.words.letters(words)} "
+    for w in [" what should i ", " what can i ", " what could i ", " what would you ", " what do i say ", " what do i write ", " how should i ", " how can i ", " how do i ", " how would you ", " how to ", " ارد ازاي ", " اقول ايه ", " اكتب ايه ", " ارد عليه بايه ", " ارد عليها بايه ", " ماذا اقول ", " ماذا اكتب ", " كيف ارد "] { if s.contains(w) { return true } }
+    false
+}
+
+/// What a model is told about answering, writing and showing.
+const ANSWERS: [str; 16] = [
+    "There are two more last lines, for text. The text starts on the line after it and goes on to the end, without quotation marks or Markdown:",
+    "answer",
+    "The text. They read it beside what they are looking at. Use it for every question that needs more than a few words, about the screen or about anything you know. Begin with the answer itself. One to four short sentences, or a short list with \"- \". Never speak of controls by their number.",
+    "insert",
+    "The text, typed where their cursor is or into the edit control you clicked last. Use it when they want something written for them: a reply, a caption, a summary in their document, code, the answer to a question in a form. Write it as they would, ready to use, with nothing around it.",
+    "One more action:",
+    "show \"name\" N \"few words\" - put a frame around the control with this number and a note beside it, and press nothing. Up to five times, in the order they need them, then end with answer or done.",
+    "",
+    "Which one it is:",
+    "- \"How do I\", \"how can I\" and \"where is\" ask to be shown: use show and answer, and never click for them. If nothing on the screen helps, explain it with answer.",
+    "- Facts, meanings, sums, translations, explanations and advice: you know them, so answer at once. Never search for them.",
+    "- What changes from day to day, such as news, weather, prices and scores, you can't know: search for it.",
+    "- \"Reply to her\" and \"write\" want it written with insert. \"What should I reply\" wants an answer with a text they can use.",
+    "- Answer in the language they speak.",
+    "",
+    "Examples:",
+]
+const ANSWER_EXAMPLES: [str; 33] = [
+    "Said: what does this error mean (- Error 0x80070070: There is not enough space on the disk)",
+    "goal \"Explain the error\"",
+    "note \"The disk is full\"",
+    "answer",
+    "The disk is full, so Windows couldn't finish. Free some space, for example in Storage settings, and try again.",
+    "Said: how do I turn the sound off here (6 button Settings, 9 button Mute)",
+    "goal \"Show how to turn the sound off\"",
+    "note \"Mute is there\"",
+    "show \"Mute\" 9 \"Press this\"",
+    "answer",
+    "Press Mute, below the video.",
+    "Said: write a short thank you note to Mia here (3 edit Text editor (cursor here))",
+    "goal \"Write a thank you note to Mia\"",
+    "note \"The cursor is in the text\"",
+    "insert",
+    "Hi Mia,",
+    "",
+    "thank you so much for your help this week. It made everything easier.",
+    "Said: answer the first question for me (- 1. What is the capital of Peru?, 5 edit Answer 1)",
+    "goal \"Answer the first question\"",
+    "note \"The capital of Peru is Lima\"",
+    "fill \"Answer 1\" 5 \"Lima\"",
+    "done",
+    "Said: when did the Titanic sink",
+    "goal \"Tell when the Titanic sank\"",
+    "note \"I know that\"",
+    "answer",
+    "On 15 April 1912, after it had hit an iceberg.",
+    "Said: ترجم لي هذه الرسالة (- See you at six, Tom)",
+    "goal \"ترجمة الرسالة\"",
+    "note \"I can translate it\"",
+    "answer",
+    "أراك في السادسة، توم.",
+]
+
+/// Everything a model is told about it.
+fn answers() -> str { "${control.mind.lines(control.mind.ANSWERS)}\n${control.mind.lines(control.mind.ANSWER_EXAMPLES)}" }
+
+/// `show "name" 9 "Press this"`, or with a place in the picture: `show "the red one" 340 120 "This one"`.
+fn Sight.shown(s: control.mind.Sight, rest: str) -> Option<control.mind.Step> {
+    let (name, more) = if control.mind.quoted(rest) is .Some(parts) { parts } else { return .None }
+    let at = more.find("\"") ?? more.len()
+    let words = if control.mind.quoted(more) is .Some((text, _)) { text } else { "" }
+    let numbers = more[0u64..at].trim().clone()
+    if s.spot(numbers) is .Some(spot) { return .Some(.Show { n: 0i32, spot, name, words }) }
+    let n = s.meant(name, control.mind.number(numbers))
+    // What isn't there can't be shown, and a frame around the wrong thing is worse than none.
+    if s.thing(n) is .None { return .None }
+    .Some(.Show { n, spot: 0i32, name, words })
+}

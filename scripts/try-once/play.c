@@ -42,11 +42,20 @@ int main(void) {
 #define P "picture 960 700\n"
     // The canvas begins at 8, 31 of the window.
     does("keys", CTL_PLAY, 0, P "click 400 500\nkey left x3\nkey w+space 200\nkey alt+f4\nkey up\ndown shift\nkey a\nup shift"); title();
-    game("reaction", P "key 1", P "when #00c800 in 128 151 160 160 then key space", 3);
-    jpg = ctl_picture_small(&bytes); f = fopen("game.jpg", "wb"); fwrite(jpg, 1, bytes, f); fclose(f);
-    game("runner", P "key 2", P "when something in 170 480 70 45 then key space", 4);
-    game("pong", P "key 3", P "steer like 458 638 in 8 632 940 11 to #f0f0f0 in 8 31 940 595 with left right", 4);
-    game("aim", P "key 4", P "when #e03030 in 8 31 940 650 then click it", 2);
+    game("pong", P "key 3", P "steer like 458 638 in 8 632 940 11 to #f0f0f0 in 8 31 940 595 with left right", 6);
+    // A red layer of our own over the game must be in no picture of it.
+    HWND l = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, L"STATIC", L"Voice control layer", WS_POPUP, 100, 200, 300, 300, NULL, NULL, NULL, NULL);
+    SetLayeredWindowAttributes(l, 0, 255, LWA_ALPHA);
+    ShowWindow(l, SW_SHOWNOACTIVATE); UpdateWindow(l);
+    HDC dc = GetDC(l); RECT all = { 0, 0, 300, 300 }; HBRUSH red = CreateSolidBrush(RGB(255, 0, 0)); FillRect(dc, &all, red); GdiFlush();
+    for (int i = 0; i < 40; i++) { MSG m; while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) DispatchMessageW(&m); Sleep(10); }
+    FillRect(dc, &all, red); Sleep(100);
+    does("picture under a layer", CTL_PICTURE, 0, "");
+    jpg = ctl_picture_small(&bytes); f = fopen("layer.jpg", "wb"); fwrite(jpg, 1, bytes, f); fclose(f);
+    DWORD hidden = 0; GetWindowDisplayAffinity(l, &hidden); printf("the layer is kept out: %lu\n", hidden);
+    does("start aim", CTL_PLAY, 150, P "key 4");
+    does("picture", CTL_PICTURE, 0, "");
+    does("no red but the game's", CTL_PLAY, 3000, P "when #ff0000 in 60 160 330 330 then key x\nwhen #e03030 in 8 31 940 650 then click it"); title();
     ctl_halt(); Sleep(200); title(); Sleep(1000); printf("a second after stop\n"); title();
     printf("the person moved the mouse %u ms ago\n", ctl_person(1));
     ctl_quit();
