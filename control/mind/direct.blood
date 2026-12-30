@@ -41,6 +41,7 @@ fn theirs(name: str) -> Option<str> {
 
 /// The steps for a request like that, or none when it has to be thought about.
 pub fn direct(text: str) -> Option<control.mind.Thought> {
+    if control.mind.shows_numbers(text) { return .Some(control.mind.Thought { goal: "Show numbers", steps: [.Numbers, .Done] }) }
     let s = control.words.plain(text)
     while control.mind.past(s, control.mind.POLITE) is .Some(rest) { s = rest }
     if s.ends_with(" please") { s = s[0u64..s.len() - 7u64].trim().clone() }

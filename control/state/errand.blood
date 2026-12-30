@@ -89,7 +89,12 @@ fn State.wish(mut s: control.state.State, words: str, done: Vec<str>) {
     s.paused = false
     s.add(.Wish { words: words.clone() }, .Waiting, "Thinking")
     let e = control.state.Errand { number: s.last_number, words: words.clone(), done: done.clone(), began: s.ms }
-    if done.is_empty() {
+    // Numbers are for one press. What comes after it may be somewhere else.
+    let picked = s.by_number(words)
+    s.hide_numbers()
+    if picked is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting }
+    if control.mind.hides_numbers(words) { e.goal = "Hide the numbers"; e.steps = [.Done]; e.phase = .Acting }
+    if done.is_empty() && e.phase == .Looking {
         if control.mind.direct(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting }
         // What is asked for by its name on the screen needs no model, when that name is there once.
         if e.phase == .Looking && s.sight_known() { if s.by_name(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting; e.looks = 1u64 } }
@@ -470,7 +475,8 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
                 return .None
             }
             .Touch { spot, what, sure } => .Some(control.state.Task { number, job: if sure { .Touch } else { .At }, n: spot, a: what })
-            .Grip { how, at, to, much, what, sure } => .Some(if !sure { control.state.Task { number, job: .At, n: -1i32 - at, a: what } } else { control.state.Task { number, job: .Grip, a: if at > 0i32 { if s.sight.thing(at) is .Some(t) { t.name } else { "" } } else { what }, b: control.mind.grip_job(how, at, to, much) } })
+            .Numbers => .Some(control.state.Task { number, job: .Numbers })
+            .Grip { how, at, to, much, what, sure } => .Some(if !sure { control.state.Task { number, job: .At, n: if at < 0i32 { -1i32 - at } else { control.state.FIRST_NUMBER - 1i32 - at }, a: what } } else { control.state.Task { number, job: .Grip, a: if at > 0i32 && at < control.state.FIRST_NUMBER { if s.sight.thing(at) is .Some(t) { t.name } else { "" } } else { what }, b: control.mind.grip_job(how, at, to, much) } })
             .Fill { n, text } => .Some(control.state.Task { number, job: .Fill, n, a: text })
             .Write { text } => .Some(control.state.Task { number, job: .Type, a: text })
             .Keys { keys } => .Some(control.state.Task { number, job: .Keys, a: keys })
@@ -561,6 +567,7 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
             if !ok { s.end(number, false, control.state.failed(.Wish { words: "" }, answer, app)) } else { s.look_at = true }
             return
         }
+        if e.at > 0u64 && answer == .Done && e.steps[e.at - 1u64] == .Numbers { s.count_at = true }
         if e.at > 0u64 && answer == .Done { if e.steps[e.at - 1u64] is .Touch { sure, .. } | .Grip { sure, .. } { if !sure { e.sure(app); s.errand = .Some(move e); return } } }
         if answer == .Protected || answer == .Unsupported || answer == .Stopped { s.errand = .Some(move e); s.end(number, false, control.state.failed(.Wish { words: "" }, answer, app)); return }
         if e.at > 0u64 && e.at <= e.steps.len() {

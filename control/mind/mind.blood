@@ -30,6 +30,8 @@ pub enum Step {
     Point { what: str }
     /// The place in the picture where that is, as the computer counts it. `sure` once it is known what is there.
     Touch { spot: i32, what: str, sure: bool }
+    /// Puts a number on everything (`numbers.blood`).
+    Numbers
     /// Something else a hand does there (`grip.blood`). `at` and `to` are numbers from the list, or places in the picture below zero.
     Grip { how: control.mind.Grip, at: i32, to: i32, much: i32, what: str, sure: bool }
     Fill { n: i32, text: str }
@@ -484,7 +486,7 @@ fn risky(step: control.mind.Step, s: control.mind.Sight, talks: bool) -> bool {
         .Press { n } => if s.thing(n) is .Some(t) { control.mind.is_button(t.kind) && t.name.len() < 60u64 && control.mind.says(t.name, control.mind.RISKY) } else { false }
         .Point { what } | .Touch { what, .. } => control.mind.says(what, control.mind.RISKY)
         // A right click only opens a menu. What is dragged somewhere may be lost there.
-        .Grip { how, to, what, .. } => (how == .Double || how == .Hold || how == .Drag) && (control.mind.says(what, control.mind.RISKY) || (if s.thing(to) is .Some(t) { control.mind.says(t.name, ["recycle bin", "trash", "bin"]) } else { false }))
+        .Grip { how, to, what, .. } => (how == .Double || how == .Hold || how == .Drag || how == .Press) && (control.mind.says(what, control.mind.RISKY) || (if s.thing(to) is .Some(t) { control.mind.says(t.name, ["recycle bin", "trash", "bin"]) } else { false }))
         .Keys { keys } => keys == "delete" || keys == "del" || keys.ends_with("+delete") || (talks && (keys == "enter" || keys == "return")) || keys == "ctrl+enter"
         _ => false
     }
@@ -626,6 +628,7 @@ pub fn told(step: control.mind.Step, s: control.mind.Sight) -> str {
         .Scroll { n } => "scroll ${match n { -1i32 => "up", -2i32 => "top", 2i32 => "bottom", _ => "down" }}"
         .Then { line } => line.clone()
         .Look | .See | .Done => ""
+        .Numbers => "show numbers"
         .Ask { what } => "ask “$what”"
         .Say { text } => "say “$text”"
     }

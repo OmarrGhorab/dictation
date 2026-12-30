@@ -1,0 +1,76 @@
+/// Numbers on everything in the window (`control.mind.shows_numbers`).
+namespace control.state
+
+/// How long they stay when nobody says one.
+const NUMBERS_MS: u64 = 45000u64
+/// How the computer counts them, to tell them from what is in the list.
+const FIRST_NUMBER: i32 = 1000i32
+
+/// Takes in what can be pressed, and shows a number on each.
+pub fn State.number(mut s: control.state.State, all: Vec<control.mind.Numbered>) {
+    s.marks = []
+    s.numbered = all.clone()
+    s.numbered_at = s.ms
+    for i in 0u64..all.len() { s.marks.push(control.state.Mark { place: all[i].place, words: "${i + 1u64}" }) }
+}
+
+pub fn State.hide_numbers(mut s: control.state.State) { if !s.numbered.is_empty() { s.marks = []; s.numbered = [] } }
+
+/// The steps for a number somebody said, while there are numbers to be seen. What sends, buys or deletes still asks first.
+fn State.by_number(s: control.state.State, words: str) -> Option<control.mind.Thought> {
+    if s.numbered.is_empty() { return .None }
+    let (how, n) = control.mind.number_said(words)?
+    if n < 1i32 || n.to_u64() > s.numbered.len() { return .None }
+    let one = s.numbered[(n - 1i32).to_u64()].clone()
+    let what = if one.name.is_empty() { "number $n" } else { one.name.clone() }
+    let step = control.mind.Step.Grip { how, at: control.state.FIRST_NUMBER + n - 1i32, to: 0i32, much: control.mind.HOLD_MS, what, sure: !one.name.is_empty() || how == .Right || how == .Hover }
+    let goal = if one.name.is_empty() { "Press number $n" } else { "Press “${one.name}”" }
+    .Some(control.mind.guard(control.mind.Thought { goal, steps: [step, .Done] }, s.sight))
+}
+
+/// Whether these words are about the numbers, so that nobody has to be asked whom they were for.
+fn State.about_numbers(s: control.state.State, words: str) -> bool { control.mind.shows_numbers(words) || (!s.numbered.is_empty() && (control.mind.hides_numbers(words) || s.by_number(words) is .Some(_))) }
+
+test "numbers are understood as people and speech models say them" {
+    for (said, n) in [("14", 14i32), ("Fourteen.", 14i32), ("click number five", 5i32), ("press 22", 22i32), ("twenty two", 22i32), ("twenty-two", 22i32), ("a hundred and three", 103i32), ("for", 4i32), ("اتنين وعشرين", 22i32), ("دوس على ٧", 7i32), ("رقم تسعة", 9i32)] {
+        assert control.mind.number_said(said) == .Some((.Press, n))
+    }
+    assert control.mind.number_said("right click twenty") == .Some((.Right, 20i32)) && control.mind.number_said("double click on 3") == .Some((.Double, 3i32))
+    for said in ["two three", "open two tabs", "the first one", "", "click"] { assert control.mind.number_said(said) is .None }
+}
+
+test "a number on the screen is pressed at once, without any model" {
+    let s = control.state.State {}
+    assert s.by_number("2") is .None
+    s.ask("show me the numbers please")
+    assert s.does() == "Numbers 0"
+    s.finish(.Done)
+    s.number(control.mind.numbered("10\t20\t30\t40\tPlay\n50\t20\t16\t16\t\n90\t20\t60\t20\tDelete all\n"))
+    assert s.does() == "nothing" && !s.busy() && s.live().marks.len() == 3u64 && s.live().marks[1u64].words == "2"
+    s.ask("one")
+    assert s.live().marks.is_empty() && s.next(control.platform.Front {}) == .Some(control.state.Task { number: 2u32, job: .Grip, a: "Play", b: "7 1000 0 800" })
+}
+
+test "what has no name says what it is before it is pressed, and what deletes asks first" {
+    let s = control.state.State {}
+    s.number(control.mind.numbered("10\t20\t30\t40\tPlay\n50\t20\t16\t16\t\n90\t20\t60\t20\tDelete all\n"))
+    s.ask("two")
+    assert s.does() == "At -2 number 2"
+    s.hear(.Finished { number: 1u32, answer: .Done, ms: 5u64, app: "Remove" })
+    assert s.does() == "nothing" && s.asking()
+    s.stop("Stopped")
+    s.number(control.mind.numbered("10\t20\t30\t40\tPlay\n50\t20\t16\t16\t\n90\t20\t60\t20\tDelete all\n"))
+    s.ask("3")
+    assert s.does() == "nothing" && s.asking()
+}
+
+test "without a key, a number counts only while there are some" {
+    let s = control.state.with_chatgpt(true)
+    s.overhear()
+    s.listen("fourteen", .Last)
+    assert !s.take_up() && !s.busy()
+    s.number(control.mind.numbered("10\t20\t30\t40\tPlay\n"))
+    s.overhear()
+    s.listen("one", .Last)
+    assert s.take_up() && s.does().starts_with("Grip 0 Play")
+}

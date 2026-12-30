@@ -108,6 +108,8 @@ pub struct State {
     pub learn: Option<control.platform.Learn> = .None
     /// The computer has looked at the screen, and what it saw has to be fetched.
     pub look_at: bool = false
+    /// The same for what can be pressed, to put numbers on it.
+    pub count_at: bool = false
     /// What the last look saw, when that was, and whether nothing was done since.
     sight: control.mind.Sight = control.mind.Sight {}
     saw: str = ""
@@ -148,6 +150,9 @@ pub struct State {
     spot: Option<(i32, i32)> = .None
     pub react_ms: Option<u64> = .None
     pub marks: Vec<control.state.Mark> = []
+    /// What the numbers on the screen stand for, and since when they are there (`numbers.blood`).
+    numbered: Vec<control.mind.Numbered> = []
+    numbered_at: u64 = 0u64
 }
 
 /// How closely the screen is followed: not at all, only noting that something changed, or looking again after every change.
@@ -234,7 +239,7 @@ fn State.certain(s: control.state.State, read: control.words.Reading, text: str)
 fn State.clear(s: control.state.State, text: str) -> bool { if control.mind.direct(text) is .Some(t) { !t.steps.contains(.Look) } else { false } }
 
 /// Whether there is something to try: a model can think about it, or it names a key or something on the screen, which needs none.
-fn State.can_try(s: control.state.State, text: str) -> bool { s.thinks() || s.clear(text) || control.mind.presses(text) }
+fn State.can_try(s: control.state.State, text: str) -> bool { s.thinks() || s.clear(text) || control.mind.presses(text) || s.about_numbers(text) }
 
 fn State.unknown(s: control.state.State) -> str {
     if s.far && !s.asks_far() { return s.far_trouble() }
@@ -286,7 +291,7 @@ pub fn State.overhear(mut s: control.state.State) {
 /// Whether words heard without a key are worth a thought. A single word is only ever a command, and while it waits for a yes
 /// nothing else counts.
 fn State.worth(s: control.state.State, text: str) -> bool {
-    !s.asking() && control.words.plain(text).split(" ").len() > 1u64 && ((s.thinks() && s.tells_whom()) || s.clear(text))
+    !s.asking() && s.about_numbers(text) || !s.asking() && control.words.plain(text).split(" ").len() > 1u64 && ((s.thinks() && s.tells_whom()) || s.clear(text))
 }
 
 /// What was said is of no interest after all.
@@ -372,7 +377,7 @@ fn State.judge(mut s: control.state.State, text: str) {
     s.judged = words
     s.heard = text.clone()
     // It was for the computer the last time, too.
-    if s.again(text) is .Some(_) { s.meant = .Some(true); return }
+    if s.about_numbers(text) || s.again(text) is .Some(_) { s.meant = .Some(true); return }
     // Without a model only what is certain gets here.
     s.meant = if s.tells_whom() { .None } else { .Some(true) }
     // The model on this computer is asked when it is there, so that talk that isn't meant for the computer stays here.
@@ -411,6 +416,7 @@ pub fn State.stop(mut s: control.state.State, note: str) {
     s.waits = ""
     s.paused = false
     s.halt = true
+    s.hide_numbers()
     s.drop()
 }
 
@@ -449,6 +455,7 @@ pub fn State.doing(s: control.state.State) -> str {
 
 /// Lets a question go that nobody answers, so that a "yes" meant for somebody else never sends anything. True when it did.
 pub fn State.tidy(mut s: control.state.State) -> bool {
+    if !s.numbered.is_empty() && s.ms - s.numbered_at > control.state.NUMBERS_MS { s.hide_numbers(); return true }
     if s.errand is .Some(e) {
         if e.phase == .Asking && s.ms - e.asked > control.state.PATIENCE_MS { let number = e.number; s.end(number, true, "Left alone, because nobody said yes"); return true }
     }

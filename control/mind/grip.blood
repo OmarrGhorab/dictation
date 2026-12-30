@@ -3,9 +3,9 @@ namespace control.mind
 
 /// Numbered as in `control.h`. A wheel turns over a place, up when the number is above zero.
 @derive(Copy, Eq, Show)
-pub enum Grip { Right, Double, Middle, Hover, Hold, Drag, Wheel }
+pub enum Grip { Right, Double, Middle, Hover, Hold, Drag, Wheel, Press }
 
-pub fn Grip.number(g: control.mind.Grip) -> i32 { match g { .Right => 0i32, .Double => 1i32, .Middle => 2i32, .Hover => 3i32, .Hold => 4i32, .Drag => 5i32, .Wheel => 6i32 } }
+pub fn Grip.number(g: control.mind.Grip) -> i32 { match g { .Right => 0i32, .Double => 1i32, .Middle => 2i32, .Hover => 3i32, .Hold => 4i32, .Drag => 5i32, .Wheel => 6i32, .Press => 7i32 } }
 
 const GRIPS: [(str, control.mind.Grip); 7] = [("right", .Right), ("double", .Double), ("middle", .Middle), ("hover", .Hover), ("hold", .Hold), ("drag", .Drag), ("wheel", .Wheel)]
 
