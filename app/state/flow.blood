@@ -136,7 +136,7 @@ pub fn State.hear(mut s: dictation.state.State, event: dictation.platform.Event)
         .Reopened => s.show()
         .SpeechReady => { s.speech = .Ready }
         .SpeechFailed => { s.speech = .Failed }
-        .Text | .Steady => ()
+        .Text { .. } | .Steady => ()
         .MicLost => {
             // Listening all the time, it tries again and again, and complains once.
             let again = s.ear && s.ear_lost

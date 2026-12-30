@@ -16,7 +16,7 @@ const POLITE: [str; 26] = [
 const POLITE_LAST: [str; 7] = ["من فضلك", "لو سمحت", "لو سمحتي", "دلوقتي", "الان", "شويه", "قليلا"]
 
 /// A few are how a speech model writes them.
-const SAID: [(str, str); 101] = [
+const SAID: [(str, str); 104] = [
     ("انزل", "scroll down"), ("انزل تحت", "scroll down"), ("انزل لتحت", "scroll down"), ("انزل للاسفل", "scroll down"), ("مرر للاسفل", "scroll down"), ("ينزل تحت", "scroll down"), ("لتحت", "scroll down"),
     ("اطلع", "scroll up"), ("اطلع فوق", "scroll up"), ("اطلع لفوق", "scroll up"), ("اصعد", "scroll up"), ("اصعد للاعلي", "scroll up"), ("مرر للاعلي", "scroll up"),
     ("اول الصفحه", "scroll to the top"), ("روح لاول الصفحه", "scroll to the top"), ("اطلع لاول الصفحه", "scroll to the top"), ("اعلي الصفحه", "scroll to the top"),
@@ -24,7 +24,7 @@ const SAID: [(str, str); 101] = [
     ("وقف الفيديو", "pause the video"), ("اوقف الفيديو", "pause the video"), ("وقف الاغنيه", "pause the music"), ("اوقف الاغنيه", "pause the music"), ("وقف الموسيقي", "pause the music"),
     ("اوقف الموسيقي", "pause the music"), ("ايقاف مؤقت", "pause"), ("ايقاف موقت", "pause"),
     ("شغل الفيديو", "play the video"), ("كمل الفيديو", "play the video"), ("اكمل الفيديو", "play the video"), ("شغل الموسيقي", "play the music"), ("شغل الاغنيه", "play the music"), ("كمل الاغنيه", "play the music"),
-    ("توقف", "stop"), ("قف", "stop"),
+    ("شغل", "play"), ("كمل", "play"), ("وقف", "stop"), ("توقف", "stop"), ("قف", "stop"),
     ("الفيديو اللي بعده", "next video"), ("الفيديو التالي", "next video"), ("الاغنيه اللي بعدها", "next song"), ("الاغنيه التاليه", "next song"), ("اللي بعده", "next video"),
     ("الفيديو اللي قبله", "previous video"), ("الفيديو السابق", "previous video"), ("الاغنيه اللي قبلها", "previous song"), ("الاغنيه السابقه", "previous song"),
     ("اكتم الصوت", "mute"), ("اقفل الصوت", "mute"), ("كتم الصوت", "mute"), ("شغل الصوت", "unmute"), ("افتح الصوت", "unmute"), ("رجع الصوت", "unmute"), ("الغ كتم الصوت", "unmute"),

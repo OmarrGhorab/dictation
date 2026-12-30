@@ -1,0 +1,280 @@
+diff --git a/src/context.rs b/src/context.rs
+index b207410..536b66e 100644
+--- a/src/context.rs
++++ b/src/context.rs
+@@ -225,14 +225,14 @@ fn find_edge(edges: &[(u32, u16)], tok: u32) -> Option<u16> {
+ 
+ /// Optimal SentencePiece BPE encoder (minimum pieces, tie-broken by lowest piece-ID sum = highest
+ /// training frequency) restricted to one language's allowed token IDs.
+-struct BpeEncoder<'a> {
++pub(crate) struct BpeEncoder<'a> {
+     pieces: &'a [String],
+     allowed: Vec<u32>,
+     vocab_size: usize,
+ }
+ 
+ impl<'a> BpeEncoder<'a> {
+-    fn new(pieces: &'a [String], allowed_ids: &[u32]) -> Self {
++    pub(crate) fn new(pieces: &'a [String], allowed_ids: &[u32]) -> Self {
+         let mut allowed: Vec<u32> = allowed_ids
+             .iter()
+             .copied()
+@@ -303,7 +303,7 @@ impl<'a> BpeEncoder<'a> {
+     }
+ 
+     /// Encode a single word or multi-word phrase (space-separated).
+-    fn encode_phrase(&self, phrase: &str) -> Option<Vec<u32>> {
++    pub(crate) fn encode_phrase(&self, phrase: &str) -> Option<Vec<u32>> {
+         let mut out = Vec::new();
+         for w in phrase.split_whitespace() {
+             let ids = self.encode_word(w)?;
+@@ -462,6 +462,18 @@ fn ortho_flags(s: &str, mid_sentence: bool) -> (bool, bool, bool) {
+     (is_mid_cap, is_camel, is_acronym)
+ }
+ 
++/// Added here: how a model may write a phrase: "play", "Play" and "Play.".
++pub(crate) fn ways(phrase: &str) -> Vec<String> {
++    let low = to_lower(phrase.trim());
++    if low.is_empty() {
++        return alloc::vec![low];
++    }
++    let mut cs = low.chars();
++    let first: String = cs.next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
++    let cap = alloc::format!("{first}{}", cs.as_str());
++    if cap == low { alloc::vec![low.clone(), alloc::format!("{low}.")] } else { alloc::vec![low, cap.clone(), alloc::format!("{cap}.")] }
++}
++
+ fn to_lower(s: &str) -> String {
+     let mut out = String::with_capacity(s.len());
+     for c in s.chars() {
+diff --git a/src/ffi.rs b/src/ffi.rs
+index 4d4f8cc..8e7703f 100644
+--- a/src/ffi.rs
++++ b/src/ffi.rs
+@@ -188,6 +188,64 @@ pub fn events_json(ev: &[Event]) -> String {
+     o
+ }
+ 
++/// Added here: the session hears commands. See `Session::set_quick`.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_session_quick(s: *mut CSession, on: i32) {
++    // SAFETY: s is null or came from tinyasr_session_new.
++    if let Some(s) = unsafe { s.as_mut() } {
++        s.s.set_quick(on != 0);
++    }
++}
++
++/// Added here: takes in all sound so far and says how likely the speaker is done (-1: unknown). See `Session::ended`.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_session_ended(s: *mut CSession, p: *mut f32) -> *const c_char {
++    // SAFETY: s is null or came from tinyasr_session_new; p is null or writable.
++    let Some(s) = (unsafe { s.as_mut() }) else {
++        return core::ptr::null();
++    };
++    let (is, ev) = s.s.ended();
++    if let Some(p) = unsafe { p.as_mut() } {
++        *p = is.unwrap_or(-1.0);
++    }
++    let e = events_json(&ev);
++    put(&mut s.out, &e)
++}
++
++/// Added here: for how many samples no speech was heard, after there was some.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_session_silent(s: *const CSession) -> usize {
++    // SAFETY: s is null or came from tinyasr_session_new.
++    unsafe { s.as_ref() }.map_or(0, |s| s.s.silent() as usize)
++}
++
++/// Added here: how likely each phrase (one per line) was said, and last nothing at all, as log-probabilities into `out`.
++/// Returns how many. See `Session::likely`.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_session_likely(s: *mut CSession, phrases: *const c_char, out: *mut f32, most: usize) -> usize {
++    // SAFETY: s is null or came from tinyasr_session_new; phrases is null or NUL-terminated UTF-8; out holds `most` floats.
++    let Some(s) = (unsafe { s.as_mut() }) else {
++        return 0;
++    };
++    let all: Vec<&str> = unsafe { text(phrases) }.lines().collect();
++    let l = s.s.likely(&all);
++    let n = l.len().min(most);
++    if !out.is_null() {
++        unsafe { core::slice::from_raw_parts_mut(out, n) }.copy_from_slice(&l[..n]);
++    }
++    n
++}
++
++/// Added here: phrases (one per line) that are likely, such as what stands on the screen. `score` as for set_context.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn tinyasr_session_phrases(s: *mut CSession, phrases: *const c_char, score: f32) {
++    // SAFETY: s is null or came from tinyasr_session_new; phrases is null or NUL-terminated UTF-8.
++    if let Some(s) = unsafe { s.as_mut() } {
++        let all: Vec<&str> = unsafe { text(phrases) }.lines().collect();
++        s.s.set_context_phrases(&all, score);
++    }
++}
++
+ /// Version of the library (its API and the model files it reads).
+ #[unsafe(no_mangle)]
+ pub extern "C" fn tinyasr_version() -> u32 {
+diff --git a/src/model.rs b/src/model.rs
+index d9b2588..65f1c4f 100644
+--- a/src/model.rs
++++ b/src/model.rs
+@@ -2489,6 +2489,60 @@ impl Model {
+         (toks, p)
+     }
+ 
++    /// Added here: log P(phrase | sound) over all ways to lay it over the frames, the best of a few ways to write each phrase,
++    /// and of no word at all as the last one.
++    pub fn likely(&self, enc: &[f32], t: usize, lang: usize, phrases: &[&str]) -> Vec<f32> {
++        let ep = self.joiner.enc.apply(enc, t);
++        let (out, ids) = &self.joiner.out[lang];
++        let add = |a: f32, b: f32| if a == f32::MIN { b } else if b == f32::MIN { a } else { a.max(b) + (1.0 + exp(a.min(b) - a.max(b))).ln() };
++        let bpe = crate::context::BpeEncoder::new(&self.pieces, ids);
++        // every way to write every phrase, as places in `watch`: the few tokens that count, blank first
++        let mut watch = vec![ids.iter().position(|&i| i == 0).unwrap_or(0)];
++        let mut said: Vec<(usize, Vec<usize>)> = vec![(phrases.len(), Vec::new())];
++        for (n, phrase) in phrases.iter().enumerate() {
++            for toks in crate::context::ways(phrase).iter().filter_map(|way| bpe.encode_phrase(way)) {
++                let at: Option<Vec<usize>> = toks.iter().map(|id| {
++                    let k = ids.iter().position(|i| i == id)?;
++                    Some(watch.iter().position(|&w| w == k).unwrap_or_else(|| { watch.push(k); watch.len() - 1 }))
++                }).collect();
++                said.extend(at.map(|at| (n, at)));
++            }
++        }
++        // what the model says after the same tokens is needed again and again: a row for each frame
++        let mut rows: BTreeMap<&[usize], Vec<Vec<f32>>> = BTreeMap::new();
++        let mut all = vec![f32::MIN; phrases.len() + 1];
++        for (n, toks) in &said {
++            for u in 0..=toks.len() {
++                if rows.contains_key(&toks[..u]) {
++                    continue;
++                }
++                let mut dec = Decoding::new(self, lang);
++                for &k in &toks[..u] {
++                    self.advance(&mut dec, ids[watch[k]]);
++                }
++                let h: Vec<f32> = (0..t).flat_map(|i| self.joint_rows(&ep, i, &[&dec])).collect();
++                let r = out.apply(&h, t).chunks_exact(ids.len()).map(|l| {
++                    let m = l.iter().cloned().fold(f32::MIN, f32::max);
++                    let lse = crate::kernels::log_sum_exp(l, m);
++                    watch.iter().map(|&k| l[k] - lse).collect()
++                }).collect();
++                rows.insert(&toks[..u], r);
++            }
++            let tabs: Vec<&Vec<Vec<f32>>> = (0..=toks.len()).map(|u| &rows[&toks[..u]]).collect();
++            let mut a = vec![f32::MIN; toks.len() + 1];
++            a[0] = 0.0;
++            for i in 0..t {
++                for u in (0..=toks.len()).rev() {
++                    let stay = if a[u] == f32::MIN { f32::MIN } else { a[u] + tabs[u][i][0] };
++                    let come = if u == 0 || a[u - 1] == f32::MIN { f32::MIN } else { a[u - 1] + tabs[u - 1][i][toks[u - 1]] };
++                    a[u] = add(stay, come);
++                }
++            }
++            all[*n] = all[*n].max(a[toks.len()]);
++        }
++        all
++    }
++
+     pub fn has_head(&self) -> bool {
+         self.head.is_some()
+     }
+diff --git a/src/session.rs b/src/session.rs
+index 21ba657..0abd41d 100644
+--- a/src/session.rs
++++ b/src/session.rs
+@@ -33,6 +33,8 @@ pub(crate) const PAD: i64 = 6;
+ /// re-decode, so this is how soon the right word shows. A slow device re-decodes less often: the gap after each one is
+ /// twice its time (at most ~1/3 of real time).
+ const REFRESH: i64 = 5120;
++/// Added here: the same for a command, which is over in a second or two (0.16 s).
++const QUICK: i64 = 2560;
+ /// Frames of speech (0.2 s) a re-decode waits for when a sound begins.
+ const ONSET: usize = 5;
+ /// Frames of speech (0.4 s) behind words that stay when the next re-decode writes nothing.
+@@ -88,6 +90,7 @@ pub struct Session<'m> {
+     last_frozen: Vec<(f64, String)>, // last few frozen words (end s, norm) to dedup late stream tail after freeze
+     committed: Vec<Vec<Word>>, // kept only when tinypar is set, to format with full context at finish()
+     ctx_graph: Option<crate::context::ContextGraph>, // context biasing for full-context re-decodes
++    quick: bool, // added here: commands. The caller asks whether they are over, see `ended`
+ }
+ 
+ impl<'m> Session<'m> {
+@@ -140,6 +143,7 @@ impl<'m> Session<'m> {
+             last_frozen: Vec::new(),
+             committed: Vec::new(),
+             ctx_graph: None,
++            quick: false,
+         })
+     }
+ 
+@@ -162,6 +166,45 @@ impl<'m> Session<'m> {
+         self.ctx_graph = self.m.asr.build_context_phrases(self.lang, phrases, score);
+     }
+ 
++    /// Added here: for commands. The words are looked at twice as often, and no sentence ends by itself in a short pause.
++    pub fn set_quick(&mut self, on: bool) {
++        self.quick = on;
++    }
++
++    /// Added here: P(the speaker has finished) now, a moment after they fell silent, and the words with all of the sound so
++    /// far. None without the head.
++    pub fn ended(&mut self) -> (Option<f32>, Vec<Event>) {
++        let m = self.m;
++        m.with_threads(|| {
++            if self.full_at < self.pos {
++                self.redecode(false);
++                self.display();
++            }
++            let from = self.aud0.max(self.turn0).max(self.pos - 10 * SR);
++            let p = m.eou(self.audio(from, self.pos), self.lang);
++            (p, core::mem::take(&mut self.ev))
++        })
++    }
++
++    /// Added here: for how many samples the VAD has heard no speech, after there was some.
++    pub fn silent(&self) -> i64 {
++        if self.spoke { self.quiet * FR } else { 0 }
++    }
++
++    /// Added here: how likely each of `phrases` was said in the sound of the open sentence, and nothing at all (the last
++    /// one), as log-probabilities. The model writes nothing for some short words that it does tell apart.
++    pub fn likely(&self, phrases: &[&str]) -> Vec<f32> {
++        let m = self.m;
++        m.with_threads(|| {
++            let (fr, v) = self.frames(self.aud0.max(self.open0) / FR, self.pos / FR);
++            let (x, _) = compress(fr, v, 0);
++            match m.asr.encode_audio(&x, self.lang) {
++                Some((enc, te)) => m.asr.likely(&enc, te, self.lang, phrases),
++                None => Vec::new(),
++            }
++        })
++    }
++
+     /// The session's language: the model's own code for the one given.
+     pub fn lang(&self) -> &str {
+         self.m.code(self.lang)
+@@ -553,6 +596,12 @@ impl<'m> Session<'m> {
+             self.spoke = true;
+             self.eou = false;
+             self.unfinished = false;
++        } else if self.spoke && self.quick {
++            if self.quiet == 74 {
++                self.quiet = 75;
++                self.end_sentence();
++                self.quiet = 74;
++            }
+         } else if self.spoke {
+             let q = self.quiet + 1;
+             self.quiet = q; // end_sentence reads where the pause began
+@@ -607,7 +656,7 @@ impl<'m> Session<'m> {
+             self.full_dirty = true; // the stream heard something even if the VAD did not say so
+         }
+         // at most ~1/3 of real time on re-decodes (1/4 in low_cpu): the next one waits for 2x (3x) the audio the last one took
+-        let refresh = if self.opt.low_cpu { REFRESH * 2 } else { REFRESH };
++        let refresh = if self.quick { QUICK } else if self.opt.low_cpu { REFRESH * 2 } else { REFRESH };
+         // not on the first moments of a sound: the model guesses whole words from 40 ms of it
+         let onset = voiced && self.vf.iter().rev().take(ONSET).any(|v| !v);
+         if self.full_dirty

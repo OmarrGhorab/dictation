@@ -58,6 +58,7 @@ fn before(s: str, end: str) -> Option<str> {
 /// A command that never changes and the words for it.
 struct Known {
     core: str
+    /// Empty where too much sounds like it: "done" is not "down".
     sound: str
     /// What comes after "open", as it sounds.
     opens: str
@@ -72,7 +73,7 @@ fn Book.add(mut b: control.words.Book, say: str, move goal: control.words.Goal) 
     for k in b.known { if k.core == core { return } }
     let words = control.words.plain(say)
     let opens = control.words.sound(control.words.after(words, "open") ?? "")
-    b.known.push(control.words.Known { core, sound: control.words.sound(words), opens, goal: move goal })
+    b.known.push(control.words.Known { sound: if core == "up" || core == "down" { "" } else { control.words.sound(words) }, core, opens, goal: move goal })
 }
 
 /// `installed` holds the names of the programs on this computer.
@@ -155,7 +156,7 @@ pub fn Book.closest(b: control.words.Book, text: str) -> control.words.Closest {
     let goal: Option<control.words.Goal> = .None
     if sound.is_empty() { return control.words.Closest { goal, far: best, lead: 0.0 } }
     for k in b.known {
-        if !opened.is_empty() && k.opens.is_empty() { continue }
+        if (if opened.is_empty() { k.sound.is_empty() } else { k.opens.is_empty() }) { continue }
         let d = control.words.apart(sound, if opened.is_empty() { k.sound } else { k.opens })
         let same = if goal is .Some(g) { g == k.goal } else { false }
         if d < best {
