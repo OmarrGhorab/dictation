@@ -2,10 +2,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
 #define UNICODE
-#include <initguid.h>
 #include <windows.h>
 #include <audioclient.h>
-#include <functiondiscoverykeys_devpkey.h>
 #include <mmdeviceapi.h>
 #include <mmsystem.h>
 #include <shellapi.h>
@@ -18,6 +16,16 @@
 #define HIDDEN_CLASS L"DictationHidden"
 #define APP_TITLE L"Dictation"
 enum { TRAY_ID = 1, WM_TRAY = WM_APP + 1, WM_REOPEN = WM_APP + 2, OURS = 0x44494354 };
+
+// The Windows SDK names these but has no library that holds them for C.
+static const GUID MAKE_DEVICES = { 0xbcde0395, 0xe52f, 0x467c, { 0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e } }; // CLSID_MMDeviceEnumerator
+static const GUID IS_DEVICES = { 0xa95664d2, 0x9614, 0x4f35, { 0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6 } }; // IID_IMMDeviceEnumerator
+static const GUID IS_AUDIO = { 0x1cb9ad4c, 0xdbfa, 0x4c32, { 0xb1, 0x78, 0xc2, 0xf5, 0x68, 0xa7, 0x03, 0xb2 } }; // IID_IAudioClient
+static const GUID IS_CAPTURE = { 0xc8adbd64, 0xe71e, 0x48a0, { 0xa4, 0xde, 0x18, 0x5c, 0x39, 0x5c, 0xd3, 0x17 } }; // IID_IAudioCaptureClient
+static const GUID MAKE_AUTOMATION = { 0xff48dba4, 0x60ef, 0x4201, { 0xaa, 0x87, 0x54, 0x10, 0x3e, 0xef, 0x59, 0x4e } }; // CLSID_CUIAutomation
+static const GUID IS_AUTOMATION = { 0x30cbe57d, 0xd9d0, 0x452a, { 0xab, 0x13, 0x7a, 0xc5, 0xac, 0x48, 0x25, 0xee } }; // IID_IUIAutomation
+static const GUID IS_VALUE = { 0xa94cd8b1, 0x0844, 0x4cd6, { 0x9d, 0x2d, 0x64, 0x05, 0x37, 0xab, 0x39, 0xe9 } }; // IID_IUIAutomationValuePattern
+static const PROPERTYKEY KEY_FRIENDLY_NAME = { { 0xa45c254e, 0xdf1c, 0x4efd, { 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0 } }, 14 }; // PKEY_Device_FriendlyName
 
 // Blood's window code, in this same program: it ends the interface's wait, and lets the app draw its own title bar.
 void blood_win_wake_ui(void);
@@ -195,7 +203,7 @@ static bool device_name(IMMDevice *d, char *out, size_t cap) {
     PROPVARIANT v;
     PropVariantInit(&v);
     out[0] = 0;
-    if (SUCCEEDED(IMMDevice_OpenPropertyStore(d, STGM_READ, &ps)) && SUCCEEDED(IPropertyStore_GetValue(ps, &PKEY_Device_FriendlyName, &v)) && v.vt == VT_LPWSTR)
+    if (SUCCEEDED(IMMDevice_OpenPropertyStore(d, STGM_READ, &ps)) && SUCCEEDED(IPropertyStore_GetValue(ps, &KEY_FRIENDLY_NAME, &v)) && v.vt == VT_LPWSTR)
         WideCharToMultiByte(CP_UTF8, 0, v.pwszVal, -1, out, (int)cap, NULL, NULL);
     PropVariantClear(&v);
     if (ps) IPropertyStore_Release(ps);
@@ -230,13 +238,13 @@ static DWORD WINAPI mic_thread(void *arg) {
     IAudioCaptureClient *cap = NULL;
     HANDLE filled = CreateEventW(NULL, FALSE, FALSE, NULL);
     WAVEFORMATEX f = { .wFormatTag = WAVE_FORMAT_IEEE_FLOAT, .nChannels = 1, .nSamplesPerSec = DICT_RATE, .wBitsPerSample = 32, .nBlockAlign = 4, .nAvgBytesPerSec = DICT_RATE * 4 };
-    HRESULT hr = CoCreateInstance(&CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &IID_IMMDeviceEnumerator, (void **)&en);
+    HRESULT hr = CoCreateInstance(&MAKE_DEVICES, NULL, CLSCTX_ALL, &IS_DEVICES, (void **)&en);
     if (SUCCEEDED(hr)) hr = (dev = find_device(en, g_mic_name)) ? S_OK : AUDCLNT_E_DEVICE_INVALIDATED;
-    if (SUCCEEDED(hr)) hr = IMMDevice_Activate(dev, &IID_IAudioClient, CLSCTX_ALL, NULL, (void **)&client);
+    if (SUCCEEDED(hr)) hr = IMMDevice_Activate(dev, &IS_AUDIO, CLSCTX_ALL, NULL, (void **)&client);
     if (SUCCEEDED(hr))
         hr = IAudioClient_Initialize(client, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, 1000000, 0, &f, NULL);
     if (SUCCEEDED(hr)) hr = IAudioClient_SetEventHandle(client, filled);
-    if (SUCCEEDED(hr)) hr = IAudioClient_GetService(client, &IID_IAudioCaptureClient, (void **)&cap);
+    if (SUCCEEDED(hr)) hr = IAudioClient_GetService(client, &IS_CAPTURE, (void **)&cap);
     if (SUCCEEDED(hr)) hr = IAudioClient_Start(client);
     static const float quiet[4800];
     HANDLE wait[2] = { g_mic_stop, filled };
@@ -283,7 +291,7 @@ static uint32_t each_mic(uint32_t want, char *out, size_t cap) {
     IMMDeviceCollection *all = NULL;
     UINT n = 0;
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-    if (SUCCEEDED(CoCreateInstance(&CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &IID_IMMDeviceEnumerator, (void **)&en)) &&
+    if (SUCCEEDED(CoCreateInstance(&MAKE_DEVICES, NULL, CLSCTX_ALL, &IS_DEVICES, (void **)&en)) &&
         SUCCEEDED(IMMDeviceEnumerator_EnumAudioEndpoints(en, eCapture, DEVICE_STATE_ACTIVE, &all))) {
         IMMDeviceCollection_GetCount(all, &n);
         IMMDevice *d = NULL;
@@ -331,7 +339,7 @@ static bool can_type(HWND front) {
     IUIAutomationElement *el = NULL;
     CONTROLTYPEID type = 0;
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-    if (SUCCEEDED(CoCreateInstance(&CLSID_CUIAutomation, NULL, CLSCTX_INPROC_SERVER, &IID_IUIAutomation, (void **)&ui)) &&
+    if (SUCCEEDED(CoCreateInstance(&MAKE_AUTOMATION, NULL, CLSCTX_INPROC_SERVER, &IS_AUTOMATION, (void **)&ui)) &&
         SUCCEEDED(IUIAutomation_GetFocusedElement(ui, &el)) && el && SUCCEEDED(IUIAutomationElement_get_CurrentControlType(el, &type))) {
         switch (type) {
             case UIA_ButtonControlTypeId: case UIA_ImageControlTypeId: case UIA_CheckBoxControlTypeId: case UIA_RadioButtonControlTypeId:
@@ -340,7 +348,7 @@ static bool can_type(HWND front) {
                 // Some editors call their text a list or a button, so a place that takes text still counts.
                 IUnknown *value = NULL;
                 BOOL fixed = TRUE;
-                if (SUCCEEDED(IUIAutomationElement_GetCurrentPatternAs(el, UIA_ValuePatternId, &IID_IUIAutomationValuePattern, (void **)&value)) && value) {
+                if (SUCCEEDED(IUIAutomationElement_GetCurrentPatternAs(el, UIA_ValuePatternId, &IS_VALUE, (void **)&value)) && value) {
                     IUIAutomationValuePattern_get_CurrentIsReadOnly((IUIAutomationValuePattern *)value, &fixed);
                     IUnknown_Release(value);
                 }
