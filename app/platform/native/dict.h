@@ -87,6 +87,8 @@ void dict_bar(int32_t x, int32_t y, int32_t w, int32_t h);
 // Places are in points from the main screen's upper left corner. x and y go in as a place on the desktop, and all four
 // come back as the usable part of the screen nearest to it.
 void dict_screen(int32_t *x, int32_t *y, int32_t *w, int32_t *h);
+// The same with everything on it, the taskbar or the menu bar too.
+void dict_monitor(int32_t *x, int32_t *y, int32_t *w, int32_t *h);
 void dict_pointer(int32_t *x, int32_t *y);
 void dict_points(int32_t *x, int32_t *y); // turns a place in the screen's pixels into one in points
 int32_t dict_origin(int32_t y, int32_t h); // what Blood calls the place of a small window `h` tall whose upper edge is at y

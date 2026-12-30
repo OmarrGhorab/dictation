@@ -44,6 +44,7 @@ fn keep_cloud(mut s: control.state.State, folder: str) -> bool needs { control.p
         let _ = control.platform.Computer.start()
         control.platform.Computer.work(0u32, control.platform.Job.Page.number(), 0i32, std.bytes.of_str(page), [])
     }
+    if s.cloud.take_start() is .Some(so_far) { if s.went_far { s.think_start(so_far) } }
     for one in s.cloud.take_answers() {
         let (line, text) = one
         match line {
@@ -99,12 +100,14 @@ pub fn turn(mut s: control.state.State, folder: str) -> bool needs { control.pla
     if s.tidy() || s.take_up() { changed = true }
     s.follow_person(control.platform.Computer.person(if s.busy() { 1u32 } else { 0u32 }))
     if s.halt { s.halt = false; control.platform.Computer.halt() }
-    if (s.busy() || s.peek || s.eyes == .Wanted) && s.now is .None {
+    // A turn without anything to do would only be a wait, so it goes on until the computer has something.
+    for _ in 0u64..4u64 {
+        if !(s.busy() || s.peek || s.eyes == .Wanted) || s.now is .Some(_) { break }
         if s.next(control.platform.front()) is .Some(task) {
             let back = if s.hand(task) { control.platform.COME_BACK } else { 0u32 }
             control.platform.Computer.work(task.number, task.job.number() + back, task.n, std.bytes.of_str(task.a), std.bytes.of_str(task.b))
             changed = true
-        }
+        } else if !s.goes_on() { break }
     }
     s.read_ahead()
     let watch = s.watch()

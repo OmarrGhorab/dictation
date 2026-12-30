@@ -652,7 +652,7 @@ void dict_bar(int32_t x, int32_t y, int32_t w, int32_t h) {
     if (now != was) SetWindowLongPtrW(bar, GWL_EXSTYLE, now);
 }
 
-typedef struct { int32_t x, y; int64_t off; RECT found; } Nearest;
+typedef struct { int32_t x, y; bool whole; int64_t off; RECT found; } Nearest;
 
 static BOOL CALLBACK pick_screen(HMONITOR at, HDC dc, RECT *r, LPARAM out) {
     (void)dc; (void)r;
@@ -666,19 +666,23 @@ static BOOL CALLBACK pick_screen(HMONITOR at, HDC dc, RECT *r, LPARAM out) {
     int64_t dy = n->y < all.top ? all.top - n->y : n->y >= bottom ? n->y - bottom + 1 : 0;
     if (dx * dx + dy * dy >= n->off) return TRUE;
     n->off = dx * dx + dy * dy;
+    if (n->whole) use = all;
     n->found = (RECT){ POINTS(use.left, all.left), POINTS(use.top, all.top), POINTS(use.right, all.left), POINTS(use.bottom, all.top) };
 #undef POINTS
     return TRUE;
 }
 
-void dict_screen(int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
-    Nearest n = { .x = *x, .y = *y, .off = INT64_MAX };
+static void nearest(bool whole, int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
+    Nearest n = { .x = *x, .y = *y, .whole = whole, .off = INT64_MAX };
     EnumDisplayMonitors(NULL, NULL, pick_screen, (LPARAM)&n);
     *x = n.found.left;
     *y = n.found.top;
     *w = n.found.right - n.found.left;
     *h = n.found.bottom - n.found.top;
 }
+
+void dict_screen(int32_t *x, int32_t *y, int32_t *w, int32_t *h) { nearest(false, x, y, w, h); }
+void dict_monitor(int32_t *x, int32_t *y, int32_t *w, int32_t *h) { nearest(true, x, y, w, h); }
 
 void dict_pointer(int32_t *x, int32_t *y) {
     POINT p = { 0 };

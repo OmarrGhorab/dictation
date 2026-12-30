@@ -345,3 +345,20 @@ test "a plan without the fast speed gets the normal one, and still no long think
     c.hear(control.cloud.said("d", "done"))
     assert control.cloud.told(mut c) == "Request done" && c.chosen().slow && c.trouble == .None
 }
+
+/// A bit of an answer that is being written.
+fn bit(message: str, words: str) -> str { "{\"method\":\"item/agentMessage/delta\",\"params\":{\"threadId\":\"t\",\"turnId\":\"u\",\"itemId\":\"$message\",\"delta\":${std.json.encode(words)}}}" }
+
+test "what is written so far is there before the answer is" {
+    let c = control.cloud.asked()
+    c.hear(control.cloud.bit("a", "Let me see."))
+    assert c.take_start() == .Some("Let me see.")
+    c.hear(control.cloud.bit("b", "goal \"Go\"\ncl"))
+    c.hear(control.cloud.bit("b", "ick 3"))
+    assert c.take_start() == .Some("goal \"Go\"\nclick 3")
+    assert c.take_start() is .None
+    // Nobody wants the start of what was called off, or of what is there as a whole.
+    c.hear(control.cloud.bit("b", "\n"))
+    c.hear(control.cloud.said("t", "goal \"Go\"\nclick 3\ndone"))
+    assert c.take_start() is .None && control.cloud.told(mut c).contains("done")
+}
