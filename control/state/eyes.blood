@@ -1,0 +1,111 @@
+/// Pictures of the window: for what somebody means when the list of what is on the screen has no name for it.
+namespace control.state
+
+/// The number of a picture, which belongs to no command.
+const PICTURE: u32 = 4294967294u32
+
+/// How far the picture is.
+@derive(Copy, Eq, Show)
+pub enum Eyes {
+    /// The language model came without them.
+    None
+    /// There is no picture of the screen as it is now.
+    Shut
+    /// The computer will take one.
+    Wanted
+    /// The model takes it in.
+    Watching
+    /// It can be asked about it.
+    Open
+}
+
+/// The screen isn't what it was, so a picture of it is worth nothing any more.
+fn State.look_away(mut s: control.state.State) {
+    if s.eyes == .None { return }
+    if s.eyes == .Watching { s.ask_eyes = .Some("") }
+    s.eyes = .Shut
+}
+
+/// Takes a picture ahead of time where the list says little. The model can take it in while the person still talks. Taking one in
+/// is the most work there is, and the answer waits for it. So talk heard without a key gets none before it is known to be for the
+/// computer, and none once it is over: then a picture is only taken when the model asks for it (`point_out`).
+fn State.look_closer(mut s: control.state.State) {
+    let heard = s.talking && (!s.open || s.meant == .Some(true))
+    if s.eyes == .Shut && s.sight.poor && (heard || s.errand is .Some(_)) { s.eyes = .Wanted }
+}
+
+fn State.picture_taken(mut s: control.state.State, answer: control.platform.Answer) {
+    match answer {
+        .Done => { s.eyes = .Watching; s.watched = false; s.ask_eyes = .Some(control.mind.watch()) }
+        // The window looks as it did, and the model knows that picture.
+        .Same => { s.eyes = .Open; s.point_out() }
+        _ => { s.eyes = .Shut; s.missed() }
+    }
+}
+
+/// Asks for the thing the errand wants pointed out, once the picture is there and taken in.
+fn State.point_out(mut s: control.state.State) {
+    let what = if s.errand is .Some(e) { if e.phase != .Pointing { return }; e.what.clone() } else { return }
+    match s.eyes {
+        .Shut => s.eyes = .Wanted
+        .Open => s.ask_eyes = .Some(control.mind.where_is(what))
+        .None => s.missed()
+        _ => {}
+    }
+}
+
+/// It isn't in the picture, or there is no picture: the model gets to know, and may find another way.
+fn State.missed(mut s: control.state.State) {
+    if s.errand.take() is .Some(e) {
+        if e.phase != .Pointing { s.errand = .Some(move e); return }
+        let number = e.number
+        s.trail.push("${s.ms - e.began} ms | can’t see “${e.what}”")
+        e.done.push("point “${e.what}”, which isn’t on the screen")
+        e.phase = .Acting
+        e.slips += 1u64
+        e.steps = [.Look]
+        e.at = 0u64
+        let enough = e.slips >= control.state.SLIPS
+        s.errand = .Some(move e)
+        if enough { s.end(number, false, "I can’t see that on the screen") }
+    }
+}
+
+/// Takes in what the model says about the picture.
+pub fn State.found(mut s: control.state.State, body: Option<str>) {
+    if s.eyes == .Watching {
+        s.watched = body is .Some(_)
+        s.eyes = if s.watched { .Open } else { .Shut }
+        if s.eyes == .Shut { s.missed() } else { s.point_out() }
+        return
+    }
+    if s.eyes != .Open { return }
+    let place: Option<i32> = if body is .Some(b) { if control.mind.only_watched(b) { return }; control.mind.place(b) } else { .None }
+    if place is .Some(spot) {
+        if s.errand.take() is .Some(e) {
+            if e.phase == .Pointing && e.at > 0u64 {
+                s.trail.push("${s.ms - e.began} ms | “${e.what}” is at ${spot / 1024i32}, ${spot % 1024i32}")
+                e.phase = .Acting
+                e.at = e.at - 1u64
+                e.steps[e.at] = .Touch { spot, what: e.what.clone(), sure: false }
+            }
+            s.errand = .Some(move e)
+        }
+    } else { s.missed() }
+}
+
+/// The computer said what is at the place that was pointed out. Something that sends, buys or deletes needs a yes, whatever
+/// the model took it for.
+fn Errand.sure(mut e: control.state.Errand, name: str) {
+    if e.at == 0u64 { return }
+    let i = e.at - 1u64
+    if e.steps[i] is .Touch { spot, what, .. } {
+        let steps: Vec<control.mind.Step> = []
+        for k in 0u64..i { steps.push(e.steps[k].clone()) }
+        if !e.allowed && control.mind.touchy(name) { steps.push(.Ask { what: if e.goal.is_empty() { "Press “$name”" } else { e.goal.clone() } }) }
+        steps.push(.Touch { spot, what: what.clone(), sure: true })
+        for k in e.at..e.steps.len() { steps.push(e.steps[k].clone()) }
+        e.steps = move steps
+        e.at = i
+    }
+}

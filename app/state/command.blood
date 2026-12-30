@@ -1,0 +1,205 @@
+/// Voice control inside the app: from the keys going down to what the bar says about it. What the words mean and what is done
+/// about them is in the `control` package.
+namespace dictation.state
+
+/// People let go while the last word of a command is still ending. This long it is listened for, or until it is quiet.
+const LAST_WORD_MS: u64 = 220u64
+/// Quieter than this part of the loudest moment is the end of it.
+const LAST_WORD: f32 = 0.35
+
+/// The language model that understands free requests: what it is called, where it comes from, and what has to arrive.
+pub const MIND_BYTES: u64 = 3413361504u64
+
+/// What there is to try.
+pub const TRIES: [str; 8] = ["Open YouTube and find me something about redstone", "Show me my downloads", "Write a shopping list in Notepad", "Where do I change the wallpaper?", "Turn the volume up", "Close this tab", "Scroll down", "Pause"]
+
+/// Whether voice control can be spoken to now.
+pub fn State.can_command(s: dictation.state.State) -> bool { s.controls && s.settings.control }
+
+/// How long something took, to stand behind what came of it: " · 0.8 s". Only for what was done.
+pub fn took(e: control.state.Entry) -> str {
+    if e.stage != .Done { return "" }
+    if e.ms < 1000u64 { " · ${e.ms} ms" } else { " · ${e.ms / 1000u64}.${e.ms % 1000u64 / 100u64} s" }
+}
+
+/// "1.2 of 3.4 GB".
+pub fn State.mind_so_far(s: dictation.state.State) -> str {
+    "${dictation.state.tenths(s.mind_bytes)} of ${dictation.state.tenths(dictation.state.MIND_BYTES)} GB"
+}
+
+/// Between two looks at how fast it comes.
+const PACE_MS: u64 = 3000u64
+
+/// Takes in how much of the language model is here now.
+pub fn State.mind_came(mut s: dictation.state.State, here: u64) {
+    let at = s.mind_seen_at
+    let had = s.mind_seen
+    // After a break the old pace says nothing.
+    if s.mind_bytes == 0u64 || at == 0u64 || here < had || s.ms > at + 4u64 * dictation.state.PACE_MS { s.mind_pace = 0u64; s.mind_seen_at = s.ms; s.mind_seen = here } else if s.ms >= at + dictation.state.PACE_MS {
+        let now = (here - had) * 1000u64 / (s.ms - at)
+        // The connection goes up and down, and the time left shouldn't.
+        s.mind_pace = if s.mind_pace == 0u64 { now } else { (s.mind_pace * 3u64 + now) / 4u64 }
+        s.mind_seen_at = s.ms
+        s.mind_seen = here
+    }
+    s.mind_bytes = here
+}
+
+/// How much of it is here, from 0 to 1.
+pub fn State.mind_part(s: dictation.state.State) -> f32 { let part = s.mind_bytes.to_f32() / dictation.state.MIND_BYTES.to_f32(); if part > 1.0 { 1.0 } else { part } }
+
+/// The same in percent. It only says 100 when all of it is here.
+pub fn State.mind_percent(s: dictation.state.State) -> str { let part = s.mind_bytes * 100u64 / dictation.state.MIND_BYTES; "${if part > 100u64 { 100u64 } else { part }}%" }
+
+/// How long the rest will take, or nothing while that isn't known.
+pub fn State.mind_left(s: dictation.state.State) -> str {
+    if s.mind_pace == 0u64 || s.mind_bytes >= dictation.state.MIND_BYTES { return "" }
+    let seconds = (dictation.state.MIND_BYTES - s.mind_bytes) / s.mind_pace
+    let minutes = (seconds + 59u64) / 60u64
+    if seconds < 60u64 { "Under a minute left" } else if minutes < 90u64 { "$minutes minutes left" } else { "${(minutes + 30u64) / 60u64} hours left" }
+}
+
+/// Whether the keys to talk and the bar are for voice control now.
+pub fn State.for_control(s: dictation.state.State) -> bool { s.settings.to_control && s.step == .Done && s.can_command() }
+
+/// Switches the keys to talk and the bar between dictation and voice control. What is being said now goes along: only the words that
+/// voice control has acted on already are gone.
+fn State.switch_to(mut s: dictation.state.State, control: bool) {
+    if !s.controls || s.phase == .Finishing { return }
+    if control && !s.settings.control { s.switch_control() }
+    if s.settings.to_control != control { s.settings.to_control = control; s.job(.SaveSettings) }
+    if s.by_ear { s.stop() }
+    if s.phase == .Resting || s.commanding == control { return }
+    s.commanding = control
+    s.job(.Commands { on: control })
+    if control {
+        if !s.own { s.job(.DropAim) }
+        s.own = false
+        s.away = false
+        s.app = ""
+        s.control.talk()
+    } else {
+        s.control.drop()
+        s.own = s.writes_here()
+        if !s.own { s.job(.Aim) }
+    }
+}
+
+/// Bytes as gigabytes with one digit after the point.
+fn tenths(bytes: u64) -> str { let t = (bytes + 50000000u64) / 100000000u64; "${t / 10u64}.${t % 10u64}" }
+
+/// A microphone that went away is looked for this often.
+const EAR_AGAIN_MS: u64 = 10000u64
+
+/// Whether voice control should listen without a key now. While the person dictates, the microphone is for that.
+fn State.wants_ear(s: dictation.state.State) -> bool {
+    !s.settings.by_key && s.can_command() && s.step == .Done && s.speech == .Ready && s.now >= s.paused && !s.mic_blocked && s.recording.is_none() && s.ms >= s.ear_at
+}
+
+/// Lets the microphone wait for a voice whenever nothing else needs it.
+fn State.keep_ear(mut s: dictation.state.State) {
+    if s.phase != .Resting { return }
+    let want = s.wants_ear()
+    if want == s.ear { return }
+    s.ear = want
+    // The settings show how loud it is, and that goes on.
+    if !want && s.measuring { s.job(.Listen { recognize: false }) } else { s.job(.Ear { on: want }) }
+}
+
+/// Somebody began to speak without a key, or stopped.
+fn State.voice(mut s: dictation.state.State, on: bool) {
+    if !on {
+        // After a click or a short press nobody lets go of anything, so it ends when the person stops talking.
+        if s.phase == .HandsFree && s.commanding { if s.by_ear { s.phase = .Finishing } else { s.finish() } }
+        return
+    }
+    if !s.ear || s.phase != .Resting { return }
+    s.ear_lost = false
+    let notice = s.notice
+    s.phase = .HandsFree
+    s.clear_words()
+    s.notice = notice
+    s.by_ear = true
+    s.commanding = true
+    s.own = false
+    s.away = false
+    s.app = ""
+    s.starting = false
+    s.ending = false
+    s.control.overhear()
+}
+
+/// Whether voice control listens all the time, or only while its keys are held.
+fn State.always(mut s: dictation.state.State, on: bool) {
+    if !s.controls || s.settings.by_key != on { return }
+    s.settings.by_key = !on
+    s.ear_at = 0u64
+    if on { s.mic_blocked = false }
+    if on && !s.settings.control { s.switch_control() }
+    if s.by_ear { s.stop() }
+    s.job(.SaveSettings)
+}
+
+/// Switches voice control on or off.
+fn State.switch_control(mut s: dictation.state.State) {
+    if !s.controls { return }
+    s.settings.control = !s.settings.control
+    if !s.settings.control { if s.by_ear { s.stop() }; s.control.stop("Voice control was switched off") }
+    s.job(.Control)
+    s.job(.Shortcuts)
+    s.job(.SaveSettings)
+}
+
+/// Fetches the language model, or goes on with what is here of it. Voice control is on from then on, because it knows the simple
+/// commands without the model.
+fn State.get_mind(mut s: dictation.state.State) {
+    if !s.controls || s.has_mind || s.mind == .Fetching || s.mind == .Unpacking { return }
+    s.mind = .Fetching
+    s.job(.FetchMind)
+    if !s.settings.control { s.switch_control() }
+}
+
+/// Hands voice control something in words, spoken or typed.
+fn State.command(mut s: dictation.state.State, text: str) {
+    s.notice = .Resting
+    s.control.ask(text)
+}
+
+/// The words stand still while the person may go on. A clear command doesn't wait for the end.
+pub fn State.heard_so_far(mut s: dictation.state.State, words: str) {
+    if s.commanding && (s.phase == .Held || s.phase == .HandsFree) { s.control.listen(words.trim(), .Steady) }
+}
+
+/// Whether the keys were let go but the last word of a command may not be over.
+pub fn State.last_word(s: dictation.state.State) -> bool { s.ending_at != 0u64 && s.phase == .Finishing }
+
+/// Ends the talk to voice control once its last word is over. True when it did.
+fn State.let_last_word_end(mut s: dictation.state.State) -> bool {
+    if !s.last_word() { return false }
+    let loudest: f32 = 0.0
+    for one in s.levels { loudest = std.num.max(loudest, one) }
+    if s.ms - s.ending_at < dictation.state.LAST_WORD_MS && s.levels[13u64] > loudest * dictation.state.LAST_WORD { return false }
+    s.ending_at = 0u64
+    s.job(.Finish)
+    true
+}
+
+/// What became of fetching the language model.
+fn State.got_mind(mut s: dictation.state.State, how: control.platform.Got) {
+    // Word of the next piece may still come right after somebody pressed Pause.
+    if how == .Fetching && s.mind != .Unpacking { return }
+    s.mind = match how { .All => .Idle, .Checking => .Unpacking, .Fetching => .Fetching, .Failed => .Failed }
+    if how == .All { s.has_mind = true; if s.settings.control { s.job(.Control) } }
+}
+
+/// Something may have come of what voice control was asked. True when there is something new to say.
+pub fn State.follow_control(mut s: dictation.state.State) -> bool {
+    if s.phase == .Resting { s.cancel_key(s.control.busy()) }
+    if s.control.got.take() is .Some(how) { s.got_mind(how); return true }
+    if s.control.news() is .Some((well, words)) {
+        s.news = words.clone()
+        s.tell(if well { .Did } else { .DidNot })
+        return true
+    }
+    false
+}

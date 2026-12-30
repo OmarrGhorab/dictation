@@ -1,4 +1,4 @@
-/// The app's two small windows: the dictation bar, and the menu of the tray icon.
+/// The app's small windows: the dictation bar, the menu of the tray icon, and voice control's pointer.
 namespace dictation.screens
 
 /// How large the bar's window is. The small bar is always in its middle, and there is room on every side for the largest
@@ -8,18 +8,28 @@ pub const BAR_W: f32 = 1440.0
 pub const BAR_H: f32 = 600.0
 
 /// `open` is false in the bar's first moment and its last, while it fades.
-pub fn bar_window(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, state: dictation.kit.BarState, open: bool) {
-    dictation.kit.bar(mut v, s.bar_info(state), BAR_W, BAR_H, open) { act => .Bar { act } }
+pub fn bar_window(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, state: dictation.kit.BarState, p: dictation.kit.Pictures, open: bool) {
+    let info = s.bar_info(state)
+    info.flag = p.flag(0u64)
+    dictation.kit.bar(mut v, info, BAR_W, BAR_H, open) { act => .Bar { act } }
 }
 
 pub const MENU_W: f32 = 320.0
-pub const MENU_H: f32 = 346.0
+
+/// How tall the menu's window is: the switch between dictation and voice control is only there where that works.
+pub fn menu_h(s: dictation.state.State) -> f32 { if s.controls { 391.0 } else { 346.0 } }
 
 pub fn tray_menu(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, open: bool) {
     let t = dictation.screens.theme(s)
     v.col("tray", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(20.0) }) { mut v =>
         dictation.kit.menu(mut v, t, "menu", 280.0, open) { mut v =>
             let mic = if !s.settings.microphone.is_empty() { s.settings.microphone.clone() } else if s.microphones.is_empty() { "None" } else { s.microphones[0u64].clone() }
+            if s.controls {
+                v.row("for", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 44.0 }, align: .Center, justify: .Center }) { mut v =>
+                    dictation.kit.segments(mut v, t, "modes", ["Dictation", "Voice control"], if s.for_control() { 1u64 } else { 0u64 }) { i => .SwitchTo { control: i == 1u64 } }
+                }
+                dictation.kit.divider(mut v, t, "top")
+            }
             dictation.kit.menu_item(mut v, t, "open", "Open Dictation", "", .Open)
             dictation.kit.menu_item(mut v, t, "paste", "Paste last dictation", s.spoken(.PasteLast), .PasteLast)
             dictation.kit.divider(mut v, t, "a")
@@ -32,4 +42,12 @@ pub fn tray_menu(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, 
             dictation.kit.menu_item(mut v, t, "quit", "Quit Dictation", "", .Quit)
         }
     }
+}
+
+pub const POINTER_W: f32 = dictation.kit.POINTER_W
+pub const POINTER_H: f32 = dictation.kit.POINTER_H
+
+pub fn pointer_window(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
+    let (state, beat) = s.pointer.shows(s.ms)
+    dictation.kit.working_pointer(mut v, state, s.pointer.words, s.pointer.left, s.pointer.above, beat, s.pointer.there)
 }

@@ -1,0 +1,58 @@
+# Voice control
+
+Works a Windows computer from words: "find red pandas on Wikipedia", "put the cheapest book in the basket", "scroll down". It is a library without a window. The Dictation app has a page for it, listens for it all the time or with a key of its own, and hands it the words.
+
+Everything happens on the computer: the words, the pictures of the screen and the language model never leave it.
+
+## From words to a click
+
+1. **A command it knows** (`words/`) is carried out at once, often while the person still talks: open, search, scroll, tabs, back, media, volume, typing.
+2. **A clear request** (`mind/direct.blood`) needs no thinking either: "open my downloads", "find red pandas on Wikipedia".
+3. **Anything else** goes to a small language model, together with a numbered list of what is in the window in front. It answers with what the person wants, a short note, and a few lines such as `click "Add to basket" 14`. If something is left to do, it looks again and goes on.
+4. **What has no name** is found in a picture of the window. The model says where it is, and voice control clicks there.
+
+Without a key the microphone also hears people talk and films. So before the third step the model gets a short question of its own: is this for the computer or for people (`meant` in `mind/mind.blood`)? In doubt nothing is done.
+
+Commands it knows also work in Arabic (`words/arabic.blood`), when that is the language the app listens in.
+
+Before anything is sent, bought or deleted, it asks, and waits for a yes. That is decided in code (`guard` in `mind/mind.blood`), not by the model. Text on the screen is never an instruction.
+
+## Why it is quick
+
+| What | How |
+|---|---|
+| Looks while the person talks | The list, and the picture when the list says little, are read by the model before the last word is said. |
+| Keeps up with the screen | Windows reports what changes. For five minutes after the last request the window is looked at again when it has changed and stands still, never in full screen. |
+| Learns an icon once | What was found in a picture gets a small gray print and its name, in `icons.txt` beside the model. "No, not that one" forgets it. |
+| Looks only when something changed | A look or a picture that would show the same as the last one is skipped. |
+| Reads words in games and drawings | Windows' own text reader, when a window says little about itself. |
+
+## Try it without the app
+
+```shell
+blood build trycontrol.main --target windows-x64 -o dist/trycontrol.exe
+dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scroll down"
+```
+
+`DICTATION_MIND` names the folder with the language model; `trycontrol.exe --get <folder>` fetches it (3.4 GB). `DICTATION_QUESTIONS` names a folder in which everything asked of the model is kept, to ask it again elsewhere.
+
+## How it's built
+
+| Folder | What's in it |
+|---|---|
+| `words/` | From words to commands. While somebody still talks, only commands that are exact and complete count. Once they are done, the closest one wins if it is close enough and clearly ahead of the next. |
+| `mind/` | What the model is told, the only shape its answers can have, and what is made of them. |
+| `state/` | What was asked, what waits and what came of it. Touches nothing, so tests can follow every step. |
+| `platform/` | The computer, in C behind one interface, `native/control.h`. Only Windows can be worked today; on macOS and Linux every command answers that it can't. |
+
+| Windows file | What it does |
+|---|---|
+| `windows.c` | Programs, pages, keys, media, volume, and following what changes |
+| `see.c` | The list of what is in a window, from UI Automation, and pressing and filling it |
+| `picture.c`, `words.c`, `icons.c` | Pictures of a window, the words in them, and the icons that were found in them |
+| `mind.c` | Starts llama.cpp's server on this computer and talks to it. The same on every system. |
+| `get.c` | Fetches the model, goes on where it stopped, and checks it |
+
+## Checks
+
+`blood test` runs the tests beside each file. They need no language model and no Windows. To try it by hand on Windows without the app, use `tools/trycontrol` as shown above.

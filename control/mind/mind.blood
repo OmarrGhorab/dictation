@@ -1,0 +1,565 @@
+/// Turns a request in anybody's own words into steps, with a language model on this computer. This is everything around the
+/// model: what it is shown, how its answer is read, and what it may never do without a yes. Nothing here touches the computer.
+namespace control.mind
+
+/// Something on the screen. Things to use have a number, from 1. Text is only there to be read and has 0.
+@derive(Eq, Show)
+pub struct Thing { pub number: i32, pub kind: str, pub name: str, pub value: str = "", pub how: str = "" }
+
+/// What the last look saw. `nameless` counts what can be used and has no name. `poor`: the window says so little about itself
+/// that a picture will probably be needed.
+pub struct Sight { pub title: str = "", pub nameless: u64 = 0u64, pub poor: bool = false, pub windows: Vec<str> = [], pub things: Vec<control.mind.Thing> = [] }
+
+/// How much of it was read from a picture, for tests to show.
+pub fn Sight.drawn(s: control.mind.Sight) -> str {
+    let words = 0u64
+    let icons = 0u64
+    for t in s.things { if t.kind == "words" { words += 1u64 } else if t.kind == "icon" { icons += 1u64 } }
+    if words + icons == 0u64 { "" } else { ", $words of them read and $icons known from a picture" }
+}
+
+/// One thing to do, or how it ends.
+@derive(Eq, Show)
+pub enum Step {
+    Press { n: i32 }
+    /// Something only a picture shows, in words.
+    Point { what: str }
+    /// The place in the picture where that is, as the computer counts it. `sure` once it is known what is there.
+    Touch { spot: i32, what: str, sure: bool }
+    Fill { n: i32, text: str }
+    Write { text: str }
+    Keys { keys: str }
+    Open { name: str }
+    Web { address: str }
+    Search { site: str, words: str }
+    Scroll { n: i32 }
+    /// Something is left to do, and the next screen is needed for it.
+    Look
+    Done
+    /// This has to be asked first. What comes after it is only done with a yes.
+    Ask { what: str }
+    Say { text: str }
+}
+
+/// What the model made of a request.
+pub struct Thought { pub goal: str = "", pub steps: Vec<control.mind.Step> = [] }
+
+fn lines(all: [str]) -> str {
+    let out = ""
+    for i in 0..all.len { if i > 0u64 { out.push("\n") }; out.push(all[i]) }
+    out
+}
+
+fn part(parts: Vec<str>, i: u64) -> str { if i < parts.len() { parts[i].clone() } else { "" } }
+
+/// Reads what `ctl_sight` gives.
+pub fn sight(text: str) -> control.mind.Sight {
+    let lines = text.split("\n")
+    let first = control.mind.part(lines, 0u64).split("\t")
+    let s = control.mind.Sight { title: control.mind.part(first, 0u64), nameless: std.num.parse_u64(control.mind.part(first, 1u64)) ?? 0u64, poor: control.mind.part(first, 2u64) == "1" }
+    for w in control.mind.part(lines, 1u64).split("\t") { if !w.is_empty() { s.windows.push(w.clone()) } }
+    let number = 0i32
+    for i in 2u64..lines.len() {
+        let p = lines[i].split("\t")
+        if p.len() < 2u64 { continue }
+        let text = p[0] == "text"
+        if !text { number += 1i32 }
+        s.things.push(control.mind.Thing { number: if text { 0i32 } else { number }, kind: p[0].clone(), name: p[1].clone(), value: control.mind.part(p, 2u64), how: control.mind.part(p, 3u64) })
+    }
+    s.tidy()
+    s
+}
+
+/// The first words of a name, enough to know it by. A page cuts long names off with dots.
+fn start_of(name: str) -> str {
+    let words = name.split(" ")
+    let out = ""
+    for i in 0u64..words.len() { if i == 3u64 || words[i].starts_with("...") || words[i].starts_with("…") { break }; if i > 0u64 { out.push(" ") }; out.push(words[i]) }
+    out.replace("…", "").replace("...", "")
+}
+
+/// Takes out what a page says twice, because a small model presses the wrong one of the two: the row around a link, a list
+/// entry that is only what is in it, and the same link once more with its name cut off. Every number stays what it was.
+fn Sight.tidy(mut s: control.mind.Sight) {
+    let page = false
+    for t in s.things { if control.mind.says(t.name, control.mind.BARS) { page = true } }
+    if !page { return }
+    let out: Vec<control.mind.Thing> = []
+    let link = ""
+    for i in 0u64..s.things.len() {
+        let t = s.things[i].clone()
+        // Edge's own words for a picture that has none.
+        if t.name.starts_with("To get missing image descriptions") { continue }
+        let next = i + 1u64
+        while next < s.things.len() && s.things[next].number == 0i32 { next += 1u64 }
+        let inner = next < s.things.len() && (s.things[next].kind == "link" || s.things[next].kind == "button")
+        if inner && t.kind == "row" { out.push(control.mind.Thing { number: 0i32, kind: "text", name: t.name.clone() }); link = ""; continue }
+        if inner && t.kind == "list item" { let first = control.mind.start_of(s.things[next].name); if !first.is_empty() && t.name.contains(first) { continue } }
+        if t.kind == "link" {
+            let whole = t.name.replace("…", "...")
+            if whole.ends_with("...") && link.starts_with(whole[0u64..whole.len() - 3u64].trim()) && !link.is_empty() { continue }
+            link = t.name.clone()
+        }
+        out.push(t)
+    }
+    s.things = out
+}
+
+/// The thing with this number.
+pub fn Sight.thing(s: control.mind.Sight, n: i32) -> Option<control.mind.Thing> {
+    if n < 1i32 { return .None }
+    for t in s.things { if t.number == n { return .Some(t.clone()) } }
+    .None
+}
+
+/// The screen as the model reads it.
+fn Sight.show(s: control.mind.Sight) -> str {
+    let out = "Open windows: ${std.text.join(s.windows, ", ")}\nIn front: ${s.title}\nControls:"
+    for t in s.things {
+        out.push("\n")
+        if t.number == 0i32 { out.push("- ${t.name}"); continue }
+        out.push("${t.number} ${t.kind} ${t.name}")
+        if !t.value.is_empty() && t.value != t.name { out.push(" = ${t.value}") }
+        if !t.how.is_empty() { out.push(" (${t.how})") }
+    }
+    out
+}
+
+@derive(std.Json)
+struct Question { prompt: str, n_predict: u64, temperature: f64, cache_prompt: bool, id_slot: u64, grammar: str }
+
+/// What the model is told about its work. With `points` it can also point at things. That comes last, so that everything
+/// before it needn't be read again when it comes and goes.
+fn rules(points: bool) -> str {
+    let out = control.mind.lines(control.mind.RULES)
+    if points { out.push("\n\n"); out.push(control.mind.POINTS) }
+    out
+}
+
+/// Pointing is for windows that are a picture. Elsewhere a name that isn't in the list says the same (`step`).
+fn Sight.points(s: control.mind.Sight, eyes: bool) -> bool { eyes && s.poor }
+
+/// Everything before the words. The model takes this in while the person still talks.
+fn before(s: control.mind.Sight, eyes: bool) -> str {
+    let more = if s.points(eyes) { "The page shows a picture. What has no number here may be in the picture, so use point for it.\n" } else { "" }
+    "<|im_start|>system\n${control.mind.rules(s.points(eyes))}<|im_end|>\n<|im_start|>user\n${s.show()}\n$more"
+}
+
+/// Asks for nothing yet, so that the real question is answered sooner.
+pub fn warm(s: control.mind.Sight, eyes: bool) -> str {
+    std.json.encode(control.mind.Question { prompt: control.mind.before(s, eyes), n_predict: 0u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: "" })
+}
+
+/// The question for a request. `done` is what was done for it so far.
+pub fn question(s: control.mind.Sight, words: str, done: [str], eyes: bool) -> str {
+    let so_far = if done.is_empty() { "" } else { "Done so far for this:\n${control.mind.lines(done)}\n" }
+    let shape = control.mind.lines(control.mind.SHAPE)
+    if s.points(eyes) { shape = shape.replace("step ::= ", control.mind.POINTS_SHAPE) }
+    let prompt = "${control.mind.before(s, eyes)}\n${so_far}The person said: $words<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    std.json.encode(control.mind.Question { prompt, n_predict: 400u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: shape })
+}
+
+/// Asks whether words that were heard without a key are for the computer. It has a place in the server of its own, so that what
+/// was read of the screen stays read.
+pub fn meant(words: str) -> str {
+    let prompt = "<|im_start|>system\n${control.mind.lines(control.mind.WHO)}<|im_end|>\n<|im_start|>user\nSentence: \"${words.replace("\"", "'")}\"\nIs it for the computer or for people? Answer with one word.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    std.json.encode(control.mind.Question { prompt, n_predict: 4u64, temperature: 0.0, cache_prompt: true, id_slot: 1u64, grammar: control.mind.WHO_SHAPE.clone() })
+}
+
+/// The answer to that. In doubt nothing is done.
+pub fn is_meant(body: str) -> bool { match try std.json.decode<control.mind.Reply>(body) { .Ok(r) => r.content.trim() == "computer", .Err(_) => false } }
+
+// ---- Pictures ----
+
+@derive(std.Json)
+struct Seen { multimodal_data: Vec<str>, prompt_string: str }
+
+@derive(std.Json)
+struct Pointing { prompt: control.mind.Seen, n_predict: u64, temperature: f64, cache_prompt: bool, id_slot: u64, grammar: str }
+
+/// `native/control.h` has the same two: what a picture takes the place of, and where it stands in the text.
+const PICTURE: str = "(the picture)"
+const PICTURE_MARK: str = "<__the_picture__>"
+const POINT_SHAPE: str = "root ::= \"{\\\"point_2d\\\": [\" [0-9]+ \", \" [0-9]+ \"]}\""
+
+fn pointing(more: str, n_predict: u64, grammar: str) -> str {
+    let prompt = control.mind.Seen { multimodal_data: [control.mind.PICTURE.clone()], prompt_string: "<|im_start|>user\n${control.mind.PICTURE_MARK}This is a computer screen.$more" }
+    std.json.encode(control.mind.Pointing { prompt, n_predict, temperature: 0.0, cache_prompt: true, id_slot: 2u64, grammar: grammar.clone() })
+}
+
+/// Only takes the picture in.
+pub fn watch() -> str { control.mind.pointing("", 0u64, "") }
+
+/// Asks where something is in the picture.
+pub fn where_is(what: str) -> str {
+    control.mind.pointing(" Where would you click for: \"${what.replace("\"", "'")}\"? Answer with the point as JSON: {\"point_2d\": [x, y]}, from 0 to 1000.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", 40u64, control.mind.POINT_SHAPE)
+}
+
+/// Whether this is what comes back when the picture was only taken in.
+pub fn only_watched(body: str) -> bool { match try std.json.decode<control.mind.Reply>(body) { .Ok(r) => r.content.trim().is_empty(), .Err(_) => false } }
+
+/// The place in the answer, as the computer counts it: x * 1024 + y, in thousandths of the picture.
+pub fn place(body: str) -> Option<i32> {
+    let r = match try std.json.decode<control.mind.Reply>(body) { .Ok(r) => r, .Err(_) => return .None }
+    let numbers: Vec<i64> = []
+    for part in r.content.replace("[", ",").replace("]", ",").split(",") { let n = std.num.parse_i64(part.trim()) ?? -1i64; if n >= 0i64 { numbers.push(n) } }
+    if numbers.len() != 2u64 || numbers[0] > 1000i64 || numbers[1] > 1000i64 { return .None }
+    .Some((numbers[0] * 1024i64 + numbers[1]).to_i32())
+}
+
+@derive(std.Json)
+struct Reply { content: str }
+
+/// The answer in what the server gave back, about this screen.
+pub fn answer(body: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    match try std.json.decode<control.mind.Reply>(body) { .Ok(r) => .Some(control.mind.read(r.content, s)), .Err(_) => .None }
+}
+
+/// The words between the first two quotation marks, and what follows them. A written-out line break becomes a real one.
+fn quoted(s: str) -> Option<(str, str)> {
+    let from = s.find("\"") ?? s.len()
+    if from == s.len() { return .None }
+    let to = s.find_from("\"", from + 1u64) ?? s.len()
+    if to == s.len() { return .None }
+    let inside = s[from + 1u64..to].clone()
+    let more = s[to + 1u64..s.len()].clone()
+    let text = inside.replace("\\n", "\n")
+    .Some((text, more))
+}
+
+fn number(s: str) -> i32 { (std.num.parse_i64(s.trim()) ?? 0i64).to_i32() }
+
+/// The number of what the model means. It writes the name and the number, and now and then the number is off by one: then the
+/// name decides, when exactly one thing has it. When nothing is called that, the number comes back below zero, as a doubt.
+fn Sight.meant(s: control.mind.Sight, name: str, n: i32) -> i32 {
+    let want = control.words.plain(name)
+    if want.is_empty() { return n }
+    if s.thing(n) is .Some(t) {
+        let have = control.words.plain(t.name)
+        if have.contains(want) || (!have.is_empty() && want.contains(have)) { return n }
+    }
+    let same = 0i32
+    let count = 0u64
+    let within = 0i32
+    let times = 0u64
+    for t in s.things {
+        if t.number <= 0i32 { continue }
+        let name = control.words.plain(t.name)
+        if name == want { same = t.number; count += 1u64 } else if want.len() > 2u64 && name.contains(want) { within = t.number; times += 1u64 }
+    }
+    if count == 1u64 { return same }
+    if count == 0u64 && times == 1u64 { return within }
+    // Another way to say it, such as "the search button" for "Search".
+    if s.thing(n) is .Some(t) { let have = " ${control.words.plain(t.name)} "; for word in want.split(" ") { if word.len() > 3u64 && have.contains(" $word ") { return n } } }
+    // Now and then it writes the number twice and no name.
+    if control.mind.number(want) == n { n } else { 0i32 - n }
+}
+
+/// A name, a number and what follows them: `"Message Tom" 14 "On my way"`. The name can be missing.
+fn Sight.named(s: control.mind.Sight, rest: str) -> (i32, str) {
+    let name = ""
+    let more = rest.clone()
+    if rest.starts_with("\"") { if control.mind.quoted(rest) is .Some((first, after)) { name = first; more = after.trim().clone() } }
+    let end = more.find(" ") ?? more.len()
+    let n = control.mind.number(more[0u64..end].clone())
+    (s.meant(name, n), more[end..more.len()].trim().clone())
+}
+
+/// One line of an answer.
+fn step(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
+    let space = line.find(" ") ?? line.len()
+    let verb = line[0u64..space].clone()
+    let rest = line[space..line.len()].trim().clone()
+    let text = if control.mind.quoted(rest) is .Some((t, _)) { t } else { "" }
+    match verb {
+        // What isn't in the list may still be in the picture. Pressing the thing that happens to have the number helps nobody.
+        "click" => { let (n, _) = s.named(rest); .Some(if n < 0i32 { .Point { what: text } } else { .Press { n } }) }
+        "point" => .Some(.Point { what: text })
+        "fill" => { let (n, more) = s.named(rest); let words = if control.mind.quoted(more) is .Some((t, _)) { t } else { "" }; .Some(.Fill { n, text: words }) }
+        "write" => .Some(.Write { text })
+        "key" => .Some(.Keys { keys: rest })
+        "open" => .Some(.Open { name: text })
+        "web" => .Some(.Web { address: text })
+        "search" => if control.mind.quoted(rest) is .Some((site, more)) { if control.mind.quoted(more) is .Some((words, _)) { .Some(.Search { site, words }) } else { .Some(.Search { site: "google", words: site }) } } else { .None }
+        "scroll" => .Some(.Scroll { n: match rest { "up" => -1i32, "top" => -2i32, "bottom" => 2i32, _ => 1i32 } })
+        "look" => .Some(.Look)
+        "done" => .Some(.Done)
+        "ask" => .Some(.Ask { what: text })
+        "say" => .Some(.Say { text })
+        _ => .None
+    }
+}
+
+const BROWSERS: [str; 10] = ["brave", "chrome", "google chrome", "edge", "microsoft edge", "firefox", "opera", "vivaldi", "browser", "web browser"]
+
+/// Reads an answer about this screen. It always ends with one of the four ways to end.
+pub fn read(text: str, s: control.mind.Sight) -> control.mind.Thought {
+    let t = control.mind.Thought {}
+    for line in text.split("\n") {
+        let line = line.trim().clone()
+        if line.starts_with("goal ") { if control.mind.quoted(line) is .Some((goal, _)) { t.goal = goal }; continue }
+        if control.mind.step(line, s) is .Some(one) {
+            // A page opens in the person's own browser by itself.
+            if one is .Web { .. } | .Search { .. } {
+                if t.steps.len() > 0u64 { if t.steps[t.steps.len() - 1u64] is .Open { name } { let low = std.text.ascii_lower_str(name).clone(); let is = false; for b in control.mind.BROWSERS { if b == low { is = true } }; if is { let _ = try t.steps.pop() } } }
+            }
+            t.steps.push(one)
+        }
+    }
+    let ends = if t.steps.is_empty() { false } else { match t.steps[t.steps.len() - 1u64] { .Look | .Done | .Ask { .. } | .Say { .. } => true, _ => false } }
+    if !ends { t.steps.push(.Look) }
+    t
+}
+
+// ---- What needs a yes ----
+
+/// On a button these send, pay, remove or lose something.
+const RISKY: [str; 54] = [
+    "send", "submit", "post", "publish", "tweet", "buy", "pay", "purchase", "order", "checkout", "donate", "transfer", "delete", "remove", "erase", "discard", "empty", "uninstall",
+    "format", "reset", "unsubscribe", "block", "report", "restart", "sign out", "log out", "shut down", "dont save", "don t save", "unsaved", "place bid", "confirm purchase", "sell", "bestellen", "ارسال", "ارسل", "حذف", "احذف", "شراء", "اشتر", "اشتري", "ادفع", "دفع", "اطلب", "تاكيد الطلب", "اتمام الشراء", "نشر", "مسح", "ازاله", "تسجيل الخروج", "حظر", "ابلاغ", "الغاء الاشتراك", "تحويل",
+]
+
+/// When one of these is what the person wants, Enter and the buttons below may be what does it, whatever they are called.
+const GRAVE: [str; 12] = ["buy", "purchase", "pay", "order", "checkout", "donate", "transfer", "send", "delete", "erase", "uninstall", "publish"]
+const AGREES: [str; 14] = ["ok", "okay", "yes", "confirm", "continue", "proceed", "accept", "agree", "place", "نعم", "موافق", "تاكيد", "متابعه", "استمرار"]
+
+/// In a field with one of these in its name, Enter sends what was written.
+const TALKS: [str; 10] = ["message", "comment", "reply", "chat", "tweet", "post", "رساله", "تعليق", "رد", "دردشه"]
+
+/// In a field with one of these in its name it doesn't. In any other it may, so that is asked about too.
+const QUIET: [str; 25] = [
+    "search", "find", "address", "url", "filter", "file", "folder", "name", "editor", "document", "location", "go to", "jump to", "look up", "query", "command", "page", "zoom", "from", "to", "where", "text area", "بحث", "ابحث", "العنوان",
+]
+
+fn says(name: str, words: [str]) -> bool {
+    let s = " ${control.words.letters(name)} "
+    for w in words { if s.contains(" $w ") { return true } }
+    false
+}
+
+/// The part of a name that says what a thing is, without what is written in it.
+fn head(name: str) -> str {
+    let end = name.find(":") ?? name.len()
+    name[0u64..end].clone()
+}
+
+fn is_button(kind: str) -> bool { kind == "button" || kind == "menu item" || kind == "link" }
+
+/// Whether a step sends, buys, deletes or loses something. `talks` says whether the text cursor is where people write to each other.
+fn risky(step: control.mind.Step, s: control.mind.Sight, talks: bool) -> bool {
+    match step {
+        .Press { n } => if s.thing(n) is .Some(t) { control.mind.is_button(t.kind) && t.name.len() < 60u64 && control.mind.says(t.name, control.mind.RISKY) } else { false }
+        .Point { what } => control.mind.says(what, control.mind.RISKY)
+        .Keys { keys } => keys == "delete" || keys == "del" || keys.ends_with("+delete") || (talks && (keys == "enter" || keys == "return")) || keys == "ctrl+enter"
+        _ => false
+    }
+}
+
+fn is_talk(t: control.mind.Thing) -> bool {
+    if t.kind != "edit" && t.kind != "combobox" { return false }
+    let head = control.mind.head(t.name)
+    control.mind.says(head, control.mind.TALKS) || !control.mind.says(head, control.mind.QUIET)
+}
+
+fn takes_text(kind: str) -> bool { kind == "edit" || kind == "combobox" }
+
+/// Words belong into a page's own search, and only addresses into the browser's bar.
+fn Sight.field_for(s: control.mind.Sight, n: i32, text: str) -> i32 {
+    let bar = if s.thing(n) is .Some(t) { control.mind.says(t.name, control.mind.BARS) } else { false }
+    if !bar || control.mind.address(text) is .Some(_) { return n }
+    for t in s.things { if t.number > n && control.mind.takes_text(t.kind) && control.mind.says(t.name, ["search", "find"]) { return t.number } }
+    n
+}
+
+const BARS: [str; 3] = ["address and search bar", "search or enter address", "address bar"]
+
+/// The search field of the page in front, when somebody wants to search the site it belongs to.
+fn Sight.own_search(s: control.mind.Sight, site: str) -> Option<i32> {
+    let host = site.replace("https://", "").replace("www.", "").split("/")[0u64].clone()
+    if !host.contains(".") { return .None }
+    for t in s.things { if control.mind.says(t.name, control.mind.BARS) && t.value.contains(host) { let n = s.field_for(t.number, "words"); return if n == t.number { .None } else { .Some(n) } } }
+    .None
+}
+
+/// Sites that find things best themselves, when somebody asks for something while one of them is in front.
+const FINDERS: [str; 5] = ["wikipedia.org", "github.com", "youtube.com", "amazon.com", "reddit.com"]
+const ELSEWHERE: [str; 6] = ["google", "web", "internet", "online", "bing", "website"]
+
+/// The site in front, when these words in the address bar were meant as a search of it.
+fn Sight.searches(s: control.mind.Sight, n: i32, text: str, goal: str) -> Option<str> {
+    if control.mind.address(text) is .Some(_) || text.trim().is_empty() || control.mind.says(goal, control.mind.ELSEWHERE) { return .None }
+    if s.thing(n) is .Some(t) {
+        if !control.mind.says(t.name, control.mind.BARS) { return .None }
+        let host = t.value.replace("https://", "").split("/")[0u64].clone()
+        for site in control.mind.FINDERS { if host == site || host.ends_with(".$site") { return .Some(site.clone()) } }
+    }
+    .None
+}
+
+/// Stops an answer where it goes on about things it can't have seen: words for something that takes none, or typing right
+/// after pressing a button, when what the button opens isn't on the screen yet.
+pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind.Thought {
+    let out: Vec<control.mind.Step> = []
+    let pressed = false
+    let searched = false
+    for raw in t.steps {
+        let step = raw.clone()
+        // The search is a page of its own, so there is nothing left to enter.
+        if searched { searched = false; if step is .Keys { keys } { if keys == "enter" { continue } } }
+        if step is .Fill { n, text } { if s.searches(n, text, t.goal) is .Some(site) { out.push(.Search { site, words: text.clone() }); searched = true; pressed = false; continue } }
+        // A name that isn't in the list is of something that comes later, or only another word for it. Words never go into a
+        // field that may be the wrong one.
+        if raw is .Fill { n, .. } { if n < 0i32 { out.push(.Look); break } }
+        match step {
+            .Fill { n: named, text } => {
+                let n = s.field_for(named, text)
+                if n != named { out.push(.Fill { n, text: text.clone() }); pressed = false; continue }
+                if s.thing(n) is .Some(x) { if !control.mind.takes_text(x.kind) { if !pressed { out.push(.Press { n }) }; out.push(.Look); break } }
+                pressed = false
+            }
+            .Press { n } => pressed = if s.thing(n) is .Some(x) { !control.mind.takes_text(x.kind) } else { false }
+            // The picture is of the screen as it is now, and not as it will be after another step.
+            // The example is not an answer.
+            .Point { what } => if !out.is_empty() || (what == "the red car on the left" && !t.goal.contains("car")) { out.push(.Look); break }
+            .Write { .. } => if pressed { out.push(.Look); break }
+            .Search { site, words } => if out.is_empty() { if s.own_search(site) is .Some(n) { out.push(.Fill { n, text: words.clone() }); out.push(.Keys { keys: "enter" }); continue } }
+            _ => pressed = false
+        }
+        out.push(step.clone())
+    }
+    control.mind.Thought { goal: t.goal.clone(), steps: out }
+}
+
+/// Puts a question before the first step that needs a yes, whatever the model thought about it.
+pub fn guard(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind.Thought {
+    let talks = false
+    let grave = control.mind.says(t.goal, control.mind.GRAVE)
+    // Enter in a search only searches.
+    let quiet = false
+    for x in s.things { if x.how == "cursor here" && control.mind.takes_text(x.kind) { if control.mind.is_talk(x) { talks = true } else { quiet = true } } }
+    let out: Vec<control.mind.Step> = []
+    let asked = false
+    for step in t.steps {
+        if step is .Ask { .. } { asked = true }
+        let final = grave && match step {
+            .Keys { keys } => !quiet && (keys == "enter" || keys == "return" || keys == "space")
+            .Press { n } => if s.thing(n) is .Some(x) { control.mind.is_button(x.kind) && x.name.len() < 60u64 && control.mind.says(x.name, control.mind.AGREES) } else { false }
+            _ => false
+        }
+        if !asked && (final || control.mind.risky(step, s, talks)) { out.push(.Ask { what: t.goal.clone() }); asked = true }
+        if step is .Press { n } | .Fill { n, .. } { if s.thing(n) is .Some(x) { if control.mind.takes_text(x.kind) { talks = control.mind.is_talk(x); quiet = !talks } else { quiet = false } } }
+        if step is .Point { what } { talks = control.mind.says(what, control.mind.TALKS) }
+        out.push(step.clone())
+    }
+    control.mind.Thought { goal: t.goal.clone(), steps: out }
+}
+
+/// Whether a press there needs a yes: `name` is what the computer says about that place in the picture.
+pub fn touchy(name: str) -> bool { name.len() < 60u64 && control.mind.says(name, control.mind.RISKY) }
+
+/// What a step did, for the model to know the next time it looks.
+pub fn told(step: control.mind.Step, s: control.mind.Sight) -> str {
+    match step {
+        .Press { n } => if s.thing(n) is .Some(t) { "click “${t.name}”" } else { "click" }
+        .Point { what } | .Touch { what, .. } => "point “$what”"
+        .Fill { n, text } => if s.thing(n) is .Some(t) { "fill “${t.name}” with “$text”" } else { "fill in “$text”" }
+        .Write { text } => "write “$text”"
+        .Keys { keys } => "key $keys"
+        .Open { name } => "open “$name”"
+        .Web { address } => "web “$address”"
+        .Search { site, words } => "search “$site” for “$words”"
+        .Scroll { n } => "scroll ${match n { -1i32 => "up", -2i32 => "top", 2i32 => "bottom", _ => "down" }}"
+        .Look | .Done => ""
+        .Ask { what } => "ask “$what”"
+        .Say { text } => "say “$text”"
+    }
+}
+
+// ---- Yes and no ----
+
+const YES: [str; 20] = ["yes", "yeah", "yep", "yup", "sure", "ok", "okay", "do it", "go ahead", "send it", "send", "confirm", "please do", "yes please", "yes do it", "yes send it", "of course", "correct", "delete it", "buy it"]
+const NO: [str; 13] = ["no", "nope", "dont", "don t", "cancel", "stop", "never mind", "nevermind", "no thanks", "dont do it", "wait", "no dont", "leave it"]
+
+/// Whether somebody agreed. None when they said something else.
+pub fn yes(text: str) -> Option<bool> {
+    let s = control.words.plain(text)
+    for y in control.mind.YES { if y == s { return .Some(true) } }
+    for n in control.mind.NO { if n == s { return .Some(false) } }
+    control.words.arabic_yes(text)
+}
+
+/// Whether somebody says that the last request went to the wrong place: "no, the other one".
+pub fn wrong(text: str) -> bool {
+    let s = " ${control.words.plain(text)} "
+    for w in [" no ", " wrong ", " not that ", " not this ", " not what ", " undo ", " the other one ", " that isn t ", " that isnt "] { if s.contains(w) { return true } }
+    false
+}
+
+// ---- Where things are ----
+
+const SETTINGS: [(str, str); 44] = [
+    ("night light", "nightlight"), ("text size", "easeofaccess-display"), ("magnifier", "easeofaccess-magnifier"), ("display", "display"), ("brightness", "display"), ("resolution", "display"), ("screen", "display"),
+    ("volume mixer", "apps-volume"), ("microphone", "sound"), ("sound", "sound"), ("audio", "sound"), ("notification", "notifications"), ("focus", "quiethours"), ("do not disturb", "quiethours"),
+    ("power", "powersleep"), ("sleep", "powersleep"), ("battery", "powersleep"), ("storage", "storagesense"), ("clipboard", "clipboard"), ("about", "about"), ("bluetooth", "bluetooth"),
+    ("printer", "printers"), ("mouse", "mousetouchpad"), ("touchpad", "devices-touchpad"), ("wifi", "network-wifi"), ("wi fi", "network-wifi"), ("vpn", "network-vpn"), ("network", "network"), ("internet", "network"),
+    ("background", "personalization-background"), ("wallpaper", "personalization-background"), ("color", "colors"), ("dark mode", "colors"), ("theme", "themes"), ("lock screen", "lockscreen"),
+    ("taskbar", "taskbar"), ("default apps", "defaultapps"), ("startup", "startupapps"), ("apps", "appsfeatures"), ("date", "dateandtime"), ("time", "dateandtime"), ("language", "regionlanguage"),
+    ("privacy", "privacy"), ("update", "windowsupdate"),
+]
+
+const FOLDERS: [(str, str); 10] = [
+    ("downloads", "shell:Downloads"), ("documents", "shell:Personal"), ("pictures", "shell:My Pictures"), ("music", "shell:My Music"), ("videos", "shell:My Video"), ("desktop", "shell:Desktop"),
+    ("recycle bin", "shell:RecycleBinFolder"), ("this pc", "explorer.exe"), ("file explorer", "explorer.exe"), ("explorer", "explorer.exe"),
+]
+
+/// How Windows opens a folder or a settings page with this name.
+pub fn known(name: str) -> Option<str> {
+    let s = control.words.plain(name)
+    for (say, run) in control.mind.FOLDERS { if s == say || s == "$say folder" { return .Some(run.clone()) } }
+    if s == "settings" || s == "windows settings" { return .Some("ms-settings:") }
+    if !(s.contains("settings") || s.contains("display") || s.contains("night light") || s.contains("wallpaper") || s.contains("bluetooth") || s.contains("windows update")) { return .None }
+    for (say, page) in control.mind.SETTINGS { if s.contains(say) { return .Some("ms-settings:$page") } }
+    .None
+}
+
+fn encoded(words: str) -> str { control.words.encoded(words) }
+
+/// A project's own page, when the words name it: "owner/project releases".
+fn on_github(words: str) -> Option<str> {
+    let all = words.trim().split(" ")
+    let path = all[0u64].split("/")
+    if path.len() != 2u64 || path[0u64].is_empty() || path[1u64].is_empty() { return .None }
+    for b in std.bytes.of_str(all[0u64]) { if !(b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '-' || b == '_' || b == '.' || b == '/') { return .None } }
+    let rest = control.words.plain(words.trim()[all[0u64].len()..].clone())
+    for (say, page) in [("", ""), ("releases", "/releases"), ("release", "/releases"), ("latest release", "/releases"), ("issues", "/issues"), ("pull requests", "/pulls")] {
+        if rest == say { return .Some("https://github.com/${all[0u64]}$page") }
+    }
+    .None
+}
+
+/// The page that has the results of a search.
+pub fn results(site: str, words: str) -> str {
+    let q = control.mind.encoded(words)
+    let s = control.words.plain(site)
+    if s.contains("youtube") { return "https://www.youtube.com/results?search_query=$q" }
+    if s.contains("maps") { return "https://www.google.com/maps/search/$q" }
+    if s.contains("amazon") { return "https://www.amazon.com/s?k=$q" }
+    if s.contains("wikipedia") { return "https://en.wikipedia.org/w/index.php?search=$q" }
+    if s.contains("github") { return control.mind.on_github(words) ?? "https://github.com/search?q=$q" }
+    if s.contains("reddit") { return "https://www.reddit.com/search/?q=$q" }
+    if s.contains("image") { return "https://www.google.com/search?udm=2&q=$q" }
+    for b in control.mind.BROWSERS { if b == s { return "https://www.google.com/search?q=$q" } }
+    if s.is_empty() || s.contains("google") || s == "web" || s == "bing" { return "https://www.google.com/search?q=$q" }
+    if control.mind.address(site) is .Some(_) { return "https://www.google.com/search?q=$q+site:${site.replace("https://", "").split("/")[0u64]}" }
+    "https://www.google.com/search?q=$q+${control.mind.encoded(site)}"
+}
+
+/// An address that can be opened. Only pages of the web can, and never a program or a file.
+pub fn address(raw: str) -> Option<str> {
+    let s = raw.trim().clone()
+    let low = std.text.ascii_lower_str(s).clone()
+    if s.contains(" ") || s.is_empty() { return .None }
+    if low.starts_with("https://") || low.starts_with("http://") { return .Some(s) }
+    if low.contains("://") || low.starts_with("javascript:") || low.starts_with("file:") || low.starts_with("data:") || !low.contains(".") { return .None }
+    .Some("https://$s")
+}

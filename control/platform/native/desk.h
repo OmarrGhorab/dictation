@@ -1,0 +1,57 @@
+// What windows.c lends to the other Windows files. All of it runs on the thread that does the jobs.
+#ifndef CONTROL_DESK_H
+#define CONTROL_DESK_H
+#include <windows.h>
+#include <stdbool.h>
+#include <stdint.h>
+
+HWND desk_place(void);                // the window a command is for
+bool desk_is_place(HWND w);           // whether somebody works in this window
+bool desk_front(HWND w);              // brings it to the front
+bool desk_rest(DWORD ms);             // waits; false when Esc was pressed
+bool desk_hands_off(void);            // waits until no Ctrl, Alt, Shift or Windows key is held
+bool desk_press(const WORD *keys, UINT n); // together: down in order, up in reverse
+bool desk_write(const wchar_t *text); // types it; a new line is Shift and Enter, so that no message is sent
+bool desk_protected(HWND w);          // runs as administrator
+bool desk_known(HWND w);              // nothing has changed in this window since the last look
+void desk_looked(void);               // a look begins
+bool desk_settle(void);               // waits until what was done shows and stands still; false when it was stopped
+bool desk_reports(void);              // whether Windows reports what changes, so that waiting for it says enough
+void desk_spot(int32_t x, int32_t y, int32_t how); // says where something is about to be done, with a CTL_SPOT_... number
+void desk_narrow(const wchar_t *s, char *out, int cap);
+void desk_program(HWND w, wchar_t out[64]); // the program's file name, without its ending
+
+// see.c: what is on the screen, and working it.
+uint32_t see_look(int32_t how);       // takes in the window in front; `how` as with CTL_LOOK
+bool see_again(void);                 // takes it in once more; true when there is something else to see
+uint32_t see_press(int32_t n, const wchar_t *name);
+uint32_t see_fill(int32_t n, const wchar_t *text);
+uint32_t see_picture(int32_t how);    // takes a picture of the window in front; `how` as with CTL_PICTURE
+uint32_t see_at(int32_t spot, wchar_t *name, int cap); // the name of what is at a spot in the picture
+uint32_t see_touch(int32_t spot, const wchar_t *name); // clicks it, and learns that it looks like this
+bool see_caret(POINT *at);            // where the keyboard writes now
+void see_quit(void);
+
+// picture.c: pictures of a window. They stay in this program's memory, and only the model on this computer gets them.
+uint32_t picture_take(HWND w, bool may_keep); // CTL_OK, CTL_FAILED, or CTL_SAME when the last one still shows it
+HWND picture_of(void);                // the window in the last one
+typedef struct { uint8_t *pixels; int wide, high; RECT room; void *sheet; } Shot; // four bytes each, from the top left
+bool picture_shot(HWND w, Shot *s);   // the whole window as it is now, for this program only
+void picture_drop(Shot *s);
+POINT picture_spot(int32_t spot);     // where a spot in it is on the screen
+
+// words.c: reads what is written in such a picture.
+enum { WORDS_LONG = 100 };
+typedef struct { RECT where; wchar_t text[WORDS_LONG]; } Words; // where on the screen
+int words_read(const Shot *s, Words *out, int cap);
+void words_quit(void);
+
+// icons.c: remembers what has no name of its own, and was found in a picture before.
+void icons_file(const wchar_t *path);
+bool icons_any(const wchar_t *app);   // whether anything is known about this program
+const wchar_t *icons_name(const Shot *s, const wchar_t *app, POINT at); // what is here, or NULL
+int icons_there(const Shot *s, const wchar_t *app, Words *out, int cap); // all that is where it was before
+void icons_learn(const Shot *s, const wchar_t *app, POINT at, const wchar_t *name);
+void icons_used(const wchar_t *app, const wchar_t *name);
+void icons_proved(int32_t how);       // a CTL_LEARN_... number
+#endif

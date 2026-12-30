@@ -9,11 +9,11 @@ pub struct Chord { pub mods: u32 = 0u32, pub key: u32 = 0u32 }
 pub fn Chord.is_none(c: dictation.keys.Chord) -> bool { c.mods == 0u32 && c.key == 0u32 }
 
 /// The shortcuts in the order Settings lists them.
-pub const ALL: [dictation.platform.Key; 6] = [.Hold, .HandsFree, .PasteLast, .Language, .Cancel, .Open]
+pub const ALL: [dictation.platform.Key; 7] = [.Hold, .HandsFree, .Command, .PasteLast, .Language, .Cancel, .Open]
 
 /// What a shortcut is called in the settings file.
 pub fn saved_as(what: dictation.platform.Key) -> str {
-    match what { .Hold => "talk", .HandsFree => "hands-free", .PasteLast => "paste", .Language => "language", .Cancel => "cancel", .Open => "open" }
+    match what { .Hold => "talk", .HandsFree => "hands-free", .PasteLast => "paste", .Language => "language", .Cancel => "cancel", .Open => "open", .Command => "command" }
 }
 
 /// What a shortcut is called on the screen. `press` is how the person talks: with one press instead of holding.
@@ -25,6 +25,7 @@ pub fn label(what: dictation.platform.Key, press: bool) -> str {
         .Language => "Switch language"
         .Cancel => "Cancel"
         .Open => "Open this window"
+        .Command => if press { "Start and stop voice control" } else { "Hold for voice control" }
     }
 }
 
@@ -38,6 +39,8 @@ pub fn default(what: dictation.platform.Key, os: dictation.platform.Os) -> dicta
         .Language => dictation.keys.Chord { mods: dictation.platform.ALT | dictation.platform.SHIFT, key: 'L' }
         .Cancel => dictation.keys.Chord { key: dictation.keys.ESC }
         .Open => dictation.keys.Chord { mods: dictation.platform.ALT | dictation.platform.SHIFT, key: 'S' }
+        // Mac keyboards have no Control on the right.
+        .Command => dictation.keys.Chord { key: if os == .Mac { dictation.keys.RIGHT_ALT } else { dictation.keys.RIGHT_CTRL } }
     }
 }
 
@@ -147,7 +150,7 @@ pub fn warning(what: dictation.platform.Key, c: dictation.keys.Chord, os: dictat
         // That is what macOS does with Control unless the person turned it off, and an app can't keep it from doing so.
         if c.mods == dictation.platform.CTRL && os == .Mac { return "Twice may open Apple’s own dictation" }
         // Held to talk, one of these stops being part of anything else after a moment.
-        if what != .Hold { return "" }
+        if what != .Hold && what != .Command { return "" }
         return match c.mods {
             dictation.platform.SHIFT => "Capitals still work if you’re quick"
             dictation.platform.CTRL | dictation.platform.META => "$keys + C still works if you’re quick"

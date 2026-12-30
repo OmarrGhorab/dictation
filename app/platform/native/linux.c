@@ -396,7 +396,8 @@ uint64_t dict_mic_name(uint32_t i, uint8_t *out, size_t cap) {
     return n;
 }
 
-bool sys_mic_open(const char *name) {
+bool sys_mic_open(const char *name, bool open) {
+    (void)open; // voice control, which leaves it on, only works on Windows
     Mics m = { .find = name };
     if (name[0]) ask_pulse(&m);
     if (name[0] && !m.id[0]) { dict_post(DICT_EV_MIC_LOST, 0, 0); return false; }
@@ -705,6 +706,7 @@ void dict_screen(int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
     if (all) p_XFree(all);
 }
 
+void dict_points(int32_t *x, int32_t *y) { (void)x, (void)y; } // they are the same here
 int32_t dict_origin(int32_t y, int32_t h) { (void)h; return y; }
 
 void dict_pointer(int32_t *x, int32_t *y) {

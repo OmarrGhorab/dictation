@@ -33,8 +33,9 @@ pub fn State.watch_microphone(mut s: dictation.state.State) {
     if wanted {
         s.mic_blocked = false
         s.loudest = 0.0
-        s.job(.Listen { recognize: false })
-    } else { s.job(.Cancel) }
+    }
+    // The ear hears how loud it is as well.
+    if !s.ear { s.job(if wanted { .Listen { recognize: false } } else { .Cancel }) }
 }
 
 fn State.step_to(mut s: dictation.state.State, step: dictation.state.Step) {
@@ -127,6 +128,8 @@ fn State.setting(mut s: dictation.state.State) { s.job(.SaveSettings) }
 
 pub fn State.use_microphone(mut s: dictation.state.State, name: str) {
     s.settings.microphone = name.clone()
+    s.ear = false
+    s.ear_at = 0u64
     s.notice = .Resting
     s.job(.Microphone)
     s.job(.SaveSettings)
@@ -138,8 +141,11 @@ pub fn State.use_microphone(mut s: dictation.state.State, name: str) {
 
 fn State.press_bar(mut s: dictation.state.State, act: dictation.kit.BarAct) {
     match act {
-        .Start => { s.over = false; s.begin(.HandsFree) }
-        .Cancel => s.stop()
+        .Start => { s.over = false; s.begin(.HandsFree, s.for_control()) }
+        .Switch => s.switch_to(!(if s.phase == .Resting { s.for_control() } else { s.commanding }))
+        .Cancel => s.cancel()
+        .Yes => s.control.agree(true)
+        .No => s.control.agree(false)
         .Finish => s.finish()
         .Menu => { s.menu_asked = true }
         .FixWord => {
@@ -207,6 +213,22 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .FixDone => s.fix_done()
         .FixClose => { s.fix = dictation.state.Fix {} }
 
+        .Control => s.switch_control()
+        .SwitchTo { control } => {
+            // The first time, the page says what voice control needs.
+            if control && !s.settings.control && !s.has_mind { s.go(.Control); s.show() }
+            s.switch_to(control)
+        }
+        .GetMind => s.get_mind()
+        .StopMind => { s.mind = .Idle; s.job(.StopFetchMind) }
+        .AskDraft { text } => { s.ask = move text }
+        .Ask => {
+            let words = s.ask.trim().clone()
+            s.ask = ""
+            if !words.is_empty() { s.command(words) }
+        }
+        .AskThis { ix } => if ix < dictation.state.TRIES.len && s.can_command() { s.command(dictation.state.TRIES[ix]) }
+
         .NameDraft { text } => { s.name_draft = move text }
         .NameAdd => {
             let word = s.name_draft.clone()
@@ -264,6 +286,7 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .Sounds => { s.settings.sounds = !s.settings.sounds; s.setting() }
         .Dark => { s.settings.dark = !s.settings.dark; s.setting() }
         .Talk { press } => s.talk(press)
+        .Always { on } => s.always(on)
         .Shortcut { what } => s.record(what)
         .ShortcutStop => ()
         .ShortcutBack { what } => s.give_back(what)

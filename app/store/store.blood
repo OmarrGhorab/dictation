@@ -39,6 +39,12 @@ pub struct Settings {
     pub dark: bool = false
     /// Talking starts and stops with one press each, instead of while the keys are held.
     pub press: bool = false
+    /// Voice control is on.
+    pub control: bool = false
+    /// Voice control only listens while its keys are held or pressed. Otherwise it always does while it is on.
+    pub by_key: bool = false
+    /// The keys to talk and the bar are for voice control now, and not for dictation. Voice control's own keys always are.
+    pub to_control: bool = false
     /// Where the bar is: how far to the right and down on its screen, from 0 to 1, and that screen's upper left corner.
     pub bar_x: f32 = 0.5
     pub bar_y: f32 = 1.0

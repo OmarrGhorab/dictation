@@ -9,8 +9,10 @@ fn settings(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: di
     let y = 273.0 + dy * 0.36 - 305.0 * (k - 1.0) / 2.0
     dictation.screens.actor(mut v, p, x, y, k)
     dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "Set me up.", "", 72.0) }
+    // Voice control has a shortcut too, and it goes in the same sheet.
+    let more = s.in_use(.Command)
     dictation.screens.at(mut v, "keys", 224.0, 156.0) { mut v =>
-        dictation.kit.sheet(mut v, t, "sheet", 440.0, 340.0, ui.Insets { left: 28.0, right: 22.0, top: 20.0 }) { mut v =>
+        dictation.kit.sheet(mut v, t, "sheet", 440.0, 340.0, ui.Insets { left: 28.0, right: 22.0, top: if more { 14.0 } else { 20.0 } }) { mut v =>
             v.row("name", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 34.0 } }) { mut v =>
                 dictation.kit.text(mut v, t, "text", "Keys", .Title, .Primary)
                 v.spacer("gap", .Fill, ui.Sizing.Fixed { pt: 1.0 })
@@ -23,7 +25,8 @@ fn settings(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: di
                     dictation.kit.segments(mut v, t, "how", ["Hold keys", "Press once"], if set.press { 1u64 } else { 0u64 }) { ix => .Talk { press: ix == 1u64 } }
                 }
             }
-            for what in dictation.keys.ALL { if s.in_use(what) { dictation.screens.shortcut(mut v, s, t, what, if set.press { 44.0 } else { 38.0 }) } }
+            let h = if more { if set.press { 40.5 } else { 34.5 } } else if set.press { 44.0 } else { 38.0 }
+            for what in dictation.keys.ALL { if s.in_use(what) { dictation.screens.shortcut(mut v, s, t, what, h) } }
         }
     }
     dictation.screens.at(mut v, "habits", 224.0, 512.0) { mut v =>

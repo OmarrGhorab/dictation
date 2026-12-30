@@ -1,0 +1,12 @@
+/// `dictation.kit`: the components every program in this repo draws with. A package of its own, so that more than one program can use it.
+Package {
+    name: "dictation.kit"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "motion", source: .Blood }
+        Dep { name: "image", source: .Blood }
+    ]
+}

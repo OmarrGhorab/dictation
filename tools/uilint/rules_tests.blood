@@ -97,6 +97,15 @@ test "native code cannot draw controls" {
     assert messages("app/platform/mac/tray.m", "NSAlert *a = [NSAlert new];").len() == 2
 }
 
+test "voice control follows the same rules" {
+    assert zone_of("control/main.blood") == .Screen
+    assert zone_of("control/platform/platform.blood") == .Platform
+    assert zone_of("control/words/words_tests.blood") == .Test
+    assert messages("control/screens/screens.blood", "namespace control.screens\nfn f(mut v: ui.View<M>) { v.label(\"Hi\") }").len() == 1
+    assert messages("control/screens/kit.blood", "namespace dictation.kit").len() == 1
+    assert messages("control/state/state.blood", "namespace control.state\nextern service S { fn f() = \"ctl_f\" }").len() == 1
+}
+
 test "findings point at the right line" {
     let found = check("app/screens/a.blood", "namespace dictation.screens\n\nfn f(mut v: ui.View<M>) {\n    v.label(\"Hi\")\n}", [])
     assert found.len() == 1

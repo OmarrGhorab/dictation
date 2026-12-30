@@ -5,7 +5,7 @@ struct dict_chord g_chords[DICT_KEYS];
 volatile uint32_t g_keys_on = 1;
 
 // Shortcuts that are held down to talk. All the others do their work at once.
-bool chord_talks(int which) { return which == DICT_KEY_HOLD; }
+bool chord_talks(int which) { return which == DICT_KEY_HOLD || which == DICT_KEY_COMMAND; }
 
 uint32_t chord_side(uint32_t key) {
     switch (key) {

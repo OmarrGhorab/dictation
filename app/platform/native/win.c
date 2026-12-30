@@ -29,6 +29,7 @@ static HHOOK g_hook;
 static HWINEVENTHOOK g_switch, g_front;
 static UINT g_taskbar_made;
 static char g_mic_name[256];
+static bool g_mic_open;
 
 int wide(const uint8_t *s, size_t n, wchar_t *out, int cap) {
     int w = n ? MultiByteToWideChar(CP_UTF8, 0, (const char *)s, (int)n, out, cap - 1) : 0;
@@ -434,6 +435,36 @@ static IMMDevice *find_device(IMMDeviceEnumerator *en, const char *name) {
     return found;
 }
 
+// Left on all the time, the microphone also hears what the computer plays, such as a video that talks. Windows takes that out for
+// calls, so it is told that this is one. For a call it would also turn everything else down, and that it must not do: without a way to
+// forbid it, which came with Windows 11, the microphone stays as it is. That way is declared here, because not every SDK has it.
+typedef struct Ducking { const struct { void *f[2]; ULONG (STDMETHODCALLTYPE *Release)(struct Ducking *); HRESULT (STDMETHODCALLTYPE *SetDuckingOptionsForCurrentStream)(struct Ducking *, int); } *lpVtbl; } Ducking;
+static const GUID IS_KINDS = { 0x726778cd, 0xf60a, 0x4eda, { 0x82, 0xde, 0xe4, 0x76, 0x10, 0xcd, 0x78, 0xaa } }; // IID_IAudioClient2
+static const GUID IS_DUCKING = { 0xc789d381, 0xa28c, 0x4168, { 0xb2, 0x8f, 0xd3, 0xa8, 0x37, 0x92, 0x4d, 0xc3 } }; // IID_IAudioClientDuckingControl
+enum { DUCK_NOTHING = 1 };
+
+static HRESULT open_stream(IMMDevice *dev, const WAVEFORMATEX *f, bool call, IAudioClient **out) {
+    IAudioClient *client = NULL;
+    HRESULT hr = IMMDevice_Activate(dev, &IS_AUDIO, CLSCTX_ALL, NULL, (void **)&client);
+    if (FAILED(hr)) return hr;
+    if (call) {
+        IAudioClient2 *kinds = NULL;
+        AudioClientProperties kind = { .cbSize = sizeof kind, .eCategory = AudioCategory_Communications };
+        call = SUCCEEDED(IAudioClient_QueryInterface(client, &IS_KINDS, (void **)&kinds)) && SUCCEEDED(IAudioClient2_SetClientProperties(kinds, &kind));
+        if (kinds) IAudioClient2_Release(kinds);
+    }
+    hr = IAudioClient_Initialize(client, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, 1000000, 0, f, NULL);
+    if (call) {
+        Ducking *d = NULL;
+        bool calm = SUCCEEDED(hr) && SUCCEEDED(IAudioClient_GetService(client, &IS_DUCKING, (void **)&d)) && SUCCEEDED(d->lpVtbl->SetDuckingOptionsForCurrentStream(d, DUCK_NOTHING));
+        if (d) d->lpVtbl->Release(d);
+        if (!calm) { IAudioClient_Release(client); return open_stream(dev, f, false, out); }
+    }
+    if (FAILED(hr)) { IAudioClient_Release(client); return hr; }
+    *out = client;
+    return S_OK;
+}
+
 static DWORD WINAPI mic_thread(void *arg) {
     (void)arg;
     CoInitializeEx(NULL, COINIT_MULTITHREADED);
@@ -445,9 +476,7 @@ static DWORD WINAPI mic_thread(void *arg) {
     WAVEFORMATEX f = { .wFormatTag = WAVE_FORMAT_IEEE_FLOAT, .nChannels = 1, .nSamplesPerSec = DICT_RATE, .wBitsPerSample = 32, .nBlockAlign = 4, .nAvgBytesPerSec = DICT_RATE * 4 };
     HRESULT hr = CoCreateInstance(&MAKE_DEVICES, NULL, CLSCTX_ALL, &IS_DEVICES, (void **)&en);
     if (SUCCEEDED(hr)) hr = (dev = find_device(en, g_mic_name)) ? S_OK : AUDCLNT_E_DEVICE_INVALIDATED;
-    if (SUCCEEDED(hr)) hr = IMMDevice_Activate(dev, &IS_AUDIO, CLSCTX_ALL, NULL, (void **)&client);
-    if (SUCCEEDED(hr))
-        hr = IAudioClient_Initialize(client, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, 1000000, 0, &f, NULL);
+    if (SUCCEEDED(hr)) hr = open_stream(dev, &f, g_mic_open, &client);
     if (SUCCEEDED(hr)) hr = IAudioClient_SetEventHandle(client, filled);
     if (SUCCEEDED(hr)) hr = IAudioClient_GetService(client, &IS_CAPTURE, (void **)&cap);
     if (SUCCEEDED(hr)) hr = IAudioClient_Start(client);
@@ -475,8 +504,9 @@ static DWORD WINAPI mic_thread(void *arg) {
     return 0;
 }
 
-bool sys_mic_open(const char *name) {
+bool sys_mic_open(const char *name, bool open) {
     strcpy_s(g_mic_name, sizeof g_mic_name, name);
+    g_mic_open = open;
     ResetEvent(g_mic_stop);
     g_mic_thread = CreateThread(NULL, 0, mic_thread, NULL, 0, NULL);
     if (g_mic_thread) SetThreadPriority(g_mic_thread, THREAD_PRIORITY_HIGHEST);
@@ -656,6 +686,7 @@ void dict_pointer(int32_t *x, int32_t *y) {
     to_points(p, x, y);
 }
 
+void dict_points(int32_t *x, int32_t *y) { to_points((POINT){ *x, *y }, x, y); }
 int32_t dict_origin(int32_t y, int32_t h) { (void)h; return y; }
 
 uint32_t dict_pressed(void) { return down(VK_LBUTTON) || down(VK_RBUTTON); }

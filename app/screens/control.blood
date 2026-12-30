@@ -1,0 +1,98 @@
+namespace dictation.screens
+
+/// Voice control: ask for something and it's done.
+fn control(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, dx: f32, dy: f32) {
+    let t = dictation.screens.theme(s)
+    let on = s.can_command()
+    dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "Ask, and", "it’s done.", 72.0) }
+    if on && !s.settings.by_key {
+        dictation.screens.at(mut v, "always", 236.0, 236.0) { mut v => dictation.kit.text(mut v, t, "text", "Just talk. No key needed.", .Lead, .On { room: dictation.screens.room(s) }) }
+    } else if on { dictation.screens.keys(mut v, s, .Command, 232.0, 226.0, s.commanding && s.phase == .Held) } else {
+        dictation.screens.at(mut v, "off", 236.0, 236.0) { mut v =>
+            dictation.kit.text(mut v, t, "text", if s.controls { "Voice control is off." } else { "It only works on Windows for now." }, .Lead, .SoftOn { room: dictation.screens.room(s) })
+        }
+    }
+    dictation.screens.actor(mut v, p, 713.0 + dx, 134.0)
+    dictation.screens.at(mut v, "bubble", 602.0 + dx, 70.0) { mut v => dictation.kit.bubble(mut v, "bubble", dictation.screens.reply(s), .Right) }
+    dictation.screens.at(mut v, "asked", 224.0, 328.0) { mut v =>
+        dictation.kit.sheet(mut v, t, "sheet", 920.0 + dx, 416.0 + dy, ui.Insets { left: 28.0, right: 28.0, top: 21.0 }) { mut v =>
+            v.row("top", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 44.0 }, gap: 12.0 }) { mut v =>
+                v.col("name", ui.Box { w: .Hug, pad: ui.Insets { top: 3.0 } }) { mut v => dictation.kit.text(mut v, t, "text", "What do you want done?", .Title, .Primary) }
+                v.spacer("gap", .Fill, ui.Sizing.Fixed { pt: 1.0 })
+                if on { dictation.kit.segments(mut v, t, "how", ["With a key", "Always on"], if s.settings.by_key { 0u64 } else { 1u64 }) { ix => .Always { on: ix == 1u64 } } }
+                if s.controls { v.col("switch", ui.Box { w: .Hug, pad: ui.Insets { top: 6.0 } }) { mut v => dictation.kit.toggle(mut v, t, "on", "Voice control", s.settings.control, .Control) } }
+            }
+            if s.controls && !s.has_mind { dictation.screens.mind_offer(mut v, s, t) }
+            if on {
+                v.col("type", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { bottom: 14.0 } }) { mut v =>
+                    dictation.kit.sunken_field(mut v, t, "ask", "Or type it here", s.ask, 864.0 + dx, 52.0, { move text => .AskDraft { text } }, .Ask)
+                }
+            }
+            v.scroll("list", ui.Box { w: .Fill, h: .Fill, gap: 2.0, pad: ui.Insets { bottom: 20.0 } }) { mut v =>
+                if s.control.list.is_empty() {
+                    let words: Vec<str> = []
+                    for one in dictation.state.TRIES { words.push(one.clone()) }
+                    dictation.kit.word_chips(mut v, t, "tries", words, std.u64.MAX, 864.0 + dx) { ix => .AskThis { ix } }
+                } else { dictation.screens.asked_for(mut v, s, t) }
+            }
+        }
+    }
+}
+
+/// What the character says about it.
+fn reply(s: dictation.state.State) -> str {
+    if !s.controls { return "Not here yet." }
+    if s.control.asking() { return "${dictation.words.beginning(s.control.question(), 26u64)}?" }
+    if s.control.busy() { return "On it." }
+    if s.mind == .Fetching || s.mind == .Unpacking { return "Learning… ${s.mind_percent()}" }
+    if s.settings.control { "I’m all ears." } else { "Switch me on." }
+}
+
+/// The language model that has to be downloaded first: what it is for, and how far it is.
+fn mind_offer(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
+    v.col("mind", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { bottom: 18.0 } }) { mut v =>
+        v.row("row", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 76.0 }, gap: 24.0, align: .Center }) { mut v =>
+            v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+                dictation.kit.text(mut v, t, "what", "Let me understand anything you say", .Words, .Primary)
+                dictation.kit.text(mut v, t, "how", dictation.screens.mind_note(s), .Body, if s.mind == .Failed { .Danger } else { .Secondary })
+            }
+            match s.mind {
+                .Fetching | .Unpacking => {
+                    v.col("loader", ui.Box { w: ui.Sizing.Fixed { pt: 240.0 }, h: .Hug, gap: 9.0 }) { mut v =>
+                        v.row("far", ui.Box { w: .Fill, h: .Hug, align: .Center }) { mut v =>
+                            dictation.kit.text(mut v, t, "percent", s.mind_percent(), .Words, .Primary)
+                            v.spacer("gap", .Fill, ui.Sizing.Fixed { pt: 1.0 })
+                            dictation.kit.text(mut v, t, "left", s.mind_left(), .Body, .Secondary)
+                        }
+                        dictation.kit.progress(mut v, t, "progress", s.mind_part(), 240.0)
+                    }
+                    dictation.kit.button(mut v, t, "stop", "Pause", .Secondary, .StopMind)
+                }
+                _ => dictation.kit.button(mut v, t, "get", if s.mind_bytes > 0u64 { "Go on" } else { "Download, ${dictation.state.tenths(dictation.state.MIND_BYTES)} GB" }, .Primary, .GetMind)
+            }
+        }
+        dictation.kit.divider(mut v, t, "below")
+    }
+}
+
+fn mind_note(s: dictation.state.State) -> str {
+    match s.mind {
+        .Fetching => "${s.mind_so_far()} is here. Simple commands work already."
+        .Unpacking => if s.mind_bytes + 50000000u64 < dictation.state.MIND_BYTES { "${s.mind_so_far()} is here. I’m checking it." } else { "Almost there." }
+        .Failed => "The connection dropped. I kept the first ${s.mind_so_far()}."
+        .Idle => if s.mind_bytes > 0u64 { "${s.mind_so_far()} is here." } else { "It’s downloaded once and runs on this ${s.computer()}. Nothing you say or see leaves it." }
+    }
+}
+
+/// What was asked for and what came of it, the last one first.
+fn asked_for(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
+    let i = s.control.list.len()
+    while i > 0u64 {
+        i = i - 1u64
+        let e = s.control.list[i]
+        let ink: dictation.kit.Ink = match e.stage { .Failed => .Danger, .Working => .Live, _ => .Secondary }
+        dictation.kit.setting(mut v, t, "ask-${e.number}", dictation.words.beginning(control.state.wish(e.goal), 64u64), "", 40.0, .Primary) { mut v =>
+            dictation.kit.text(mut v, t, "note", "${dictation.words.beginning(e.note, 60u64)}${dictation.state.took(e)}", .Body, ink)
+        }
+    }
+}

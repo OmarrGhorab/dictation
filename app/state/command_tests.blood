@@ -1,0 +1,252 @@
+namespace dictation.state
+
+/// The app with voice control on.
+fn with_control() -> dictation.state.State {
+    let s = dictation.state.ready()
+    s.controls = true
+    s.settings.control = true
+    s.settings.by_key = true
+    s.control.book = control.words.book([])
+    s
+}
+
+fn State.asks_for(s: dictation.state.State) -> str { if s.control.list.is_empty() { "" } else { control.state.wish(s.control.list[s.control.list.len() - 1u64].goal) } }
+
+test "what is said with voice control's own keys is done, not typed" {
+    let s = dictation.state.with_control()
+    dictation.state.press(mut s, .Command)
+    assert s.phase == .Held && s.commanding
+    assert !s.jobs.contains(.Aim)
+    s.heard_ms = 900u64
+    dictation.state.let_go(mut s)
+    s.heard("Turn the volume up.")
+    assert s.phase == .Resting && !s.commanding
+    assert s.asks_for() == "Volume up"
+    assert s.history.said.is_empty()
+}
+
+test "a clear command doesn't wait for the keys" {
+    let s = dictation.state.with_control()
+    dictation.state.press(mut s, .Command)
+    s.heard_so_far("scroll down")
+    assert s.asks_for() == "Scroll down"
+    // The same words at the end are the same command.
+    s.heard_ms = 900u64
+    dictation.state.let_go(mut s)
+    s.heard("Scroll down.")
+    assert s.control.list.len() == 1u64
+}
+
+test "the last word may end after the keys are let go" {
+    let s = dictation.state.with_control()
+    dictation.state.press(mut s, .Command)
+    s.heard_ms = 900u64
+    s.levels[13u64] = 0.8
+    s.jobs = []
+    dictation.state.let_go(mut s)
+    let _ = s.pulse(1000i64, 5050u64)
+    assert !s.jobs.contains(.Finish)
+    s.levels[12u64] = 0.8
+    s.levels[13u64] = 0.1
+    let _ = s.pulse(1000i64, 5080u64)
+    assert dictation.state.asked(mut s, .Finish)
+    // Somewhere loud it doesn't wait for quiet.
+    s.heard("Mute.")
+    dictation.state.press(mut s, .Command)
+    s.heard_ms = 900u64
+    dictation.state.let_go(mut s)
+    s.levels[13u64] = 0.8
+    let _ = s.pulse(1000i64, 5400u64)
+    assert dictation.state.asked(mut s, .Finish)
+}
+
+test "without voice control its keys do nothing" {
+    let s = dictation.state.ready()
+    dictation.state.press(mut s, .Command)
+    assert s.phase == .Resting
+    s.controls = true
+    dictation.state.press(mut s, .Command)
+    assert s.phase == .Resting
+}
+
+test "the switch decides what the keys to talk and the bar are for" {
+    let s = dictation.state.with_control()
+    dictation.state.send(mut s, .SwitchTo { control: true })
+    assert dictation.state.asked(mut s, .SaveSettings)
+    dictation.state.press(mut s, .Hold)
+    assert s.commanding
+    s.stop()
+    dictation.state.send(mut s, .Bar { act: .Start })
+    assert s.commanding && s.phase == .HandsFree
+    s.stop()
+    dictation.state.send(mut s, .SwitchTo { control: false })
+    dictation.state.press(mut s, .Hold)
+    assert !s.commanding
+}
+
+test "switching while talking takes the words along" {
+    let s = dictation.state.with_control()
+    dictation.state.press(mut s, .Hold)
+    assert dictation.state.asked(mut s, .Aim)
+    dictation.state.send(mut s, .Bar { act: .Switch })
+    assert s.phase == .Held && s.commanding && s.settings.to_control
+    assert dictation.state.asked(mut s, .DropAim)
+    dictation.state.send(mut s, .Bar { act: .Switch })
+    assert !s.commanding && !s.settings.to_control
+    // The words go where the cursor is by then.
+    assert dictation.state.asked(mut s, .Aim)
+    s.heard_ms = 1500u64
+    dictation.state.let_go(mut s)
+    s.heard("On my way.")
+    assert dictation.state.asked(mut s, .Insert { text: "On my way." })
+    assert s.control.list.is_empty()
+}
+
+test "switching to voice control for the first time turns it on and shows its page" {
+    let s = dictation.state.ready()
+    s.controls = true
+    dictation.state.send(mut s, .SwitchTo { control: true })
+    assert s.settings.control && s.for_control()
+    assert s.page == .Control && s.open
+    // Turned off on its page, the keys are for dictation again.
+    dictation.state.send(mut s, .Control)
+    assert !s.for_control()
+}
+
+/// Voice control that listens all the time.
+fn listening() -> dictation.state.State {
+    let s = dictation.state.with_control()
+    dictation.state.send(mut s, .Always { on: true })
+    s.pulse(1000i64, 1000u64)
+    s
+}
+
+test "always on, it does what is said without a key" {
+    let s = dictation.state.listening()
+    assert s.ear && s.settings.control && dictation.state.asked(mut s, .Ear { on: true })
+    s.hear(.Voice { on: true })
+    // The bar only moves once there are words.
+    assert s.commanding && s.bar() == .Some(.Resting)
+    s.unsettled = "scroll"
+    assert s.bar() != .Some(.Resting)
+    s.hear(.Voice { on: false })
+    assert s.phase == .Finishing
+    s.heard("Scroll down.")
+    assert s.phase == .Resting && s.control.list.len() == 1u64 && s.ear && !s.commanding
+    // Nothing was said after all.
+    s.hear(.Voice { on: true })
+    s.hear(.Voice { on: false })
+    s.heard("")
+    assert s.control.list.len() == 1u64 && s.notice == .Resting
+}
+
+test "after a click it ends when the person stops talking" {
+    let s = dictation.state.with_control()
+    s.settings.to_control = true
+    s.hear(.KeyDown { key: .HandsFree })
+    assert s.phase == .HandsFree && s.commanding && !s.by_ear
+    s.hear(.Voice { on: false })
+    assert s.phase == .Finishing
+    // While the keys are held, letting go says it. And dictation goes on through every pause.
+    s = dictation.state.with_control()
+    s.hear(.KeyDown { key: .Command })
+    s.hear(.Voice { on: false })
+    assert s.phase == .Held
+    s.stop()
+    s.hear(.KeyDown { key: .HandsFree })
+    s.hear(.Voice { on: false })
+    assert s.phase == .HandsFree && !s.commanding
+}
+
+test "voice control listens without a key unless somebody chose the key" {
+    let s = dictation.state.with_control()
+    s.settings = dictation.store.Settings { language: s.settings.language.clone(), languages: s.settings.languages.clone(), welcomed: true }
+    s.pulse(1000i64, 1000u64)
+    assert !s.ear
+    s.settings.control = true
+    s.pulse(1001i64, 1100u64)
+    assert s.ear
+}
+
+test "always on, the keys to dictate still go first" {
+    let s = dictation.state.listening()
+    s.hear(.Voice { on: true })
+    s.hear(.KeyDown { key: .Hold })
+    assert s.phase == .Held && !s.commanding && !s.by_ear && !s.ear
+    s.pulse(1001i64, 1500u64)
+    assert !s.ear
+    s.heard_ms = 900u64
+    s.hear(.KeyUp { stolen: false })
+    s.heard("Dear Maya")
+    s.hear(.Typed { how: .Done })
+    s.pulse(1002i64, 1600u64)
+    assert s.ear && dictation.state.asked(mut s, .Ear { on: true })
+}
+
+test "always on, a lost microphone is looked for again" {
+    let s = dictation.state.listening()
+    s.hear(.MicLost)
+    assert !s.ear && s.notice == .MicMissing
+    s.notice = .Resting
+    s.pulse(1003i64, 2000u64)
+    assert !s.ear
+    s.pulse(1020i64, 12000u64)
+    assert s.ear
+    s.hear(.MicLost)
+    assert s.notice == .Resting
+    dictation.state.send(mut s, .Always { on: false })
+    s.pulse(1050i64, 90000u64)
+    assert !s.ear
+}
+
+test "the download goes on where it was, and ends with a model" {
+    let s = dictation.state.with_control()
+    dictation.state.send(mut s, .GetMind)
+    assert dictation.state.asked(mut s, .FetchMind)
+    dictation.state.send(mut s, .StopMind)
+    assert dictation.state.asked(mut s, .StopFetchMind)
+    dictation.state.send(mut s, .GetMind)
+    s.control.got = .Some(.Failed)
+    assert s.follow_control() && s.mind == .Failed
+    dictation.state.send(mut s, .GetMind)
+    // It comes in pieces, and each is checked. The next one is a download again.
+    s.control.got = .Some(.Checking)
+    assert s.follow_control() && s.mind == .Unpacking
+    s.control.got = .Some(.Fetching)
+    assert s.follow_control() && s.mind == .Fetching
+    s.control.got = .Some(.All)
+    assert s.follow_control() && s.has_mind && s.mind == .Idle
+}
+
+test "the download says how far it is and how long the rest takes" {
+    let s = dictation.state.with_control()
+    dictation.state.send(mut s, .GetMind)
+    s.ms = 10000u64
+    s.mind_came(341336151u64)
+    assert s.mind_percent() == "10%" && s.mind_left() == ""
+    // 3.2 MB a second.
+    for i in 1u64..=20u64 { s.ms = 10000u64 + i * 500u64; s.mind_came(341336151u64 + i * 1600000u64) }
+    assert s.mind_percent() == "10%" && s.mind_left() == "16 minutes left"
+    // A slow moment doesn't make it jump.
+    s.ms += 3000u64
+    s.mind_came(s.mind_bytes + 4800000u64)
+    assert s.mind_left() == "18 minutes left"
+    // After a break it starts to count again.
+    s.ms += 60000u64
+    s.mind_came(s.mind_bytes + 100u64)
+    assert s.mind_left() == ""
+    s.ms += 3000u64
+    s.mind_came(dictation.state.MIND_BYTES - 1000000u64)
+    assert s.mind_percent() == "99%" && s.mind_left() == "Under a minute left"
+    s.mind_came(dictation.state.MIND_BYTES)
+    assert s.mind_percent() == "100%" && s.mind_left() == ""
+}
+
+test "the list says how long a thing took" {
+    let e = control.state.Entry { number: 1u32, goal: .Wish { words: "hi" }, stage: .Done, ms: 1849u64 }
+    assert dictation.state.took(e) == " · 1.8 s"
+    e.ms = 94u64
+    assert dictation.state.took(e) == " · 94 ms"
+    e.stage = .Failed
+    assert dictation.state.took(e) == ""
+}

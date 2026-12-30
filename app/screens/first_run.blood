@@ -182,7 +182,7 @@ fn first_try(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: d
     if s.quiet && !talking && !done {
         dictation.screens.at(mut v, "title", 54.0 + x, 66.0 + y) { mut v => dictation.screens.headline(mut v, s, "I only heard", "quiet.", 104.0) }
         dictation.screens.lead(mut v, s, "why", "Is the right microphone picked? Hold the keys and try once more.", 62.0 + x, 292.0 + y, 420.0)
-        dictation.screens.keys(mut v, s, 62.0 + x, 386.0 + y, false)
+        dictation.screens.keys(mut v, s, .Hold, 62.0 + x, 386.0 + y, false)
         dictation.screens.at(mut v, "change", 62.0 + x, 482.0 + y) { mut v => dictation.kit.big_button(mut v, "change", "Change microphone", .OutlineWhite, .ToMicrophone) }
         dictation.screens.actor(mut v, p, 616.0 + x, 297.0 + y)
         dictation.screens.says(mut v, "Hello?", 820.0 + x, 222.0 + y, .Left)
@@ -204,7 +204,7 @@ fn first_try(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: d
         let typed = n * 3u64 / 2u64 + 1u64
         let said = "$n ${if n == 1u64 { "word" } else { "words" }} in ${tenths / 10u64}.${tenths % 10u64} seconds"
         dictation.screens.lead(mut v, s, "speed", if typed * 10u64 > tenths { "$said. Typing them takes about $typed." } else { "$said, and your hands never touched a letter." }, 94.0 + x, 520.0 + y, 340.0)
-    } else { dictation.screens.keys(mut v, s, 104.0 + x, 512.0 + y, talking) }
+    } else { dictation.screens.keys(mut v, s, .Hold, 104.0 + x, 512.0 + y, talking) }
     dictation.screens.at(mut v, "chat", 536.0 + x, 74.0 + y) { mut v => dictation.kit.chat(mut v, "maya", p.maya, s.answer, "") }
     if s.phase == .Finishing { dictation.screens.lead(mut v, s, "wait", "One moment.", 44.0 + x, 176.0 + y, 300.0) }
     let _ = t

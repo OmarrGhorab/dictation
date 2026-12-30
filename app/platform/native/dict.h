@@ -23,13 +23,16 @@ enum {
     DICT_EV_TYPED = 10,        // a: how dict_insert went, one of DICT_TYPED..
     DICT_EV_CHORD_PART = 11,   // a: the modifiers held so far, while dict_record is on
     DICT_EV_CHORD = 12,        // a: modifiers, b: key. The person pressed a shortcut for dict_record, which is now off
+    DICT_EV_STEADY = 13,       // a command's words stand still, though the person may go on
+    DICT_EV_VOICE = 14,        // a: 1 when somebody began to speak while it waited for that, 0 when they stopped, and DICT_EV_TEXT comes next. While a
+                               // command is heard the other way, 0 only says that they stopped, and it goes on
 };
 
 // How an insert went. Words that could not be typed are on the clipboard.
 enum { DICT_TYPED, DICT_NO_BOX, DICT_BOX_GONE };
 
 // Shortcuts, in the order Settings shows them.
-enum { DICT_KEY_HOLD, DICT_KEY_HANDS_FREE, DICT_KEY_PASTE, DICT_KEY_LANGUAGE, DICT_KEY_CANCEL, DICT_KEY_OPEN, DICT_KEYS };
+enum { DICT_KEY_HOLD, DICT_KEY_HANDS_FREE, DICT_KEY_PASTE, DICT_KEY_LANGUAGE, DICT_KEY_CANCEL, DICT_KEY_OPEN, DICT_KEY_COMMAND, DICT_KEYS };
 enum { DICT_CTRL = 1, DICT_ALT = 2, DICT_SHIFT = 4, DICT_META = 8 };
 // Keys have the numbers Windows gives them, on every system. keys.blood has their names.
 enum { DICT_VK_CAPS = 0x14, DICT_VK_ESC = 0x1B, DICT_VK_SPACE = 0x20, DICT_VK_RMETA = 0x5C, DICT_VK_RSHIFT = 0xA1, DICT_VK_RCTRL = 0xA3, DICT_VK_RALT = 0xA5 };
@@ -52,7 +55,12 @@ void dict_mic_choose(const uint8_t *name, size_t len); // empty: the system's ch
 
 void dict_load(const uint8_t *model, size_t model_len, const uint8_t *folder, size_t folder_len, const uint8_t *lang, size_t lang_len);
 void dict_names(const uint8_t *names, size_t len); // spelled the way they should be written, separated by ", "
-void dict_listen(uint32_t recognize); // 0: only measure how loud it is
+// 0: only measure how loud it is. 1: hear what is said, until dict_finish. 2: wait for somebody to speak, hear what they say until
+// they stop, and wait again, until dict_cancel or another dict_listen. Only what is said between DICT_EV_VOICE and its end is kept.
+void dict_listen(uint32_t how);
+// Whether what is said is a command. Then the words come sooner, and DICT_EV_STEADY says when they stand still.
+void dict_commands(uint32_t on);
+void dict_sound(const uint8_t *path, size_t len); // for tests: a recording in the microphone's place (16 kHz, one channel, 16 bits)
 void dict_finish(void);
 void dict_cancel(void);
 void dict_levels(float *out, size_t n);
@@ -80,6 +88,7 @@ void dict_bar(int32_t x, int32_t y, int32_t w, int32_t h);
 // come back as the usable part of the screen nearest to it.
 void dict_screen(int32_t *x, int32_t *y, int32_t *w, int32_t *h);
 void dict_pointer(int32_t *x, int32_t *y);
+void dict_points(int32_t *x, int32_t *y); // turns a place in the screen's pixels into one in points
 int32_t dict_origin(int32_t y, int32_t h); // what Blood calls the place of a small window `h` tall whose upper edge is at y
 uint32_t dict_pressed(void); // a mouse button is down, in any app
 void dict_autostart(uint32_t on);
@@ -104,7 +113,8 @@ void dict_audio(const float *pcm, size_t n); // 16 kHz mono, from the microphone
 bool sys_start(void);
 void sys_stop(void);
 void sys_wake(void);
-bool sys_mic_open(const char *name); // false: it posts why itself
+// `open`: the microphone stays on, so what the computer itself plays is taken out where the system can do that.
+bool sys_mic_open(const char *name, bool open); // false: it posts why itself
 void sys_mic_close(void);
 void sys_shortcuts(void);
 extern struct dict_chord { uint32_t mods, key; } g_chords[DICT_KEYS];

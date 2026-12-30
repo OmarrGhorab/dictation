@@ -54,10 +54,10 @@ pub fn zone_of(path: str) -> Zone {
     for ext in [".c", ".h", ".m", ".mm", ".cpp", ".swift", ".rs"] {
         if path.ends_with(ext) { return .Native }
     }
-    if !path.ends_with(".blood") || path.ends_with("package.blood") || !path.starts_with("app/") { return .Other }
+    if !path.ends_with(".blood") || path.ends_with("package.blood") || !(path.starts_with("app/") || path.starts_with("control/")) { return .Other }
     if path.ends_with("_tests.blood") { return .Test }
     if path.starts_with("app/kit/") { return .Kit }
-    if path.starts_with("app/platform/") { return .Platform }
+    if path.starts_with("app/platform/") || path.starts_with("control/platform/") { return .Platform }
     if path == "app/main.blood" { return .Entry }
     .Screen
 }
@@ -127,7 +127,7 @@ priv fn check_native(path: str, zone: Zone, tokens: [Token], mut out: Vec<Findin
             }
         }
         if t.kind == .Name && t.text == "extern" && zone != .Platform && zone != .Native {
-            report(mut out, path, t.line, "System calls belong in app/platform.")
+            report(mut out, path, t.line, "System calls belong in the platform folder.")
         }
     }
 }

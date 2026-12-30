@@ -1,0 +1,1093 @@
+// Windows: opens programs and pages, and works the window in front with the same keys and wheel a person would use.
+#define WIN32_LEAN_AND_MEAN
+#define COBJMACROS
+#ifndef UNICODE
+#define UNICODE
+#endif
+#include <windows.h>
+#include <ole2.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#include <shobjidl.h>
+#include <propsys.h>
+#include <dwmapi.h>
+#include <mmdeviceapi.h>
+#include <endpointvolume.h>
+#include "uia.h"
+#include <roapi.h>
+#include <winstring.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "control.h"
+#include "desk.h"
+
+// The Windows SDK names these but has no library that holds them for C.
+static const GUID APPS_FOLDER = { 0x1e87508d, 0x89c2, 0x42f0, { 0x8a, 0x7e, 0x64, 0x5a, 0x0f, 0x50, 0xca, 0x58 } }; // FOLDERID_AppsFolder
+static const GUID LIST_ITEMS = { 0x94f60519, 0x2850, 0x4924, { 0xaa, 0x5a, 0xd1, 0x5e, 0x84, 0x86, 0x80, 0x39 } }; // BHID_EnumItems
+static const GUID IS_ITEMS = { 0x70629033, 0xe363, 0x4a28, { 0xa5, 0x67, 0x0d, 0xb7, 0x80, 0x06, 0xe6, 0xd7 } }; // IID_IEnumShellItems
+static const GUID IS_ITEM = { 0x43826d1e, 0xe718, 0x42ee, { 0xbc, 0x55, 0xa1, 0xe2, 0x61, 0xc3, 0x7b, 0xfe } }; // IID_IShellItem
+static const GUID IS_ITEM2 = { 0x7e9fb0d3, 0x919f, 0x4307, { 0xab, 0x2e, 0x9b, 0x18, 0x60, 0x31, 0x0c, 0x93 } }; // IID_IShellItem2
+static const GUID IS_STORE = { 0x886d8eeb, 0x8cf2, 0x4446, { 0x8d, 0x02, 0xcd, 0xba, 0x1d, 0xbd, 0xcf, 0x99 } }; // IID_IPropertyStore
+static const GUID MAKE_DEVICES = { 0xbcde0395, 0xe52f, 0x467c, { 0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e } }; // CLSID_MMDeviceEnumerator
+static const GUID IS_DEVICES = { 0xa95664d2, 0x9614, 0x4f35, { 0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6 } }; // IID_IMMDeviceEnumerator
+static const GUID IS_VOLUME = { 0x5cdf2c82, 0x841e, 0x4546, { 0x97, 0x22, 0x0c, 0xf7, 0x40, 0x78, 0x22, 0x9a } }; // IID_IAudioEndpointVolume
+static const GUID MAKE_AUTOMATION = { 0xff48dba4, 0x60ef, 0x4201, { 0xaa, 0x87, 0x54, 0x10, 0x3e, 0xef, 0x59, 0x4e } }; // CLSID_CUIAutomation
+static const GUID IS_AUTOMATION = { 0x30cbe57d, 0xd9d0, 0x452a, { 0xab, 0x13, 0x7a, 0xc5, 0xac, 0x48, 0x25, 0xee } }; // IID_IUIAutomation
+static const GUID IS_VALUE = { 0xa94cd8b1, 0x0844, 0x4cd6, { 0x9d, 0x2d, 0x64, 0x05, 0x37, 0xab, 0x39, 0xe9 } }; // IID_IUIAutomationValuePattern
+static const GUID IS_ASYNC = { 0x00000036, 0x0000, 0x0000, { 0xc0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46 } }; // IID_IAsyncInfo
+static const GUID IS_MEDIA = { 0x2050c4ee, 0x11a0, 0x57de, { 0xae, 0xd7, 0xc9, 0x7c, 0x70, 0x33, 0x82, 0x45 } }; // IGlobalSystemMediaTransportControlsSessionManagerStatics
+static const PROPERTYKEY KEY_APP_ID = { { 0x9f4c2855, 0x9f79, 0x4b39, { 0xa8, 0xd0, 0xe1, 0xd4, 0x2d, 0xe1, 0xd5, 0xf3 } }, 5 }; // PKEY_AppUserModel_ID
+static const PROPERTYKEY KEY_TARGET = { { 0xb9b4b3fc, 0x2b51, 0x4a42, { 0xb5, 0xd8, 0x32, 0x41, 0x46, 0xaf, 0xcf, 0x25 } }, 2 }; // PKEY_Link_TargetParsingPath
+
+// Blood's window code: it ends the interface's wait. A program without an interface has none, and then nothing is woken.
+void blood_win_wake_ui(void);
+void ctl_wake_nothing(void) {}
+#ifdef __clang__
+#pragma comment(linker, "/alternatename:blood_win_wake_ui=ctl_wake_nothing")
+#endif
+
+enum { OURS = 0x44494354 /* the same mark as the app's own keys, so that its shortcuts ignore these */, TEXT = 2048, EVENTS = 64, JOBS = 32 };
+
+typedef struct { uint32_t number, job; int32_t n; bool back; ULONGLONG asked; wchar_t a[TEXT], b[256]; } Job;
+typedef struct { uint32_t kind; int32_t a, b, c; char text[256]; } Event;
+typedef struct { wchar_t name[128], id[320], target[MAX_PATH]; } App;
+
+static CRITICAL_SECTION g_lock;
+static HANDLE g_work, g_quit, g_thread;
+static Event g_events[EVENTS];
+static uint32_t g_event_first, g_event_count;
+static Job g_jobs[JOBS];
+static uint32_t g_job_first, g_job_count;
+static App *g_apps;
+static size_t g_app_count;
+static volatile LONG g_halts;
+static INIT_ONCE g_once = INIT_ONCE_STATIC_INIT;
+static HWND volatile g_last; // the window that was in front before this program's own
+
+// The app asks for news also while voice control is off, so the lock can't wait for ctl_start.
+static BOOL CALLBACK make_lock(PINIT_ONCE once, PVOID p, PVOID *q) { (void)once, (void)p, (void)q; InitializeCriticalSection(&g_lock); return TRUE; }
+static void hold(void) { InitOnceExecuteOnce(&g_once, make_lock, NULL, NULL); EnterCriticalSection(&g_lock); }
+static void release(void) { LeaveCriticalSection(&g_lock); }
+
+// ---- Text and events ----
+
+static int wide(const uint8_t *s, size_t n, wchar_t *out, int cap) {
+    int w = n ? MultiByteToWideChar(CP_UTF8, 0, (const char *)s, (int)n, out, cap - 1) : 0;
+    out[w] = 0;
+    return w;
+}
+
+static void narrow(const wchar_t *s, char *out, int cap) {
+    if (!WideCharToMultiByte(CP_UTF8, 0, s, -1, out, cap, NULL, NULL)) out[0] = 0;
+}
+
+static void tell(uint32_t kind, int32_t a, int32_t b, int32_t c, const wchar_t *text) {
+    hold();
+    if (g_event_count < EVENTS) {
+        Event *e = &g_events[(g_event_first + g_event_count++) % EVENTS];
+        *e = (Event){ .kind = kind, .a = a, .b = b, .c = c };
+        if (text) narrow(text, e->text, sizeof e->text);
+    }
+    release();
+    blood_win_wake_ui();
+}
+
+uint32_t ctl_event(int32_t *a, int32_t *b, int32_t *c, uint8_t *text, size_t cap) {
+    hold();
+    Event e = { 0 };
+    if (g_event_count) {
+        e = g_events[g_event_first];
+        g_event_first = (g_event_first + 1) % EVENTS;
+        g_event_count--;
+    }
+    release();
+    *a = e.a;
+    *b = e.b;
+    *c = e.c;
+    if (cap) snprintf((char *)text, cap, "%s", e.text);
+    return e.kind;
+}
+
+void ctl_tell(uint32_t kind, int32_t a) { tell(kind, a, 0, 0, NULL); }
+
+// ---- Windows ----
+
+static bool ours(HWND w) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(w, &pid);
+    return pid == GetCurrentProcessId();
+}
+
+static bool hidden_by_system(HWND w) { // an app that sleeps, or a window on another desktop
+    DWORD cloaked = 0;
+    return SUCCEEDED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) && cloaked;
+}
+
+// A window somebody works in: not the desktop, the taskbar, a tooltip or one of ours.
+static bool is_place(HWND w) {
+    static const wchar_t *const SHELL[] = {
+        L"Progman", L"WorkerW", L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd", L"Windows.UI.Core.CoreWindow", L"XamlExplorerHostIslandWindow",
+        L"ForegroundStaging", L"MultitaskingViewFrame", L"TopLevelWindowForOverflowXamlIsland",
+    };
+    if (!w || !IsWindow(w) || !IsWindowVisible(w) || ours(w) || hidden_by_system(w)) return false;
+    if (GetWindowLongPtrW(w, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) return false;
+    wchar_t class[128] = L"";
+    GetClassNameW(w, class, 128);
+    for (size_t i = 0; i < sizeof SHELL / sizeof *SHELL; i++) if (!wcscmp(class, SHELL[i])) return false;
+    return true;
+}
+
+static BOOL CALLBACK first_place(HWND w, LPARAM out) {
+    if (!is_place(w) || IsIconic(w) || !GetWindowTextLengthW(w)) return TRUE;
+    *(HWND *)out = w;
+    return FALSE;
+}
+
+// The window a command is for: the one in front, or the one that was in front before the person came to ours.
+static HWND place(void) {
+    HWND w = GetForegroundWindow();
+    if (is_place(w)) return w;
+    w = g_last;
+    if (is_place(w) && !IsIconic(w)) return w;
+    w = NULL;
+    EnumWindows(first_place, (LPARAM)&w); // from front to back
+    return w;
+}
+
+static void CALLBACK on_front(HWINEVENTHOOK h, DWORD event, HWND w, LONG object, LONG child, DWORD thread, DWORD time) {
+    (void)h, (void)event, (void)object, (void)child, (void)thread, (void)time;
+    if (is_place(w)) g_last = w;
+}
+
+static void program_of(HWND w, wchar_t out[MAX_PATH]) {
+    DWORD pid = 0, n = MAX_PATH;
+    out[0] = 0;
+    GetWindowThreadProcessId(w, &pid);
+    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!p) return;
+    if (!QueryFullProcessImageNameW(p, 0, out, &n)) out[0] = 0;
+    CloseHandle(p);
+}
+
+// "chrome" for C:\...\chrome.exe
+static void short_name(const wchar_t *path, wchar_t out[64]) {
+    const wchar_t *slash = wcsrchr(path, L'\\');
+    wcsncpy_s(out, 64, slash ? slash + 1 : path, _TRUNCATE);
+    wchar_t *dot = wcsrchr(out, L'.');
+    if (dot) *dot = 0;
+    CharLowerW(out);
+}
+
+// The name people know an app by, as its maker wrote it into the program.
+static void app_name(HWND w, wchar_t out[128]) {
+    wchar_t path[MAX_PATH];
+    program_of(w, path);
+    short_name(path, out);
+    if (!wcscmp(out, L"applicationframehost")) { GetWindowTextW(w, out, 128); return; }
+    DWORD zero, n = GetFileVersionInfoSizeW(path, &zero);
+    void *info = n ? malloc(n) : NULL;
+    if (info && GetFileVersionInfoW(path, 0, n, info)) {
+        struct { WORD language, page; } *lang;
+        UINT size;
+        if (VerQueryValueW(info, L"\\VarFileInfo\\Translation", (void **)&lang, &size) && size >= sizeof *lang) {
+            wchar_t key[80], *name;
+            swprintf_s(key, 80, L"\\StringFileInfo\\%04x%04x\\FileDescription", lang->language, lang->page);
+            if (VerQueryValueW(info, key, (void **)&name, &size) && size > 1) wcsncpy_s(out, 128, name, _TRUNCATE);
+        }
+    }
+    free(info);
+}
+
+static bool one_of(HWND w, const wchar_t *const *names, size_t n) {
+    wchar_t path[MAX_PATH], name[64];
+    program_of(w, path);
+    short_name(path, name);
+    for (size_t i = 0; i < n; i++) if (!wcscmp(name, names[i])) return true;
+    return false;
+}
+
+static bool is_browser(HWND w) {
+    static const wchar_t *const NAMES[] = { L"chrome", L"msedge", L"firefox", L"brave", L"opera", L"vivaldi", L"arc", L"chromium", L"librewolf", L"zen" };
+    return w && one_of(w, NAMES, sizeof NAMES / sizeof *NAMES);
+}
+
+static bool has_pages(HWND w) {
+    static const wchar_t *const NAMES[] = { L"explorer" };
+    return is_browser(w) || one_of(w, NAMES, 1);
+}
+
+static bool has_tabs(HWND w) {
+    static const wchar_t *const NAMES[] = { L"notepad", L"notepad++", L"windowsterminal", L"code", L"cursor", L"devenv" };
+    return has_pages(w) || one_of(w, NAMES, sizeof NAMES / sizeof *NAMES);
+}
+
+// Windows drops key presses for programs that run as administrator, without a word.
+static bool is_protected(HWND w) {
+    DWORD pid = 0, n;
+    GetWindowThreadProcessId(w, &pid);
+    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid), t = NULL, mine = NULL;
+    TOKEN_ELEVATION theirs = { 0 }, own = { 0 };
+    if (p && OpenProcessToken(p, TOKEN_QUERY, &t)) GetTokenInformation(t, TokenElevation, &theirs, sizeof theirs, &n);
+    if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mine)) GetTokenInformation(mine, TokenElevation, &own, sizeof own, &n);
+    if (t) CloseHandle(t);
+    if (mine) CloseHandle(mine);
+    if (p) CloseHandle(p);
+    return theirs.TokenIsElevated && !own.TokenIsElevated;
+}
+
+// ---- Waiting ----
+
+static LONG g_job_halts; // g_halts when the job began
+
+static bool stopped(void) { return g_halts != g_job_halts; }
+
+// Waits without letting this thread's windows and COM calls get stuck. False when the job was stopped.
+static bool rest(DWORD ms) {
+    ULONGLONG end = GetTickCount64() + ms;
+    for (;;) {
+        MSG m;
+        while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
+        if (stopped()) return false;
+        ULONGLONG now = GetTickCount64();
+        if (now >= end) return true;
+        DWORD left = (DWORD)(end - now);
+        MsgWaitForMultipleObjects(0, NULL, FALSE, left > 10 ? 10 : left, QS_ALLINPUT);
+    }
+}
+
+static bool bring_front(HWND w) {
+    if (GetForegroundWindow() == w) return true;
+    if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
+    // Windows only lets the program that made the last input choose the window in front.
+    INPUT nothing = { .type = INPUT_MOUSE };
+    SendInput(1, &nothing, sizeof nothing);
+    if (!SetForegroundWindow(w)) {
+        DWORD me = GetCurrentThreadId(), them = GetWindowThreadProcessId(GetForegroundWindow(), NULL);
+        if (them && them != me && AttachThreadInput(me, them, TRUE)) {
+            BringWindowToTop(w);
+            SetForegroundWindow(w);
+            AttachThreadInput(me, them, FALSE);
+        }
+    }
+    for (int i = 0; i < 100 && GetForegroundWindow() != w; i++) if (!rest(5)) return false;
+    return GetForegroundWindow() == w;
+}
+
+// ---- Keys and wheel ----
+
+static void key(INPUT *in, WORD vk, bool up) {
+    bool more = vk == VK_RCONTROL || vk == VK_LWIN || vk == VK_UP || vk == VK_DOWN || vk == VK_PRIOR || vk == VK_NEXT || vk == VK_INSERT || vk == VK_LEFT || vk == VK_RIGHT || vk == VK_DELETE || vk == VK_HOME || vk == VK_END || (vk >= VK_VOLUME_MUTE && vk <= VK_MEDIA_PLAY_PAUSE);
+    *in = (INPUT){ .type = INPUT_KEYBOARD, .ki = { .wVk = vk, .wScan = (WORD)MapVirtualKeyW(vk, MAPVK_VK_TO_VSC), .dwExtraInfo = OURS,
+        .dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (more ? KEYEVENTF_EXTENDEDKEY : 0) } };
+}
+
+// Presses keys together, the way fingers do: down in order, up in reverse.
+static bool press(WORD a, WORD b, WORD c) {
+    WORD keys[3] = { a, b, c };
+    INPUT in[6];
+    UINT n = 0;
+    for (int i = 0; i < 3; i++) if (keys[i]) key(&in[n++], keys[i], false);
+    for (int i = 2; i >= 0; i--) if (keys[i]) key(&in[n++], keys[i], true);
+    return SendInput(n, in, sizeof *in) == n;
+}
+
+// Keys the person still holds would turn "t" into another shortcut.
+static bool hands_off(void) {
+    static const int KEYS[] = { VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN };
+    for (int i = 0; i < 200; i++) {
+        bool held = false;
+        for (size_t k = 0; k < sizeof KEYS / sizeof *KEYS; k++) if (GetAsyncKeyState(KEYS[k]) & 0x8000) held = true;
+        if (!held) return true;
+        if (!rest(10)) return false;
+    }
+    return false;
+}
+
+static bool write_text(const wchar_t *s) {
+    enum { PART = 24 };
+    INPUT in[PART * 2];
+    for (size_t i = 0, n = wcslen(s); i < n;) {
+        if (s[i] == L'\n') { // Enter alone could send a message
+            if (!press(VK_SHIFT, VK_RETURN, 0) || !rest(5)) return false;
+            i++;
+            continue;
+        }
+        UINT k = 0;
+        for (; i < n && k < PART * 2 && s[i] != L'\n'; i++) {
+            wchar_t c = s[i] < 32 ? L' ' : s[i];
+            for (int up = 0; up < 2; up++)
+                in[k++] = (INPUT){ .type = INPUT_KEYBOARD, .ki = { .wScan = c, .dwExtraInfo = OURS, .dwFlags = KEYEVENTF_UNICODE | (up ? KEYEVENTF_KEYUP : 0) } };
+        }
+        if (SendInput(k, in, sizeof *in) != k || !rest(1)) return false;
+    }
+    return true;
+}
+
+// The keys people name, beside letters and digits.
+static WORD key_named(const wchar_t *s) {
+    static const struct { const wchar_t *say; WORD vk; } NAMES[] = {
+        { L"ctrl", VK_CONTROL }, { L"control", VK_CONTROL }, { L"alt", VK_MENU }, { L"shift", VK_SHIFT }, { L"win", VK_LWIN }, { L"windows", VK_LWIN }, { L"enter", VK_RETURN },
+        { L"return", VK_RETURN }, { L"esc", VK_ESCAPE }, { L"escape", VK_ESCAPE }, { L"tab", VK_TAB }, { L"space", VK_SPACE }, { L"backspace", VK_BACK }, { L"delete", VK_DELETE },
+        { L"del", VK_DELETE }, { L"insert", VK_INSERT }, { L"home", VK_HOME }, { L"end", VK_END }, { L"pageup", VK_PRIOR }, { L"pagedown", VK_NEXT }, { L"up", VK_UP }, { L"down", VK_DOWN },
+        { L"left", VK_LEFT }, { L"right", VK_RIGHT }, { L"plus", VK_OEM_PLUS }, { L"minus", VK_OEM_MINUS }, { L"volumeup", VK_VOLUME_UP }, { L"volumedown", VK_VOLUME_DOWN },
+        { L"volumemute", VK_VOLUME_MUTE }, { L"mute", VK_VOLUME_MUTE }, { L"playpause", VK_MEDIA_PLAY_PAUSE }, { L"nexttrack", VK_MEDIA_NEXT_TRACK }, { L"prevtrack", VK_MEDIA_PREV_TRACK },
+        { L"printscreen", VK_SNAPSHOT },
+    };
+    if (s[0] && !s[1]) return (s[0] >= L'a' && s[0] <= L'z') ? (WORD)(s[0] - 32) : (s[0] >= L'0' && s[0] <= L'9') ? (WORD)s[0] : 0;
+    int f = s[0] == L'f' ? _wtoi(s + 1) : 0;
+    if (f >= 1 && f <= 12) return (WORD)(VK_F1 + f - 1);
+    for (size_t i = 0; i < sizeof NAMES / sizeof *NAMES; i++) if (!wcscmp(s, NAMES[i].say)) return NAMES[i].vk;
+    return 0;
+}
+
+static uint32_t press_named(const wchar_t *keys) {
+    WORD vk[4];
+    UINT n = 0;
+    wchar_t text[64], *next = NULL;
+    wcsncpy_s(text, 64, keys, _TRUNCATE);
+    CharLowerW(text);
+    for (wchar_t *one = wcstok_s(text, L"+", &next); one; one = wcstok_s(NULL, L"+", &next)) {
+        WORD k = key_named(one);
+        if (!k || n == 4) return CTL_NOT_FOUND;
+        vk[n++] = k;
+    }
+    return n && desk_press(vk, n) ? CTL_OK : CTL_FAILED;
+}
+
+// A place in the window that no other one covers, as near to its middle as there is. When all of it is covered, the middle.
+static POINT open_spot(HWND w) {
+    static const int STEPS[] = { 0, -1, 1, -2, 2, -3, 3 };
+    enum { N = sizeof STEPS / sizeof *STEPS };
+    RECT r = { 0 };
+    GetWindowRect(w, &r);
+    LONG x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2, along = (r.right - r.left) / 8, down = (r.bottom - r.top) / 8;
+    for (int i = 0; i < N * N; i++) {
+        POINT at = { x + STEPS[i % N] * along, y + STEPS[i / N] * down };
+        if (GetAncestor(WindowFromPoint(at), GA_ROOT) == w) return at;
+    }
+    return (POINT){ x, y };
+}
+
+// Turns the wheel over a window. The pointer stays where it is: when it's somewhere else, the window gets the message itself.
+static bool turn_wheel(HWND w, int notches) {
+    int delta = notches * WHEEL_DELTA;
+    POINT p;
+    GetCursorPos(&p);
+    if (GetAncestor(WindowFromPoint(p), GA_ROOT) == w) {
+        INPUT in = { .type = INPUT_MOUSE, .mi = { .mouseData = (DWORD)delta, .dwFlags = MOUSEEVENTF_WHEEL, .dwExtraInfo = OURS } };
+        return SendInput(1, &in, sizeof in) == 1;
+    }
+    POINT middle = open_spot(w); // browsers pass a wheel on to whatever covers the place it's for
+    HWND to = w;
+    for (;;) {
+        POINT at = middle;
+        ScreenToClient(to, &at);
+        HWND in = ChildWindowFromPointEx(to, at, CWP_SKIPINVISIBLE | CWP_SKIPDISABLED | CWP_SKIPTRANSPARENT);
+        if (!in || in == to) break;
+        to = in;
+    }
+    int step = notches > 0 ? WHEEL_DELTA * 6 : -WHEEL_DELTA * 6; // what fits into a message
+    for (int left = delta; left; left -= step) {
+        if (abs(left) < abs(step)) step = left;
+        if (!PostMessageW(to, WM_MOUSEWHEEL, MAKEWPARAM(0, step), MAKELPARAM(middle.x, middle.y))) return false;
+    }
+    return true;
+}
+
+// ---- Programs and pages ----
+
+static bool leftover(const wchar_t *name) { // what installers put beside a program
+    static const wchar_t *const WORDS[] = { L"uninstall", L"readme", L"read me", L"release notes", L"documentation", L"manual", L"website", L"license", L"faq" };
+    wchar_t low[128];
+    wcsncpy_s(low, 128, name, _TRUNCATE);
+    CharLowerW(low);
+    for (size_t i = 0; i < sizeof WORDS / sizeof *WORDS; i++) if (wcsstr(low, WORDS[i])) return true;
+    return false;
+}
+
+static void read_apps(void) {
+    IShellItem *folder = NULL;
+    IEnumShellItems *all = NULL;
+    size_t cap = 256, n = 0;
+    App *apps = malloc(cap * sizeof *apps);
+    if (apps && SUCCEEDED(SHGetKnownFolderItem(&APPS_FOLDER, KF_FLAG_DEFAULT, NULL, &IS_ITEM, (void **)&folder)) &&
+        SUCCEEDED(IShellItem_BindToHandler(folder, NULL, &LIST_ITEMS, &IS_ITEMS, (void **)&all))) {
+        IShellItem *one;
+        while (IEnumShellItems_Next(all, 1, &one, NULL) == S_OK) {
+            if (n == cap) {
+                App *more = realloc(apps, (cap *= 2) * sizeof *apps);
+                if (!more) { IShellItem_Release(one); break; }
+                apps = more;
+            }
+            App *app = &apps[n];
+            *app = (App){ 0 };
+            wchar_t *name = NULL, *id = NULL, *target = NULL;
+            IShellItem2 *full = NULL;
+            if (SUCCEEDED(IShellItem_GetDisplayName(one, SIGDN_NORMALDISPLAY, &name)) && SUCCEEDED(IShellItem_GetDisplayName(one, SIGDN_PARENTRELATIVEPARSING, &id))) {
+                wcsncpy_s(app->name, 128, name, _TRUNCATE);
+                wcsncpy_s(app->id, 320, id, _TRUNCATE);
+                if (SUCCEEDED(IShellItem_QueryInterface(one, &IS_ITEM2, (void **)&full)) && SUCCEEDED(IShellItem2_GetString(full, &KEY_TARGET, &target)))
+                    wcsncpy_s(app->target, MAX_PATH, target, _TRUNCATE);
+                if (!leftover(app->name)) n++;
+            }
+            if (full) IShellItem2_Release(full);
+            CoTaskMemFree(name);
+            CoTaskMemFree(id);
+            CoTaskMemFree(target);
+            IShellItem_Release(one);
+        }
+    }
+    if (all) IEnumShellItems_Release(all);
+    if (folder) IShellItem_Release(folder);
+    hold();
+    free(g_apps);
+    g_apps = apps;
+    g_app_count = apps ? n : 0;
+    release();
+    tell(CTL_EV_APPS, (int32_t)n, 0, 0, NULL);
+}
+
+uint64_t ctl_apps(uint8_t *out, size_t cap) {
+    size_t used = 0;
+    hold();
+    for (size_t i = 0; i < g_app_count; i++) {
+        char name[400];
+        narrow(g_apps[i].name, name, sizeof name);
+        size_t n = strlen(name);
+        if (used + n + 1 <= cap) { memcpy(out + used, name, n); out[used + n] = '\n'; }
+        used += n + 1;
+    }
+    release();
+    return used;
+}
+
+// The program with this name, or the shortest name that starts with it: "Word" finds "Word 2021".
+static const App *find_app(const wchar_t *name) {
+    const App *best = NULL;
+    size_t n = wcslen(name);
+    for (size_t i = 0; i < g_app_count; i++) { // only this thread changes the list
+        const App *a = &g_apps[i];
+        if (!_wcsicmp(a->name, name)) return a;
+        if (!_wcsnicmp(a->name, name, n) && a->name[n] == L' ' && (!best || wcslen(a->name) < wcslen(best->name))) best = a;
+    }
+    return best;
+}
+
+typedef struct { const App *app; HWND found; } Search;
+
+static BOOL CALLBACK window_of(HWND w, LPARAM arg) {
+    Search *s = (Search *)arg;
+    if (!is_place(w) || GetWindow(w, GW_OWNER) || !GetWindowTextLengthW(w)) return TRUE;
+    IPropertyStore *store = NULL;
+    bool same = false;
+    if (SUCCEEDED(SHGetPropertyStoreForWindow(w, &IS_STORE, (void **)&store))) {
+        PROPVARIANT v = { 0 };
+        if (SUCCEEDED(IPropertyStore_GetValue(store, &KEY_APP_ID, &v)) && v.vt == VT_LPWSTR) same = !_wcsicmp(v.pwszVal, s->app->id);
+        PropVariantClear(&v);
+        IPropertyStore_Release(store);
+    }
+    if (!same && s->app->target[0]) {
+        wchar_t path[MAX_PATH];
+        program_of(w, path);
+        same = !_wcsicmp(path, s->app->target);
+    }
+    if (!same) return TRUE;
+    s->found = w;
+    return FALSE;
+}
+
+static bool start(const wchar_t *what) {
+    SHELLEXECUTEINFOW x = { .cbSize = sizeof x, .fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC, .lpVerb = L"open", .lpFile = what, .nShow = SW_SHOWNORMAL };
+    AllowSetForegroundWindow(ASFW_ANY);
+    return ShellExecuteExW(&x);
+}
+
+// Whether something is there to open "spotify:". Windows would show a box about it otherwise.
+static bool can_start(const wchar_t *run) {
+    if (!run[0]) return false;
+    if (!wcsncmp(run, L"shell:", 6)) return true; // Windows' own folders, such as Downloads
+    wchar_t scheme[64];
+    wcsncpy_s(scheme, 64, run, _TRUNCATE);
+    wchar_t *colon = wcschr(scheme, L':');
+    if (!colon) return true;
+    *colon = 0;
+    return RegGetValueW(HKEY_CLASSES_ROOT, scheme, L"URL Protocol", RRF_RT_ANY, NULL, NULL, NULL) == ERROR_SUCCESS;
+}
+
+typedef struct { HWND all[256], fresh, browser; int count; bool first; } Before;
+
+static BOOL CALLBACK note_window(HWND w, LPARAM arg) {
+    Before *b = (Before *)arg;
+    if (!is_place(w) || GetWindow(w, GW_OWNER) || !GetWindowTextLengthW(w)) return TRUE;
+    if (b->first) { if (b->count < 256) b->all[b->count++] = w; return TRUE; }
+    if (!b->browser && is_browser(w)) b->browser = w;
+    for (int i = 0; i < b->count; i++) if (b->all[i] == w) return TRUE;
+    if (!b->fresh) b->fresh = w;
+    return TRUE;
+}
+
+static void note_windows(Before *b) {
+    *b = (Before){ .first = true };
+    EnumWindows(note_window, (LPARAM)b);
+    b->first = false;
+}
+
+// Waits until a window that wasn't in front is. Windows leaves some behind the others, and those are brought to the front.
+// It may take a program long to show one, and then it's still a success.
+static void wait_for_window(HWND was, bool browser, DWORD ms, Before *b) {
+    ULONGLONG begin = GetTickCount64();
+    while (GetTickCount64() - begin < ms) {
+        HWND w = GetForegroundWindow();
+        if (is_place(w) && (w != was || (browser && is_browser(w)))) return;
+        if (!rest(15)) return;
+        if (GetTickCount64() - begin < 500) continue; // most come to the front by themselves
+        b->fresh = b->browser = NULL;
+        EnumWindows(note_window, (LPARAM)b);
+        HWND behind = b->fresh ? b->fresh : browser && GetTickCount64() - begin > 1500 ? b->browser : NULL;
+        if (behind) { bring_front(behind); return; }
+    }
+}
+
+// ---- Files and folders ----
+
+// Small letters, digits and single spaces.
+static void plain_name(const wchar_t *from, wchar_t *to, int cap) {
+    int n = 0;
+    for (; *from && n < cap - 2; from++) {
+        if (IsCharAlphaNumericW(*from)) to[n++] = *from;
+        else if (n && to[n - 1] != L' ') to[n++] = L' ';
+    }
+    while (n && to[n - 1] == L' ') n--;
+    to[n] = 0;
+    CharLowerW(to);
+}
+
+// Programs and scripts are never started by a name that only sounds like theirs.
+static bool runs_code(const wchar_t *file) {
+    static const wchar_t *const KINDS[] = { L"exe", L"bat", L"cmd", L"com", L"msi", L"ps1", L"vbs", L"vbe", L"js", L"jse", L"wsf", L"scr", L"hta", L"reg", L"dll", L"jar", L"pif", L"msc", L"cpl", L"sh", L"py" };
+    const wchar_t *dot = wcsrchr(file, L'.');
+    if (!dot) return false;
+    for (size_t i = 0; i < sizeof KINDS / sizeof *KINDS; i++) if (!_wcsicmp(dot + 1, KINDS[i])) return true;
+    return false;
+}
+
+typedef struct { wchar_t want[128], path[1024]; int score; } Hunt;
+
+static void hunt(Hunt *h, const wchar_t *folder, int deeper) {
+    wchar_t path[1024], name[256];
+    WIN32_FIND_DATAW d;
+    if (swprintf_s(path, 1024, L"%s\\*", folder) < 0) return;
+    HANDLE all = FindFirstFileExW(path, FindExInfoBasic, &d, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
+    if (all == INVALID_HANDLE_VALUE) return;
+    for (int i = 0; i < 4000; i++) {
+        bool inside = d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY;
+        if (d.cFileName[0] != L'.' && !(d.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) && (inside || !runs_code(d.cFileName))) {
+            wchar_t bare[256];
+            wcscpy_s(bare, 256, d.cFileName);
+            wchar_t *dot = inside ? NULL : wcsrchr(bare, L'.');
+            if (dot) *dot = 0;
+            plain_name(bare, name, 256);
+            size_t n = wcslen(h->want);
+            int score = !wcscmp(name, h->want) ? 6 : !wcsncmp(name, h->want, n) && name[n] == L' ' ? 4 : n > 3 && wcsstr(name, h->want) ? 2 : 0;
+            if (score && deeper) score++; // what lies nearer comes first
+            if (score > h->score && swprintf_s(h->path, 1024, L"%s\\%s", folder, d.cFileName) > 0) h->score = score;
+            if (inside && deeper && h->score < 7 && swprintf_s(path, 1024, L"%s\\%s", folder, d.cFileName) > 0) hunt(h, path, deeper - 1);
+        }
+        if (!FindNextFileW(all, &d)) break;
+    }
+    FindClose(all);
+}
+
+// Something of theirs with this name: on the desktop, in Downloads, Documents and so on, or one folder further down.
+static bool find_file(const wchar_t *name, wchar_t out[1024]) {
+    static const GUID PLACES[] = {
+        { 0xb4bfcc3a, 0xdb2c, 0x424c, { 0xb0, 0x29, 0x7f, 0xe9, 0x9a, 0x87, 0xc6, 0x41 } }, // the desktop
+        { 0xc4aa340d, 0xf20f, 0x4863, { 0xaf, 0xef, 0xf8, 0x7e, 0xf2, 0xe6, 0xba, 0x25 } }, // the one everybody shares
+        { 0xfdd39ad0, 0x238f, 0x46af, { 0xad, 0xb4, 0x6c, 0x85, 0x48, 0x03, 0x69, 0xc7 } }, // Documents
+        { 0x374de290, 0x123f, 0x4565, { 0x91, 0x64, 0x39, 0xc4, 0x92, 0x5e, 0x46, 0x7b } }, // Downloads
+        { 0x33e28130, 0x4e1e, 0x4676, { 0x83, 0x5a, 0x98, 0x39, 0x5c, 0x3b, 0xc3, 0xbb } }, // Pictures
+        { 0x18989b1d, 0x99b5, 0x455b, { 0x84, 0x1c, 0xab, 0x7c, 0x74, 0xe4, 0xdd, 0xfc } }, // Videos
+        { 0x4bd8d571, 0x6d19, 0x48d3, { 0xbe, 0x97, 0x42, 0x22, 0x20, 0x08, 0x0e, 0x43 } }, // Music
+    };
+    static const wchar_t *const KINDS[] = { L" folder", L" file", L" document", L" sheet", L" spreadsheet", L" picture", L" photo" };
+    static Hunt h;
+    h = (Hunt){ 0 };
+    plain_name(name, h.want, 128);
+    for (int round = 0; round < 2 && h.score == 0 && h.want[0]; round++) {
+        for (size_t i = 0; i < sizeof PLACES / sizeof *PLACES && h.score < 7; i++) {
+            wchar_t *place = NULL;
+            if (SUCCEEDED(SHGetKnownFolderPath(&PLACES[i], 0, NULL, &place))) hunt(&h, place, 1);
+            CoTaskMemFree(place);
+        }
+        // "Budget sheet" may only be called "budget".
+        for (size_t i = 0; i < sizeof KINDS / sizeof *KINDS && h.score == 0; i++) {
+            size_t n = wcslen(h.want), k = wcslen(KINDS[i]);
+            if (n > k && !wcscmp(h.want + n - k, KINDS[i])) { h.want[n - k] = 0; break; }
+        }
+    }
+    wcscpy_s(out, 1024, h.path);
+    return h.score > 0;
+}
+
+static uint32_t open_app(const Job *j) {
+    static wchar_t file[1024];
+    static Before before;
+    const App *app = j->a[0] ? find_app(j->a) : NULL;
+    HWND was = GetForegroundWindow();
+    note_windows(&before);
+    if (app) {
+        Search s = { .app = app };
+        EnumWindows(window_of, (LPARAM)&s);
+        if (s.found && bring_front(s.found)) return CTL_OK;
+        wchar_t what[400];
+        swprintf_s(what, 400, L"shell:AppsFolder\\%s", app->id);
+        if (!start(what)) return CTL_FAILED;
+    } else if (can_start(j->b)) {
+        if (!start(j->b)) return CTL_NOT_FOUND;
+    } else if (!find_file(j->a, file) || !start(file)) return CTL_NOT_FOUND;
+    wait_for_window(was, false, 8000, &before);
+    return CTL_OK;
+}
+
+static uint32_t open_page(const wchar_t *address) {
+    static Before before;
+    note_windows(&before);
+    if (!start(address)) return CTL_FAILED;
+    wait_for_window(GetForegroundWindow(), true, 6000, &before);
+    return CTL_OK;
+}
+
+static bool title_has(HWND w, const wchar_t *what) {
+    wchar_t title[512] = L"";
+    GetWindowTextW(w, title, 512);
+    return what[0] && wcsstr(title, what);
+}
+
+// Whether the text cursor is in the browser's own address bar and not in a page. Without this, Enter could send a message.
+// Puts `address` there too, when it is given and the browser lets it: `*put` says whether it did.
+static bool in_address_bar(const wchar_t *address, bool *put) {
+    IUIAutomation *ui = NULL;
+    IUIAutomationElement *field = NULL, *at = NULL;
+    IUIAutomationTreeWalker *walk = NULL;
+    bool yes = false;
+    if (SUCCEEDED(CoCreateInstance(&MAKE_AUTOMATION, NULL, CLSCTX_INPROC_SERVER, &IS_AUTOMATION, (void **)&ui)) &&
+        SUCCEEDED(IUIAutomation_get_ControlViewWalker(ui, &walk)) && SUCCEEDED(IUIAutomation_GetFocusedElement(ui, &field)) && field) {
+        CONTROLTYPEID type = 0;
+        IUIAutomationElement_get_CurrentControlType(field, &type);
+        yes = type == UIA_EditControlTypeId || type == UIA_ComboBoxControlTypeId;
+        at = field;
+        IUIAutomationElement_AddRef(at);
+        for (int i = 0; yes && at && i < 24; i++) {
+            IUIAutomationElement *up = NULL;
+            if (FAILED(IUIAutomationTreeWalker_GetParentElement(walk, at, &up))) up = NULL;
+            IUIAutomationElement_Release(at);
+            at = up;
+            if (at && SUCCEEDED(IUIAutomationElement_get_CurrentControlType(at, &type)) && type == UIA_DocumentControlTypeId) yes = false;
+        }
+        IUnknown *some = NULL;
+        IUIAutomationValuePattern *value = NULL;
+        if (yes && address && SUCCEEDED(IUIAutomationElement_GetCurrentPattern(field, UIA_ValuePatternId, &some)) && some &&
+            SUCCEEDED(IUnknown_QueryInterface(some, &IS_VALUE, (void **)&value))) {
+            BSTR text = SysAllocString(address);
+            *put = SUCCEEDED(IUIAutomationValuePattern_SetValue(value, text));
+            SysFreeString(text);
+            IUIAutomationValuePattern_Release(value);
+        }
+        if (some) IUnknown_Release(some);
+    }
+    if (at) IUIAutomationElement_Release(at);
+    if (field) IUIAutomationElement_Release(field);
+    if (walk) IUIAutomationTreeWalker_Release(walk);
+    if (ui) IUIAutomation_Release(ui);
+    return yes;
+}
+
+// Goes to another page in the tab in front, when that tab shows the site already.
+static uint32_t replace_page(const Job *j) {
+    HWND w = place();
+    // A page that was opened a moment ago has no name yet.
+    for (int i = 0; i < 60 && !(is_browser(w) && title_has(w, j->b)); i++) {
+        if (j->n == 0) break;
+        if (!rest(50)) return CTL_STOPPED;
+        w = place();
+    }
+    if (!is_browser(w) || !title_has(w, j->b) || is_protected(w) || !bring_front(w) || !hands_off()) return stopped() ? CTL_STOPPED : open_page(j->a);
+    press(VK_CONTROL, 'L', 0);
+    bool there = false, put = false;
+    for (int i = 0; i < 12 && !there; i++) {
+        if (!rest(25)) return CTL_STOPPED;
+        there = in_address_bar(j->a, &put);
+    }
+    if (!there) return open_page(j->a);
+    if (!put && !write_text(j->a)) return stopped() ? CTL_STOPPED : CTL_FAILED;
+    press(VK_DELETE, 0, 0); // what the browser added from its history
+    if (GetForegroundWindow() != w || !press(VK_RETURN, 0, 0)) return CTL_FAILED;
+    // The browser goes to the page once it has read all keys, and puts the text cursor there.
+    for (int i = 0; i < 60; i++) {
+        if (!rest(25)) return CTL_STOPPED;
+        if (!in_address_bar(NULL, NULL)) return CTL_OK;
+    }
+    return CTL_FAILED;
+}
+
+// ---- Music, videos and sound ----
+
+// Calls a method that only gives something back. `slot` is its place in the object's list, as in the Windows SDK's header.
+static HRESULT ask(void *object, int slot, void *out) {
+    return ((HRESULT(STDMETHODCALLTYPE *)(void *, void *))(*(void ***)object)[slot])(object, out);
+}
+
+static void let_go(void *object) { if (object) IUnknown_Release((IUnknown *)object); }
+
+// Waits for something Windows does in the background, and gives back its result.
+static bool finished(void *task, void *out) {
+    IUnknown *info = NULL;
+    int status = 0;
+    if (FAILED(IUnknown_QueryInterface((IUnknown *)task, &IS_ASYNC, (void **)&info))) return false;
+    for (int i = 0; i < 200 && status == 0; i++) {
+        if (FAILED(ask(info, 7, &status))) break; // IAsyncInfo.Status
+        if (status == 0 && !rest(5)) break;
+    }
+    let_go(info);
+    return status == 1 && SUCCEEDED(ask(task, 8, out)); // IAsyncOperation.GetResults
+}
+
+enum { PLAYING = 4, SESSION_NOW = 6, SESSION_ALL = 7, SESSION_INFO = 9, SESSION_PLAY = 10, SESSION_PAUSE = 11, SESSION_NEXT = 16, SESSION_PREVIOUS = 17 };
+
+static bool is_playing(void *session) {
+    void *info = NULL;
+    int status = 0;
+    if (FAILED(ask(session, SESSION_INFO, &info)) || !info) return false;
+    ask(info, 7, &status);
+    let_go(info);
+    return status == PLAYING;
+}
+
+static bool tell_player(void *session, int slot) {
+    void *task = NULL;
+    unsigned char ok = 0;
+    if (FAILED(ask(session, slot, &task)) || !task) return false;
+    bool done = finished(task, &ok);
+    let_go(task);
+    return done && ok;
+}
+
+// Windows knows every player that shows up beside its volume control. Asking it is exact, where the play key only ever swaps.
+static uint32_t media(int32_t what) {
+    static const wchar_t NAME[] = L"Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager";
+    HSTRING_HEADER header;
+    HSTRING name;
+    void *factory = NULL, *task = NULL, *manager = NULL, *list = NULL, *now = NULL;
+    uint32_t answer = CTL_NOTHING_ON;
+    if (FAILED(WindowsCreateStringReference(NAME, sizeof NAME / sizeof *NAME - 1, &header, &name)) || FAILED(RoGetActivationFactory(name, &IS_MEDIA, &factory))) return CTL_FAILED;
+    if (SUCCEEDED(ask(factory, 6, &task)) && task && finished(task, &manager) && manager) {
+        if (what == 0) {
+            unsigned count = 0;
+            if (SUCCEEDED(ask(manager, SESSION_ALL, &list)) && list) ask(list, 7, &count);
+            for (unsigned i = 0; i < count; i++) {
+                void *one = NULL;
+                if (FAILED(((HRESULT(STDMETHODCALLTYPE *)(void *, unsigned, void **))(*(void ***)list)[6])(list, i, &one)) || !one) continue;
+                if (is_playing(one) && tell_player(one, SESSION_PAUSE)) answer = CTL_OK;
+                let_go(one);
+            }
+        } else if (SUCCEEDED(ask(manager, SESSION_NOW, &now)) && now) {
+            bool playing = is_playing(now);
+            if (what == 1) answer = playing || tell_player(now, SESSION_PLAY) ? CTL_OK : CTL_NOTHING_ON;
+            else answer = tell_player(now, what == 2 ? SESSION_NEXT : SESSION_PREVIOUS) ? CTL_OK : CTL_NOTHING_ON;
+        }
+    }
+    let_go(now);
+    let_go(list);
+    let_go(manager);
+    let_go(task);
+    let_go(factory);
+    return answer;
+}
+
+static uint32_t sound(int32_t what) {
+    if (what >= 2) {
+        for (int i = 0; i < 5; i++) if (!press(what == 2 ? VK_VOLUME_UP : VK_VOLUME_DOWN, 0, 0)) return CTL_FAILED; // 2 % each
+        return CTL_OK;
+    }
+    IMMDeviceEnumerator *all = NULL;
+    IMMDevice *speakers = NULL;
+    IAudioEndpointVolume *volume = NULL;
+    BOOL muted = what == 1;
+    if (SUCCEEDED(CoCreateInstance(&MAKE_DEVICES, NULL, CLSCTX_ALL, &IS_DEVICES, (void **)&all)) &&
+        SUCCEEDED(IMMDeviceEnumerator_GetDefaultAudioEndpoint(all, eRender, eMultimedia, &speakers)) &&
+        SUCCEEDED(IMMDevice_Activate(speakers, &IS_VOLUME, CLSCTX_ALL, NULL, (void **)&volume)))
+        IAudioEndpointVolume_GetMute(volume, &muted);
+    bool got = volume != NULL;
+    if (volume) IAudioEndpointVolume_Release(volume);
+    if (speakers) IMMDevice_Release(speakers);
+    if (all) IMMDeviceEnumerator_Release(all);
+    if (!got) return CTL_FAILED;
+    // The key, and not the setting, so that Windows shows what happened.
+    return muted == (what == 0) || press(VK_VOLUME_MUTE, 0, 0) ? CTL_OK : CTL_FAILED;
+}
+
+// ---- What see.c needs ----
+
+HWND desk_place(void) { return place(); }
+bool desk_is_place(HWND w) { return is_place(w); }
+bool desk_front(HWND w) { return bring_front(w); }
+bool desk_rest(DWORD ms) { return rest(ms); }
+bool desk_hands_off(void) { return hands_off(); }
+bool desk_write(const wchar_t *text) { return write_text(text); }
+bool desk_protected(HWND w) { return is_protected(w); }
+void desk_narrow(const wchar_t *s, char *out, int cap) { narrow(s, out, cap); }
+void desk_program(HWND w, wchar_t out[64]) { wchar_t path[MAX_PATH]; program_of(w, path); short_name(path, out); }
+void desk_spot(int32_t x, int32_t y, int32_t how) { tell(CTL_EV_SPOT, x, y, how, NULL); }
+
+// The place of a job that is for the whole window: its middle, or where the keyboard writes.
+static void window_spot(HWND w, bool writes) {
+    POINT at;
+    if (writes && see_caret(&at)) { desk_spot(at.x, at.y, CTL_SPOT_WRITE); return; }
+    at = open_spot(w);
+    desk_spot(at.x, at.y, CTL_SPOT_WINDOW);
+}
+
+bool desk_press(const WORD *keys, UINT n) {
+    INPUT in[8];
+    UINT k = 0;
+    if (n > 4) return false;
+    for (UINT i = 0; i < n; i++) key(&in[k++], keys[i], false);
+    for (UINT i = n; i--;) key(&in[k++], keys[i], true);
+    return SendInput(k, in, sizeof *in) == k;
+}
+
+// ---- One job after another ----
+
+static bool fills_screen(HWND w) {
+    MONITORINFO m = { .cbSize = sizeof m };
+    RECT r;
+    GetWindowRect(w, &r);
+    return GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &m) && r.left <= m.rcMonitor.left && r.top <= m.rcMonitor.top &&
+           r.right >= m.rcMonitor.right && r.bottom >= m.rcMonitor.bottom && !(GetWindowLongPtrW(w, GWL_STYLE) & WS_CAPTION);
+}
+
+static uint32_t work_window(const Job *j, HWND w) {
+    bool tabs = j->job >= CTL_NEXT_TAB && j->job <= CTL_CLOSE_TAB, pages = j->job >= CTL_BACK && j->job <= CTL_REFRESH;
+    if (!w) return CTL_NO_WINDOW;
+    if ((tabs && !has_tabs(w)) || (pages && !has_pages(w))) return CTL_NOT_THERE;
+    if (is_protected(w)) return CTL_PROTECTED;
+    if (j->job == CTL_SCROLL) window_spot(w, false);
+    if (j->job == CTL_SCROLL) return turn_wheel(w, j->n == 1 ? -6 : j->n == -1 ? 6 : j->n == 2 ? -240 : 240) ? CTL_OK : CTL_FAILED;
+    if (j->job == CTL_FULL_SCREEN && fills_screen(w) == (j->n == 1)) return CTL_OK;
+    if (!bring_front(w) || !hands_off()) return stopped() ? CTL_STOPPED : CTL_FAILED;
+    window_spot(w, j->job == CTL_TYPE);
+    bool ok = false;
+    switch (j->job) {
+        case CTL_BACK: ok = press(VK_MENU, VK_LEFT, 0); break;
+        case CTL_FORWARD: ok = press(VK_MENU, VK_RIGHT, 0); break;
+        case CTL_REFRESH: ok = press(VK_F5, 0, 0); break;
+        case CTL_NEXT_TAB: ok = press(VK_CONTROL, VK_TAB, 0); break;
+        case CTL_PREVIOUS_TAB: ok = press(VK_CONTROL, VK_SHIFT, VK_TAB); break;
+        case CTL_NEW_TAB: ok = press(VK_CONTROL, 'T', 0); break;
+        case CTL_CLOSE_TAB: ok = press(VK_CONTROL, 'W', 0); break;
+        case CTL_FULL_SCREEN: ok = press(VK_F11, 0, 0); break;
+        case CTL_TYPE: ok = write_text(j->a); break;
+        case CTL_KEYS: return press_named(j->a);
+    }
+    return ok ? CTL_OK : stopped() ? CTL_STOPPED : CTL_FAILED;
+}
+
+static void run(const Job *j) {
+    wchar_t name[128] = L"";
+    HWND from = GetForegroundWindow(), w = place();
+    uint32_t answer;
+    switch (j->job) {
+        case CTL_APP: answer = open_app(j); break;
+        case CTL_PAGE: answer = open_page(j->a); break;
+        case CTL_REPLACE: answer = replace_page(j); break;
+        case CTL_MEDIA: answer = media(j->n); break;
+        case CTL_SOUND: answer = sound(j->n); break;
+        case CTL_LOOK: answer = see_look(j->n); break;
+        case CTL_PRESS: answer = see_press(j->n, j->a); break;
+        case CTL_FILL: answer = see_fill(j->n, j->a); break;
+        case CTL_PICTURE: answer = see_picture(j->n); break;
+        case CTL_AT: answer = see_at(j->n, name, 128); break;
+        case CTL_TOUCH: answer = see_touch(j->n, j->a); break;
+        case CTL_LEARN: answer = CTL_OK; if (j->n == CTL_LEARN_FILE) icons_file(j->a); else icons_proved(j->n); break;
+        default:
+            if (w) app_name(w, name);
+            answer = work_window(j, w);
+    }
+    if (stopped()) answer = CTL_STOPPED;
+    int32_t took = (int32_t)(GetTickCount64() - j->asked);
+    // Somebody who typed the command wants to type the next one. After a spoken one, what was asked for stays in front.
+    // Keys that a program hasn't read yet are lost when its window leaves the front, so it gets time to read them.
+    HWND to = GetForegroundWindow();
+    if (j->back && from && ours(from) && to != from && !IsIconic(from)) {
+        DWORD_PTR got;
+        rest(j->job == CTL_TYPE ? min(60 + 3 * (DWORD)wcslen(j->a), 1500) : 60);
+        SendMessageTimeoutW(to, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 500, &got);
+        bring_front(from);
+    }
+    tell(CTL_EV_DONE, (int32_t)j->number, (int32_t)answer, took, name);
+}
+
+// ---- Keeping up with the screen ----
+
+enum { QUIET_MS = 300, AT_MOST_MS = 1500, BETWEEN_MS = 1000 };
+static volatile LONG g_watch, g_say_anyway;
+static ULONGLONG g_look_took;
+static HWINEVENTHOOK g_changes;
+static HWND g_changes_in;           // the window whose changes are reported
+static ULONGLONG g_changed, g_first_change, g_look_at; // the last change, the first one since the last look, and that look
+
+static void CALLBACK on_change(HWINEVENTHOOK h, DWORD event, HWND w, LONG object, LONG child, DWORD thread, DWORD time) {
+    (void)h, (void)event, (void)child, (void)thread, (void)time;
+    if (object == OBJID_CURSOR || object == OBJID_CARET || object == OBJID_ALERT) return;
+    if (w && GetAncestor(w, GA_ROOT) != g_changes_in && GetWindow(GetAncestor(w, GA_ROOT), GW_OWNER) != g_changes_in) return;
+    g_changed = GetTickCount64();
+    if (!g_first_change) g_first_change = g_changed;
+}
+
+static BOOL CALLBACK by_another(HWND w, LPARAM arg) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(w, &pid);
+    if (pid == *(DWORD *)arg) return TRUE;
+    *(DWORD *)arg = 0;
+    return FALSE;
+}
+
+// Windows reports what changes in the window in front. It is asked about that program only, because all of them together say
+// something all the time. Some windows show what another program draws, such as Settings, and then all have to be asked.
+static void follow_changes(void) {
+    HWND w = g_watch ? place() : NULL;
+    if (w == g_changes_in) return;
+    if (g_changes) UnhookWinEvent(g_changes);
+    g_changes = NULL;
+    g_changes_in = w;
+    if (!w) return;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(w, &pid);
+    EnumChildWindows(w, by_another, (LPARAM)&pid);
+    g_changes = SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_VALUECHANGE, NULL, on_change, pid, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+    on_change(NULL, 0, NULL, 0, 0, 0, 0);
+}
+
+bool desk_known(HWND w) { follow_changes(); return g_changes && w == g_changes_in && !g_first_change; }
+void desk_looked(void) { g_first_change = 0; g_look_at = GetTickCount64(); }
+
+// Looks again once the window in front has stood still for a moment. True when it has to be asked again soon.
+static bool keep_up(void) {
+    follow_changes();
+    if (g_watch < 2 || !g_first_change) return false;
+    ULONGLONG now = GetTickCount64();
+    HWND w = place();
+    if (!w || fills_screen(w)) return false; // a film or a game
+    // A page that takes long to read is read less often, so that this never costs much.
+    if ((now - g_changed < QUIET_MS && now - g_first_change < AT_MOST_MS) || now - g_look_at < BETWEEN_MS + 10 * g_look_took) return true;
+    bool other = see_again();
+    g_look_took = GetTickCount64() - now;
+    if (InterlockedExchange(&g_say_anyway, 0) || other) tell(CTL_EV_SEEN, 0, 0, 0, NULL);
+    return false;
+}
+
+bool desk_reports(void) { return g_changes != NULL; }
+
+bool desk_settle(void) {
+    enum { STARTS_MS = 300, STILL_MS = 150, LONGEST_MS = 1200 };
+    for (ULONGLONG from = GetTickCount64();;) {
+        follow_changes(); // another window may have come
+        if (!g_changes) return rest(STARTS_MS);
+        ULONGLONG now = GetTickCount64();
+        if (g_first_change ? now - g_changed >= STILL_MS : now - from >= STARTS_MS) return true;
+        if (now - from >= LONGEST_MS) return true; // a video never stands still
+        if (!rest(20)) return false;
+    }
+}
+
+void ctl_watch(uint32_t how) {
+    g_watch = (LONG)how;
+    if (how == 2) g_say_anyway = 1;
+    if (g_work) SetEvent(g_work);
+}
+
+static DWORD WINAPI work_thread(void *arg) {
+    (void)arg;
+    OleInitialize(NULL);
+    HWINEVENTHOOK front = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, NULL, on_front, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+    g_last = place();
+    read_apps();
+    HANDLE wake[2] = { g_quit, g_work };
+    while (WaitForSingleObject(g_quit, 0) != WAIT_OBJECT_0) {
+        static Job j;
+        hold();
+        bool some = g_job_count > 0;
+        if (some) {
+            j = g_jobs[g_job_first];
+            g_job_first = (g_job_first + 1) % JOBS;
+            g_job_count--;
+            g_job_halts = g_halts;
+        }
+        release();
+        if (some) { run(&j); continue; }
+        MsgWaitForMultipleObjects(2, wake, FALSE, keep_up() ? 60 : INFINITE, QS_ALLINPUT);
+        MSG m;
+        while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
+    }
+    if (front) UnhookWinEvent(front);
+    if (g_changes) UnhookWinEvent(g_changes);
+    see_quit();
+    words_quit();
+    OleUninitialize();
+    return 0;
+}
+
+void ctl_do(uint32_t number, uint32_t job, int32_t n, const uint8_t *a, size_t a_len, const uint8_t *b, size_t b_len) {
+    hold();
+    if (g_job_count < JOBS) {
+        Job *j = &g_jobs[(g_job_first + g_job_count++) % JOBS];
+        *j = (Job){ .number = number, .job = job & ~(uint32_t)CTL_COME_BACK, .n = n, .back = (job & CTL_COME_BACK) != 0, .asked = GetTickCount64() };
+        wide(a, a_len, j->a, TEXT);
+        wide(b, b_len, j->b, 256);
+    }
+    release();
+    SetEvent(g_work);
+}
+
+void ctl_halt(void) {
+    hold();
+    g_job_count = 0;
+    g_halts++;
+    release();
+}
+
+uint64_t ctl_front(uint8_t *out, size_t cap) {
+    HWND w = place();
+    if (!w) return 0;
+    wchar_t name[128] = L"", title[512] = L"";
+    char text[2048], first[512];
+    app_name(w, name);
+    GetWindowTextW(w, title, 512);
+    narrow(name, first, sizeof first);
+    size_t n = (size_t)snprintf(text, sizeof text, "%s\n", first);
+    narrow(title, text + n, (int)(sizeof text - n));
+    n = strlen(text);
+    if (n <= cap) memcpy(out, text, n);
+    return n;
+}
+
+// ---- Start and stop ----
+
+uint32_t ctl_works(void) { return 1; }
+
+uint32_t ctl_start(void) {
+    if (g_thread) return 0;
+    g_quit = CreateEventW(NULL, TRUE, FALSE, NULL);
+    g_work = CreateEventW(NULL, FALSE, FALSE, NULL);
+    g_thread = CreateThread(NULL, 0, work_thread, NULL, 0, NULL);
+    return g_thread ? 0 : 2;
+}
+
+void ctl_quit(void) {
+    if (!g_thread) return;
+    ctl_halt();
+    SetEvent(g_quit);
+    WaitForSingleObject(g_thread, 2000);
+}

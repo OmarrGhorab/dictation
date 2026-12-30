@@ -7,6 +7,9 @@ import ctypes, os, pathlib, re, shutil, subprocess, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NATIVE = ROOT / "app/platform/native"
 FILES = sorted([*NATIVE.glob("*.[chm]"), *(ROOT / "tests/aim").glob("*.[chm]")])
+# Voice control. It has headers of its own and is linked into the same program.
+CONTROL = ROOT / "control/platform/native"
+CONTROL_FILES = sorted(CONTROL.glob("*.[ch]"))
 # What each system builds, and what it shares with others.
 SYSTEMS = {"Linux": ("linux", "unix.c", "engine.c", "chords.c"), "macOS": ("mac", "unix.c", "engine.c", "chords.c"), "Windows": ("win", "engine.c", "chords.c")}
 # Microsoft's headers make these ordinary words into something else. MinGW's do it in fewer places.
@@ -54,6 +57,32 @@ def check_windows(path, code):
         problem(path, code, m.start(), f"no library holds {m[0]} for C. Write its value down as in win.c.")
 
 
+def check_automation():
+    """Microsoft's <uiautomation.h> defines its numbers as variables, so two C files with it don't link."""
+    raw = [f for f in [*NATIVE.glob("*.c"), *CONTROL.glob("*.c")] if "<uiautomation.h>" in f.read_text(encoding="utf-8")]
+    for f in raw[1:]:
+        problems.append(f"{f.relative_to(ROOT)}: {raw[0].name} includes <uiautomation.h> too, and the two don't link with Microsoft's headers. Include uia.h.")
+
+
+def check_control():
+    """What control.h promises has to exist on Windows and elsewhere, and every file has to be built."""
+    package = (ROOT / "control/package.blood").read_text(encoding="utf-8")
+    code = bare(CONTROL / "control.h")
+    there = {f.name: {name for name, _ in functions(bare(f))} for f in CONTROL_FILES if f.suffix == ".c"}
+    shared = there.get("mind.c", set())
+    for m in re.finditer(r"\b(ctl_\w+)\([^;{}]*\);", code):
+        for system, files in {"Windows": ("windows.c", "see.c", "picture.c", "words.c", "icons.c", "get.c"), "Linux and macOS": ("other.c",)}.items():
+            if m[1] not in shared.union(*(there[f] for f in files)): problem(CONTROL / "control.h", code, m.start(1), f"{system} has no {m[1]}. Write it there too, or one that clearly refuses.")
+    # The app calls these while voice control is off too, and a lock that nobody has made yet ends the program.
+    for f in CONTROL_FILES:
+        text = bare(f)
+        for m in re.finditer(r"\bInitializeCriticalSection\(", text):
+            line = text[text.rfind("\n", 0, m.start()) + 1:m.start()]
+            if "PINIT_ONCE" not in line and "locks_init" not in line: problem(f, text, m.start(), "a call that comes before this one crashes. Make the lock with InitOnceExecuteOnce, where it is taken.")
+    for name in there:
+        if f"platform/native/{name}" not in package: problems.append(f"control/platform/native/{name}: control/package.blood doesn't list it, so it isn't built.")
+
+
 def check_mac(path, code):
     menu, start = re.search(r"\bNSStatusBar\b", code), code.find("[NSApplication sharedApplication]")
     if menu and not 0 <= start < menu.start():
@@ -89,6 +118,11 @@ def compile_all():
         for name in names:
             if subprocess.run([*command, "-Werror", "-fsyntax-only", str(NATIVE / name)], cwd=ROOT).returncode:
                 problems.append(f"{(NATIVE / name).resolve().relative_to(ROOT)}: doesn't compile")
+    for command, names in [([clang, "-std=c23", "-D_GNU_SOURCE", "-Wall", "-Wextra"], ["other.c", "mind.c"]),
+                           ([mingw, "-std=c2x", "-Wall", "-Wextra", *words], ["windows.c", "see.c", "get.c", "mind.c"])]:
+        for name in names:
+            if subprocess.run([*command, "-Werror", "-fsyntax-only", str(CONTROL / name)], cwd=ROOT).returncode:
+                problems.append(f"control/platform/native/{name}: doesn't compile")
 
 
 for f in FILES:
@@ -96,7 +130,10 @@ for f in FILES:
     check_names(f, text)
     if f.name.startswith("win"): check_windows(f, text)
     if f.suffix == ".m": check_mac(f, text), check_twice(f, text)
+for f in CONTROL_FILES: check_names(f, bare(f))
 check_every_system()
+check_automation()
+check_control()
 if sys.platform == "linux": compile_all()
 print("\n".join(problems) or "The native code has none of the mistakes that broke builds before.")
 sys.exit(bool(problems))

@@ -363,7 +363,8 @@ uint64_t dict_mic_name(uint32_t i, uint8_t *out, size_t cap) {
     return len;
 }
 
-bool sys_mic_open(const char *name) {
+bool sys_mic_open(const char *name, bool open) {
+    (void)open; // voice control, which leaves it on, only works on Windows
     AVAuthorizationStatus may = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
     if (may == AVAuthorizationStatusDenied || may == AVAuthorizationStatusRestricted) { dict_post(DICT_EV_MIC_BLOCKED, 0, 0); return false; }
     if (may == AVAuthorizationStatusNotDetermined)
@@ -462,6 +463,7 @@ void dict_screen(int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
     *h = (int32_t)found.size.height;
 }
 
+void dict_points(int32_t *x, int32_t *y) { (void)x, (void)y; } // they are the same here
 int32_t dict_origin(int32_t y, int32_t h) { return (int32_t)main_tall() - y - h; }
 
 void dict_pointer(int32_t *x, int32_t *y) {

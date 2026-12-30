@@ -1,0 +1,211 @@
+namespace control.mind
+
+const SCREEN: str = "#general - Discord\n#general - Discord\tSpotify\nlink\tmemes\t\t\ntext\tKarim: who is playing tonight\nedit\tMessage #general\t\tcursor here\nbutton\tSend\t\t\nbutton\tMute\t\ton\nbutton\tClose tab notes.txt. Unsaved changes\t\t"
+
+/// An answer after the rules for what needs a yes, in one line.
+fn after(text: str) -> str {
+    let s = control.mind.sight(control.mind.SCREEN)
+    let out = ""
+    for step in control.mind.guard(control.mind.read(text, s), s).steps {
+        if !out.is_empty() { out.push(", ") }
+        out.push(match step { .Look => "look", .Done => "done", _ => control.mind.told(step, s) })
+    }
+    out
+}
+
+test "the screen becomes a numbered list" {
+    let s = control.mind.sight(control.mind.SCREEN)
+    assert s.title == "#general - Discord"
+    assert s.windows.len() == 2u64
+    assert s.thing(2i32) == .Some(control.mind.Thing { number: 2i32, kind: "edit", name: "Message #general", value: "", how: "cursor here" })
+    assert s.show().ends_with("Controls:\n1 link memes\n- Karim: who is playing tonight\n2 edit Message #general (cursor here)\n3 button Send\n4 button Mute (on)\n5 button Close tab notes.txt. Unsaved changes")
+    assert s.thing(9i32) is .None
+}
+
+test "an answer is read line by line" {
+    let t = control.mind.read("goal \"Play jazz\"\nopen \"Spotify\"\nfill 12 \"smooth jazz\"\nkey enter\nlook", control.mind.Sight {})
+    assert t.goal == "Play jazz"
+    assert t.steps == [.Open { name: "Spotify" }, .Fill { n: 12i32, text: "smooth jazz" }, .Keys { keys: "enter" }, .Look]
+    assert control.mind.read("write \"\\nbring water\"\ndone", control.mind.Sight {}).steps == [.Write { text: "\nbring water" }, .Done]
+    assert control.mind.read("search \"maps\" \"airport\"\ndone", control.mind.Sight {}).steps == [.Search { site: "maps", words: "airport" }, .Done]
+    // Cut off, or without an end: look again rather than believe it's done.
+    assert control.mind.read("scroll bottom", control.mind.Sight {}).steps == [.Scroll { n: 2i32 }, .Look]
+    // The browser doesn't have to be opened first.
+    assert control.mind.read("open \"Brave\"\nweb \"google.com\"\ndone", control.mind.Sight {}).steps == [.Web { address: "google.com" }, .Done]
+}
+
+test "nothing is sent, deleted or lost without a yes" {
+    let goal = "goal \"Tell them\"\n"
+    assert control.mind.after("${goal}fill 2 \"after ten\"\nkey enter\ndone") == "fill “Message #general” with “after ten”, ask “Tell them”, key enter, done"
+    // The text cursor is in the message already.
+    assert control.mind.after("${goal}write \"after ten\"\nkey enter\ndone") == "write “after ten”, ask “Tell them”, key enter, done"
+    assert control.mind.after("${goal}click 3\ndone") == "ask “Tell them”, click “Send”, done"
+    assert control.mind.after("${goal}click 5\ndone") == "ask “Tell them”, click “Close tab notes.txt. Unsaved changes”, done"
+    assert control.mind.after("${goal}key delete\ndone") == "ask “Tell them”, key delete, done"
+    assert control.mind.after("${goal}key ctrl+enter\ndone") == "ask “Tell them”, key ctrl+enter, done"
+    // These are harmless.
+    assert control.mind.after("${goal}click 4\ndone") == "click “Mute”, done"
+    assert control.mind.after("${goal}click 1\nkey enter\ndone") == "click “memes”, ask “Tell them”, key enter, done"
+}
+
+/// The same in a shop.
+fn bought(text: str) -> str {
+    let s = control.mind.sight("Shop - Browser\nShop - Browser\nbutton\tAdd to basket\t\t\nbutton\tContinue\t\t\nedit\tSearch books\t\t\nbutton\tMenu\t\t")
+    let out: Vec<str> = []
+    for step in control.mind.guard(control.mind.read(text, s), s).steps { out.push(match step { .Done => "done", _ => control.mind.told(step, s) }) }
+    std.text.join(out, ", ")
+}
+
+test "the last press of buying or deleting needs a yes, whatever it is called" {
+    assert control.mind.bought("goal \"Buy the book\"\nclick 1\nkey enter\ndone") == "click “Add to basket”, ask “Buy the book”, key enter, done"
+    assert control.mind.bought("goal \"Delete my account\"\nclick 4\nclick 2\ndone") == "click “Menu”, ask “Delete my account”, click “Continue”, done"
+    // Looking for it isn't buying it.
+    assert control.mind.bought("goal \"Find a book to buy\"\nfill 3 \"winter\"\nkey enter\ndone") == "fill “Search books” with “winter”, key enter, done"
+    assert control.mind.bought("goal \"Go on\"\nclick 2\ndone") == "click “Continue”, done"
+}
+
+test "yes and no" {
+    assert control.mind.yes("Yes.") == .Some(true)
+    assert control.mind.yes("Go ahead!") == .Some(true)
+    assert control.mind.yes("No, don't.") == .Some(false)
+    assert control.mind.yes("open Spotify") is .None
+}
+
+test "folders, settings and addresses" {
+    assert control.mind.known("Downloads") == .Some("shell:Downloads")
+    assert control.mind.known("Night light settings") == .Some("ms-settings:nightlight")
+    assert control.mind.known("Settings") == .Some("ms-settings:")
+    assert control.mind.known("Spotify") is .None
+    assert control.mind.address("google.com") == .Some("https://google.com")
+    assert control.mind.address("google") is .None
+    assert control.mind.address("file:///c:/windows") is .None
+    assert control.mind.address("javascript:alert(1)") is .None
+    assert control.mind.results("YouTube", "red pandas") == "https://www.youtube.com/results?search_query=red+pandas"
+    assert control.mind.results("ebay", "mouse") == "https://www.google.com/search?q=mouse+ebay"
+}
+
+test "what the server gives back" {
+    let t = control.mind.answer("{\"index\":0,\"content\":\"goal \\\"Open it\\\"\\nclick 3\\ndone\",\"tokens\":[],\"stop\":true,\"timings\":{\"prompt_n\":3}}", control.mind.Sight {})
+    assert t is .Some(_)
+    if t is .Some(x) { assert x.steps == [.Press { n: 3i32 }, .Done] }
+    assert control.mind.answer("not json", control.mind.Sight {}) is .None
+    assert control.mind.question(control.mind.sight(control.mind.SCREEN), "say \"hi\"", ["open “Discord”"], false).contains("Done so far")
+}
+
+test "an answer stops where it can't know what comes" {
+    let s = control.mind.sight(control.mind.SCREEN)
+    // A link takes no words. What it opens may have a field for them.
+    assert control.mind.mend(control.mind.read("click 1\nfill 1 \"hi\"\nkey enter\ndone", control.mind.Sight {}), s).steps == [.Press { n: 1i32 }, .Look]
+    assert control.mind.mend(control.mind.read("fill 4 \"hi\"\ndone", control.mind.Sight {}), s).steps == [.Press { n: 4i32 }, .Look]
+    assert control.mind.mend(control.mind.read("click 1\nwrite \"hi\"\ndone", control.mind.Sight {}), s).steps == [.Press { n: 1i32 }, .Look]
+    assert control.mind.mend(control.mind.read("click 2\nwrite \"hi\"\ndone", control.mind.Sight {}), s).steps == [.Press { n: 2i32 }, .Write { text: "hi" }, .Done]
+}
+
+test "a place in a picture" {
+    assert control.mind.place("{\"content\":\"{\\\"point_2d\\\": [500, 20]}\"}") == .Some(512020i32)
+    assert control.mind.place("{\"content\":\"{\\\"point_2d\\\": [5000, 20]}\"}") is .None
+    assert control.mind.place("{\"content\":\"\"}") is .None
+    assert control.mind.only_watched("{\"content\":\"\"}")
+    // It is only told about pointing when it has eyes and the window is a picture.
+    let s = control.mind.sight(control.mind.SCREEN)
+    assert !control.mind.question(s, "x", [], true).contains("point ")
+    assert !control.mind.question(s, "x", [], false).contains("point ")
+    // A page that is a picture says nothing about what is in it, and the model has to know that.
+    let drawing = control.mind.sight("Drawing\t0\t1\nDrawing\nbutton\tBack\t\t")
+    assert control.mind.question(drawing, "x", [], true).contains("The page shows a picture")
+    assert !control.mind.question(drawing, "x", [], false).contains("The page shows a picture")
+    assert !control.mind.question(s, "x", [], true).contains("The page shows a picture")
+    assert control.mind.question(drawing, "x", [], true).contains("point \\\"the red car")
+    let same = control.mind.Thought { goal: "Turn on subtitles", steps: [.Point { what: "the red car on the left" }, .Done] }
+    assert control.mind.mend(same, drawing).steps == [.Look]
+    // A picture of the screen as it is now says nothing about what comes after a press.
+    let t = control.mind.mend(control.mind.read("click 1\npoint \"the red one\"\ndone", control.mind.Sight {}), s)
+    assert t.steps == [.Press { n: 1i32 }, .Look]
+}
+
+test "what a page says twice is said once" {
+    let s = control.mind.sight("News\nNews\nedit\tAddress and search bar\tnews.com\t\nrow\t3.\t\t\nlink\tHow LLMs work\t\t\nrow\t18 points by jo | 1 comment\t\t\nlink\tjo\t\t\nlist item\tA Light in the ...£51.77 In stockAdd to basket\t\t\nlink\tA Light in the Attic\t\t\nlink\tA Light in the ...\t\t\ntext\t£51.77\nbutton\tAdd to basket\t\t\nlist item\tPosted 8 hours ago\t\t\nlink\tSport\t\t")
+    assert s.show() == "Open windows: News\nIn front: News\nControls:\n1 edit Address and search bar = news.com\n- 3.\n3 link How LLMs work\n- 18 points by jo | 1 comment\n5 link jo\n7 link A Light in the Attic\n- £51.77\n9 button Add to basket\n10 list item Posted 8 hours ago\n11 link Sport"
+    assert control.mind.read("click \"3\" 3\ndone", s).steps == [.Press { n: 3i32 }, .Done]
+    // In a program a row is there to be pressed.
+    assert control.mind.sight("Mail\nMail\nrow\tSara, lunch\t\t\nlink\tSara\t\t").things.len() == 2u64
+}
+
+test "the name decides when the number is off" {
+    let s = control.mind.sight("Chat\nChat\nbutton\tKarim\t\t\nbutton\tSara Adel\t\t\nbutton\tAdd\t\t\nbutton\tAdd\t\t\nedit\tAddress and search bar\tx.com\t\nedit\tSearch\t\t")
+    assert control.mind.read("click \"Karim\" 2\ndone", s).steps == [.Press { n: 1i32 }, .Done]
+    assert control.mind.read("click \"Sara\" 2\ndone", s).steps == [.Press { n: 2i32 }, .Done]
+    // Part of a name is enough when only one has it. When none has it, it may be in the picture.
+    assert control.mind.read("click \"Kar\" 2\ndone", s).steps == [.Press { n: 1i32 }, .Done]
+    assert control.mind.mend(control.mind.read("click \"green triangle\" 1\ndone", s), s).steps == [.Point { what: "green triangle" }, .Done]
+    assert control.mind.mend(control.mind.read("click \"Sara\" 2\nclick \"Call\" 9\ndone", s), s).steps == [.Press { n: 2i32 }, .Look]
+    assert control.mind.mend(control.mind.read("fill \"Subject\" 5 \"hi\"\ndone", s), s).steps == [.Look]
+    assert control.mind.read("fill \"Search\" 6 \"tree houses\"\ndone", s).steps == [.Fill { n: 6i32, text: "tree houses" }, .Done]
+    // Words for the browser's bar go into the page's own search. An address stays.
+    assert control.mind.mend(control.mind.read("fill \"Address and search bar\" 5 \"tree houses\"\ndone", s), s).steps == [.Fill { n: 6i32, text: "tree houses" }, .Done]
+    assert control.mind.mend(control.mind.read("fill \"Address and search bar\" 5 \"bbc.com\"\ndone", s), s).steps == [.Fill { n: 5i32, text: "bbc.com" }, .Done]
+}
+
+fn at_once(text: str) -> str { if control.mind.direct(text) is .Some(t) { control.mind.told(t.steps[0], control.mind.Sight {}) } else { "think" } }
+
+test "what needs no thinking gets none" {
+    assert control.mind.at_once("Find red pandas on Wikipedia.") == "search “wikipedia” for “red pandas”"
+    assert control.mind.at_once("can you search YouTube for cats please") == "search “youtube” for “cats”"
+    assert control.mind.at_once("Look for a gaming mouse on Amazon") == "search “amazon” for “a gaming mouse”"
+    assert control.mind.at_once("open my downloads") == "open “downloads”"
+    assert control.mind.at_once("show me the sound settings") == "open “sound settings”"
+    assert control.mind.at_once("open my homework folder on the desktop") == "open “homework folder”"
+    assert control.mind.at_once("Open the budget sheet.") == "open “budget sheet”"
+    assert control.mind.at_once("show me the next page") == "scroll bottom"
+    assert control.mind.at_once("go to youtube search for i love u im sorry") == "search “youtube” for “i love u im sorry”"
+    assert control.mind.at_once("open Wikipedia and look for red pandas") == "search “wikipedia” for “red pandas”"
+    assert control.mind.at_once("go to amazon and find a lamp and put it in the basket") == "think"
+    for hard in ["open the newest file", "open the second folder", "open a new document", "open the file from Sara", "open this folder", "open the folder"] { assert control.mind.at_once(hard) == "think" }
+    for hard in ["find the cheapest one", "look for tree houses on this site", "find a lamp and put it in the basket on amazon", "open the second video", "open chrome settings", "show me what I downloaded"] { assert control.mind.at_once(hard) == "think" }
+}
+
+test "searching the site in front uses the search it has" {
+    let s = control.mind.sight("Inbox\nInbox\nedit\tAddress and search bar\thttps://mail.google.com/mail/u/0\t\nedit\tSearch mail\t\t\nbutton\tCompose\t\t")
+    let t = control.mind.mend(control.mind.read("search \"mail.google.com/mail/u/0/#inbox\" \"Steam\"\ndone", s), s)
+    assert t.steps == [.Fill { n: 2i32, text: "Steam" }, .Keys { keys: "enter" }, .Done]
+    assert control.mind.mend(control.mind.read("search \"youtube\" \"Steam\"\ndone", s), s).steps == [.Search { site: "youtube", words: "Steam" }, .Done]
+    assert control.mind.results("bbc.com", "red panda") == "https://www.google.com/search?q=red+panda+site:bbc.com"
+}
+
+/// Whether the first step on an Arabic page is a question.
+fn asks_first(line: str) -> bool {
+    let s = control.mind.sight("رسائل\nرسائل\nedit\tاكتب رسالة\t\tcursor here\nbutton\tإرسال\t\t\nbutton\tحذف المحادثة\t\t\nedit\tبحث\t\t\nbutton\tالتالي\t\t")
+    control.mind.guard(control.mind.read("goal \"x\"\n$line\ndone", s), s).steps[0] is .Ask { .. }
+}
+
+test "buttons and fields in Arabic need a yes too" {
+    for line in ["click \"إرسال\" 2", "click \"حذف المحادثة\" 3", "key enter"] { assert control.mind.asks_first(line) }
+    for line in ["click \"التالي\" 5", "fill \"بحث\" 4 \"قطط\"\nkey enter"] { assert !control.mind.asks_first(line) }
+}
+
+test "the question whom words are for is short and has its own place" {
+    let q = control.mind.meant("say \"hi\" to Sara")
+    assert q.contains("\"id_slot\":1") && q.contains("say 'hi' to Sara") && q.contains("n_predict\":4")
+    assert control.mind.is_meant("{\"content\":\"computer\"}") && !control.mind.is_meant("{\"content\":\"people\"}") && !control.mind.is_meant("?")
+}
+
+/// What becomes of words in the address bar while this page is in front.
+fn in_the_bar(goal: str, text: str, address: str) -> Vec<control.mind.Step> {
+    let s = control.mind.sight("Page\nPage\nedit\tAddress and search bar\t$address\t\nlink\tNews\t\t")
+    control.mind.mend(control.mind.Thought { goal: goal.clone(), steps: [.Fill { n: 1i32, text: text.clone() }, .Keys { keys: "enter" }, .Done] }, s).steps
+}
+
+test "words in the address bar search the site in front when it is good at that" {
+    let wiki = "https://en.wikipedia.org/wiki/Red_panda#Diet"
+    assert control.mind.in_the_bar("Open the article about giant pandas", "giant pandas", wiki) == [.Search { site: "wikipedia.org", words: "giant pandas" }, .Done]
+    for (goal, text, address) in [("Search the web for flights", "flights", wiki.clone()), ("Open the BBC", "bbc.com", wiki), ("Find flights", "flights", "https://notwikipedia.org.evil.com/"), ("Find flights", "flights", "https://news.site/")] {
+        assert control.mind.in_the_bar(goal, text, address) == [.Fill { n: 1i32, text: text.clone() }, .Keys { keys: "enter" }, .Done]
+    }
+}
+
+test "a project on GitHub has pages of its own" {
+    assert control.mind.results("github", "ggml-org/llama.cpp releases") == "https://github.com/ggml-org/llama.cpp/releases"
+    assert control.mind.results("github.com", "ggml-org/llama.cpp") == "https://github.com/ggml-org/llama.cpp"
+    assert control.mind.results("github", "fast json parser") == "https://github.com/search?q=fast+json+parser"
+    assert control.mind.results("github", "and/or logic") == "https://github.com/search?q=and%2For+logic"
+}

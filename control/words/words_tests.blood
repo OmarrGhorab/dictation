@@ -1,0 +1,164 @@
+namespace control.words
+
+fn sample() -> control.words.Book {
+    control.words.book(["Google Chrome", "Discord", "Spotify", "Steam", "Notepad", "Calculator", "Settings", "Clock", "Tips", "Photos", "OBS Studio", "Visual Studio Code"])
+}
+
+/// What was read, short enough to compare with one line.
+fn said(r: control.words.Reading) -> str {
+    let out: Vec<str> = []
+    for s in r.steps {
+        out.push(match s.goal {
+            .Act { act } => "$act".replace("Act.", "")
+            .App { name, .. } => "app $name"
+            .Page { name, .. } => "page $name"
+            .Search { site, words, tab } => "${site}: $words${if tab { " +tab" } else { "" }}".replace("Site.", "")
+            .Change { words } => "change: $words"
+            .Type { words } => "type: $words"
+            .Result { n } => "result $n"
+            .Refused { .. } => "refused"
+            .Wish { words } => "wish: $words"
+        })
+    }
+    if !r.lost.is_empty() { out.push("lost") }
+    std.text.join(out, ", ")
+}
+
+fn Book.reads(b: control.words.Book, text: str, want: str) -> bool { control.words.said(b.read(text, true)) == want }
+
+test "commands as people type them" {
+    let b = control.words.sample()
+    assert b.reads("Open YouTube", "page YouTube")
+    assert b.reads("open the calculator", "app Calculator")
+    assert b.reads("launch visual studio code", "app Visual Studio Code")
+    assert b.reads("could you please pause the video", "Pause")
+    assert b.reads("go to youtube", "page YouTube")
+    assert b.reads("go to yt", "page YouTube")
+    assert b.reads("make it full screen", "FullScreen")
+    assert b.reads("make it louder", "Louder")
+    assert b.reads("Click the 4th video", "result 4")
+}
+
+test "searches and changes keep their own words" {
+    let b = control.words.sample()
+    assert b.reads("Search for Minecraft building tutorials.", "Here: minecraft building tutorials")
+    assert b.reads("search youtube for minecraft redstone", "YouTube: minecraft redstone")
+    assert b.reads("search for relaxing piano music on YouTube", "YouTube: relaxing piano music")
+    assert b.reads("search google for pizza near me", "Google: pizza near me")
+    assert b.reads("search for tom and jerry", "Here: tom and jerry")
+    assert b.reads("Actually, make that redstone tutorials", "change: redstone tutorials")
+    assert b.reads("Actually, make the redstone tutorials", "change: redstone tutorials")
+    assert b.reads("Make the window green", "lost")
+    assert b.reads("I mean Minecraft houses", "change: minecraft houses")
+    assert b.reads("search for", "lost")
+    assert b.reads("Search for relaxing. Piano music", "Here: relaxing piano music")
+}
+
+test "text to type is kept as it was heard" {
+    let b = control.words.sample()
+    assert b.reads("Type hello, how are you?", "type: hello, how are you?")
+    assert b.reads("Type Dear Sam. Thank you! Open the door and close tab.", "type: Dear Sam. Thank you! Open the door and close tab.")
+    assert b.reads("Tight hello, how are you?", "type: hello, how are you?")
+}
+
+test "sites by name and by address" {
+    let b = control.words.sample()
+    for heard in ["search google.com", "Search Google.com.", "search google", "Search for Google.", "open google in new tab", "open google.com", "go to google", "Go to google.com", "google.com", "Google", "google dot com", "open google com", "can you open Google please", "take me to google.com"] { assert b.reads(heard, "page Google") }
+    assert b.reads("open youtube.com in a new tab", "page YouTube")
+    assert b.reads("open GitHub.com/anomalyco/blood", "page github.com/anomalyco/blood")
+    assert b.reads("Visit bbc.co.uk", "page bbc.co.uk")
+    assert b.reads("Open google.com and search for red pandas", "page Google, Here: red pandas")
+    // Not an address.
+    assert b.reads("search for node.js", "Here: node js")
+    assert b.reads("search for version 3.5", "Here: version 3 5")
+}
+
+test "the ways people ask" {
+    let b = control.words.sample()
+    assert b.reads("search google.com for cats", "Google: cats")
+    assert b.reads("Search for cats on google", "Google: cats")
+    assert b.reads("search cats in youtube", "YouTube: cats")
+    assert b.reads("play relaxing piano music on youtube", "YouTube: relaxing piano music")
+    assert b.reads("watch stop motion videos on YouTube", "YouTube: stop motion videos")
+    assert b.reads("Search for cats in a new tab", "Here: cats +tab")
+    assert b.reads("Can you search for cats please?", "Here: cats")
+    assert b.reads("look for lofi music instead", "Here: lofi music")
+    assert b.reads("Hey, could you open Discord for me?", "app Discord")
+    assert b.reads("okay, scroll down please", "ScrollDown")
+    assert b.reads("switch to Spotify", "app Spotify")
+    assert b.reads("please make the window green", "lost")
+    assert b.reads("Stop.", "Stop")
+    assert b.reads("type open google in new tab please", "type: open google in new tab please")
+}
+
+test "several commands in one breath" {
+    let b = control.words.sample()
+    assert b.reads("Open YouTube and search for Minecraft redstone and scroll down", "page YouTube, Here: minecraft redstone, ScrollDown")
+    assert b.reads("Scroll down, then pause", "ScrollDown, Pause")
+    assert b.reads("Open YouTube. Search for red stone tutorials. No, make that stop motion.", "page YouTube, Here: red stone tutorials, change: stop motion")
+    assert b.reads("Go back. Go back...", "Back")
+    assert b.reads("I've been Spotify. Open Spotify?", "app Spotify")
+}
+
+test "words a speech model got wrong still find their command" {
+    let b = control.words.sample()
+    for (heard, want) in [
+        ("Open crown.", "app Google Chrome"), ("Open you two.", "page YouTube"), ("I've been Discord.", "app Discord"), ("I've been not bad.", "app Notepad"),
+        ("Obin calculator.", "app Calculator"), ("Obins are third result.", "result 3"), ("Next step.", "NextTab"), ("Previous tap.", "PreviousTab"),
+        ("Clothed the step.", "CloseTab"), ("Follow the screen.", "FullScreen"), ("scrawled down", "ScrollDown"), ("Scroll out.", "ScrollUp"),
+        ("New.", "NewTab"), ("Open dis", "app Discord"), ("Open the first", "result 1"),
+    ] { assert b.reads(heard, want) }
+}
+
+test "words that aren't a command do nothing" {
+    let b = control.words.sample()
+    for heard in ["", "Real.", "Real tap", "hello", "volume", "scroll", "open the", "open slack", "open teams", "open photoshop", "what time is it", "click the button", "copy this", "I'm talking to my friend now", "go home"] {
+        let r = b.read(heard, true)
+        assert r.steps.len() == 0u64
+    }
+}
+
+test "nothing is sent, bought or deleted" {
+    let b = control.words.sample()
+    for heard in ["send it", "Send the message.", "buy this", "delete this file", "shut down", "close everything", "confirm the order"] { assert b.reads(heard, "refused") }
+    assert b.reads("search for cats and send it", "Here: cats and send it")
+}
+
+test "while somebody still talks only certain commands count" {
+    let b = control.words.sample()
+    assert control.words.said(b.read("Scroll down", false)) == "ScrollDown"
+    assert control.words.said(b.read("Open YouTube and search for mine", false)) == "page YouTube"
+    // These may still become something else.
+    assert control.words.said(b.read("Open Google", false)) == ""
+    assert control.words.said(b.read("Search for cats", false)) == ""
+    assert control.words.said(b.read("Volume", false)) == ""
+    assert control.words.said(b.read("Open crown", false)) == ""
+}
+
+test "a search that says where is for the model" {
+    let b = control.words.sample()
+    for heard in ["look for tree houses on this site", "find red pandas on wikipedia", "search for shoes here"] { assert !b.read(heard, true).sure(heard) }
+    for heard in ["search for red pandas", "search for cats on google", "find piano music on youtube"] { assert b.read(heard, true).sure(heard) }
+}
+
+test "Arabic requests that need no thought are known too" {
+    let b = control.words.book([])
+    for (say, same) in [
+        ("افتح يوتيوب.", "open youtube"), ("أفتح اليوتيوب", "open youtube"), ("ممكن تفتح", ""), ("لو سمحت افتح المفكرة", "open notepad"), ("انزل تحت", "scroll down"), ("ارجع للصفحة السابقة.", "go back"),
+        ("علّي الصوت شوية", "volume up"), ("أغلق التبويب.", "close the tab"), ("أوقف الفيديو", "pause the video"), ("افتح الإعدادات", "open settings"), ("افتح يوتيوب وابحث عن أغاني", ""), ("عايز أسمع قرآن", ""),
+    ] {
+        let read = b.read(say, true)
+        if same.is_empty() { assert !read.sure(say) } else { assert read.sure(say) && read.steps == b.read(same, true).steps }
+    }
+}
+
+test "what is searched for in Arabic stays as it was said" {
+    let r = control.words.book([]).read("أبحث في يوتيوب عن أغاني أم كلثوم القديمة.", true)
+    assert r.steps.len() == 1u64 && r.steps[0].goal == .Search { site: .YouTube, words: "أغاني أم كلثوم القديمة", tab: false }
+}
+
+test "yes and no in Arabic" {
+    assert control.words.arabic_yes("نعم.") == .Some(true) && control.words.arabic_yes("أيوه") == .Some(true)
+    assert control.words.arabic_yes("لأ") == .Some(false) && control.words.arabic_yes("بلاش.") == .Some(false)
+    assert control.words.arabic_yes("لا أعرف") is .None && control.words.arabic_yes("maybe") is .None
+}

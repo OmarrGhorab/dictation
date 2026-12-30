@@ -1,0 +1,600 @@
+// Windows: what is on the screen, as a list of the things a person could press or fill in, and pressing and filling them.
+// It comes from UI Automation, which screen readers use too. What it has no name for is found in a picture of the window.
+#define WIN32_LEAN_AND_MEAN
+#define COBJMACROS
+#ifndef UNICODE
+#define UNICODE
+#endif
+#include "desk.h"
+#include <ole2.h>
+#include "uia.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "control.h"
+
+static const GUID MAKE_AUTOMATION = { 0xe22ad333, 0xb25f, 0x460c, { 0x83, 0xd0, 0x05, 0x81, 0x10, 0x73, 0x95, 0xc9 } }; // CLSID_CUIAutomation8
+static const GUID IS_AUTOMATION = { 0x34723aff, 0x0c9d, 0x49d0, { 0x98, 0x96, 0x7a, 0xb5, 0x2d, 0xf8, 0xcd, 0x8a } }; // IID_IUIAutomation2
+static const GUID IS_INVOKE = { 0xfb377fbe, 0x8ea6, 0x46d5, { 0x9c, 0x73, 0x64, 0x99, 0x64, 0x2d, 0x30, 0x59 } };
+static const GUID IS_TOGGLE = { 0x94cf8058, 0x9b8d, 0x4ab9, { 0x8b, 0xfd, 0x4c, 0xd0, 0xa3, 0x3c, 0x8c, 0x70 } };
+static const GUID IS_CHOICE = { 0xa8efa66a, 0x0fda, 0x421a, { 0x91, 0x94, 0x38, 0x02, 0x1f, 0x35, 0x78, 0xea } }; // SelectionItem
+static const GUID IS_OPENING = { 0x619be086, 0x1f4e, 0x4ee4, { 0xba, 0xfa, 0x21, 0x01, 0x28, 0x73, 0x87, 0x30 } }; // ExpandCollapse
+
+enum { SEEN = 160, NAME = 100, WORDS = 48, TABS = 14, WINDOWS = 12, BARE = 40, DRAWN = 60 };
+
+typedef struct { IUIAutomationElement *at; CONTROLTYPEID type; RECT where; wchar_t name[NAME]; } Seen;
+
+static IUIAutomation2 *g_ui;
+static Seen g_seen[SEEN];
+static int g_seen_count;
+static HWND g_seen_in;
+static CRITICAL_SECTION g_text_lock;
+static INIT_ONCE g_text_once = INIT_ONCE_STATIC_INIT;
+static char g_text[32768];
+static size_t g_text_size;
+
+static BOOL CALLBACK make_lock(PINIT_ONCE once, PVOID p, PVOID *q) { (void)once, (void)p, (void)q; InitializeCriticalSection(&g_text_lock); return TRUE; }
+static void text_lock(void) { InitOnceExecuteOnce(&g_text_once, make_lock, NULL, NULL); EnterCriticalSection(&g_text_lock); }
+static void text_free(void) { LeaveCriticalSection(&g_text_lock); }
+
+// What the list calls each kind, and whether it's something to use. Text is only there to be read.
+static const struct { CONTROLTYPEID type; const char *say; } KINDS[] = {
+    { UIA_ButtonControlTypeId, "button" }, { UIA_HyperlinkControlTypeId, "link" }, { UIA_EditControlTypeId, "edit" }, { UIA_DocumentControlTypeId, "edit" },
+    { UIA_ComboBoxControlTypeId, "combobox" }, { UIA_CheckBoxControlTypeId, "checkbox" }, { UIA_RadioButtonControlTypeId, "option" }, { UIA_TabItemControlTypeId, "tab" },
+    { UIA_ListItemControlTypeId, "list item" }, { UIA_TreeItemControlTypeId, "tree item" }, { UIA_DataItemControlTypeId, "row" }, { UIA_MenuItemControlTypeId, "menu item" },
+    { UIA_SplitButtonControlTypeId, "button" }, { UIA_SliderControlTypeId, "slider" }, { UIA_TextControlTypeId, "text" },
+};
+
+static const char *kind_of(CONTROLTYPEID type) {
+    for (size_t i = 0; i < sizeof KINDS / sizeof *KINDS; i++) if (KINDS[i].type == type) return KINDS[i].say;
+    return NULL;
+}
+
+static void forget(void) {
+    for (int i = 0; i < g_seen_count; i++) if (g_seen[i].at) IUIAutomationElement_Release(g_seen[i].at);
+    g_seen_count = 0;
+}
+
+static bool ready(void) {
+    if (g_ui) return true;
+    if (FAILED(CoCreateInstance(&MAKE_AUTOMATION, NULL, CLSCTX_INPROC_SERVER, &IS_AUTOMATION, (void **)&g_ui))) { g_ui = NULL; return false; }
+    IUIAutomation2_put_ConnectionTimeout(g_ui, 2000); // a program that hangs must not take this one with it
+    IUIAutomation2_put_TransactionTimeout(g_ui, 5000);
+    IUIAutomation2_put_AutoSetFocus(g_ui, FALSE);
+    return true;
+}
+
+void see_quit(void) {
+    forget();
+    if (g_ui) IUIAutomation2_Release(g_ui);
+    g_ui = NULL;
+}
+
+// One line of plain words: no line breaks, no runs of spaces, none of the private characters that draw icons.
+static void clean(const wchar_t *from, wchar_t *to, int cap) {
+    int n = 0;
+    bool gap = false;
+    for (; from && *from && n < cap - 2; from++) {
+        wchar_t c = *from;
+        if (c <= 32 || c == 0xa0 || c == 0x200b || c == 0x200e || c == 0x200f || (c >= 0xe000 && c <= 0xf8ff) || c == 0xfffc) { gap = n > 0; continue; }
+        if (gap) { to[n++] = L' '; gap = false; }
+        to[n++] = c == L'"' ? L'\'' : c;
+    }
+    if (n && (to[n - 1] & 0xfc00) == 0xd800) n--; // half of a character
+    to[n] = 0;
+}
+
+static void say(const char *text) {
+    size_t n = strlen(text);
+    if (g_text_size + n < sizeof g_text) { memcpy(g_text + g_text_size, text, n + 1); g_text_size += n; }
+}
+
+static void say_wide(const wchar_t *text) {
+    char out[NAME * 4];
+    desk_narrow(text, out, sizeof out);
+    say(out);
+}
+
+static int prop_int(IUIAutomationElement *e, PROPERTYID id, int other) {
+    VARIANT v;
+    VariantInit(&v);
+    int n = other;
+    if (SUCCEEDED(IUIAutomationElement_GetCachedPropertyValue(e, id, &v))) n = v.vt == VT_I4 ? v.lVal : v.vt == VT_BOOL ? v.boolVal != 0 : other;
+    VariantClear(&v);
+    return n;
+}
+
+static void prop_text(IUIAutomationElement *e, PROPERTYID id, wchar_t *out, int cap) {
+    VARIANT v;
+    VariantInit(&v);
+    out[0] = 0;
+    if (SUCCEEDED(IUIAutomationElement_GetCachedPropertyValue(e, id, &v)) && v.vt == VT_BSTR) clean(v.bstrVal, out, cap);
+    VariantClear(&v);
+}
+
+static IUIAutomationCacheRequest *wanted(void) {
+    static const PROPERTYID WHAT[] = {
+        UIA_NamePropertyId, UIA_ControlTypePropertyId, UIA_BoundingRectanglePropertyId, UIA_IsEnabledPropertyId, UIA_HasKeyboardFocusPropertyId, UIA_IsKeyboardFocusablePropertyId,
+        UIA_IsPasswordPropertyId, UIA_ValueValuePropertyId, UIA_ValueIsReadOnlyPropertyId, UIA_ToggleToggleStatePropertyId, UIA_SelectionItemIsSelectedPropertyId, UIA_HelpTextPropertyId,
+    };
+    IUIAutomationCacheRequest *r = NULL;
+    if (FAILED(IUIAutomation2_CreateCacheRequest(g_ui, &r))) return NULL;
+    for (size_t i = 0; i < sizeof WHAT / sizeof *WHAT; i++) IUIAutomationCacheRequest_AddProperty(r, WHAT[i]);
+    return r;
+}
+
+// On the screen, and one of the kinds above.
+static IUIAutomationCondition *useful(void) {
+    enum { N = sizeof KINDS / sizeof *KINDS };
+    IUIAutomationCondition *kinds[N] = { 0 }, *any = NULL, *seen = NULL, *both = NULL;
+    VARIANT v = { .vt = VT_I4 };
+    int n = 0;
+    for (int i = 0; i < N; i++) {
+        v.lVal = KINDS[i].type;
+        if (SUCCEEDED(IUIAutomation2_CreatePropertyCondition(g_ui, UIA_ControlTypePropertyId, v, &kinds[n]))) n++;
+    }
+    VARIANT no = { .vt = VT_BOOL, .boolVal = VARIANT_FALSE };
+    if (n && SUCCEEDED(IUIAutomation2_CreateOrConditionFromNativeArray(g_ui, kinds, n, &any)) && SUCCEEDED(IUIAutomation2_CreatePropertyCondition(g_ui, UIA_IsOffscreenPropertyId, no, &seen)))
+        IUIAutomation2_CreateAndCondition(g_ui, seen, any, &both);
+    for (int i = 0; i < n; i++) IUIAutomationCondition_Release(kinds[i]);
+    if (any) IUIAutomationCondition_Release(any);
+    if (seen) IUIAutomationCondition_Release(seen);
+    return both;
+}
+
+// `page`: the largest document, such as the page in a browser. `line`: where the last line of text begins, and `text` where it
+// stands on the screen, as long as nothing else came after it. `item`: where the last thing begins, and `holds` when it can hold others.
+typedef struct { int words, tabs, nameless; RECT room, page, bare[BARE], text; size_t line, item; bool poor, holds; wchar_t last[NAME]; } Listing;
+
+static LONG size_of(RECT r) { return (r.right - r.left) * (r.bottom - r.top); }
+
+// Text comes in pieces, a new one for every link and every word in italics. What stands together is one line in the list.
+static void list_text(Listing *l, const wchar_t *text, RECT r) {
+    bool letters = false;
+    for (const wchar_t *c = text; *c && !letters; c++) letters = IsCharAlphaNumericW(*c) || *c > 0x2100;
+    bool joins = l->line && r.top <= l->text.bottom && r.bottom >= l->text.top && g_text_size - l->line < 160;
+    if (joins) {
+        g_text_size--; // the line goes on
+        if (letters) say(" ");
+        say_wide(text);
+        say("\n");
+        UnionRect(&l->text, &l->text, &r);
+        return;
+    }
+    if (!letters || ++l->words > WORDS) return;
+    l->line = g_text_size;
+    l->text = r;
+    say("text\t");
+    say_wide(text);
+    say("\n");
+}
+
+// Adds what one window holds to the list, in the order it's read.
+static void list_window(HWND w, IUIAutomationCacheRequest *cache, IUIAutomationCondition *which, Listing *l) {
+    IUIAutomationElement *top = NULL;
+    IUIAutomationElementArray *all = NULL;
+    int count = 0;
+    GetWindowRect(w, &l->room);
+    if (SUCCEEDED(IUIAutomation2_ElementFromHandle(g_ui, w, &top)) && top && SUCCEEDED(IUIAutomationElement_FindAllBuildCache(top, TreeScope_Descendants, which, cache, &all)) && all)
+        IUIAutomationElementArray_get_Length(all, &count);
+    for (int i = 0; i < count && g_seen_count < SEEN; i++) {
+        IUIAutomationElement *e = NULL;
+        if (FAILED(IUIAutomationElementArray_GetElement(all, i, &e)) || !e) continue;
+        CONTROLTYPEID type = prop_int(e, UIA_ControlTypePropertyId, 0);
+        const char *kind = kind_of(type);
+        RECT r = { 0 }, shown;
+        IUIAutomationElement_get_CachedBoundingRectangle(e, &r);
+        wchar_t name[NAME], value[NAME] = L"";
+        prop_text(e, UIA_NamePropertyId, name, NAME);
+        bool writes = type == UIA_EditControlTypeId || type == UIA_DocumentControlTypeId || type == UIA_ComboBoxControlTypeId, focus = prop_int(e, UIA_HasKeyboardFocusPropertyId, 0);
+        bool keep = kind && r.right - r.left > 3 && r.bottom - r.top > 3 && IntersectRect(&shown, &r, &l->room);
+        // A page is a document too. Only one that can be written in is something to fill in.
+        if (type == UIA_DocumentControlTypeId && prop_int(e, UIA_ValueIsReadOnlyPropertyId, 1)) {
+            if (keep && size_of(shown) > size_of(l->page)) l->page = shown;
+            keep = false;
+        }
+        if (type == UIA_TabItemControlTypeId && ++l->tabs > TABS && !prop_int(e, UIA_SelectionItemIsSelectedPropertyId, 0)) keep = false;
+        if (keep && writes && !prop_int(e, UIA_IsPasswordPropertyId, 0)) prop_text(e, UIA_ValueValuePropertyId, value, NAME);
+        if (keep && !name[0]) prop_text(e, UIA_HelpTextPropertyId, name, NAME);
+        if (keep && !name[0] && !writes) {
+            if (type != UIA_TextControlTypeId) { if (l->nameless < BARE) l->bare[l->nameless] = shown; l->nameless++; }
+            keep = false;
+        }
+        size_t letters = wcslen(name);
+        bool inner = l->holds && (type == UIA_HyperlinkControlTypeId || type == UIA_ButtonControlTypeId) && letters * 3 >= min(wcslen(l->last), 40) && !wcsncmp(name, l->last, min(letters, NAME - 4));
+        if (keep && !inner && !wcscmp(name, l->last) && !writes) keep = false; // a picture and its title, one inside the other
+        if (keep && type == UIA_TextControlTypeId) {
+            if (!wcsstr(l->last, name)) list_text(l, name, r);
+            keep = false; // to be read, and not to be used
+        }
+        if (!keep) { IUIAutomationElement_Release(e); continue; }
+        if (type == UIA_TabItemControlTypeId) { wchar_t *more = wcsstr(name, L" - Memory usage - "); if (!more) more = wcsstr(name, L" - High memory usage - "); if (more) *more = 0; } // Edge says it, and it changes all the time
+        // The title of a link comes before it as a text of its own.
+        if (l->line && name[0]) {
+            char same[NAME * 4 + 8] = "text\t";
+            desk_narrow(name, same + 5, sizeof same - 6);
+            strcat(same, "\n");
+            if (!strcmp(g_text + l->line, same)) { g_text_size = l->line; g_text[g_text_size] = 0; l->words--; }
+        }
+        l->line = 0;
+        // An entry of a list on a page is often only the frame around a link. The link is what can be pressed.
+        if (inner) {
+            g_seen_count--;
+            IUIAutomationElement_Release(g_seen[g_seen_count].at);
+            g_text_size = l->item;
+            g_text[g_text_size] = 0;
+        }
+        l->holds = type == UIA_ListItemControlTypeId || type == UIA_DataItemControlTypeId || type == UIA_TreeItemControlTypeId;
+        l->item = g_text_size;
+        wcscpy_s(l->last, NAME, name);
+        Seen *s = &g_seen[g_seen_count++];
+        *s = (Seen){ .at = e, .type = type, .where = r };
+        wcscpy_s(s->name, NAME, name);
+        say(kind);
+        say("\t");
+        say_wide(name);
+        say("\t");
+        say_wide(value);
+        say("\t");
+        int on = prop_int(e, UIA_ToggleToggleStatePropertyId, -1);
+        if (type == UIA_CheckBoxControlTypeId || type == UIA_ButtonControlTypeId) { if (on == 1) say("on"); else if (on == 0) say("off"); }
+        if (type == UIA_TabItemControlTypeId || type == UIA_RadioButtonControlTypeId || type == UIA_ListItemControlTypeId || type == UIA_TreeItemControlTypeId) if (prop_int(e, UIA_SelectionItemIsSelectedPropertyId, 0)) say("selected");
+        if (!prop_int(e, UIA_IsEnabledPropertyId, 1)) say("greyed out");
+        else if (focus && writes) say("cursor here");
+        say("\n");
+    }
+    if (all) IUIAutomationElementArray_Release(all);
+    if (top) IUIAutomationElement_Release(top);
+}
+
+// Something that only the picture shows. It has a place, and no more than that.
+static void list_spot(const char *kind, const Words *what) {
+    wchar_t name[NAME];
+    clean(what->text, name, NAME);
+    if (!name[0] || g_seen_count == SEEN) return;
+    Seen *s = &g_seen[g_seen_count++];
+    *s = (Seen){ .where = what->where };
+    wcscpy_s(s->name, NAME, name);
+    say(kind);
+    say("\t");
+    say_wide(name);
+    say("\t\t\n");
+}
+
+// Whether the list has these words already, or they stand in a text somebody writes.
+static bool listed(const Words *w, int count) {
+    char text[NAME * 4];
+    desk_narrow(w->text, text, sizeof text);
+    if (strstr(g_text, text)) return true;
+    for (int i = 0; i < count; i++) {
+        const Seen *s = &g_seen[i];
+        RECT part;
+        if ((s->type == UIA_EditControlTypeId || s->type == UIA_DocumentControlTypeId) && IntersectRect(&part, &s->where, &w->where)) return true;
+    }
+    return false;
+}
+
+// What a window doesn't say about itself is read from a picture of it: words, and icons that were found there before.
+static void list_drawn(HWND w, Listing *l) {
+    static Words found[DRAWN];
+    wchar_t app[64] = L"";
+    desk_program(w, app);
+    bool known = icons_any(app);
+    Shot s;
+    if ((!l->poor && !(known && l->nameless)) || IsIconic(w) || !picture_shot(w, &s)) return;
+    int bare = min(l->nameless, BARE), before = g_seen_count;
+    for (int i = 0; known && i < bare; i++) {
+        RECT r = l->bare[i];
+        const wchar_t *name = icons_name(&s, app, (POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 });
+        if (!name) continue;
+        Words one = { .where = r };
+        wcscpy_s(one.text, WORDS_LONG, name);
+        list_spot("icon", &one);
+        l->nameless--;
+    }
+    int n = known ? icons_there(&s, app, found, DRAWN) : 0;
+    for (int i = 0; i < n; i++) if (!listed(&found[i], before)) list_spot("icon", &found[i]);
+    n = l->poor ? words_read(&s, found, DRAWN) : 0;
+    for (int i = 0; i < n; i++) if (wcslen(found[i].text) > 1 && !listed(&found[i], before)) list_spot("words", &found[i]);
+    picture_drop(&s);
+}
+
+typedef struct { HWND main; DWORD thread; HWND found[4]; int count; } Popups;
+
+// Menus and boxes that belong to the window, and are windows of their own.
+static BOOL CALLBACK find_popup(HWND w, LPARAM arg) {
+    Popups *p = (Popups *)arg;
+    if (w == p->main) return FALSE; // from front to back: what comes now is behind it
+    RECT r;
+    wchar_t class[64] = L"";
+    if (!IsWindowVisible(w) || GetWindowThreadProcessId(w, NULL) != p->thread || !GetWindowRect(w, &r) || r.right - r.left < 20 || r.bottom - r.top < 16) return TRUE;
+    GetClassNameW(w, class, 64);
+    if (GetWindow(w, GW_OWNER) != p->main && wcscmp(class, L"#32768") && !(GetWindowLongPtrW(w, GWL_STYLE) & WS_POPUP)) return TRUE;
+    p->found[p->count++] = w;
+    return p->count < 4;
+}
+
+typedef struct { int count; } Others;
+
+static BOOL CALLBACK name_window(HWND w, LPARAM arg) {
+    Others *o = (Others *)arg;
+    wchar_t title[256] = L"", name[NAME];
+    if (!desk_is_place(w) || GetWindow(w, GW_OWNER) || !GetWindowTextW(w, title, 256)) return TRUE;
+    clean(title, name, NAME);
+    if (!name[0]) return TRUE;
+    if (o->count++) say("\t");
+    say_wide(name);
+    return o->count < WINDOWS;
+}
+
+static bool on_desktop(HWND w) {
+    wchar_t class[64] = L"";
+    GetClassNameW(w, class, 64);
+    return !wcscmp(class, L"Progman") || !wcscmp(class, L"WorkerW");
+}
+
+// First line: the title of the window in front, how many things in it have no name, and whether it says so little about itself
+// that a picture is needed. Second: the titles of all open windows. Then what is in it, one per line.
+static void take_in(HWND w) {
+    wchar_t title[256] = L"", name[NAME];
+    desk_looked();
+    forget();
+    g_text_size = 0;
+    g_text[0] = 0;
+    g_seen_in = w;
+    if (w) GetWindowTextW(w, title, 256);
+    clean(on_desktop(w) ? L"Desktop" : title, name, NAME);
+    say_wide(name);
+    size_t count_at = g_text_size + 1;
+    say("\t000\t0\n");
+    Others o = { 0 };
+    EnumWindows(name_window, (LPARAM)&o);
+    say("\n");
+    if (!w) return;
+    IUIAutomationCacheRequest *cache = wanted();
+    IUIAutomationCondition *which = useful();
+    if (cache && which) {
+        Listing l = { 0 };
+        Popups p = { .main = w, .thread = GetWindowThreadProcessId(w, NULL) };
+        EnumWindows(find_popup, (LPARAM)&p);
+        for (int i = 0; i < p.count; i++) list_window(p.found[i], cache, which, &l);
+        list_window(w, cache, which, &l);
+        // A browser has buttons of its own around a page that may say nothing. Every window has three to close it and the like.
+        bool page = size_of(l.page) > size_of(l.room) / 4;
+        int own = page ? 0 : max(0, g_seen_count - 3);
+        for (int i = 0; page && i < g_seen_count; i++) {
+            RECT r = g_seen[i].where;
+            own += PtInRect(&l.page, (POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 });
+        }
+        l.poor = (own < 8 && l.words < 12) || l.nameless * 3 > own;
+        list_drawn(w, &l);
+        if (l.poor) g_text[count_at + 4] = '1';
+        int n = min(l.nameless, 999);
+        for (int i = 2; i >= 0; i--, n /= 10) g_text[count_at + (size_t)i] = (char)('0' + n % 10);
+    }
+    if (cache) IUIAutomationCacheRequest_Release(cache);
+    if (which) IUIAutomationCondition_Release(which);
+}
+
+static HWND looked_at(void) {
+    HWND w = GetForegroundWindow();
+    return w && on_desktop(w) ? w : desk_place();
+}
+
+static uint32_t sum(const char *s, size_t n) { // FNV-1a
+    uint32_t h = 2166136261u;
+    while (n--) h = (h ^ (uint8_t)*s++) * 16777619u;
+    return h;
+}
+
+bool see_again(void) {
+    uint32_t before = sum(g_text, g_text_size); // only this thread writes it
+    if (!ready()) return false;
+    text_lock();
+    take_in(looked_at());
+    text_free();
+    return sum(g_text, g_text_size) != before;
+}
+
+uint32_t see_look(int32_t how) {
+    bool settle = how == 1 && !desk_reports();
+    if (!ready()) return CTL_FAILED;
+    if (how == 2 && g_text_size && g_seen_in == looked_at() && desk_known(g_seen_in)) return CTL_OK;
+    if (how == 1 && !desk_settle()) return CTL_STOPPED;
+    ULONGLONG begin = GetTickCount64();
+    uint32_t before = 0, last = sum(g_text, g_text_size);
+    for (int i = 0;; i++) {
+        text_lock();
+        take_in(looked_at());
+        uint32_t now = sum(g_text, g_text_size);
+        int found = g_seen_count;
+        text_free();
+        ULONGLONG spent = GetTickCount64() - begin;
+        // Browsers and the programs built from them only describe their pages once somebody asks, and need a moment for it.
+        bool thin = found < 14 && spent < 1500;
+        // A page from the web takes a while to come. Until then everything looks as it did before.
+        bool late = how == 1 && now == last && spent < 1500;
+        if (late) { if (!desk_settle()) return CTL_STOPPED; continue; }
+        if ((!settle && !thin) || (i && now == before && !thin) || spent > 4000) return CTL_OK;
+        before = now;
+        if (!desk_rest(180)) return CTL_STOPPED;
+    }
+}
+
+uint64_t ctl_sight(uint8_t *out, size_t cap) {
+    text_lock();
+    size_t n = g_text_size;
+    if (n <= cap) memcpy(out, g_text, n);
+    text_free();
+    return n;
+}
+
+static void *pattern(IUIAutomationElement *e, PATTERNID id, const GUID *is) {
+    IUnknown *some = NULL;
+    void *p = NULL;
+    if (SUCCEEDED(IUIAutomationElement_GetCurrentPattern(e, id, &some)) && some) {
+        if (FAILED(IUnknown_QueryInterface(some, is, &p))) p = NULL;
+        IUnknown_Release(some);
+    }
+    return p;
+}
+
+static bool invoke(IUIAutomationElement *e) {
+    IUIAutomationInvokePattern *p = pattern(e, UIA_InvokePatternId, &IS_INVOKE);
+    bool ok = p && SUCCEEDED(IUIAutomationInvokePattern_Invoke(p));
+    if (p) IUIAutomationInvokePattern_Release(p);
+    return ok;
+}
+
+static bool toggle(IUIAutomationElement *e) {
+    IUIAutomationTogglePattern *p = pattern(e, UIA_TogglePatternId, &IS_TOGGLE);
+    bool ok = p && SUCCEEDED(IUIAutomationTogglePattern_Toggle(p));
+    if (p) IUIAutomationTogglePattern_Release(p);
+    return ok;
+}
+
+static bool choose(IUIAutomationElement *e) {
+    IUIAutomationSelectionItemPattern *p = pattern(e, UIA_SelectionItemPatternId, &IS_CHOICE);
+    bool ok = p && SUCCEEDED(IUIAutomationSelectionItemPattern_Select(p));
+    if (p) IUIAutomationSelectionItemPattern_Release(p);
+    return ok;
+}
+
+static bool open_up(IUIAutomationElement *e) {
+    IUIAutomationExpandCollapsePattern *p = pattern(e, UIA_ExpandCollapsePatternId, &IS_OPENING);
+    bool ok = p && SUCCEEDED(IUIAutomationExpandCollapsePattern_Expand(p));
+    if (p) IUIAutomationExpandCollapsePattern_Release(p);
+    return ok;
+}
+
+// Clicks there, and puts the pointer back. Only when that spot really belongs to the window that was looked at.
+static bool click_spot(POINT at, HWND in_window) {
+    POINT back;
+    HWND under = GetAncestor(WindowFromPoint(at), GA_ROOT);
+    if (!under || GetWindowThreadProcessId(under, NULL) != GetWindowThreadProcessId(in_window, NULL)) return false;
+    GetCursorPos(&back);
+    SetCursorPos(at.x, at.y);
+    INPUT in[2] = { { .type = INPUT_MOUSE, .mi = { .dwFlags = MOUSEEVENTF_LEFTDOWN } }, { .type = INPUT_MOUSE, .mi = { .dwFlags = MOUSEEVENTF_LEFTUP } } };
+    bool ok = SendInput(2, in, sizeof *in) == 2;
+    desk_rest(40);
+    SetCursorPos(back.x, back.y);
+    return ok;
+}
+
+static bool click_at(const Seen *s) {
+    RECT r = s->where;
+    if (s->at) IUIAutomationElement_get_CurrentBoundingRectangle(s->at, &r);
+    return r.right > r.left && click_spot((POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 }, g_seen_in);
+}
+
+// The thing with this number, if it's still the one that was seen.
+static Seen *still(int32_t n, const wchar_t *name) {
+    if (n < 1 || n > g_seen_count) return NULL;
+    Seen *s = &g_seen[n - 1];
+    CONTROLTYPEID type = 0;
+    if (s->at && (FAILED(IUIAutomationElement_get_CurrentControlType(s->at, &type)) || type != s->type)) return NULL;
+    return !name || !name[0] || !wcscmp(name, s->name) ? s : NULL;
+}
+
+static bool point_at(IUIAutomationElement *e) { // puts the keyboard there
+    BOOL there = FALSE;
+    if (FAILED(IUIAutomationElement_SetFocus(e))) return false;
+    for (int i = 0; i < 20 && !there; i++) {
+        if (!desk_rest(15)) return false;
+        IUIAutomationElement_get_CurrentHasKeyboardFocus(e, &there);
+    }
+    return there;
+}
+
+// Where it is now, which isn't where it was seen when the page has moved since.
+static RECT place_of(const Seen *s) {
+    RECT r = s->where, now;
+    if (s->at && SUCCEEDED(IUIAutomationElement_get_CurrentBoundingRectangle(s->at, &now)) && now.right > now.left) r = now;
+    return r;
+}
+
+// Where writing begins: at the left, in the middle of a field and at the top of a page.
+static POINT begin_of(RECT r) {
+    LONG tall = r.bottom - r.top;
+    return (POINT){ r.left + min(24, (r.right - r.left) / 2), tall > 120 ? r.top + 28 : r.top + tall / 2 };
+}
+
+bool see_caret(POINT *at) {
+    IUIAutomationElement *e = NULL;
+    RECT r = { 0 };
+    if (!ready() || FAILED(IUIAutomation2_GetFocusedElement(g_ui, &e)) || !e) return false;
+    bool ok = SUCCEEDED(IUIAutomationElement_get_CurrentBoundingRectangle(e, &r)) && r.right > r.left && r.bottom > r.top;
+    IUIAutomationElement_Release(e);
+    *at = begin_of(r);
+    return ok;
+}
+
+uint32_t see_press(int32_t n, const wchar_t *name) {
+    Seen *s = still(n, name);
+    if (!s) return CTL_GONE;
+    if (desk_protected(g_seen_in)) return CTL_PROTECTED;
+    if (GetAncestor(g_seen_in, GA_ROOT) != GetForegroundWindow() && !on_desktop(g_seen_in) && !desk_front(g_seen_in)) return CTL_FAILED;
+    RECT r = place_of(s);
+    desk_spot((r.left + r.right) / 2, (r.top + r.bottom) / 2, CTL_SPOT_PRESS);
+    bool ok = false;
+    if (!s->at) {
+        wchar_t app[64] = L"";
+        desk_program(g_seen_in, app);
+        icons_used(app, s->name);
+        return click_at(s) ? CTL_OK : CTL_FAILED;
+    }
+    switch (s->type) {
+        case UIA_EditControlTypeId: case UIA_DocumentControlTypeId: ok = point_at(s->at) || click_at(s); break;
+        case UIA_CheckBoxControlTypeId: ok = toggle(s->at) || invoke(s->at) || click_at(s); break;
+        case UIA_TabItemControlTypeId: case UIA_RadioButtonControlTypeId: ok = choose(s->at) || invoke(s->at) || click_at(s); break;
+        case UIA_ComboBoxControlTypeId: ok = open_up(s->at) || point_at(s->at) || click_at(s); break;
+        default: ok = invoke(s->at) || toggle(s->at) || open_up(s->at) || choose(s->at) || click_at(s);
+    }
+    return ok ? CTL_OK : CTL_FAILED;
+}
+
+uint32_t see_fill(int32_t n, const wchar_t *text) {
+    static const WORD ALL[] = { VK_CONTROL, 'A' };
+    Seen *s = still(n, NULL);
+    if (!s || !s->at) return CTL_GONE;
+    if (desk_protected(g_seen_in)) return CTL_PROTECTED;
+    if (!desk_front(g_seen_in) || !desk_hands_off()) return CTL_FAILED;
+    POINT at = begin_of(place_of(s));
+    desk_spot(at.x, at.y, CTL_SPOT_WRITE);
+    if (!point_at(s->at)) { // some fields only take the keyboard after a click
+        if (!click_at(s) || !desk_rest(80)) return CTL_FAILED;
+    }
+    if (!desk_press(ALL, 2) || !desk_rest(30) || !desk_write(text)) return CTL_FAILED;
+    return CTL_OK;
+}
+
+uint32_t see_picture(int32_t how) {
+    HWND w = looked_at();
+    return w ? picture_take(w, how == 1) : CTL_NO_WINDOW;
+}
+
+uint32_t see_at(int32_t spot, wchar_t *name, int cap) {
+    IUIAutomationElement *e = NULL;
+    BSTR text = NULL;
+    if (!ready() || !picture_of()) return CTL_GONE;
+    if (SUCCEEDED(IUIAutomation2_ElementFromPoint(g_ui, picture_spot(spot), &e)) && e) {
+        if (SUCCEEDED(IUIAutomationElement_get_CurrentName(e, &text)) && text) clean(text, name, cap);
+        SysFreeString(text);
+        IUIAutomationElement_Release(e);
+    }
+    return CTL_OK;
+}
+
+uint32_t see_touch(int32_t spot, const wchar_t *name) {
+    HWND w = picture_of();
+    if (!w || !IsWindow(w)) return CTL_GONE;
+    if (desk_protected(w)) return CTL_PROTECTED;
+    if (!on_desktop(w) && !desk_front(w)) return CTL_FAILED;
+    POINT at = picture_spot(spot);
+    desk_spot(at.x, at.y, CTL_SPOT_PRESS);
+    wchar_t app[64] = L"";
+    Shot s;
+    desk_program(w, app);
+    if (picture_shot(w, &s)) { icons_learn(&s, app, at, name); picture_drop(&s); }
+    return click_spot(at, w) ? CTL_OK : CTL_FAILED;
+}

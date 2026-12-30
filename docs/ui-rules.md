@@ -12,6 +12,8 @@ Everything people see is one of the app's own components, and every component co
 | `app/screens/`, `app/main.blood` and everything else | Call `dictation.kit`, and arrange things with calls that draw nothing: `v.col`, `v.row`, `v.stack`, `v.scroll`, `v.grid`, `v.list`, `v.space`, `v.spacer` | Draw text, shapes, buttons, fields or images. Set a `style:`. Name a color or font. |
 | `app/platform/` | Call the system: microphone, global keys, typing into other apps, the tray icon | Open system menus, dialogs or controls. The tray icon opens the app's own menu. |
 
+`control/`, the part that works the computer by voice, draws nothing at all. Its system calls are in `control/platform/`, and its page is `app/screens/control.blood`.
+
 Only `app/main.blood` opens windows. Tests (`*_tests.blood`) may use the parts of `ui` that inspect a window.
 
 ## Motion

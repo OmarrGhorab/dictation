@@ -17,6 +17,12 @@ pub struct Pictures {
 
 pub fn Pictures.flag(p: dictation.kit.Pictures, i: u64) -> ui.ImageId { if i < p.flags.len() { p.flags[i] } else { ui.ImageId.none() } }
 
+/// Loads the flag of the one language a small window shows, in place of the one before.
+pub fn Pictures.speak(mut p: dictation.kit.Pictures, mut w: ui.Window, path: str) needs { ui.WindowHost, std.sys.Fs } {
+    if !p.flags.is_empty() { w.release_image(p.flags[0]) }
+    p.flags = [dictation.kit.load(mut w, path)]
+}
+
 /// Shows the character's next frame, at its size in points.
 pub fn Pictures.act(mut p: dictation.kit.Pictures, mut w: ui.Window, frame: image.Image, wide: f32, tall: f32) needs { ui.WindowHost } {
     if p.turned {

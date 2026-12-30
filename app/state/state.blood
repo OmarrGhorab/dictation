@@ -3,7 +3,7 @@
 namespace dictation.state
 
 @derive(Copy, Eq, Show)
-pub enum Page { Home, Dictionary, Snippets, Languages, Settings }
+pub enum Page { Home, Control, Dictionary, Snippets, Languages, Settings }
 
 /// The steps of the first run, and the moments when something goes wrong.
 @derive(Copy, Eq, Show)
@@ -31,6 +31,10 @@ pub enum Get { Idle, Fetching, Unpacking, Failed }
 @derive(Eq, Show)
 pub enum Job {
     Listen { recognize: bool }
+    /// Wait for somebody to speak, or stop waiting.
+    Ear { on: bool }
+    /// What is said from now on is for voice control, or no longer.
+    Commands { on: bool }
     Finish
     Cancel
     /// Remember the text box the person is in, so the words go there wherever they are later.
@@ -45,6 +49,10 @@ pub enum Job {
     LoadSpeech
     Fetch { language: u64 }
     StopFetch
+    /// Voice control was switched on or off, and its language model has to come or go.
+    Control
+    FetchMind
+    StopFetchMind
     SaveSettings
     SaveHistory
     Microphone
@@ -63,7 +71,7 @@ pub enum Job {
 
 /// The fields a cursor can be put in.
 @derive(Copy, Eq, Show)
-pub enum Place { Hello, Name, SnippetSay, SnippetLine { line: u64 }, Fix, Search }
+pub enum Place { Hello, Ask, Name, SnippetSay, SnippetLine { line: u64 }, Fix, Search }
 
 @derive(Eq, Show)
 pub enum Msg {
@@ -95,6 +103,14 @@ pub enum Msg {
     FixRemember
     FixDone
     FixClose
+    // Voice control
+    Control
+    SwitchTo { control: bool }
+    GetMind
+    StopMind
+    AskDraft { text: str }
+    Ask
+    AskThis { ix: u64 }
     // Dictionary
     NameDraft { text: str }
     NameAdd
@@ -121,6 +137,8 @@ pub enum Msg {
     Sounds
     Dark
     Talk { press: bool }
+    /// Whether voice control listens all the time.
+    Always { on: bool }
     Shortcut { what: dictation.platform.Key }
     ShortcutStop
     ShortcutBack { what: dictation.platform.Key }
@@ -246,6 +264,35 @@ pub struct State {
     /// How long the character's scene has been playing.
     pub scene_ms: u64 = 0u64
 
+    /// Voice control: whether this system has it, what it was asked and what it does.
+    pub controls: bool = false
+    pub control: control.state.State = control.state.State {}
+    pub pointer: dictation.state.Pointer = dictation.state.Pointer {}
+    /// The words being said are for voice control, and how long they have stood still.
+    pub commanding: bool = false
+    /// The microphone waits for somebody to speak, without a key.
+    pub ear: bool = false
+    /// What is being said began without a key, so it may be for somebody else.
+    pub by_ear: bool = false
+    /// When the microphone is tried again after it was lost. The bar says so only the first time.
+    ear_at: u64 = 0u64
+    ear_lost: bool = false
+    /// The key to cancel is taken from other apps now.
+    cancels: bool = false
+    /// When the keys were let go, while the last word may still be ending. 0: not now.
+    ending_at: u64 = 0u64
+    /// What the bar says about it.
+    pub news: str = ""
+    pub ask: str = ""
+    /// Fetching its language model: what happens now, and how much is here.
+    pub mind: dictation.state.Get = .Idle
+    pub has_mind: bool = false
+    pub mind_bytes: u64 = 0u64
+    /// How fast it comes, in bytes a second, and what was there when that was last looked at. 0 while it isn't known yet.
+    pub mind_pace: u64 = 0u64
+    mind_seen_at: u64 = 0u64
+    mind_seen: u64 = 0u64
+
     pub get: dictation.state.Get = .Idle
     pub get_language: u64 = 0u64
     pub get_part: f32 = 0.0
@@ -286,7 +333,7 @@ pub fn State.chord(s: dictation.state.State, what: dictation.platform.Key) -> di
 pub fn State.is_changed(s: dictation.state.State, what: dictation.platform.Key) -> bool { s.chord(what) != dictation.keys.default(what, s.os) }
 
 /// Whether a shortcut does anything. With one press to start and stop there is nothing left for hands-free.
-pub fn State.in_use(s: dictation.state.State, what: dictation.platform.Key) -> bool { !(s.settings.press && what == .HandsFree) }
+pub fn State.in_use(s: dictation.state.State, what: dictation.platform.Key) -> bool { if what == .Command { s.controls && s.settings.control } else { !(s.settings.press && what == .HandsFree) } }
 
 /// The names of a shortcut's keys, the way this system's keyboards print them.
 pub fn State.keys_of(s: dictation.state.State, what: dictation.platform.Key) -> Vec<str> { dictation.keys.names(s.chord(what), s.os) }
@@ -326,11 +373,15 @@ pub fn State.when(s: dictation.state.State, at: i64) -> str {
 /// What the bar shows, or `.None` when it is hidden.
 pub fn State.bar(s: dictation.state.State) -> Option<dictation.kit.BarState> {
     if s.step != .Done && s.step != .Try && s.step != .Ready { return .None }
-    match s.phase {
+    // A cough or a door moves nothing.
+    let phase: dictation.state.Phase = if s.by_ear && s.phase != .Resting && s.settled.is_empty() && s.unsettled.is_empty() { .Resting } else { s.phase }
+    match phase {
         .Held => .Some(if s.shows_words() { .LiveWords } else { .Held })
         .HandsFree => .Some(if s.shows_words() { .LiveWords } else { .HandsFree })
         .Finishing => .Some(.Finishing)
         .Resting => {
+            if s.control.asking() { return .Some(.Asking) }
+            if s.control.busy() { return .Some(.Working) }
             if s.notice != .Resting { return .Some(s.notice) }
             if s.hidden { return .None }
             .Some(if s.over { .PointerOver } else { .Resting })
@@ -342,8 +393,6 @@ fn State.shows_words(s: dictation.state.State) -> bool { s.settings.live && !(s.
 
 /// Everything the bar needs to draw itself.
 pub fn State.bar_info(s: dictation.state.State, state: dictation.kit.BarState) -> dictation.kit.BarInfo {
-    let code = dictation.speech.LANGUAGES[s.language()].code
-    let short = (if code.len() > 3u64 { code[0u64..2u64] } else { code }).clone()
     dictation.kit.BarInfo {
         state
         spoke: s.spoke
@@ -353,8 +402,12 @@ pub fn State.bar_info(s: dictation.state.State, state: dictation.kit.BarState) -
         seconds: s.heard_ms / 1000u64
         keys: s.spoken(.Hold)
         press: s.settings.press
+        always: s.ear || s.by_ear
+        command: s.commanding || (s.phase == .Resting && (s.for_control() || s.ear))
+        modes: s.can_command() && s.step == .Done
+        note: dictation.words.beginning(match state { .Asking => s.control.question(), .Working => s.control.doing(), _ => s.news.clone() }, 72u64)
         target: if s.away { dictation.words.beginning(s.app, 18u64) } else { "" }
-        language: std.text.ascii_upper_str(short)
+        language: if s.settings.languages.len() > 1u64 { dictation.speech.LANGUAGES[s.language()].name.clone() } else { "" }
         settled: s.settled.clone()
         open: s.unsettled.clone()
         app: dictation.words.beginning(s.app, 30u64)
