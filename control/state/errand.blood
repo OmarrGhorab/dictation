@@ -57,10 +57,8 @@ pub struct Errand {
     resumes: bool = false
     /// What it hopes for isn't clear yet, so it waits until the screen stands still.
     calmly: bool = false
-    /// What could be pressed when the last step was done, whether that was a press, and whether the one before left all of it there.
-    left: str = ""
+    /// The last step was a press of a button.
     pressed: bool = false
-    still: bool = false
     /// How to look at what the last step did (`control.mind.look_after`).
     look: i32 = 1i32
     /// Since when it waits for the model, how long it has waited so far, and how often.
@@ -79,6 +77,15 @@ pub struct Errand {
     base: control.mind.Sight = control.mind.Sight {}
     /// The first step came from the model on this computer, and ChatGPT hasn't answered yet (`State.begin_quickly`).
     quick: bool = false
+    /// The screen is being looked at although nobody knows yet what comes next, so that it can follow at once. `ahead`: that was
+    /// done after the first step, and `base` is that screen. `fresh`: nothing was done since.
+    peeks: bool = false
+    ahead: bool = false
+    fresh: bool = false
+    /// The model said that something is left to do on the screen that comes.
+    more: bool = false
+    /// It plays a game, and does nothing else then (`play.blood`).
+    play: Option<control.state.Playing> = .None
 }
 
 /// The language model on this computer.
@@ -98,7 +105,12 @@ fn State.wish(mut s: control.state.State, words: str, done: Vec<str>) {
     s.close_reply()
     s.add(.Wish { words: words.clone() }, .Waiting, "Thinking")
     let e = control.state.Errand { number: s.last_number, words: words.clone(), done: done.clone(), began: s.ms }
-    if done.is_empty() {
+    // Numbers are for one press. What comes after it may be somewhere else.
+    let picked = s.by_number(words)
+    s.hide_numbers()
+    if picked is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting }
+    if control.mind.hides_numbers(words) { e.goal = "Hide the numbers"; e.steps = [.Done]; e.phase = .Acting }
+    if done.is_empty() && e.phase == .Looking {
         if control.mind.direct(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting }
         // What is asked for by its name on the screen needs no model, when that name is there once.
         if e.phase == .Looking && s.sight_known() { if s.by_name(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting; e.looks = 1u64 } }
@@ -114,6 +126,7 @@ fn State.wish(mut s: control.state.State, words: str, done: Vec<str>) {
 pub fn State.redirect(mut s: control.state.State, text: str) -> bool {
     let words = text.trim().clone()
     if words.is_empty() { return false }
+    if s.plays() { s.paused = false; s.used_at = .Some(s.ms); s.play_told(words); return true }
     if s.errand.take() is .Some(e) {
         if e.phase == .Thinking { s.ask_mind = .Some(""); s.read = "" }
         if e.phase == .Pointing { s.ask_eyes = .Some("") }
@@ -136,6 +149,8 @@ pub fn State.redirect(mut s: control.state.State, text: str) -> bool {
         e.slips = 0u64
         e.looks = 1u64
         e.turned = true
+        e.peeks = false
+        e.more = false
         s.paused = false
         s.used_at = .Some(s.ms)
         s.trail.push("${s.ms - e.began} ms | the person said “$words”")
@@ -189,6 +204,7 @@ fn State.end(mut s: control.state.State, number: u32, well: bool, note: str) {
         s.list[i].ended_at = s.ms
         if s.errand is .Some(e) { s.list[i].did = std.text.join(e.done, ", "); s.list[i].ms = s.ms - e.began; s.list[i].thought_ms = e.thought_ms; s.list[i].thoughts = e.thoughts }
     }
+    if s.plays() { s.halt = true } // or its rules would go on
     if s.errand is .Some(e) { if e.phase == .Thinking { s.ask_mind = .Some(""); s.read = "" }; if e.phase == .Pointing { s.ask_eyes = .Some(""); s.look_away() }; if e.phase == .Showing { s.look_away() } }
     s.errand = .None
     s.now = .None
@@ -208,6 +224,7 @@ pub fn State.agree(mut s: control.state.State, yes: bool) {
         let number = e.number
         if !yes { s.errand = .Some(move e); s.end(number, true, "Left alone"); return }
         e.allowed = true
+        if e.play is .Some(_) { e.play_agreed(); if s.entry(number) is .Some(i) { s.list[i].note = e.goal.clone() }; s.errand = .Some(move e); return }
         e.phase = .Acting
         // When the question was the model's own last line, it has to look again to do it.
         if e.at >= e.steps.len() { e.done.push("The person said yes to: ${e.ask}. Do it now."); e.steps = [.Look]; e.at = 0u64 }
@@ -236,6 +253,22 @@ pub fn State.see(mut s: control.state.State, text: str) {
         // A step that was foreseen, or something that was asked for by its name, needs no more thought.
         let hoped = e.hopes
         e.hopes = false
+        if e.peeks {
+            e.peeks = false
+            // When it is known by now that the next thing to do is to look, that has just been done.
+            if !(e.at < e.steps.len() && e.steps[e.at] is .Look) {
+                let now: Vec<control.mind.Step> = []
+                for k in 0u64..e.at { now.push(e.steps[k].clone()) }
+                for step in control.mind.carried(e.steps[e.at..e.steps.len()], e.base, s.sight) { now.push(step.clone()) }
+                e.steps = move now
+                e.base = s.sight.clone()
+                e.ahead = true
+                e.fresh = true
+                e.phase = .Acting
+                s.errand = .Some(move e)
+                return
+            }
+        }
         if e.resumes {
             e.resumes = false
             e.streams = false
@@ -278,6 +311,7 @@ fn State.put_errand(mut s: control.state.State) {
         }
         return
     }
+    if s.plays() { s.put_play(); return }
     let wanted = if s.errand is .Some(e) { e.words.clone() } else { "" }
     if s.worth_showing(wanted) && !s.picture_new() {
         if s.eyes != .Wanted { s.look_away(); s.eyes = .Wanted }
@@ -308,15 +342,19 @@ fn Errand.come_true(mut e: control.state.Errand, s: control.mind.Sight) -> bool 
         let steps: Vec<control.mind.Step> = [one.clone()]
         for k in e.at + 1u64..e.steps.len() { steps.push(e.steps[k].clone()) }
         // Nothing before a foreseen step changes how many come after it.
-        if e.streams { e.from = e.wrote - steps.len(); e.first = .Some(one.clone()); e.base = s.clone() }
+        if e.streams { e.from = e.wrote - steps.len(); e.first = .Some(one.clone()); e.base = s.clone(); e.ahead = false }
         e.steps = e.made_of(steps, s)
         e.at = 0u64
         e.phase = .Acting
-        e.still = e.pressed && s.shape() == e.left
         return true
     }
     false
 }
+
+/// The first step is done and nobody knows yet what comes next, so there is time to look at what it did.
+fn Errand.looks_ahead(e: control.state.Errand) -> bool { e.quick && !e.ahead && e.at > 0u64 && e.at >= e.steps.len() }
+
+fn Errand.ends_with_look(e: control.state.Errand) -> bool { if e.steps.is_empty() { false } else { e.steps[e.steps.len() - 1u64] is .Look } }
 
 /// The name of what the next step needs.
 fn Errand.hope(e: control.state.Errand) -> str {
@@ -373,6 +411,7 @@ pub fn State.think(mut s: control.state.State, body: Option<str>) {
         if body is .Some(b) { if !s.guess.is_empty() && !control.mind.only_watched(b) { s.guessed = body.clone() } } else { s.guess = "" }
         return
     }
+    if s.plays() { if s.waits_for_moves() { s.play_said(control.mind.words_of(body)) }; return }
     if s.errand.take() is .Some(e) {
         let number = e.number
         if e.streams { s.errand = .Some(move e); s.finish_flow(body); return }
@@ -396,6 +435,7 @@ pub fn State.think(mut s: control.state.State, body: Option<str>) {
             if !t.goal.is_empty() { e.goal = t.goal.clone() }
             let safe = if e.allowed { control.mind.Thought { goal: t.goal.clone(), steps: t.steps.clone() } } else { control.mind.guard(control.mind.Thought { goal: e.goal.clone(), steps: t.steps.clone() }, s.sight) }
             e.steps = safe.steps.clone()
+            e.more = e.ends_with_look()
             let plan: Vec<str> = []
             for step in e.steps { plan.push(match step { .Look => "look", .See => "see", .Done => "done", .Then { line } => "then $line", _ => control.mind.told(step, s.sight) }) }
             s.trail.push("${s.ms - e.began} ms | goal: ${e.goal} | ${std.text.join(plan, ", ")}")
@@ -413,6 +453,7 @@ pub fn State.think(mut s: control.state.State, body: Option<str>) {
                 e.stuck = true
                 e.done.push("That changed nothing. Do something else, or end with done if it is finished, or with say.")
                 e.steps = [.Look]
+                e.more = false
             } else { e.plan = move again; e.saw = s.saw.clone() }
             if s.entry(number) is .Some(i) { s.list[i].note = if e.goal.is_empty() { "Working on it" } else { e.goal.clone() } }
             s.errand = .Some(move e)
@@ -436,11 +477,12 @@ fn State.sees_or_looks(s: control.state.State, move t: control.mind.Thought, bli
 /// Whether there is something to do right away, although the last turn had nothing for the computer.
 pub fn State.goes_on(s: control.state.State) -> bool {
     if s.held() || s.now is .Some(_) { return false }
-    if s.errand is .Some(e) { e.phase == .Looking || (e.phase == .Acting && (e.at < e.steps.len() || !e.streams)) } else { false }
+    if s.errand is .Some(e) { (e.play is .Some(_) && e.phase == .Acting) || e.phase == .Looking || (e.phase == .Acting && (e.at < e.steps.len() || !e.streams || e.looks_ahead())) } else { false }
 }
 
 /// The next thing the computer has to do for the errand.
 fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
+    if s.plays() { return s.play_next() }
     if s.errand.take() is .Some(e) {
         let number = e.number
         if e.phase == .Looking {
@@ -468,15 +510,24 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
         if e.phase == .Showing { e.blind = true; e.phase = .Thinking; s.errand = .Some(move e); s.put_errand(); return .None }
         if e.phase != .Acting { s.errand = .Some(move e); return .None }
         if e.at >= e.steps.len() {
-            if e.streams { s.errand = .Some(move e); return .None } // the next line is being written
+            if e.streams {
+                let looks = e.looks_ahead()
+                if looks { e.peeks = true; e.phase = .Looking; e.looks += 1u64; s.now = .Some(number) }
+                let settle = e.look
+                s.errand = .Some(move e)
+                return if looks { .Some(control.state.Task { number, job: .Look, n: settle }) } else { .None } // the next line is being written
+            }
             e.steps = [.Look]
             e.at = 0u64
+            e.more = false
         }
         let step = e.steps[e.at].clone()
         e.at += 1u64
+        let fresh = e.fresh
+        e.fresh = false
         if !(step is .Look || step is .See || step is .Then { .. }) { e.look = control.mind.look_after(step, s.sight) }
         // What is only in the picture will be so on the next screen too.
-        let touches = step is .Touch { .. }
+        let touches = match step { .Touch { .. } => true, .Grip { at, to, .. } => at < 0i32 || to < 0i32, _ => false }
         if touches { e.wants = s.far }
         let task: Option<control.state.Task> = match step {
             .Press { n } => .Some(control.state.Task { number, job: .Press, n, a: if s.sight.thing(n) is .Some(t) { t.name } else { "" } })
@@ -488,6 +539,9 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
                 return .None
             }
             .Touch { spot, what, sure } => .Some(control.state.Task { number, job: if sure { .Touch } else { .At }, n: spot, a: what })
+            .Play { what } => { s.errand = .Some(move e); return s.play_begin(what) }
+            .Numbers => .Some(control.state.Task { number, job: .Numbers })
+            .Grip { how, at, to, much, what, sure } => .Some(if !sure { control.state.Task { number, job: .At, n: if at < 0i32 { -1i32 - at } else { control.state.FIRST_NUMBER - 1i32 - at }, a: what } } else { control.state.Task { number, job: .Grip, a: if at > 0i32 && at < control.state.FIRST_NUMBER { if s.sight.thing(at) is .Some(t) { t.name } else { "" } } else { what }, b: control.mind.grip_job(how, at, to, much) } })
             .Fill { n, text } => .Some(control.state.Task { number, job: .Fill, n, a: text })
             .Write { text } => .Some(control.state.Task { number, job: .Type, a: text })
             .Keys { keys } => .Some(control.state.Task { number, job: .Keys, a: keys })
@@ -497,13 +551,15 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
             .Scroll { n } => .Some(control.state.Task { number, job: .Scroll, n })
             .Then { line } => {
                 e.at = e.at - 1u64
+                // It was looked at while the model was still writing.
+                if fresh { if e.come_true(s.sight) { s.errand = .Some(move e); return s.errand_next() } }
                 // The last time the screen didn't change before this one. If it isn't there, it is looked for as any other.
                 if control.words.after(line, "now") is .Some(rest) {
                     e.steps[e.at] = .Then { line: rest }
                     if e.looks > 0u64 { if e.come_true(s.sight) { s.errand = .Some(move e); return s.errand_next() } }
                 }
                 // A keypad stays as it is, whatever is pressed on it, so the next of its buttons can follow at once.
-                if e.still && e.pressed && line.starts_with("click") && s.sight.keypad() { if control.mind.came_true(line, s.sight) is .Some(_) { if e.come_true(s.sight) { s.errand = .Some(move e); return s.errand_next() } } }
+                if e.pressed && line.starts_with("click") && s.sight.keypad() { if control.mind.came_true(line, s.sight) is .Some(_) { if e.come_true(s.sight) { s.errand = .Some(move e); return s.errand_next() } } }
                 e.hopes = true
                 e.phase = .Looking
                 .None
@@ -604,15 +660,19 @@ fn State.open_named(mut s: control.state.State, number: u32, name: str) -> contr
 /// How a step went. One that didn't work isn't the end: the model sees the screen again and may find another way.
 fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, app: str) {
     s.now = .None
+    if s.plays() { s.played(answer, app); return }
     if s.errand.take() is .Some(e) {
         let number = e.number
         if e.phase == .Looking {
             let ok = answer == .Done
+            // Nobody asked for this look.
+            if !ok && e.peeks { e.peeks = false; e.ahead = true; e.phase = .Acting; s.errand = .Some(move e); return }
             s.errand = .Some(move e)
             if !ok { s.end(number, false, control.state.failed(.Wish { words: "" }, answer, app)) } else { s.look_at = true }
             return
         }
-        if e.at > 0u64 && answer == .Done { if e.steps[e.at - 1u64] is .Touch { sure, .. } { if !sure { e.sure(app); s.errand = .Some(move e); return } } }
+        if e.at > 0u64 && answer == .Done && e.steps[e.at - 1u64] == .Numbers { s.count_at = true }
+        if e.at > 0u64 && answer == .Done { if e.steps[e.at - 1u64] is .Touch { sure, .. } | .Grip { sure, .. } { if !sure { e.sure(app); s.errand = .Some(move e); return } } }
         if answer == .Protected || answer == .Unsupported || answer == .Stopped { s.errand = .Some(move e); s.end(number, false, control.state.failed(.Wish { words: "" }, answer, app)); return }
         if e.at > 0u64 && e.at <= e.steps.len() {
             let did = control.mind.told(e.steps[e.at - 1u64], s.sight)
@@ -624,7 +684,6 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
             if answer == .Done {
                 let step = e.steps[e.at - 1u64].clone()
                 e.pressed = if step is .Press { n } { if s.sight.thing(n) is .Some(t) { t.kind == "button" } else { false } } else { false }
-                e.left = if e.pressed { s.sight.shape() } else { "" }
                 e.keep(step, s.sight)
             }
         }
@@ -636,6 +695,7 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
             if e.slips >= control.state.SLIPS || !s.thinks() { s.errand = .Some(move e); s.end(number, false, "I tried, but it didn’t work"); return }
             e.steps = [.Look]
             e.at = 0u64
+            e.more = false
         }
         s.errand = .Some(move e)
     }

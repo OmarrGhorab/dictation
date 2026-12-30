@@ -12,7 +12,7 @@ pub struct Place { pub x: i32 = 0i32, pub y: i32 = 0i32, pub w: i32 = 0i32, pub 
 
 /// What the last look saw. `nameless` counts what can be used and has no name. `poor`: the window says so little about itself
 /// that a picture will probably be needed. `wide` and `high`: the size of the picture that a model got with it, in pixels.
-pub struct Sight { pub title: str = "", pub nameless: u64 = 0u64, pub poor: bool = false, pub wide: u32 = 0u32, pub high: u32 = 0u32, pub windows: Vec<str> = [], pub things: Vec<control.mind.Thing> = [] }
+pub struct Sight { pub title: str = "", pub nameless: u64 = 0u64, pub poor: bool = false, pub wide: u32 = 0u32, pub high: u32 = 0u32, pub windows: Vec<str> = [], pub things: Vec<control.mind.Thing> = [], pub chosen: str = "" }
 
 /// How much of it was read from a picture, for tests to show.
 pub fn Sight.drawn(s: control.mind.Sight) -> str {
@@ -30,6 +30,12 @@ pub enum Step {
     Point { what: str }
     /// The place in the picture where that is, as the computer counts it. `sure` once it is known what is there.
     Touch { spot: i32, what: str, sure: bool }
+    /// Puts a number on everything (`numbers.blood`).
+    Numbers
+    /// Plays the game in front (`play.blood`).
+    Play { what: str }
+    /// Something else a hand does there (`grip.blood`). `at` and `to` are numbers from the list, or places in the picture below zero.
+    Grip { how: control.mind.Grip, at: i32, to: i32, much: i32, what: str, sure: bool }
     Fill { n: i32, text: str }
     Write { text: str }
     Keys { keys: str }
@@ -81,6 +87,7 @@ pub fn sight(text: str) -> control.mind.Sight {
             for t in mut s.things { if t.number > 0i32 { t.place = control.mind.place_of(control.mind.part(p, t.number.to_u64())) } }
             break
         }
+        if p[0] == "selected" { s.chosen = control.mind.part(p, 1u64).replace("\x0b", "\n").trim().clone(); continue }
         let text = p[0] == "text"
         if !text { number += 1i32 }
         s.things.push(control.mind.Thing { number: if text { 0i32 } else { number }, kind: p[0].clone(), name: p[1].clone(), value: control.mind.part(p, 2u64), how: control.mind.part(p, 3u64) })
@@ -155,6 +162,7 @@ fn Sight.show(s: control.mind.Sight, bar: bool) -> str {
         if !t.value.is_empty() && t.value != t.name { out.push(" = ${t.value}") }
         if !t.how.is_empty() { out.push(" (${t.how})") }
     }
+    if !s.chosen.is_empty() { out.push("\nThey have selected this text. “This” and “it” mean it, and insert puts the new text in its place:\n${s.chosen}") }
     out
 }
 
@@ -193,7 +201,7 @@ pub fn warm_rules() -> str {
 /// The question for a request. `done` is what was done for it so far.
 pub fn question(s: control.mind.Sight, words: str, done: [str], eyes: bool) -> str {
     let so_far = if done.is_empty() { "" } else { "Done so far for this:\n${control.mind.lines(done)}\n" }
-    let shape = control.mind.lines(control.mind.SHAPE)
+    let shape = s.answer_shape(words)
     if s.points(eyes) { shape = shape.replace("step ::= ", control.mind.POINTS_SHAPE) }
     let prompt = "${control.mind.before(s, eyes)}\n${so_far}The person said: $words${control.mind.in_their_language(words)}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
     std.json.encode(control.mind.Question { prompt, n_predict: 700u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: shape, stream: true })
@@ -330,6 +338,7 @@ fn step(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
             let after = if control.mind.quoted(rest) is .Some((_, more)) { more } else { "" }
             .Some(if s.spot(after) is .Some(spot) { .Touch { spot, what: text, sure: false } } else { .Point { what: text } })
         }
+        "right" | "double" | "middle" | "hover" | "hold" | "drag" | "wheel" => if control.mind.grip_named(verb) is .Some(how) { s.grip(how, rest) } else { .None }
         "fill" => { let (n, more) = s.named(rest); let words = if control.mind.quoted(more) is .Some((t, _)) { t } else { "" }; .Some(.Fill { n, text: words }) }
         "write" => .Some(.Write { text })
         "key" => .Some(.Keys { keys: rest })
@@ -338,6 +347,7 @@ fn step(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
         "search" => if control.mind.quoted(rest) is .Some((site, more)) { if control.mind.quoted(more) is .Some((words, _)) { .Some(.Search { site, words }) } else { .Some(.Search { site: "google", words: site }) } } else { .None }
         "scroll" => .Some(.Scroll { n: match rest { "up" => -1i32, "top" => -2i32, "bottom" => 2i32, _ => 1i32 } })
         "then" => if rest.starts_with("click \"") || rest.starts_with("fill \"") { .Some(.Then { line: rest.clone() }) } else { .None }
+        "play" => .Some(.Play { what: text })
         "look" => .Some(.Look)
         "see" => .Some(.See)
         "done" => .Some(.Done)
@@ -403,10 +413,27 @@ pub fn moved(t: control.mind.Thought, old: control.mind.Sight, now: control.mind
         match step {
             .Press { n } => if now.where_now(n, old) is .Some(to) { steps.push(.Press { n: to }) } else { return .None }
             .Fill { n, text } => if now.where_now(n, old) is .Some(to) { steps.push(.Fill { n: to, text: text.clone() }) } else { return .None }
+            .Grip { how, at, to, much, what, sure } => {
+                // Numbers from 1000 on are those that stand on the screen itself.
+                let from = if at >= 1000i32 { at } else { now.where_now(at, old)? }
+                let into = if to >= 1000i32 { to } else { now.where_now(to, old)? }
+                steps.push(.Grip { how, at: from, to: into, much, what: what.clone(), sure })
+            }
             _ => steps.push(step.clone())
         }
     }
     .Some(control.mind.Thought { goal: t.goal.clone(), steps })
+}
+
+/// The same steps on the screen that came after the first of them. What isn't there yet is waited for by its name.
+pub fn carried(steps: [control.mind.Step], old: control.mind.Sight, now: control.mind.Sight) -> Vec<control.mind.Step> {
+    let out: Vec<control.mind.Step> = []
+    for step in steps {
+        if control.mind.moved(control.mind.Thought { goal: "", steps: [step.clone()] }, old, now) is .Some(t) { out.push(t.steps[0u64].clone()); continue }
+        let name = match step { .Press { n } | .Fill { n, .. } => if old.thing(n) is .Some(t) { t.name.replace("\"", "'") } else { "" }, _ => "" }
+        out.push(if name.is_empty() { .Look } else { .Then { line: if step is .Fill { text, .. } { "fill \"$name\" \"${text.replace("\"", "'").replace("\n", "\\n")}\"" } else { "click \"$name\"" } } })
+    }
+    out
 }
 
 /// The number that a control of an earlier look has now. When several are called the same, nothing around it may have moved.
@@ -436,7 +463,7 @@ fn is_browser(name: str) -> bool {
 pub fn read(text: str, s: control.mind.Sight) -> control.mind.Thought {
     let t = control.mind.read_lines(text, s)
     if control.mind.tail(text) is .Some(end) { if !end.text.is_empty() { t.steps.push(if end.types { .Insert { text: end.text } } else { .Answer { text: end.text } }); return t } }
-    let ends = if t.steps.is_empty() { false } else { match t.steps[t.steps.len() - 1u64] { .Look | .See | .Done | .Ask { .. } | .Say { .. } => true, _ => false } }
+    let ends = if t.steps.is_empty() { false } else { match t.steps[t.steps.len() - 1u64] { .Look | .See | .Done | .Ask { .. } | .Say { .. } | .Play { .. } => true, _ => false } }
     if !ends { t.steps.push(.Look) }
     t
 }
@@ -510,6 +537,8 @@ fn risky(step: control.mind.Step, s: control.mind.Sight, talks: bool) -> bool {
     match step {
         .Press { n } => if s.thing(n) is .Some(t) { control.mind.is_button(t.kind) && t.name.len() < 60u64 && control.mind.says(t.name, control.mind.RISKY) } else { false }
         .Point { what } | .Touch { what, .. } => control.mind.says(what, control.mind.RISKY)
+        // A right click only opens a menu. What is dragged somewhere may be lost there.
+        .Grip { how, to, what, .. } => (how == .Double || how == .Hold || how == .Drag || how == .Press) && (control.mind.says(what, control.mind.RISKY) || (if s.thing(to) is .Some(t) { control.mind.says(t.name, ["recycle bin", "trash", "bin"]) } else { false }))
         .Keys { keys } => keys == "delete" || keys == "del" || keys.ends_with("+delete") || (talks && (keys == "enter" || keys == "return")) || keys == "ctrl+enter"
         _ => false
     }
@@ -589,6 +618,8 @@ pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind
         match step {
             .Fill { n: named, text } => {
                 let n = s.field_for(named, text)
+                // Filling a box replaces all of it, and they have selected only a part.
+                if !s.chosen.is_empty() { if s.thing(n) is .Some(x) { if x.how == "cursor here" { out.push(.Insert { text: text.clone() }); break } } }
                 if n != named { out.push(.Fill { n, text: text.clone() }); pressed = false; continue }
                 if s.thing(n) is .Some(x) { if !control.mind.takes_text(x.kind) { if !pressed { out.push(.Press { n }) }; out.push(.Look); break } }
                 pressed = false
@@ -597,7 +628,9 @@ pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind
             // The picture is of the screen as it is now, and not as it will be after another step.
             // The example is not an answer.
             .Point { what } => if !out.is_empty() || (what == "the red car on the left" && !t.goal.contains("car")) { out.push(.Look); break }
-            .Touch { .. } => if !out.is_empty() { out.push(.Look); break }
+            // Places in one picture can follow each other, as when it draws or plays.
+            .Touch { .. } => if !control.mind.only_places(out) { out.push(.Look); break }
+            .Grip { at, to, .. } => if (at < 0i32 || to < 0i32) && !control.mind.only_places(out) { out.push(.Look); break }
             .Write { .. } | .Insert { .. } => if pressed { out.push(.Look); break }
             .Search { site, words } => if out.is_empty() { if s.own_search(site) is .Some(n) { out.push(.Fill { n, text: words.clone() }); out.push(.Keys { keys: "enter" }); continue } }
             _ => pressed = false
@@ -641,6 +674,7 @@ pub fn told(step: control.mind.Step, s: control.mind.Sight) -> str {
     match step {
         .Press { n } => if s.thing(n) is .Some(t) { "click “${t.name}”" } else { "click" }
         .Point { what } | .Touch { what, .. } => "point “$what”"
+        .Grip { how, what, .. } => "${control.mind.grip_name(how)} “$what”"
         .Fill { n, text } => if s.thing(n) is .Some(t) { "fill “${t.name}” with “$text”" } else { "fill in “$text”" }
         .Write { text } => "write “$text”"
         .Keys { keys } => "key $keys"
@@ -650,6 +684,8 @@ pub fn told(step: control.mind.Step, s: control.mind.Sight) -> str {
         .Scroll { n } => "scroll ${match n { -1i32 => "up", -2i32 => "top", 2i32 => "bottom", _ => "down" }}"
         .Then { line } => line.clone()
         .Look | .See | .Done => ""
+        .Numbers => "show numbers"
+        .Play { what } => "play “$what”"
         .Ask { what } => "ask “$what”"
         .Say { text } => "say “$text”"
         .Show { name, words, .. } => "show “$name”: “$words”"
