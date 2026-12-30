@@ -43,10 +43,17 @@ pub struct Idea { pub icon: dictation.kit.Icon, pub picture: dictation.kit.Sketc
 pub const IDEAS: [dictation.state.Idea; 6] = [
     Idea { icon: .Play, picture: .Video, words: "Play some lofi on YouTube", note: "Opens it, searches, presses play", ask: "Play some lofi on YouTube" }
     Idea { icon: .Pencil, picture: .List, words: "Write a shopping list", note: "In Notepad, ready to change", ask: "Write a short shopping list in Notepad" }
-    Idea { icon: .Folder, picture: .Folder, words: "Show me my downloads", note: "One of a few things that take no time", ask: "Show me my downloads" }
+    Idea { icon: .Screen, picture: .Game, words: "Play 2048 for me", note: "You watch, or take over any time", ask: "Open play2048.co and play the game for me" }
     Idea { icon: .Image, picture: .Wallpaper, words: "Where do I change my wallpaper?", note: "Shows you the way", ask: "Where do I change my wallpaper?" }
     Idea { icon: .Volume, picture: .Volume, words: "Turn it up a bit", note: "Without leaving what you’re in", ask: "Turn the volume up" }
     Idea { icon: .Tabs, picture: .Tabs, words: "Close this tab", note: "In any browser", ask: "Close this tab" }
+]
+
+/// Snippets to begin with. `ask` is what will be said for one.
+pub const STARTERS: [dictation.state.Idea; 3] = [
+    Idea { icon: .Pencil, picture: .Address, words: "My address", note: "All of it, spelled right", ask: "my address" }
+    Idea { icon: .Pencil, picture: .Reply, words: "Kind regards", note: "How your emails end", ask: "kind regards" }
+    Idea { icon: .Pencil, picture: .Link, words: "My calendar link", note: "Nobody can say a link", ask: "my calendar link" }
 ]
 
 /// How often it blinks, about, and how long that takes.

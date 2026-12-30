@@ -40,7 +40,7 @@ fn settings(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: di
         }
     }
     let ears = if s.mic_blocked || s.microphones.is_empty() { "I can’t hear a thing." } else if s.loudest > 0.35 { "I hear you well." } else { "Say something." }
-    dictation.screens.at(mut v, "bubble", x + 330.0 * k - (if s.w < 1200.0 { 24.0 } else { 0.0 }), y - 67.0) { mut v => dictation.kit.bubble(mut v, "bubble", ears, .Left) }
+    dictation.screens.at(mut v, "bubble", std.num.min(x + 330.0 * k, s.w - 276.0), y - 67.0) { mut v => dictation.kit.bubble(mut v, "bubble", ears, .Left) }
     dictation.screens.at(mut v, "listening", if k > 1.0 { x + 84.0 * k } else { 704.0 }, y + 305.0 * k + 32.0) { mut v =>
         dictation.kit.text(mut v, t, "label", if s.microphones.is_empty() { "No microphone found" } else { "Listening to" }, .Body, .SoftOn { room: .Ink })
         v.spacer("space", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 10.0 })
