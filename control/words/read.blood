@@ -166,7 +166,7 @@ const FIRST: [str; 25] = [
     "i want you to", "i want to", "id like to", "i would like to", "lets", "just", "help me",
 ]
 const TAKES_BACK: u64 = 4u64
-const LAST: [str; 3] = ["please", "for me", "now"]
+const LAST: [str; 4] = ["please", "for me", "now", "instead"]
 /// The end of a command that asks for a tab of its own, also as a speech model may write it.
 const IN_TAB: [str; 8] = ["in a new tab", "in new tab", "in another tab", "in the new tab", "on a new tab", "on new tab", "in a new tap", "in new tap"]
 const CHANGE: [str; 8] = ["make that", "make it", "change that to", "change it to", "i mean", "i meant", "i said", "instead"]

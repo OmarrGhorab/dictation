@@ -73,6 +73,13 @@ function Ask($name, [string[]]$words, $check) {
     Start-Sleep 3
     $now = @{ Title = [Win]::Front(); Address = (Address) }
     $ok = [bool](& $check $was $now)
+    # Some sites turn the machines of a cloud away. What can't be done there by anybody says nothing about voice control.
+    if (-not $ok -and (Sees "not a bot|Too many requests")) {
+        Write-Host "   NOT COUNTED, the site turns this machine away: $name"
+        $script:rows += "| $($words -join ', ') | the site turns this machine away | $read | |"
+        Picture $name
+        return
+    }
     $script:asked++
     if ($ok) { $script:right++ }
     Write-Host "$(if ($ok) { '   RIGHT' } else { '::warning::WRONG' }): $name | $($now.Title) | $($now.Address)"
@@ -88,7 +95,7 @@ Ask "yt-open" @("open youtube") { param($was, $now) $now.Title -like "*YouTube*"
 Ask "yt-search" @("search youtube for minecraft redstone") { param($was, $now) $now.Address -like "*search_query=minecraft*" }
 Ask "yt-second" @("play the second video") $newVideo
 Ask "yt-pause" @("pause the video") { (Sees "^Play( \(k\)| keyboard shortcut k)?$") -gt 0 }
-Ask "yt-subtitles" @("turn on the subtitles") { param($was, $now) $now.Address -eq $was.Address }
+Ask "yt-subtitles" @("turn on the subtitles") { "$lines" -match "ubtitles|aptions" -and "$lines" -notmatch "FAIL" -and (Sees "not a bot") -eq 0 }
 Ask "yt-other" @("open another video from the list on the right") $newVideo
 Ask "yt-back" @("go back to the search results") { param($was, $now) $now.Address -like "*search_query=*" }
 Ask "yt-shorts" @("show me only the shorts") { param($was, $now) $now.Address -like "*search_query=*" -and (Sees "Shorts") -gt 0 }
@@ -115,7 +122,7 @@ Ask "wiki-history" @("who edited this page last, show me the history") { param($
 
 Go "gh-" "https://github.com/ggml-org/llama.cpp"
 Ask "gh-issues" @("show me the issues") { param($was, $now) $now.Address -like "*/issues*" }
-Ask "gh-first" @("open the newest one") { param($was, $now) $now.Address -match "/issues/\d+" }
+Ask "gh-first" @("open the newest one") { param($was, $now) $now.Address -match "/issues/(\d+)" -and [int]$Matches[1] -gt 15000 } # older ones are only pinned to the top
 Ask "gh-releases" @("where can I download the latest release") { param($was, $now) $now.Address -like "*/releases*" }
 
 # ---- News, a forum, a shop and a map ----
@@ -126,11 +133,12 @@ Go "hn-" "https://news.ycombinator.com"
 Ask "hn-comments" @("show me the comments of the first story") { param($was, $now) $now.Address -like "*item?id=*" }
 Go "bbc-" "https://www.bbc.com"
 Ask "bbc-sport" @("take me to the sport section") { param($was, $now) $now.Address -like "*/sport*" }
-Ask "bbc-first" @("open the main story") { param($was, $now) $now.Address -ne $was.Address }
+Ask "bbc-first" @("open the main story") { param($was, $now) $now.Address -match "/(articles|live|videos)/" }
 Go "shop-" "https://books.toscrape.com"
 Ask "shop-travel" @("show me the travel books") { param($was, $now) $now.Address -like "*travel*" }
-Ask "shop-cheapest" @("open the cheapest one on this page") { param($was, $now) $now.Address -like "*catalogue/*_*/index.html*" -and $now.Address -notlike "*category*" }
-Ask "shop-basket" @("put it in the basket") { param($was, $now) $true }
+Ask "shop-cheapest" @("open the cheapest one on this page") { param($was, $now) $now.Address -like "*little-dribbling*" }
+Go "shop-" "https://books.toscrape.com"
+Ask "shop-next" @("show me the next page") { param($was, $now) $now.Address -like "*page-2*" }
 Ask "map" @("how do I get from Cairo to Alexandria by car") { param($was, $now) $now.Address -match "maps|dir" -or $now.Title -match "Maps" }
 
 $say = "$script:right of $script:asked right"
