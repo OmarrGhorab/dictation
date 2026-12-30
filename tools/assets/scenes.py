@@ -22,7 +22,7 @@ def rolled(folder, prefix, shift):
 
 
 # Scenes that run off the window's edges fade out there, for windows wider than the design: points on the left and right.
-FADES = {"mic": (48, 48), "settings": (46, 0)}
+FADES = {"mic": (48, 48), "settings": (46, 0), "dropped": (24, 24)}
 
 
 def picture(path, left=0, right=0):

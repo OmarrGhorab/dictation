@@ -84,7 +84,7 @@ fn headline(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, first
 /// The character's scene for where the app is, as a name in `assets/clips`.
 /// The language whose flag the character holds.
 pub fn held_flag(s: dictation.state.State) -> str {
-    let i = if s.get == .Fetching || s.get == .Unpacking { s.get_language } else { s.language() }
+    let i = if s.get != .Idle { s.get_language } else { s.language() }
     dictation.speech.LANGUAGES[i].flag.clone()
 }
 

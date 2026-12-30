@@ -110,7 +110,9 @@ fn dress(mut g: dictation.Stage, mut r: ui.app.Runner<dictation.Win, dictation.s
     }
     let flag = dictation.screens.held_flag(g.state)
     if flag != g.flag {
-        g.cloth = dictation.clips.cloth(std.sys.Fs.read("$assets/clips/$scene.cloth") ?? [], std.sys.Fs.read("$assets/flags/cloth/$flag.png") ?? [])
+        // One scene shows the language's coin, which is round like the small flags.
+        let look = if scene == "dropped" { "flags/$flag" } else { "flags/cloth/$flag" }
+        g.cloth = dictation.clips.cloth(std.sys.Fs.read("$assets/clips/$scene.cloth") ?? [], std.sys.Fs.read("$assets/$look.png") ?? [])
         g.flag = move flag
         g.frame = std.u64.MAX
     }

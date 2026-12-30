@@ -130,6 +130,8 @@ test "onboarding waits for the language, the voice and the keys" {
     s.settings.languages = ["en"]
     assert s.can_go_on()
     s.step = .Microphone
+    assert s.can_go_on()
+    s.microphones = ["Headset"]
     assert !s.can_go_on()
     s.loudest = 0.5
     assert s.can_go_on()

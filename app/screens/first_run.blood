@@ -74,7 +74,7 @@ fn first_language(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State,
     if s.get == .Failed {
         dictation.screens.middle(mut v, "title", 58.0 + y) { mut v => dictation.kit.text(mut v, t, "text", "The connection dropped.", .Display { size: 60.0 }, ink) }
         dictation.screens.middle(mut v, "sub", 130.0 + y) { mut v => dictation.kit.text(mut v, t, "text", "I kept the first ${dictation.state.got_so_far(s)} of $size of $name.", .Lead, ink) }
-        dictation.screens.actor(mut v, p, x, 185.0 + y)
+        dictation.screens.actor(mut v, p, x - 20.0, 185.0 + y)
         dictation.screens.says(mut v, "Oh no.", 640.0 + x, 258.0 + y, .Left)
         dictation.screens.middle(mut v, "plug", 566.0 + y) { mut v => dictation.kit.big_button(mut v, "plug", "Plug me back in", .Ink, .Retry) }
         dictation.screens.foot(mut v, s, "", .Ink, false)
@@ -139,7 +139,7 @@ fn first_microphone(mut v: ui.View<dictation.state.Msg>, s: dictation.state.Stat
             dictation.kit.text(mut v, dictation.screens.theme(s), "none", "I can’t find a microphone. Plug one in and I’ll notice.", .Lead, .On { room: .Ink })
         } else { dictation.screens.microphones(mut v, s, 900.0) }
     }
-    dictation.screens.foot(mut v, s, if hears { "You can hear me" } else { "Say something" }, .White, true)
+    dictation.screens.foot(mut v, s, if hears { "You can hear me" } else if s.microphones.is_empty() { "Later" } else { "Say something" }, .White, true)
 }
 
 fn first_keys(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, x: f32, y: f32) {

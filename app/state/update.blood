@@ -60,7 +60,8 @@ fn State.step_to(mut s: dictation.state.State, step: dictation.state.Step) {
 pub fn State.can_go_on(s: dictation.state.State) -> bool {
     match s.step {
         .Language => s.get == .Idle && s.has_language(s.language())
-        .Microphone => !s.mic_blocked && s.loudest > 0.35
+        // Without a microphone there is nothing to wait for.
+        .Microphone => !s.mic_blocked && (s.loudest > 0.35 || s.microphones.is_empty())
         .Keys => s.keys_done
         _ => true
     }
