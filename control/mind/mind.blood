@@ -373,6 +373,13 @@ pub fn Sight.any(s: control.mind.Sight, name: str) -> bool {
     false
 }
 
+/// Whether this window has the digits as buttons, as calculators and phones do.
+pub fn Sight.keypad(s: control.mind.Sight) -> bool {
+    let digits = 0u64
+    for t in s.things { if t.kind == "button" { let name = control.mind.digit(control.words.letters(t.name)); if name.len() == 1u64 { let b = name.byte(0u64); if b >= '0' && b <= '9' { digits += 1u64 } } } }
+    digits >= 9u64
+}
+
 /// The same steps for a screen that has changed a little since the model was asked. None when it isn't certain what they mean now.
 pub fn moved(t: control.mind.Thought, old: control.mind.Sight, now: control.mind.Sight) -> Option<control.mind.Thought> {
     let steps: Vec<control.mind.Step> = []
