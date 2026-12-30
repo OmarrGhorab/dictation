@@ -302,13 +302,16 @@ pub fn State.steps(s: dictation.state.State) -> Vec<(str, dictation.kit.Going)> 
 /// How long the request that is being done has taken so far: "1.4 s".
 pub fn State.so_far(s: dictation.state.State) -> str { let ms = s.ms - std.num.min(s.live.since, s.ms); "${ms / 1000u64}.${ms % 1000u64 / 100u64} s" }
 
+/// Thinking that was over sooner than this isn't worth a word. It often is when the answer was begun while the person still spoke.
+const NOTICED_MS: u64 = 100u64
+
 /// How long a request took, for the end of its line, and how much of that a model was thinking. Nothing for one that didn't work.
 pub fn time_of(e: control.state.Entry) -> str {
-    if e.stage != .Done { "" } else if e.thoughts > 0u64 { "${dictation.state.span(e.thought_ms)} thinking, ${dictation.state.span(e.ms)}" } else { dictation.state.span(e.ms) }
+    if e.stage != .Done { "" } else if e.thoughts > 0u64 && e.thought_ms >= dictation.state.NOTICED_MS { "${dictation.state.span(e.thought_ms)} thinking, ${dictation.state.span(e.ms)}" } else { dictation.state.span(e.ms) }
 }
 
 /// What it says now is that it couldn't, although nothing went wrong: "I can't find that here".
-fn State.gave_up(s: dictation.state.State) -> bool { s.news != s.live.request && control.mind.gives_up(s.news) }
+pub fn State.gave_up(s: dictation.state.State) -> bool { s.news != s.live.request && control.mind.gives_up(s.news) }
 
 /// Speech models end a request like a sentence. A title doesn't.
 fn without_stop(words: str) -> str { if words.ends_with(".") && !words.ends_with("..") { words[0u64..words.len() - 1u64].clone() } else { words.clone() } }

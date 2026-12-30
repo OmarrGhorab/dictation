@@ -514,10 +514,11 @@ pub fn character<Msg>(mut v: ui.View<Msg>, key: str, frame: ui.ImageId, w: f32, 
 
 /// One line of the menu that opens from the tray icon.
 /// Figma: Tray menu
-pub fn menu_item<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, label: str, note: str, move msg: Msg) {
-    let skin = v.style(ui.Style { radius: 6.0, bg: .Some(ui.Color.clear()), hover_bg: .Some(t.hover()) })
-    v.row(key, ui.Box { style: skin, w: .Fill, h: dictation.kit.pt(36.0), gap: 8.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+pub fn menu_item<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, icon: dictation.kit.Icon, label: str, note: str, move msg: Msg) {
+    let skin = v.style(ui.Style { radius: 9.0, bg: .Some(ui.Color.clear()), hover_bg: .Some(t.pick(0xe8eeffu32, 0x2c3a66u32)), animate: true, transition: .Curve(dictation.kit.SMALL) })
+    v.row(key, ui.Box { style: skin, w: .Fill, h: dictation.kit.pt(36.0), gap: 11.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
         v.on_click(move msg)
+        dictation.kit.icon(mut v, "icon", icon, t.tertiary(), 16.0)
         dictation.kit.caption(mut v, "label", label, .Body, t.primary())
         v.spacer("gap", .Fill, dictation.kit.pt(1.0))
         if !note.is_empty() { dictation.kit.caption(mut v, "note", note, .Small, t.tertiary()) }
@@ -528,7 +529,7 @@ pub fn menu_item<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, lab
 /// Figma: Tray menu
 pub fn menu<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, w: f32, open: bool, body: |mut ui.View<Msg>| -> ()) {
     let part = v.spring("$key-open", if open { 1.0 } else { 0.0 }, motion.SETTLE)
-    let skin = v.style(ui.Style { radius: 10.0, bg: .Some(t.raised()), border_w: 1.0, border: .Some(t.border()), shadow_blur: 28.0, shadow_dy: 8.0, shadow_alpha: 0.16 * part, opacity: part, group_opacity: true, scale: 0.94 + 0.06 * part, anchor_y: 1.0 })
+    let skin = v.style(ui.Style { radius: 15.0, bg: .Some(t.raised()), border_w: 1.0, border: .Some(t.border()), shadow_blur: 28.0, shadow_dy: 8.0, shadow_alpha: 0.16 * part, opacity: part, group_opacity: true, scale: 0.94 + 0.06 * part, anchor_y: 1.0 })
     v.col(key, ui.Box { style: skin, w: dictation.kit.pt(w), h: .Hug, pad: ui.Insets.all(6.0) }) { mut v => body(mut v) }
 }
 

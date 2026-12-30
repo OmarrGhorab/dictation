@@ -124,6 +124,8 @@ test "every idea can be asked for" {
 test "the list says how long a thing took, and how much of it was thinking" {
     let e = control.state.Entry { number: 1u32, goal: .Wish { words: "hi" }, stage: .Done, ms: 1849u64 }
     assert dictation.state.time_of(e) == "1.8 s"
+    e.thoughts = 1u64
+    e.thought_ms = 3u64
     e.ms = 94u64
     assert dictation.state.time_of(e) == "94 ms"
     e.ms = 6240u64

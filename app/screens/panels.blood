@@ -30,16 +30,16 @@ pub fn tray_menu(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, 
                 }
                 dictation.kit.divider(mut v, t, "top")
             }
-            dictation.kit.menu_item(mut v, t, "open", "Open Dictation", "", .Open)
-            dictation.kit.menu_item(mut v, t, "paste", "Paste last dictation", s.spoken(.PasteLast), .PasteLast)
+            dictation.kit.menu_item(mut v, t, "open", .House, "Open Dictation", "", .Open)
+            dictation.kit.menu_item(mut v, t, "paste", .Clipboard, "Paste last dictation", s.spoken(.PasteLast), .PasteLast)
             dictation.kit.divider(mut v, t, "a")
-            dictation.kit.menu_item(mut v, t, "microphone", "Microphone", dictation.words.beginning(mic, 20u64), .NextMicrophone)
-            dictation.kit.menu_item(mut v, t, "language", "Language", dictation.speech.LANGUAGES[s.language()].name, .NextLanguage)
-            dictation.kit.menu_item(mut v, t, "hide", if s.menu_hidden { "Show the bar" } else { "Hide the bar" }, "", .HideBar)
-            if !s.menu_hidden { dictation.kit.menu_item(mut v, t, "turn", if s.menu_stands { "Lay the bar down" } else { "Stand the bar up" }, "", .TurnBar) }
+            dictation.kit.menu_item(mut v, t, "microphone", .Mic, "Microphone", dictation.words.beginning(mic, 20u64), .NextMicrophone)
+            dictation.kit.menu_item(mut v, t, "language", .Languages, "Language", dictation.speech.LANGUAGES[s.language()].name, .NextLanguage)
+            dictation.kit.menu_item(mut v, t, "hide", .Eye, if s.menu_hidden { "Show the bar" } else { "Hide the bar" }, "", .HideBar)
+            if !s.menu_hidden { dictation.kit.menu_item(mut v, t, "turn", if s.menu_stands { .More } else { .ArrowUp }, if s.menu_stands { "Lay the bar down" } else { "Stand the bar up" }, "", .TurnBar) }
             dictation.kit.divider(mut v, t, "b")
-            dictation.kit.menu_item(mut v, t, "pause", if s.paused != 0i64 { "Start listening again" } else { "Pause for an hour" }, "", .Pause)
-            dictation.kit.menu_item(mut v, t, "quit", "Quit Dictation", "", .Quit)
+            dictation.kit.menu_item(mut v, t, "pause", if s.paused != 0i64 { .Play } else { .MicOff }, if s.paused != 0i64 { "Start listening again" } else { "Pause for an hour" }, "", .Pause)
+            dictation.kit.menu_item(mut v, t, "quit", .X, "Quit Dictation", "", .Quit)
         }
     }
 }

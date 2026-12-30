@@ -170,9 +170,10 @@ fn hearing<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state: dictati
     }
 }
 
-/// One line that gives way softly to the next one in the same place.
+/// One line that gives way to the next one in the same place. The next one is there at once and only settles, because steps can
+/// follow each other faster than anything could fade in.
 priv fn turning<Msg>(mut v: ui.View<Msg>, key: str, words: str, kind: dictation.kit.Type, color: ui.Color) {
-    let soft = v.style(ui.Style { fade_enter: true, enter_dy: 6.0, transition: .Curve(dictation.kit.SMALL) })
+    let soft = v.style(ui.Style { enter_dy: 5.0, transition: .Curve(dictation.kit.SMALL) })
     v.stack(key, ui.Box { w: .Fill, h: .Hug }) { mut v =>
         v.row("is-$words", ui.Box { style: soft, w: .Fill, h: .Hug, justify: if dictation.kit.script.right_to_left(words) { .End } else { .Start } }) { mut v => dictation.kit.caption(mut v, "words", words, kind, color) }
     }
