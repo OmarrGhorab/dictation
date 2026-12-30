@@ -70,7 +70,7 @@ fn around(w: f32, h: f32, inset: f32, i: u64) -> ui.canvas.Pt {
 fn shine(at: f32, beat: f32, into: f32, seen: f32) -> ui.Color {
     let wave = 0.5 + 0.5 * std.f32.sin((at * 2.0 - beat) * motion.TAU)
     let left = 1.0 - into
-    ui.Color.mix_srgb(dictation.kit.cobalt(), dictation.kit.sky(), wave).with_alpha(dictation.kit.GLOW_INK * seen * left * left * left * (0.72 + 0.28 * wave))
+    ui.Color.mix_srgb(dictation.kit.cobalt(), dictation.kit.sky(), 0.65 * wave).with_alpha(dictation.kit.GLOW_INK * seen * left * left * left * (0.72 + 0.28 * wave))
 }
 
 /// A light around the edges of the screen that says: I'm working here. Two brighter places wander along it.
