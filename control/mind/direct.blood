@@ -148,12 +148,14 @@ pub fn on_screen(text: str, s: control.mind.Sight) -> Option<control.mind.Though
         }
         if s.thing(n) is .Some(t) { return .Some(control.mind.Thought { goal: "Press “${t.name}”", steps: [.Press { n }, .Done] }) }
     }
-    // An English name said in an Arabic sentence.
+    // An English name said in an Arabic sentence, or heard a little wrong.
     if clicks {
         let names: Vec<str> = []
         for t in s.things { names.push(if t.number > 0i32 && t.kind != control.mind.ON_BAR && t.how != "greyed out" { t.name.clone() } else { "" }) }
         let name = control.mind.past(what, ["زرار", "زر", "الزرار", "لينك", "تاب"]) ?? what
-        if control.words.name_by_ear(name, names) is .Some(i) { let t = s.things[i].clone(); return .Some(control.mind.Thought { goal: "Press “${t.name}”", steps: [.Press { n: t.number }, .Done] }) }
+        let which = control.words.name_by_ear(name, names)
+        if which is .None { which = control.words.name_misheard(control.mind.past(name, ["the", "on the", "on"]) ?? name, names) }
+        if which is .Some(i) { let t = s.things[i].clone(); return .Some(control.mind.Thought { goal: "Press “${t.name}”", steps: [.Press { n: t.number }, .Done] }) }
     }
     .None
 }

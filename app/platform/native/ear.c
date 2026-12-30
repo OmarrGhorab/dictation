@@ -276,7 +276,7 @@ bool ear_push(Ear *e, const float *pcm, size_t n) {
     float db = 10.0f * log10f(sum / (float)n + 1e-9f);
     if (db > e->loudest) e->loudest = db;
     // In a quiet room the "s" of "lights" is heard, too, and that is 20 to 27 dB below the loudest sound.
-    bool clear = e->room < e->loudest - 35.0f;
+    bool clear = e->room > -89.0f && e->room < e->loudest - 35.0f; // -90: nobody measured it
     bool quiet = db < e->loudest - (clear ? 27.0f : 20.0f) || db < e->room + 6.0f;
     e->silent = quiet ? e->silent + n : 0;
     read_words(e, tinyasr_session_push(e->session, pcm, n));

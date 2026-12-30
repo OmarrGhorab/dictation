@@ -16,3 +16,11 @@ test "the first part of a sentence that goes on" {
     assert control.words.first_part("open notepad, then") == .Some("open notepad")
     assert control.words.first_part("open notepad") is .None && control.words.first_part("and open") is .None
 }
+
+test "a name on the screen that was heard a little wrong" {
+    let names = ["Subscribe", "Settings", "Socks", "Share", "Save", "Library"]
+    assert control.words.name_misheard("subscribed", names) == .Some(0u64) && control.words.name_misheard("sock", names) is .None
+    assert control.words.name_misheard("setting", names) == .Some(1u64) && control.words.name_misheard("libary", names) == .Some(5u64)
+    // Two of them come near it, or none does.
+    assert control.words.name_misheard("saves", ["Save", "Safes"]) is .None && control.words.name_misheard("the weather", names) is .None
+}
