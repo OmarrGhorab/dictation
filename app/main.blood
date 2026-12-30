@@ -25,7 +25,7 @@ fn Visit.there(p: dictation.Visit, ms: u64) -> bool { p.open || (p.since != 0u64
 /// Its first frame shows it closed, so that it can be seen opening.
 fn Visit.lit(p: dictation.Visit, ms: u64) -> bool { p.open && ms > p.since }
 
-/// What the windows need besides the state: loaded pictures, and where the screen ends.
+/// What the windows need besides the state: loaded pictures, and how large the main screen is.
 struct Stage {
     state: dictation.state.State = dictation.state.State {}
     pictures: dictation.kit.Pictures = dictation.kit.Pictures {}
@@ -42,11 +42,21 @@ struct Stage {
     /// The main window has drawn its first frame, and what comes after that can be seen arriving.
     lit: bool = false
     menu: dictation.Visit = dictation.Visit {}
+    /// Where the menu's window is. It is decided when the menu opens, and stays.
+    menu_x: f32 = 0.0
+    menu_y: f32 = 0.0
+    /// The press that opened the menu isn't over yet, so it doesn't close it.
+    menu_new: bool = false
+    /// The menu belongs to the bar, not to the tray icon. The bar stays as it is under the pointer until the menu closes.
+    menu_of_bar: bool = false
     bar: dictation.Visit = dictation.Visit {}
     /// No mouse button is down since a shortcut began to wait for its new keys.
     let_go: bool = false
     /// What the bar shows, or showed last.
     bar_state: dictation.kit.BarState = .Resting
+    /// The bar is on its way somewhere, or the pointer is close to it, so the loop looks more often.
+    bar_moves: bool = false
+    bar_close: bool = false
 }
 
 fn draw(win: dictation.Win, g: dictation.Stage, mut v: ui.View<dictation.state.Msg>) {
@@ -61,23 +71,40 @@ fn on(mut g: dictation.Stage, move msg: dictation.state.Msg, mut c: ui.Cmds<dict
 
 /// A small window that floats over other apps without taking the keyboard from them.
 /// `through`: presses go to what is under it, until `System.bar` says otherwise.
-fn floating(g: dictation.Stage, w: f32, h: f32, x: f32, y: f32, through: bool) -> ui.app.WindowKind {
-    let origin: Option<ui.app.Point> = .Some(ui.app.Point.new(x, y))
+fn floating(g: dictation.Stage, w: f32, h: f32, x: f32, y: f32, through: bool) -> ui.app.WindowKind needs { dictation.platform.System } {
+    let origin: Option<ui.app.Point> = .Some(ui.app.Point.new(x, dictation.platform.System.origin(y.round().to_i32(), h.to_i32()).to_f32()))
     if g.state.os == .Linux { .FloatingPanel { size: ui.Size.new(w, h), origin, focus: .NoKey } } else { .OverlayHud { size: ui.Size.new(w, h), origin, ignores_mouse: through } }
 }
 
-/// Where the bar's window goes: the middle of the screen's lower edge.
+/// Where the bar's window goes. The small bar is always in its middle.
 fn bar_place(g: dictation.Stage) -> (f32, f32) {
-    ((g.screen_w - dictation.screens.BAR_W) / 2.0, g.screen_h - dictation.screens.BAR_H + 12.0)
+    ((g.state.bar_x - dictation.screens.BAR_W / 2.0).round(), (g.state.bar_y - dictation.screens.BAR_H / 2.0).round())
 }
 
-fn menu_place(g: dictation.Stage) -> (f32, f32) {
-    let x = std.num.min(g.state.menu_x - 30.0, g.screen_w - dictation.screens.MENU_W)
-    let y = if g.state.menu_y > g.screen_h / 2.0 { std.num.min(g.state.menu_y, g.screen_h + 12.0) - dictation.screens.MENU_H } else { g.state.menu_y }
-    (if x < 0.0 { 0.0 } else { x }, y)
+/// How far the menu stays from the bar and from the screen's edges, and how much of its window is empty around it.
+const MENU_GAP: f32 = 10.0
+const MENU_PAD: f32 = 20.0
+
+/// Finds the menu's place next to `around`, on the side with more room: above or below it, or beside a bar that stands.
+fn place_menu(mut g: dictation.Stage, around: dictation.state.Area) needs { dictation.platform.System } {
+    let area = dictation.screen_at(around.x + around.w / 2.0, around.y + around.h / 2.0)
+    let w = dictation.screens.MENU_W - 2.0 * dictation.MENU_PAD
+    let h = dictation.screens.MENU_H - 2.0 * dictation.MENU_PAD
+    let gap = dictation.MENU_GAP
+    let x = around.x + (around.w - w) / 2.0
+    let y = around.y + (around.h - h) / 2.0
+    if g.menu_of_bar && g.state.settings.bar_stands {
+        let on_left = around.x - area.x > area.x + area.w - around.x - around.w
+        x = if on_left { around.x - gap - w } else { around.x + around.w + gap }
+    } else {
+        let on_top = around.y - area.y > area.y + area.h - around.y - around.h
+        y = if on_top { around.y - gap - h } else { around.y + around.h + gap }
+    }
+    g.menu_x = std.num.max(std.num.min(x, area.x + area.w - w - gap), area.x + gap) - dictation.MENU_PAD
+    g.menu_y = std.num.max(std.num.min(y, area.y + area.h - h - gap), area.y + gap) - dictation.MENU_PAD
 }
 
-fn shell(g: dictation.Stage, mut sh: ui.app.Shell<dictation.Win, dictation.state.Msg>) {
+fn shell(g: dictation.Stage, mut sh: ui.app.Shell<dictation.Win, dictation.state.Msg>) needs { dictation.platform.System } {
     let s = g.state
     let theme: ui.tokens.Theme = if s.settings.dark { .Dark } else { .Light }
     if s.open {
@@ -92,8 +119,7 @@ fn shell(g: dictation.Stage, mut sh: ui.app.Shell<dictation.Win, dictation.state
         sh.window_with(.Bar, "Dictation bar", ui.app.WindowSpec { theme: .Dark, kind: dictation.floating(g, dictation.screens.BAR_W, dictation.screens.BAR_H, x, y, true) })
     }
     if g.menu.there(s.ms) {
-        let (x, y) = dictation.menu_place(g)
-        sh.window_with(.Menu, "Dictation menu", ui.app.WindowSpec { theme, kind: dictation.floating(g, dictation.screens.MENU_W, dictation.screens.MENU_H, x, y, false) })
+        sh.window_with(.Menu, "Dictation menu", ui.app.WindowSpec { theme, kind: dictation.floating(g, dictation.screens.MENU_W, dictation.screens.MENU_H, g.menu_x, g.menu_y, false) })
     }
 }
 
@@ -174,48 +200,87 @@ fn focus_of(place: dictation.state.Place) -> ui.Id {
     }
 }
 
-/// How far from the bar the pointer still counts as being on it.
-const NEAR: f32 = 12.0
+/// How far from the bar the pointer still counts as being on it, before it opens and after. From `CLOSE` on, the loop looks
+/// more often.
+const NEAR: f32 = 4.0
+const STAYS: f32 = 12.0
+const CLOSE: f32 = 160.0
 
-/// Follows the pointer over the bar, and ends what a press somewhere else ends. True when that changed something.
-fn follow_pointer(mut g: dictation.Stage, bar: Option<(f32, f32, f32, f32)>) -> bool needs { dictation.platform.System } {
+fn is_in(a: dictation.state.Area, x: f32, y: f32, near: f32) -> bool {
+    x >= a.x - near && x <= a.x + a.w + near && y >= a.y - near && y <= a.y + a.h + near
+}
+
+/// The usable part of the screen nearest to a place.
+fn screen_at(x: f32, y: f32) -> dictation.state.Area needs { dictation.platform.System } {
+    let left = x.to_i32()
+    let top = y.to_i32()
+    let wide: i32 = 0i32
+    let tall: i32 = 0i32
+    dictation.platform.System.screen(mut left, mut top, mut wide, mut tall)
+    if wide <= 0i32 || tall <= 0i32 { return dictation.state.Area {} }
+    dictation.state.Area { x: left.to_f32(), y: top.to_f32(), w: wide.to_f32(), h: tall.to_f32() }
+}
+
+/// Follows the pointer over the bar, lets it carry the bar, and ends what a press somewhere else ends. `shape` is the bar
+/// in its window, and `passed` how many milliseconds ago this ran before. True when there is something new to draw.
+fn follow_pointer(mut g: dictation.Stage, shape: Option<(f32, f32, f32, f32)>, passed: u64) -> bool needs { dictation.platform.System } {
     let changed = false
-    let pressed = (g.state.menu || g.state.recording.is_some()) && dictation.platform.System.pressed() == 1u32
+    let pressed = dictation.platform.System.pressed() == 1u32
     let px: i32 = 0i32
     let py: i32 = 0i32
     dictation.platform.System.pointer(mut px, mut py)
     let x = px.to_f32()
     let y = py.to_f32()
-    if g.state.menu_asked {
-        g.state.menu_asked = false
-        g.state.menu = true
-        g.state.menu_x = x
-        g.state.menu_y = y
-        return true
-    }
     // The press that asked for new keys may not be over yet. The next one, wherever it is, ends the wait.
     if g.state.recording.is_none() { g.let_go = false } else if !pressed { g.let_go = true } else if g.let_go { g.state.stop_recording(); changed = true }
-    if pressed && g.state.menu {
-        let (mx, my) = dictation.menu_place(g)
-        if x < mx || y < my || x > mx + dictation.screens.MENU_W || y > my + dictation.screens.MENU_H { g.state.menu = false; changed = true }
+
+    if g.state.taken { g.state.taken = false; if pressed && !g.state.carried { g.state.carry(x, y) } }
+    if g.state.carried {
+        g.state.area = dictation.screen_at(x, y)
+        if !pressed { g.state.lay() }
     }
-    if bar is .Some((left, top, wide, tall)) {
+    g.bar_moves = g.state.move_bar(x, y, passed)
+
+    let (window_x, window_y) = dictation.bar_place(g)
+    let bar = dictation.state.Area { x, y, w: 0.0, h: 0.0 }
+    g.bar_close = false
+    if shape is .Some((left, top, wide, tall)) {
         dictation.platform.System.bar(left.to_i32(), top.to_i32(), wide.to_i32(), tall.to_i32())
-        let (bx, by) = dictation.bar_place(g)
-        let near = dictation.NEAR
-        let inside = x >= bx + left - near && x <= bx + left + wide + near && y >= by + top - near
-        if inside != g.state.over { g.state.over = inside; changed = true }
+        bar = dictation.state.Area { x: window_x + left, y: window_y + top, w: wide, h: tall }
+        let (rest_w, rest_h) = dictation.kit.bar_rest(g.state.settings.bar_stands)
+        let small = dictation.state.Area { x: g.state.bar_x - rest_w / 2.0, y: g.state.bar_y - rest_h / 2.0, w: rest_w, h: rest_h }
+        let near = if g.state.over { dictation.STAYS } else { dictation.NEAR }
+        g.bar_close = dictation.is_in(bar, x, y, dictation.CLOSE)
+        let on = dictation.is_in(bar, x, y, near) || dictation.is_in(small, x, y, near) || (g.state.menu && g.menu_of_bar)
+        if g.state.point(on, pressed) { changed = true }
+    }
+
+    let opens = g.state.menu && !g.menu.open
+    if g.state.menu_asked || opens {
+        g.menu_of_bar = g.state.menu_asked
+        g.menu_new = true
+        g.state.menu = true
+        g.state.menu_hidden = g.state.hidden
+        g.state.menu_stands = g.state.settings.bar_stands
+        dictation.place_menu(mut g, if g.state.menu_asked { bar } else { dictation.state.Area { x: g.state.menu_x, y: g.state.menu_y, w: 0.0, h: 0.0 } })
+        g.state.menu_asked = false
+        return true
+    }
+    if !pressed { g.menu_new = false }
+    if pressed && g.state.menu && !g.menu_new {
+        let menu = dictation.state.Area { x: g.menu_x, y: g.menu_y, w: dictation.screens.MENU_W, h: dictation.screens.MENU_H }
+        if !dictation.is_in(menu, x, y, 0.0) { g.state.menu = false; changed = true }
     }
     changed
 }
 
 /// Takes in what can change while the app runs: the screen, the microphones and what the system allows.
 fn look_around(mut g: dictation.Stage) needs { dictation.platform.System } {
-    let wide: i32 = 0i32
-    let tall: i32 = 0i32
-    dictation.platform.System.screen(mut wide, mut tall)
-    g.screen_w = if wide > 0i32 { wide.to_f32() } else { 1280.0 }
-    g.screen_h = if tall > 0i32 { tall.to_f32() } else { 800.0 }
+    let main = dictation.screen_at(0.0, 0.0)
+    g.screen_w = main.x + main.w
+    g.screen_h = main.y + main.h
+    // The screen that the bar was put on may be gone. Then the nearest one gets it.
+    if !g.state.carried { g.state.area = dictation.screen_at(g.state.settings.bar_screen_x, g.state.settings.bar_screen_y) }
     g.state.trusted = dictation.platform.System.trusted() == 1u32
     if g.state.step != .Done || g.state.page == .Settings { g.state.microphones = dictation.platform.microphones() }
 }
@@ -224,6 +289,8 @@ fn look_around(mut g: dictation.Stage) needs { dictation.platform.System } {
 fn pause(g: dictation.Stage) -> u64 {
     let s = g.state
     if s.get == .Unpacking { return 1u64 }
+    if g.bar_moves { return 8u64 }
+    if g.bar_close { return 16u64 }
     if s.menu || s.phase == .Held || s.phase == .HandsFree || s.measuring || s.step == .Keys { return 40u64 }
     if s.open { return 33u64 }
     if s.bar() is .Some(_) { 50u64 } else { 500u64 }
@@ -250,13 +317,17 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
             measured = ms
             dictation.look_around(mut g)
         }
+        let passed = ms - g.state.ms
         let changed = g.state.pulse(dictation.platform.System.now(), ms)
         work.run(mut g.state)
         if work.listen(mut g.state) { changed = true }
         if g.state.get != .Idle && work.follow_download(mut g.state) { changed = true }
-        if dictation.follow_pointer(mut g, dictation.kit.bar_place(mut r, .Bar)) { changed = true }
+        if dictation.follow_pointer(mut g, dictation.kit.bar_place(mut r, .Bar), passed) { changed = true }
         for win in [dictation.Win.Main, .Bar, .Menu] { dictation.kit.show_cursor(mut r, win) }
-        if g.state.bar() is .Some(state) { g.bar_state = state }
+        if g.state.bar() is .Some(state) {
+            g.bar_state = state
+            if state.speaking() { g.state.spoke = state }
+        }
         if g.bar.turn(g.state.bar().is_some(), ms) { changed = true }
         if g.menu.turn(g.state.menu, ms) { changed = true }
         if dictation.dress(mut g, mut r, work.assets) { r.invalidate(.Main) }
@@ -266,7 +337,7 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
             let id = dictation.focus_of(place)
             let _ = r.send(mut g, .Main, .None) { (mut _g: dictation.Stage, move _m: dictation.state.Msg, mut c: ui.Cmds<dictation.state.Msg>) -> () => c.focus(id) }
         }
-        if changed { r.invalidate_all() }
+        if changed { r.invalidate_all() } else if g.bar_moves { r.invalidate(.Bar) }
         if work.quit { break }
         r.set_idle_wait_ms(dictation.pause(g))
     }

@@ -36,6 +36,15 @@ def check_names(path, code):
             problem(path, code, at, f"the system has a function called {name} too, and some headers declare it. Give this one another name.")
 
 
+def check_twice(path, code):
+    """Names a file gives to two things. Only a Mac would notice that in the Mac's code."""
+    names = [(v[1], m.start()) for m in re.finditer(r"^static\s+([^;{}()=]+)[;=]", code, re.M) for part in m[1].split(",") if (v := re.search(r"(\w+)\s*(?:\[[^\]]*\]\s*)*$", part))]
+    seen = set()
+    for name, at in sorted(functions(code) + names, key=lambda n: n[1]):
+        if name in seen: problem(path, code, at, f"{name} is already something else in this file. Give this one another name.")
+        seen.add(name)
+
+
 def check_windows(path, code):
     for m in re.finditer(r"#\s*include\s*<(windows|ole2|objbase|initguid|functiondiscoverykeys\w*)\.h>", code):
         if path.name == "win.h" and m[1] in ("windows", "ole2"): continue
@@ -86,7 +95,7 @@ for f in FILES:
     text = bare(f)
     check_names(f, text)
     if f.name.startswith("win"): check_windows(f, text)
-    if f.suffix == ".m": check_mac(f, text)
+    if f.suffix == ".m": check_mac(f, text), check_twice(f, text)
 check_every_system()
 if sys.platform == "linux": compile_all()
 print("\n".join(problems) or "The native code has none of the mistakes that broke builds before.")

@@ -51,7 +51,7 @@ test "every field that can be asked for is where the cursor is sent" {
 
 const BAR: [dictation.kit.BarState; 13] = [.Resting, .PointerOver, .Held, .HandsFree, .LiveWords, .Finishing, .Inserted, .NoTextBox, .BoxGone, .NothingHeard, .MicMissing, .NotReady, .Resting]
 
-test "the bar's window has room for whatever it shows" {
+test "whatever the bar shows fits in it, and is on the screen wherever the bar is" {
     let g = dictation.stage()
     g.state.settings.languages = ["en"]
     g.state.settled = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty and then some more words after all of them until there are five lines of text in the bar, which is more than it ever shows at once, and so the first ones are gone"
@@ -61,18 +61,35 @@ test "the bar's window has room for whatever it shows" {
     g.state.away = true
     g.bar = dictation.Visit { open: true }
     g.state.ms = 9000u64
-    for state in dictation.BAR {
-        g.bar_state = state
-        let scene = ui.Scene.open<dictation.state.Msg>(256, dictation.screens.BAR_W, dictation.screens.BAR_H)
-        let shell = ui.Window.headless(.Dark)
-        let _ = scene.step_with(g, mut shell, ui.OutlineText {}) { g, mut v => dictation.draw(.Bar, g, mut v) }
-        let bar = ui.key("bar-window").child("bar")
-        let .Some(r) = scene.rect_of(bar) else { assert false; return }
-        assert r.w > 0.0 && r.x >= 24.0 && r.y >= 24.0 && r.y + r.h <= dictation.screens.BAR_H - 24.0
-        // What it says fits in its shape, which is worked out beforehand.
-        let says = if state.speaking() { bar.child("sound").child("speaking").child("controls").child("sound") } else { bar.child("turn-$state").child("says") }
-        let .Some(inner) = scene.rect_of(says) else { assert false; return }
-        assert inner.x >= r.x + 7.0 && inner.x + inner.w <= r.x + r.w - 7.0
+    g.state.area = dictation.state.Area { x: 0.0, y: 0.0, w: 1280.0, h: 680.0 }
+    let places: [(f32, f32); 6] = [(0.5, 1.0), (0.5, 0.5), (0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]
+    for stands in [false, true] {
+        for place in places {
+            g.state.settings.bar_stands = stands
+            g.state.settings.bar_x = place.0
+            g.state.settings.bar_y = place.1
+            g.state.bar_placed = false
+            let _ = g.state.move_bar(0.0, 0.0, 16u64)
+            let (window_x, window_y) = dictation.bar_place(g)
+            for state in dictation.BAR {
+                g.bar_state = state
+                g.state.spoke = if state.speaking() { state } else { .Held }
+                let scene = ui.Scene.open<dictation.state.Msg>(256, dictation.screens.BAR_W, dictation.screens.BAR_H)
+                let shell = ui.Window.headless(.Dark)
+                let _ = scene.step_with(g, mut shell, ui.OutlineText {}) { g, mut v => dictation.draw(.Bar, g, mut v) }
+                let bar = ui.key("bar-window").child("bar")
+                let .Some(r) = scene.rect_of(bar) else { assert false; return }
+                // Its shadow needs some room in the window too.
+                assert r.w > 0.0 && r.x >= 24.0 && r.y >= 24.0 && r.x + r.w <= dictation.screens.BAR_W - 24.0 && r.y + r.h <= dictation.screens.BAR_H - 24.0
+                assert window_x + r.x >= 0.0 && window_y + r.y >= 0.0 && window_x + r.x + r.w <= 1280.0 && window_y + r.y + r.h <= 680.0
+                // What it says fits in its shape, which is worked out beforehand.
+                let upright = stands && (state == .Held || state == .HandsFree)
+                let says = if upright { bar.child("sound-true").child("held").child("upright").child("sound") } else if state.speaking() { bar.child("sound-false").child("held").child("speaking").child("controls").child("sound") } else { bar.child("turn-$state").child("held").child("says") }
+                let .Some(inner) = scene.rect_of(says) else { assert false; return }
+                assert inner.x >= r.x + 7.0 && inner.x + inner.w <= r.x + r.w - 7.0
+                assert inner.y >= r.y + 4.0 && inner.y + inner.h <= r.y + r.h - 4.0
+            }
+        }
     }
 }
 

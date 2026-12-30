@@ -22,7 +22,7 @@ static NSStatusItem *g_item;
 static DictTray *g_tray;
 static pthread_t g_keys_thread;
 static CFRunLoopRef g_keys_loop;
-static CFMachPortRef g_tap;
+static CFMachPortRef g_watch;
 static AudioQueueRef g_queue;
 static bool g_stopping;
 
@@ -224,7 +224,7 @@ static CGEventRef on_event(CGEventTapProxy proxy, CGEventType type, CGEventRef e
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
         // Keys may have gone up unseen, such as on the lock screen.
         on_mods(CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState), -1);
-        CGEventTapEnable(g_tap, true);
+        CGEventTapEnable(g_watch, true);
         return e;
     }
     if (CGEventGetIntegerValueField(e, kCGEventSourceUserData) == OURS) return e;
@@ -268,14 +268,14 @@ static void *watch_keys(void *arg) {
         CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventLeftMouseUp) | CGEventMaskBit(kCGEventLeftMouseDragged) |
         CGEventMaskBit(kCGEventRightMouseDown) | CGEventMaskBit(kCGEventRightMouseUp) | CGEventMaskBit(kCGEventScrollWheel);
     // The tap needs the person's permission. Keep asking the system until it is given.
-    while (!g_stopping && !(g_tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, want, on_event, NULL))) sleep(1);
+    while (!g_stopping && !(g_watch = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, want, on_event, NULL))) sleep(1);
     if (g_stopping) return NULL;
-    CFRunLoopSourceRef src = CFMachPortCreateRunLoopSource(NULL, g_tap, 0);
+    CFRunLoopSourceRef src = CFMachPortCreateRunLoopSource(NULL, g_watch, 0);
     CFRunLoopAddSource(CFRunLoopGetCurrent(), src, kCFRunLoopCommonModes);
     g_keys_loop = CFRunLoopGetCurrent();
     while (!g_stopping) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1.0, false);
     CFRelease(src);
-    CFRelease(g_tap);
+    CFRelease(g_watch);
     return NULL;
 }
 
@@ -435,6 +435,7 @@ void dict_window(uint32_t action) {
 }
 
 void dict_bar(int32_t x, int32_t y, int32_t w, int32_t h) {
+    if (dict_pressed()) return; // a press ends where it began: the bar is being carried, or something else goes over it
     for (NSWindow *each in NSApp.windows) {
         if (![each.title isEqualToString:@"Dictation bar"]) continue;
         NSRect f = each.frame;
@@ -444,16 +445,29 @@ void dict_bar(int32_t x, int32_t y, int32_t w, int32_t h) {
     }
 }
 
-void dict_screen(int32_t *w, int32_t *h) {
-    NSScreen *s = NSScreen.screens.firstObject;
-    *w = (int32_t)NSMaxX(s.visibleFrame);
-    *h = (int32_t)(s.frame.size.height - s.visibleFrame.origin.y);
+// The Mac counts from the main screen's lower edge.
+static CGFloat main_tall(void) { return NSScreen.screens.firstObject.frame.size.height; }
+
+void dict_screen(int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
+    CGFloat px = *x, py = main_tall() - *y, best = INFINITY;
+    NSRect found = NSZeroRect;
+    for (NSScreen *s in NSScreen.screens) {
+        NSRect f = s.frame;
+        CGFloat dx = MAX(MAX(NSMinX(f) - px, px - NSMaxX(f)), 0), dy = MAX(MAX(NSMinY(f) - py, py - NSMaxY(f)), 0);
+        if (dx * dx + dy * dy < best) { best = dx * dx + dy * dy; found = s.visibleFrame; }
+    }
+    *x = (int32_t)NSMinX(found);
+    *y = (int32_t)(main_tall() - NSMaxY(found));
+    *w = (int32_t)found.size.width;
+    *h = (int32_t)found.size.height;
 }
+
+int32_t dict_origin(int32_t y, int32_t h) { return (int32_t)main_tall() - y - h; }
 
 void dict_pointer(int32_t *x, int32_t *y) {
     NSPoint p = NSEvent.mouseLocation;
     *x = (int32_t)p.x;
-    *y = (int32_t)(NSScreen.screens.firstObject.frame.size.height - p.y);
+    *y = (int32_t)(main_tall() - p.y);
 }
 
 uint32_t dict_pressed(void) { return NSEvent.pressedMouseButtons != 0; }

@@ -1,20 +1,19 @@
 /// The app's two small windows: the dictation bar, and the menu of the tray icon.
 namespace dictation.screens
 
-/// How large the bar's window is. The bar changes its size inside it, so the window itself never has to move.
+/// How large the bar's window is. The small bar is always in its middle, and there is room on every side for the largest
+/// shape and its shadow, so the window moves only when the person carries the bar.
 /// Presses beside the bar go to whatever is under the window: see `System.bar`.
-pub const BAR_W: f32 = 720.0
-pub const BAR_H: f32 = 230.0
+pub const BAR_W: f32 = 1440.0
+pub const BAR_H: f32 = 600.0
 
 /// `open` is false in the bar's first moment and its last, while it fades.
 pub fn bar_window(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, state: dictation.kit.BarState, open: bool) {
-    v.col("bar-window", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { bottom: 26.0 } }) { mut v =>
-        dictation.kit.bar(mut v, "bar", s.bar_info(state), open) { act => .Bar { act } }
-    }
+    dictation.kit.bar(mut v, s.bar_info(state), BAR_W, BAR_H, open) { act => .Bar { act } }
 }
 
 pub const MENU_W: f32 = 320.0
-pub const MENU_H: f32 = 310.0
+pub const MENU_H: f32 = 346.0
 
 pub fn tray_menu(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, open: bool) {
     let t = dictation.screens.theme(s)
@@ -26,7 +25,8 @@ pub fn tray_menu(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, 
             dictation.kit.divider(mut v, t, "a")
             dictation.kit.menu_item(mut v, t, "microphone", "Microphone", dictation.words.beginning(mic, 20u64), .NextMicrophone)
             dictation.kit.menu_item(mut v, t, "language", "Language", dictation.speech.LANGUAGES[s.language()].name, .NextLanguage)
-            dictation.kit.menu_item(mut v, t, "hide", if s.hidden { "Show the bar" } else { "Hide the bar" }, "", .HideBar)
+            dictation.kit.menu_item(mut v, t, "hide", if s.menu_hidden { "Show the bar" } else { "Hide the bar" }, "", .HideBar)
+            if !s.menu_hidden { dictation.kit.menu_item(mut v, t, "turn", if s.menu_stands { "Lay the bar down" } else { "Stand the bar up" }, "", .TurnBar) }
             dictation.kit.divider(mut v, t, "b")
             dictation.kit.menu_item(mut v, t, "pause", if s.paused != 0i64 { "Start listening again" } else { "Pause for an hour" }, "", .Pause)
             dictation.kit.menu_item(mut v, t, "quit", "Quit Dictation", "", .Quit)

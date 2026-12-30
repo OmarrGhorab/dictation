@@ -3,7 +3,7 @@ namespace dictation.store
 test "settings come back as they were saved" {
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/d")?
-        let s = dictation.store.Settings { language: "fr", dark: true, names: [dictation.store.Name { word: "Zoë", heard: ["so a"] }], press: true,
+        let s = dictation.store.Settings { language: "fr", dark: true, bar_x: 0.25, bar_y: 0.5, bar_screen_x: -1920.0, bar_stands: true, names: [dictation.store.Name { word: "Zoë", heard: ["so a"] }], press: true,
             shortcuts: [dictation.store.Shortcut { what: "paste", mods: 5u32, key: 86u32 }, dictation.store.Shortcut { what: "language" }] }
         assert dictation.store.save("/d", s)
         assert dictation.store.load("/d") == s

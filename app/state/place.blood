@@ -1,0 +1,114 @@
+/// Where the dictation bar is: the person can carry it anywhere, lying or standing. The place is that of the small
+/// bar's middle. Every other shape grows out of it: see `dictation.kit.bar`.
+namespace dictation.state
+
+/// A part of the desktop, in points from the main screen's upper left corner.
+@derive(Copy, Eq, Show)
+pub struct Area { pub x: f32 = 0.0, pub y: f32 = 0.0, pub w: f32 = 1280.0, pub h: f32 = 800.0 }
+
+/// How far the small bar stays from the edges of the screen, and any other shape of it.
+const EDGE: f32 = 14.0
+const TIGHT: f32 = 8.0
+/// Carried this close to the left or right edge, the bar stands up. Carried this far away again, it lies down.
+const STANDS: f32 = 56.0
+const LIES: f32 = 110.0
+/// How long the pointer is on the small bar before it opens, and away from it before it closes. Just passing does nothing.
+const OPENS_MS: u64 = 90u64
+const CLOSES_MS: u64 = 240u64
+
+fn between(x: f32, least: f32, most: f32) -> f32 { std.num.max(least, std.num.min(x, most)) }
+
+/// The middles that a small bar can have on this screen: the first one, and how far they go.
+fn State.reach(s: dictation.state.State, area: dictation.state.Area) -> dictation.state.Area {
+    let (w, h) = dictation.kit.bar_rest(s.settings.bar_stands)
+    let x = dictation.state.EDGE + w / 2.0
+    let y = dictation.state.EDGE + h / 2.0
+    dictation.state.Area { x: area.x + x, y: area.y + y, w: std.num.max(area.w - 2.0 * x, 1.0), h: std.num.max(area.h - 2.0 * y, 1.0) }
+}
+
+/// Where the bar belongs. It is remembered as a part of the screen, so it fits when the screen gets another size.
+pub fn State.bar_home(s: dictation.state.State) -> (f32, f32) {
+    let r = s.reach(s.area)
+    (r.x + r.w * dictation.state.between(s.settings.bar_x, 0.0, 1.0), r.y + r.h * dictation.state.between(s.settings.bar_y, 0.0, 1.0))
+}
+
+fn State.keep_place(mut s: dictation.state.State) {
+    let r = s.reach(s.area)
+    s.settings.bar_x = dictation.state.between((s.bar_x - r.x) / r.w, 0.0, 1.0)
+    s.settings.bar_y = dictation.state.between((s.bar_y - r.y) / r.h, 0.0, 1.0)
+    s.settings.bar_screen_x = s.area.x
+    s.settings.bar_screen_y = s.area.y
+    s.job(.SaveSettings)
+}
+
+/// Moves the bar for the `ms` that passed: to the pointer while it is carried, and home otherwise. True while it moves.
+pub fn State.move_bar(mut s: dictation.state.State, x: f32, y: f32, ms: u64) -> bool {
+    let passed = std.num.min(ms, 100u64).to_f32()
+    if s.carried {
+        // Wherever it was taken, it comes to lie under the pointer.
+        let left = std.f32.pow(0.5, passed / 40.0)
+        s.grip_x = s.grip_x * left
+        s.grip_y = s.grip_y * left
+        let least = dictation.state.EDGE + 14.0
+        s.bar_x = dictation.state.between(x + s.grip_x, s.area.x + least, s.area.x + s.area.w - least)
+        s.bar_y = dictation.state.between(y + s.grip_y, s.area.y + least, s.area.y + s.area.h - least)
+        let side = std.num.min(s.bar_x - s.area.x, s.area.x + s.area.w - s.bar_x)
+        if !s.at_side && side < dictation.state.STANDS { s.at_side = true; s.settings.bar_stands = true }
+        if s.at_side && side > dictation.state.LIES { s.at_side = false; s.settings.bar_stands = false }
+        return true
+    }
+    let (to_x, to_y) = s.bar_home()
+    if !s.bar_placed { s.bar_x = to_x; s.bar_y = to_y; s.bar_placed = true; return true }
+    let dx = to_x - s.bar_x
+    let dy = to_y - s.bar_y
+    if dx == 0.0 && dy == 0.0 { return false }
+    let part = 1.0 - std.f32.pow(0.5, passed / 50.0)
+    let there = std.f32.abs(dx) < 0.5 && std.f32.abs(dy) < 0.5
+    s.bar_x = if there { to_x } else { s.bar_x + dx * part }
+    s.bar_y = if there { to_y } else { s.bar_y + dy * part }
+    true
+}
+
+/// The person took the bar, with the pointer at `x` and `y`.
+pub fn State.carry(mut s: dictation.state.State, x: f32, y: f32) {
+    s.carried = true
+    s.over = false
+    s.grip_x = s.bar_x - x
+    s.grip_y = s.bar_y - y
+    s.at_side = std.num.min(s.bar_x - s.area.x, s.area.x + s.area.w - s.bar_x) < (if s.settings.bar_stands { dictation.state.LIES } else { dictation.state.STANDS })
+}
+
+/// The press that took the bar is over.
+pub fn State.put_down(mut s: dictation.state.State) {
+    s.taken = false
+    s.dragged = false
+    s.lay()
+}
+
+/// The bar stays where it is now.
+pub fn State.lay(mut s: dictation.state.State) {
+    if !s.carried { return }
+    s.carried = false
+    // It stays small until the pointer has left it once.
+    s.just_put = true
+    s.keep_place()
+}
+
+/// The pointer is on the bar or not. True when the bar opens or closes because of that.
+pub fn State.point(mut s: dictation.state.State, on: bool, pressed: bool) -> bool {
+    if on != s.near { s.near = on; s.near_since = s.ms }
+    if !on { s.just_put = false }
+    let opens = on && !s.carried && !s.just_put && (s.over || !pressed)
+    if opens == s.over || s.ms - s.near_since < (if on { dictation.state.OPENS_MS } else { dictation.state.CLOSES_MS }) { return false }
+    s.over = opens
+    true
+}
+
+/// How much room there is around the small bar's middle for its larger shapes.
+pub fn State.bar_room(s: dictation.state.State) -> dictation.kit.BarRoom {
+    let edge = dictation.state.TIGHT
+    dictation.kit.BarRoom {
+        left: s.bar_x - s.area.x - edge, top: s.bar_y - s.area.y - edge
+        right: s.area.x + s.area.w - s.bar_x - edge, bottom: s.area.y + s.area.h - s.bar_y - edge
+    }
+}

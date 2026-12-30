@@ -7,6 +7,7 @@
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
 #include <dlfcn.h>
+#include <limits.h>
 #include <poll.h>
 #include <pthread.h>
 #include <pulse/introspect.h>
@@ -672,17 +673,39 @@ void dict_bar(int32_t x, int32_t y, int32_t w, int32_t h) {
     last = r;
     p_XShapeCombineRectangles(g_dpy, bar, SHAPE_INPUT, 0, 0, &r, 1, SHAPE_SET, Unsorted);
     // Without a compositor the rest of the window would be a black box. While the bar grows, the next frame is a little larger.
-    if (moving) r = (XRectangle){ (short)(x - 16), (short)(y - 8), (unsigned short)(w + 32), (unsigned short)(h + 8) };
+    if (moving) r = (XRectangle){ (short)(x - 16), (short)(y - 16), (unsigned short)(w + 32), (unsigned short)(h + 32) };
     char screen[32];
     snprintf(screen, sizeof screen, "_NET_WM_CM_S%d", DefaultScreen(g_dpy));
     if (!p_XGetSelectionOwner(g_dpy, p_XInternAtom(g_dpy, screen, False))) p_XShapeCombineRectangles(g_dpy, bar, SHAPE_BOUNDING, 0, 0, &r, 1, SHAPE_SET, Unsorted);
     p_XFlush(g_dpy);
 }
 
-void dict_screen(int32_t *w, int32_t *h) {
+void dict_screen(int32_t *x, int32_t *y, int32_t *w, int32_t *h) {
+    typedef struct { int number; short x, y, w, h; } One; // XineramaScreenInfo, from X11/extensions/Xinerama.h
+    static One *(*ask)(Display *, int *);
+    static bool looked;
+    int n = 0, px = *x, py = *y;
+    if (!looked) {
+        void *lib = dlopen("libXinerama.so.1", RTLD_LAZY | RTLD_LOCAL);
+        if (lib) ask = (__typeof__(ask))dlsym(lib, "XineramaQueryScreens");
+        looked = true;
+    }
+    *x = *y = 0;
     *w = g_dpy ? DisplayWidth(g_dpy, DefaultScreen(g_dpy)) : 0;
     *h = g_dpy ? DisplayHeight(g_dpy, DefaultScreen(g_dpy)) : 0;
+    One *all = g_dpy && ask ? ask(g_dpy, &n) : NULL;
+    long best = LONG_MAX;
+    for (int i = 0; all && i < n; i++) {
+        One s = all[i];
+        long dx = px < s.x ? s.x - px : px >= s.x + s.w ? px - s.x - s.w + 1 : 0, dy = py < s.y ? s.y - py : py >= s.y + s.h ? py - s.y - s.h + 1 : 0;
+        if (dx * dx + dy * dy >= best) continue;
+        best = dx * dx + dy * dy;
+        *x = s.x; *y = s.y; *w = s.w; *h = s.h;
+    }
+    if (all) p_XFree(all);
 }
+
+int32_t dict_origin(int32_t y, int32_t h) { (void)h; return y; }
 
 void dict_pointer(int32_t *x, int32_t *y) {
     Window root, child;
