@@ -94,3 +94,31 @@ pub fn Cloth.hang(c: dictation.clips.Cloth, i: u64, mut on: image.Image) {
         }
     }
 }
+
+/// Lets a scene end softly at its left, right and lower edges, for where it stands free instead of running off the window.
+pub fn fade_edges(mut on: image.Image) {
+    let w = on.w.to_u64()
+    let h = on.h.to_u64()
+    if w < 16u64 || h < 16u64 { return }
+    let side = w * 22u64 / 100u64
+    let foot = h * 16u64 / 100u64
+    let across: Vec<u64> = []
+    for x in 0..w { across.push(dictation.clips.ramp(std.num.min(x, w - 1u64 - x), side)) }
+    for y in 0..h {
+        let down = dictation.clips.ramp(h - 1u64 - y, foot)
+        for x in 0..w {
+            let part = across[x] * down / 256u64
+            if part < 256u64 {
+                let at = (y * w + x) * 4u64 + 3u64
+                on.pixels[at] = (on.pixels[at].to_u64() * part / 256u64).to_u8()
+            }
+        }
+    }
+}
+
+/// How much of something is left `at` pixels from an edge that fades over `over` pixels, in parts of 256.
+fn ramp(at: u64, over: u64) -> u64 {
+    if at >= over { return 256u64 }
+    let part = at * 256u64 / over
+    part * part * (768u64 - 2u64 * part) / 65536u64
+}

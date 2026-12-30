@@ -20,19 +20,29 @@ enum {
     DICT_EV_TEXT = 7,          // the words are final: read them with dict_text(2)
     DICT_EV_MIC_LOST = 8,      // the microphone went away or would not start
     DICT_EV_MIC_BLOCKED = 9,   // the system does not let the app use the microphone
+    DICT_EV_TYPED = 10,        // a: how dict_insert went, one of DICT_TYPED..
+    DICT_EV_CHORD_PART = 11,   // a: the modifiers held so far, while dict_record is on
+    DICT_EV_CHORD = 12,        // a: modifiers, b: key. The person pressed a shortcut for dict_record, which is now off
 };
+
+// How an insert went. Words that could not be typed are on the clipboard.
+enum { DICT_TYPED, DICT_NO_BOX, DICT_BOX_GONE };
 
 // Shortcuts, in the order Settings shows them.
 enum { DICT_KEY_HOLD, DICT_KEY_HANDS_FREE, DICT_KEY_PASTE, DICT_KEY_LANGUAGE, DICT_KEY_CANCEL, DICT_KEY_OPEN, DICT_KEYS };
 enum { DICT_CTRL = 1, DICT_ALT = 2, DICT_SHIFT = 4, DICT_META = 8 };
+// Keys have the numbers Windows gives them, on every system. keys.blood has their names.
+enum { DICT_VK_ESC = 0x1B, DICT_VK_SPACE = 0x20, DICT_VK_RSHIFT = 0xA1, DICT_VK_RCTRL = 0xA3, DICT_VK_RALT = 0xA5 };
 
 // ---- Called by the app ----
 uint32_t dict_start(void); // 0: started, 1: another copy is already running and was asked to open, 2: failed
 void dict_stop(void);
 int32_t dict_wake_fd(void); // readable when an event waits; -1 where there is none
 uint32_t dict_event(int32_t *a, int32_t *b);
-void dict_shortcut(uint32_t which, uint32_t mods, uint32_t key); // key: 0, a capital letter, ' ' or 27
+// key 0: the modifiers alone, which only DICT_KEY_HOLD can have. Both 0: no shortcut.
+void dict_shortcut(uint32_t which, uint32_t mods, uint32_t key);
 void dict_keys_enabled(uint32_t on);
+void dict_record(uint32_t on); // the next keys go to the app as DICT_EV_CHORD, and nowhere else
 uint32_t dict_keys_down(void); // DICT_CTRL.. held right now
 
 uint32_t dict_mic_count(void);
@@ -51,12 +61,20 @@ uint64_t dict_text(uint32_t part, uint8_t *out, size_t cap); // 0 settled, 1 may
 uint32_t dict_save_audio(const uint8_t *path, size_t len);    // what was just said, as a WAV file
 void dict_play(const uint8_t *path, size_t len);              // empty: stop
 
-uint32_t dict_insert(const uint8_t *text, size_t len); // 1: typed, 0: no text box, so it is on the clipboard
+// Words go into the text box that had the focus when dict_aim was called, wherever the person has gone since.
+// If none had it, the first one that gets it counts, and without any the one that has it in the end.
+void dict_aim(void);
+void dict_aim_drop(void);
+uint64_t dict_aim_app(uint8_t *out, size_t cap); // the app it is in, or that the last words went to
+uint32_t dict_aim_away(void);                    // 1: the person is somewhere else now
+void dict_insert(const uint8_t *text, size_t len); // DICT_EV_TYPED says how it went. Forgets the box
 void dict_copy(const uint8_t *text, size_t len);
-uint64_t dict_front_app(uint8_t *out, size_t cap);
 
 enum { DICT_WIN_MINIMIZE, DICT_WIN_MAXIMIZE, DICT_WIN_FRONT, DICT_WIN_DRAG, DICT_WIN_DRESS };
 void dict_window(uint32_t action);
+// Where the bar is in its window, in points from the window's corner. The window is larger, so that the bar can change
+// its size without moving it, and presses beside the bar go to whatever is under it. Called again and again.
+void dict_bar(int32_t x, int32_t y, int32_t w, int32_t h);
 void dict_screen(int32_t *w, int32_t *h); // the usable part of the main screen, in points
 void dict_pointer(int32_t *x, int32_t *y);
 uint32_t dict_pressed(void); // a mouse button is down, in any app

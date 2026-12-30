@@ -1,0 +1,49 @@
+/// How things come, go and change. Nothing in the app jumps from one frame to the next: see "Motion" in docs/ui-rules.md.
+/// A system set to reduce motion still gets the fades, and nothing slides.
+namespace dictation.kit
+
+/// How long something small takes to change its color or to appear, and how long anything takes to go, in seconds.
+const SMALL: motion.Spring = motion.Spring { duration: 0.18, bounce: 0.0 }
+const GOING: motion.Spring = motion.Spring { duration: 0.12, bounce: 0.0 }
+
+/// Fades in while it rises by `rise`. It waits a little, so that what was there before is gone by then.
+fn coming(rise: f32, seconds: f32) -> ui.Style {
+    ui.Style { fade_enter: true, enter_dy: rise, opacity_window: ui.OpacityWindow { start: 0.35, end: 1.0 }, transition: .Curve(motion.Spring { duration: seconds, bounce: 0.0 }) }
+}
+
+/// The lower something is on the screen, the later it arrives.
+fn coming_at(y: f32) -> ui.Style {
+    let part = std.num.max(0.0, std.num.min(y / 700.0, 1.0))
+    dictation.kit.coming(14.0 + 18.0 * part, 0.36 + 0.24 * part)
+}
+
+/// Comes in slowly in the style `coming`, and fades away fast.
+priv fn opening<Msg>(mut v: ui.View<Msg>, key: str, coming: ui.Style, b: ui.Box, body: |mut ui.View<Msg>| -> ()) {
+    let come = v.style(coming)
+    let go = v.style(ui.Style { fade_exit: true, transition: .Curve(dictation.kit.GOING) })
+    v.stack(key, ui.Box { style: come, w: b.w, h: b.h }) { mut v => v.col("in", ui.Box { style: go, ..b }) { mut v => body(mut v) } }
+}
+
+/// A piece of a screen, `x` and `y` from the window's corner.
+/// Figma: Opening
+pub fn place<Msg>(mut v: ui.View<Msg>, key: str, x: f32, y: f32, body: |mut ui.View<Msg>| -> ()) {
+    dictation.kit.opening(mut v, key, dictation.kit.coming_at(y), ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: x, top: y } }) { mut v => body(mut v) }
+}
+
+/// A piece in the middle of the window, `y` from its top.
+/// Figma: Opening
+pub fn place_middle<Msg>(mut v: ui.View<Msg>, key: str, y: f32, body: |mut ui.View<Msg>| -> ()) {
+    dictation.kit.opening(mut v, key, dictation.kit.coming_at(y), ui.Box { w: .Fill, h: .Hug, align: .Center, pad: ui.Insets { top: y } }) { mut v => body(mut v) }
+}
+
+/// Something that opens inside a list or a sheet, `x` in from its left.
+/// Figma: Opening
+pub fn unfold<Msg>(mut v: ui.View<Msg>, key: str, x: f32, bottom: f32, body: |mut ui.View<Msg>| -> ()) {
+    dictation.kit.opening(mut v, key, dictation.kit.coming(-10.0, 0.3), ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: x, bottom } }) { mut v => body(mut v) }
+}
+
+/// Something as large as the window, such as a list that scrolls behind everything else, `y` from its top.
+/// Figma: Opening
+pub fn place_all<Msg>(mut v: ui.View<Msg>, key: str, y: f32, body: |mut ui.View<Msg>| -> ()) {
+    dictation.kit.opening(mut v, key, dictation.kit.coming_at(y), ui.Box { w: .Fill, h: .Fill }) { mut v => body(mut v) }
+}

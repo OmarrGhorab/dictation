@@ -2,15 +2,14 @@ namespace dictation.screens
 
 fn home(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, dx: f32, dy: f32) {
     let t = dictation.screens.theme(s)
-    let keys = s.hold_keys()
-    let down = s.phase == .Held
+    let down = s.phase == .Held || s.starting || s.ending
     if s.history.said.is_empty() {
         dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "Say hello.", "", 104.0) }
-        dictation.screens.at(mut v, "ask", 236.0, 184.0) { mut v => dictation.kit.text(mut v, t, "text", "Click in the box, hold both keys, and talk.", .Lead, .On { room: .Cobalt }) }
+        dictation.screens.at(mut v, "ask", 236.0, 184.0) { mut v => dictation.kit.text(mut v, t, "text", "Click in the box, ${if s.settings.press { "press" } else { "hold" }} ${if s.keys_of(.Hold).len() == 1u64 { "the key" } else { "the keys" }}, and talk.", .Lead, .On { room: .Cobalt }) }
         dictation.screens.at(mut v, "try", 236.0, 236.0) { mut v =>
             dictation.kit.big_field(mut v, t, "hello", "Your words land here", s.hello, 490.0, 68.0, { move text => .Hello { text } }, .None)
         }
-        dictation.screens.keys(mut v, s, keys, 236.0, 332.0, down)
+        dictation.screens.keys(mut v, s, 236.0, 332.0, down)
         dictation.screens.at(mut v, "empty", 224.0, 600.0 + dy) { mut v =>
             dictation.kit.sheet(mut v, t, "sheet", 920.0 + dx, 144.0, ui.Insets { left: 28.0, top: 40.0, right: 28.0 }) { mut v =>
                 v.row("row", ui.Box { w: .Fill, gap: 16.0 }) { mut v =>
@@ -22,12 +21,16 @@ fn home(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictat
                 }
             }
         }
-        dictation.screens.actor(mut v, p, 672.0 + dx, 347.0 + dy)
-        dictation.screens.at(mut v, "hi", 1000.0 + dx, 300.0 + dy) { mut v => dictation.kit.bubble(mut v, "bubble", "Hi!", .Right) }
+        // It sits on the sheet at the right, so it grows up and to the left.
+        let k = dictation.screens.grown(480.0, 253.0, s.w - 750.0, s.h - 330.0)
+        let left = 672.0 + dx - p.character_w * (k - 1.0)
+        let top = 347.0 + dy - p.character_h * (k - 1.0)
+        dictation.screens.actor(mut v, p, left, top, k)
+        dictation.screens.at(mut v, "hi", left + 328.0 * k, top + 9.0 * k - 56.0) { mut v => dictation.kit.bubble(mut v, "bubble", "Hi!", .Right) }
         return
     }
     dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "What shall", "we write?", 72.0) }
-    dictation.screens.keys(mut v, s, keys, 232.0, 226.0, down)
+    dictation.screens.keys(mut v, s, 232.0, 226.0, down)
     dictation.screens.at(mut v, "said", 224.0, 328.0) { mut v =>
         dictation.kit.sheet(mut v, t, "sheet", 920.0 + dx, 416.0 + dy, ui.Insets { top: 21.0 }) { mut v =>
             v.row("top", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 57.0 }, gap: 31.0, pad: ui.Insets { left: 28.0 } }) { mut v =>
@@ -44,7 +47,7 @@ fn home(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictat
                     dictation.kit.history_row(mut v, t, i, s.when(one.at), one.words, one.app, s.chosen == one.at, fixing, if fixing { s.fix.ix } else { .None }, one.sound, 864.0 + dx,
                         .Choose { at: one.at }, .Play { at: one.at }, .Fix { at: one.at }, .CopySaid { at: one.at }) { ix => .FixWord { ix } }
                     if fixing {
-                        v.col("fix", ui.Box { w: .Fill, pad: ui.Insets { left: 64.0, bottom: 14.0 } }) { mut v =>
+                        dictation.kit.unfold(mut v, "fix", 64.0, 14.0) { mut v =>
                             if s.fix.ix is .Some(_) {
                                 dictation.kit.fix_word(mut v, "note", s.fix.draft, s.fix.remember, { move text => .FixDraft { text } }, .FixRemember, .FixDone)
                             } else { dictation.kit.text(mut v, t, "hint", "Press the word I got wrong.", .Label, .Live) }
@@ -80,14 +83,14 @@ fn asked(s: dictation.state.State, ix: u64) -> str {
     "Which word?"
 }
 
-/// The two keys to hold, moving with the real ones.
-fn keys(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, names: [str; 2], x: f32, y: f32, down: bool) {
+/// The keys to talk, moving with the real ones.
+fn keys(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, x: f32, y: f32, down: bool) {
+    let names = s.keys_of(.Hold)
     dictation.screens.at(mut v, "keys", x, y) { mut v =>
         v.row("row", ui.Box { w: .Hug, h: .Hug, gap: 8.0 }) { mut v =>
-            dictation.kit.big_key(mut v, "first", names[0u64], down)
-            dictation.kit.big_key(mut v, "second", names[1u64], down)
+            for i in 0..names.len() { dictation.kit.big_key(mut v, "key-$i", names[i], down) }
             v.col("hint", ui.Box { w: .Hug, pad: ui.Insets { left: 12.0, top: 14.0 } }) { mut v =>
-                dictation.kit.text(mut v, dictation.screens.theme(s), "text", "Hold, talk, let go.", .Lead, .On { room: dictation.screens.room(s) })
+                dictation.kit.text(mut v, dictation.screens.theme(s), "text", if s.settings.press { "Press, talk, press again." } else { "Hold, talk, let go." }, .Lead, .On { room: dictation.screens.room(s) })
             }
         }
     }

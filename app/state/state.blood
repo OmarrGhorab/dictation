@@ -33,6 +33,9 @@ pub enum Job {
     Listen { recognize: bool }
     Finish
     Cancel
+    /// Remember the text box the person is in, so the words go there wherever they are later.
+    Aim
+    DropAim
     Insert { text: str }
     Copy { text: str }
     KeepSound { at: i64 }
@@ -46,6 +49,9 @@ pub enum Job {
     SaveHistory
     Microphone
     CancelKey { on: bool }
+    Shortcuts
+    /// The next keys are a new shortcut, and go nowhere else.
+    Record { on: bool }
     KeysOff { off: bool }
     Autostart
     Window { action: u32 }
@@ -114,6 +120,11 @@ pub enum Msg {
     Keep
     Sounds
     Dark
+    Talk { press: bool }
+    Shortcut { what: dictation.platform.Key }
+    ShortcutStop
+    ShortcutBack { what: dictation.platform.Key }
+    ShortcutsBack
     Microphone { ix: u64 }
     // The tray menu
     PasteLast
@@ -181,7 +192,23 @@ pub struct State {
     pub heard_ms: u64 = 0u64
     pub settled: str = ""
     pub unsettled: str = ""
+    /// The words being said belong in the app's own field.
+    pub own: bool = false
+    /// The app with the text box they belong in, and whether the person is somewhere else now.
     pub app: str = ""
+    pub away: bool = false
+    /// The keys that started or will end dictation with one press are still down.
+    pub starting: bool = false
+    pub ending: bool = false
+    /// The words are on their way into the text box, since when, and which ones in the history.
+    pub typing: bool = false
+    pub typing_since: u64 = 0u64
+    pub typing_at: i64 = 0i64
+    /// The shortcut being replaced, the modifiers pressed for it so far, and why the last try was refused.
+    pub recording: Option<dictation.platform.Key> = .None
+    pub record_mods: u32 = 0u32
+    pub refused_mods: u32 = 0u32
+    pub refusal: str = ""
     pub microphones: Vec<str> = []
     pub mic_blocked: bool = false
     pub mic_lost: str = ""
@@ -219,17 +246,29 @@ pub fn State.language(s: dictation.state.State) -> u64 {
 
 pub fn State.has_language(s: dictation.state.State, i: u64) -> bool { s.settings.languages.contains(dictation.speech.LANGUAGES[i].code) }
 
-/// The app's window is in front, so words belong in its own field.
-pub fn State.writes_here(s: dictation.state.State) -> bool { s.open && s.focused }
+/// The app's window is in front and shows a field that takes words.
+pub fn State.writes_here(s: dictation.state.State) -> bool {
+    if !s.open || !s.focused { return false }
+    s.step != .Done || s.draft.open || (s.fix.open && s.fix.ix is .Some(_)) || s.page == .Dictionary || (s.page == .Home && s.history.said.is_empty())
+}
 
-/// The keys' names, the way this system's keyboards print them.
-pub fn State.hold_keys(s: dictation.state.State) -> [str; 2] {
-    match s.os { .Mac => ["Control", "Option"], .Windows => ["Ctrl", "Win"], .Linux => ["Ctrl", "Super"] }
+/// The keys a shortcut has now.
+pub fn State.chord(s: dictation.state.State, what: dictation.platform.Key) -> dictation.keys.Chord {
+    for one in s.settings.shortcuts { if one.what == dictation.keys.saved_as(what) { return dictation.keys.Chord { mods: one.mods, key: one.key } } }
+    dictation.keys.default(what, s.os)
 }
-pub fn State.hold_mods(s: dictation.state.State) -> u32 {
-    dictation.platform.CTRL | (if s.os == .Mac { dictation.platform.ALT } else { dictation.platform.META })
-}
-pub fn State.alt_key(s: dictation.state.State) -> str { if s.os == .Mac { "Option" } else { "Alt" } }
+
+/// Whether the person gave a shortcut other keys than it came with.
+pub fn State.is_changed(s: dictation.state.State, what: dictation.platform.Key) -> bool { s.chord(what) != dictation.keys.default(what, s.os) }
+
+/// Whether a shortcut does anything. With one press to start and stop there is nothing left for hands-free.
+pub fn State.in_use(s: dictation.state.State, what: dictation.platform.Key) -> bool { !(s.settings.press && what == .HandsFree) }
+
+/// The names of a shortcut's keys, the way this system's keyboards print them.
+pub fn State.keys_of(s: dictation.state.State, what: dictation.platform.Key) -> Vec<str> { dictation.keys.names(s.chord(what), s.os) }
+
+/// "Ctrl + Win", or nothing for a shortcut without keys.
+pub fn State.spoken(s: dictation.state.State, what: dictation.platform.Key) -> str { dictation.keys.spoken(s.chord(what), s.os) }
 
 /// What people call the machine this runs on.
 pub fn State.computer(s: dictation.state.State) -> str { if s.os == .Mac { "Mac" } else if s.os == .Windows { "PC" } else { "computer" } }
@@ -276,19 +315,20 @@ fn State.shows_words(s: dictation.state.State) -> bool { s.settings.live && !(s.
 
 /// Everything the bar needs to draw itself.
 pub fn State.bar_info(s: dictation.state.State, state: dictation.kit.BarState) -> dictation.kit.BarInfo {
-    let keys = s.hold_keys()
     let code = dictation.speech.LANGUAGES[s.language()].code
     let short = (if code.len() > 3u64 { code[0u64..2u64] } else { code }).clone()
     dictation.kit.BarInfo {
         state
         levels: s.levels
         seconds: s.heard_ms / 1000u64
-        keys: "${keys[0u64]} + ${keys[1u64]}"
+        keys: s.spoken(.Hold)
+        press: s.settings.press
+        target: if s.away { dictation.words.beginning(s.app, 18u64) } else { "" }
         language: std.text.ascii_upper_str(short)
         settled: s.settled.clone()
         open: s.unsettled.clone()
-        app: s.app.clone()
-        microphone: s.mic_lost.clone()
-        other_microphone: if s.mic_blocked || s.microphones.is_empty() { "" } else { s.microphones[0u64].clone() }
+        app: dictation.words.beginning(s.app, 30u64)
+        microphone: dictation.words.beginning(s.mic_lost, 24u64)
+        other_microphone: if s.mic_blocked || s.microphones.is_empty() { "" } else { dictation.words.beginning(s.microphones[0u64], 24u64) }
     }
 }

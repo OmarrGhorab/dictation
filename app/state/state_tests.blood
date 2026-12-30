@@ -2,7 +2,7 @@ namespace dictation.state
 
 /// The app after onboarding, with English and Arabic on the computer and another app in front.
 fn ready() -> dictation.state.State {
-    let s = dictation.state.State { step: .Done, speech: .Ready, open: false, app: "Notes" }
+    let s = dictation.state.State { step: .Done, speech: .Ready, open: false }
     s.settings.languages = ["en", "ar"]
     let _ = s.pulse(1000i64, 5000u64)
     s
@@ -15,6 +15,12 @@ fn asked(mut s: dictation.state.State, job: dictation.state.Job) -> bool {
 }
 
 fn press(mut s: dictation.state.State, key: dictation.platform.Key) { s.hear(dictation.platform.Event.KeyDown { key }) }
+fn let_go(mut s: dictation.state.State) { s.hear(dictation.platform.Event.KeyUp { stolen: false }) }
+fn chord(mut s: dictation.state.State, mods: u32, key: u32) { s.hear(dictation.platform.Event.Chord { mods, key }) }
+fn send(mut s: dictation.state.State, move msg: dictation.state.Msg) {
+    let c = ui.Cmds.new<dictation.state.Msg>()
+    dictation.state.on(mut s, move msg, mut c)
+}
 
 test "holding the keys listens, letting go types the words" {
     let s = dictation.state.ready()
@@ -22,13 +28,68 @@ test "holding the keys listens, letting go types the words" {
     assert s.phase == .Held
     assert dictation.state.asked(mut s, .Listen { recognize: true })
     s.heard_ms = 1500u64
-    s.hear(dictation.platform.Event.KeyUp { stolen: false })
+    s.app = "Notes"
+    dictation.state.let_go(mut s)
     assert s.phase == .Finishing
     assert dictation.state.asked(mut s, .Finish)
     s.heard(" On my way. ")
-    assert s.phase == .Resting
     assert dictation.state.asked(mut s, .Insert { text: "On my way." })
+    s.hear(dictation.platform.Event.Typed { how: .Done })
+    assert s.phase == .Resting && s.notice == .Inserted
     assert s.history.said[0u64].app == "Notes"
+}
+
+test "the words stay with the box they started in" {
+    let s = dictation.state.ready()
+    dictation.state.press(mut s, .Hold)
+    assert dictation.state.asked(mut s, .Aim)
+    s.heard_ms = 1500u64
+    s.app = "Notes"
+    dictation.state.let_go(mut s)
+    s.heard("On my way.")
+    // Nothing else can start, or be stopped, while they are on their way.
+    dictation.state.press(mut s, .Hold)
+    dictation.state.press(mut s, .Cancel)
+    assert s.phase == .Finishing
+    // The box was closed meanwhile, so the words are on the clipboard, and the history says so.
+    s.hear(dictation.platform.Event.Typed { how: .BoxGone })
+    assert s.phase == .Resting && s.notice == .BoxGone
+    assert s.history.said[0u64].app == "Clipboard"
+}
+
+test "typing that gets stuck in another app does not stop the app" {
+    let s = dictation.state.ready()
+    dictation.state.press(mut s, .Hold)
+    s.heard_ms = 1500u64
+    dictation.state.let_go(mut s)
+    s.heard("On my way.")
+    let _ = s.pulse(1001i64, 6000u64)
+    assert s.phase == .Finishing
+    let _ = s.pulse(1020i64, 25000u64)
+    assert s.phase == .Resting && s.notice == .BoxGone
+}
+
+test "a dictation started in the app's own window stays in it" {
+    let s = dictation.state.ready()
+    s.open = true
+    s.focused = true
+    s.page = .Home
+    dictation.state.press(mut s, .Hold)
+    assert !dictation.state.asked(mut s, .Aim)
+    s.heard_ms = 1500u64
+    s.focused = false
+    dictation.state.let_go(mut s)
+    s.heard("Hello there.")
+    assert s.phase == .Resting && s.hello == "Hello there."
+}
+
+test "cancelling forgets the box" {
+    let s = dictation.state.ready()
+    dictation.state.press(mut s, .Hold)
+    s.jobs = []
+    dictation.state.press(mut s, .Cancel)
+    assert s.phase == .Resting
+    assert dictation.state.asked(mut s, .DropAim)
 }
 
 test "a tap, or another app's shortcut, types nothing" {
@@ -51,10 +112,119 @@ test "space keeps it listening after the keys are let go" {
     dictation.state.press(mut s, .Hold)
     dictation.state.press(mut s, .HandsFree)
     s.heard_ms = 5000u64
-    s.hear(dictation.platform.Event.KeyUp { stolen: false })
+    dictation.state.let_go(mut s)
     assert s.phase == .HandsFree
     dictation.state.press(mut s, .Hold)
+    // These may still turn out to be the start of another app's shortcut.
+    assert s.phase == .HandsFree
+    s.hear(dictation.platform.Event.KeyUp { stolen: true })
+    assert s.phase == .HandsFree
+    dictation.state.press(mut s, .Hold)
+    dictation.state.let_go(mut s)
     assert s.phase == .Finishing
+}
+
+test "with press once, one press starts it and the next one ends it" {
+    let s = dictation.state.ready()
+    s.settings.press = true
+    dictation.state.press(mut s, .Hold)
+    assert s.phase == .HandsFree
+    // Letting go changes nothing, however soon it is.
+    dictation.state.let_go(mut s)
+    assert s.phase == .HandsFree
+    s.heard_ms = 5000u64
+    dictation.state.press(mut s, .Hold)
+    dictation.state.let_go(mut s)
+    assert s.phase == .Finishing
+    s.heard("On my way.")
+    s.hear(dictation.platform.Event.Typed { how: .Done })
+    // Another app's shortcut that begins with the same keys starts nothing.
+    dictation.state.press(mut s, .Hold)
+    s.hear(dictation.platform.Event.KeyUp { stolen: true })
+    assert s.phase == .Resting
+}
+
+test "a shortcut gets new keys" {
+    let s = dictation.state.ready()
+    dictation.state.send(mut s, .Shortcut { what: .PasteLast })
+    assert s.recording == .Some(dictation.platform.Key.PasteLast)
+    assert dictation.state.asked(mut s, .Record { on: true })
+    s.hear(dictation.platform.Event.ChordPart { mods: dictation.platform.CTRL })
+    assert s.record_mods == dictation.platform.CTRL
+    dictation.state.chord(mut s, dictation.platform.CTRL | dictation.platform.ALT, 'P')
+    assert s.recording.is_none() && s.is_changed(.PasteLast)
+    assert s.spoken(.PasteLast) == "Ctrl + Alt + P"
+    assert s.jobs.contains(.Shortcuts) && s.jobs.contains(.SaveSettings)
+    dictation.state.send(mut s, .ShortcutBack { what: .PasteLast })
+    assert !s.is_changed(.PasteLast) && s.settings.shortcuts.is_empty()
+}
+
+test "a shortcut can't take keys that something else has" {
+    let s = dictation.state.ready()
+    let paste = s.chord(.PasteLast)
+    dictation.state.send(mut s, .Shortcut { what: .Language })
+    dictation.state.chord(mut s, paste.mods, paste.key)
+    assert s.recording == .Some(dictation.platform.Key.Language) && !s.refusal.is_empty()
+    assert !s.is_changed(.Language)
+    // The reason stays while those keys are let go one by one, and goes when new ones are pressed.
+    s.hear(dictation.platform.Event.ChordPart { mods: dictation.platform.SHIFT })
+    s.hear(dictation.platform.Event.ChordPart { mods: 0u32 })
+    assert !s.refusal.is_empty()
+    s.hear(dictation.platform.Event.ChordPart { mods: dictation.platform.SHIFT })
+    assert s.refusal.is_empty()
+    // Every app needs this one.
+    dictation.state.chord(mut s, if s.os == .Mac { dictation.platform.META } else { dictation.platform.CTRL }, 'C')
+    assert s.recording.is_some() && !s.refusal.is_empty()
+    // Esc leaves everything as it was.
+    dictation.state.chord(mut s, 0u32, dictation.keys.ESC)
+    assert s.recording.is_none() && s.settings.shortcuts.is_empty()
+}
+
+test "a shortcut can be left empty, except the one to talk" {
+    let s = dictation.state.ready()
+    dictation.state.send(mut s, .Shortcut { what: .Open })
+    dictation.state.chord(mut s, 0u32, dictation.keys.BACKSPACE)
+    assert s.keys_of(.Open).is_empty() && s.is_changed(.Open)
+    dictation.state.send(mut s, .Shortcut { what: .Hold })
+    dictation.state.chord(mut s, 0u32, dictation.keys.BACKSPACE)
+    assert s.recording.is_some() && !s.keys_of(.Hold).is_empty()
+    dictation.state.send(mut s, .ShortcutStop)
+    dictation.state.send(mut s, .ShortcutsBack)
+    assert !s.is_changed(.Open)
+}
+
+test "putting keys back takes them from the shortcut that has them now" {
+    let s = dictation.state.ready()
+    let first = s.chord(.Open)
+    dictation.state.send(mut s, .Shortcut { what: .Open })
+    dictation.state.chord(mut s, dictation.platform.CTRL | dictation.platform.ALT, 'O')
+    dictation.state.send(mut s, .Shortcut { what: .Language })
+    dictation.state.chord(mut s, first.mods, first.key)
+    assert s.chord(.Language) == first
+    dictation.state.send(mut s, .ShortcutBack { what: .Open })
+    assert s.chord(.Open) == first && !s.is_changed(.Language)
+}
+
+test "pressing anything else, or leaving the window, ends the wait for new keys" {
+    let s = dictation.state.ready()
+    dictation.state.send(mut s, .Shortcut { what: .Open })
+    dictation.state.send(mut s, .Go { page: .Home })
+    assert s.recording.is_none() && dictation.state.asked(mut s, .Record { on: false })
+    dictation.state.send(mut s, .Shortcut { what: .Open })
+    dictation.state.send(mut s, .Resized { w: 1160.0, h: 760.0, focused: false })
+    assert s.recording.is_none()
+}
+
+test "hands-free is put away with press once, and its keys are free" {
+    let s = dictation.state.ready()
+    let free = s.chord(.HandsFree)
+    dictation.state.send(mut s, .Talk { press: true })
+    assert !s.in_use(.HandsFree)
+    dictation.state.send(mut s, .Shortcut { what: .Open })
+    dictation.state.chord(mut s, free.mods, free.key)
+    assert s.chord(.Open) == free
+    dictation.state.send(mut s, .Talk { press: false })
+    assert s.in_use(.HandsFree) && s.keys_of(.HandsFree).is_empty() && s.chord(.Open) == free
 }
 
 test "names and snippets are put in" {

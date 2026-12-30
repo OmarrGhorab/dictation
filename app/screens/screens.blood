@@ -7,13 +7,19 @@ const H: f32 = 760.0
 
 /// Puts something at a place in the window.
 fn at(mut v: ui.View<dictation.state.Msg>, key: str, x: f32, y: f32, body: |mut ui.View<dictation.state.Msg>| -> ()) {
-    v.col(key, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: x, top: y } }) { mut v => body(mut v) }
+    dictation.kit.place(mut v, key, x, y) { mut v => body(mut v) }
 }
 
-/// Puts the character at a place in the window.
-fn actor(mut v: ui.View<dictation.state.Msg>, p: dictation.kit.Pictures, x: f32, y: f32) {
-    dictation.screens.at(mut v, "character", x, y) { mut v => dictation.kit.character(mut v, "scene", p.character, p.character_w, p.character_h) }
+/// Puts the character at a place in the window, `k` times as large as in the design.
+fn actor(mut v: ui.View<dictation.state.Msg>, p: dictation.kit.Pictures, x: f32, y: f32, k: f32 = 1.0) {
+    dictation.screens.at(mut v, "character", x, y) { mut v => dictation.kit.character(mut v, "scene", p.character, p.character_w * k, p.character_h * k) }
 }
+
+/// How much larger a scene of `w` by `h` can be in this much room. It is never smaller than in the design, and never so large that it blurs.
+fn grown(w: f32, h: f32, room_w: f32, room_h: f32) -> f32 { std.num.max(1.0, std.num.min(1.5, std.num.min(room_w / w, room_h / h))) }
+
+/// In a window wider than the design some scenes no longer run off its edge, so their edges are faded.
+pub fn fades(s: dictation.state.State) -> bool { s.step == .Done && s.page == .Settings && s.w > dictation.screens.W + 8.0 }
 
 pub fn theme(s: dictation.state.State) -> dictation.kit.Theme { if s.settings.dark { .Dark } else { .Light } }
 
@@ -32,23 +38,41 @@ fn title_bar(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
     dictation.kit.title_bar(mut v, dictation.screens.theme(s), dictation.screens.room(s), "Dictation", s.os != .Mac, if s.os == .Windows { .None } else { .Drag }, .Minimize, .Maximize, .Close)
 }
 
-/// Everything in the main window.
-pub fn main_window(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures) {
+/// What a page or a step is called. Its pieces are known by this name too, so another page's never pass for them.
+pub fn name(s: dictation.state.State) -> str {
+    match s.step {
+        .Done => match s.page { .Home => "home", .Dictionary => "dictionary", .Snippets => "snippets", .Languages => "languages", .Settings => "settings" }
+        .Welcome => "welcome"
+        .Language => "language"
+        .Microphone => "microphone"
+        .Keys => "keys"
+        .Try => "try"
+        .Names => "names"
+        .Ready => "ready"
+    }
+}
+
+/// Everything in the main window. `lit` is false in its very first frame, so that what comes after it can arrive.
+pub fn main_window(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, lit: bool) {
     dictation.kit.window(mut v, dictation.screens.theme(s), dictation.screens.room(s)) { mut v =>
-        if s.step == .Done { dictation.screens.app(mut v, s, p) } else { dictation.screens.first_run(mut v, s, p) }
+        if s.step == .Done { dictation.screens.app(mut v, s, p, lit) } else { dictation.screens.first_run(mut v, s, p, lit) }
     }
     v.key(.Escape, ui.Mods {}, if s.draft.open { .SnippetClose } else if s.fix.open { .FixClose } else if s.all_languages { .AllLanguages { on: false } } else { .None })
 }
 
-fn app(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures) {
+fn app(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, lit: bool) {
     let dx = if s.w > dictation.screens.W { s.w - dictation.screens.W } else { 0.0 }
     let dy = if s.h > dictation.screens.H { s.h - dictation.screens.H } else { 0.0 }
-    match s.page {
-        .Home => dictation.screens.home(mut v, s, p, dx, dy)
-        .Dictionary => dictation.screens.dictionary(mut v, s, p, dx, dy)
-        .Snippets => dictation.screens.snippets(mut v, s, p, dx, dy)
-        .Languages => dictation.screens.languages(mut v, s, p, dx, dy)
-        .Settings => dictation.screens.settings(mut v, s, p, dx, dy)
+    if lit {
+        v.scope(dictation.screens.name(s), { move m => m }) { mut v =>
+            match s.page {
+                .Home => dictation.screens.home(mut v, s, p, dx, dy)
+                .Dictionary => dictation.screens.dictionary(mut v, s, p, dx, dy)
+                .Snippets => dictation.screens.snippets(mut v, s, p, dx, dy)
+                .Languages => dictation.screens.languages(mut v, s, p, dx, dy)
+                .Settings => dictation.screens.settings(mut v, s, p, dx, dy)
+            }
+        }
     }
     dictation.screens.side(mut v, s, p, dy)
     dictation.screens.title_bar(mut v, s)
@@ -58,13 +82,15 @@ fn app(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictati
 fn side(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, dy: f32) {
     let t = dictation.screens.theme(s)
     let r = dictation.screens.room(s)
-    dictation.screens.at(mut v, "side", 16.0, 56.0) { mut v =>
-        v.col("list", ui.Box { w: .Hug, h: ui.Sizing.Fixed { pt: 688.0 + dy }, gap: 4.0 }) { mut v =>
-            dictation.kit.side_item(mut v, t, r, "home", .House, "Home", s.page == .Home, .Go { page: .Home })
-            dictation.kit.side_item(mut v, t, r, "dictionary", .Dictionary, "Dictionary", s.page == .Dictionary, .Go { page: .Dictionary })
-            dictation.kit.side_item(mut v, t, r, "snippets", .Snippets, "Snippets", s.page == .Snippets, .Go { page: .Snippets })
-            dictation.kit.side_item(mut v, t, r, "languages", .Languages, "Languages", s.page == .Languages, .Go { page: .Languages })
-            dictation.kit.side_item(mut v, t, r, "settings", .Settings, "Settings", s.page == .Settings, .Go { page: .Settings })
+    let pages: [(dictation.state.Page, dictation.kit.Icon, str); 5] = [(.Home, .House, "Home"), (.Dictionary, .Dictionary, "Dictionary"), (.Snippets, .Snippets, "Snippets"), (.Languages, .Languages, "Languages"), (.Settings, .Settings, "Settings")]
+    let here = 0u64
+    for i in 0..pages.len { if pages[i].0 == s.page { here = i } }
+    v.col("side", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: 16.0, top: 56.0 } }) { mut v =>
+        dictation.kit.side_list(mut v, t, "list", 688.0 + dy, here) { mut v =>
+            for i in 0..pages.len {
+                let (page, icon, label) = pages[i]
+                dictation.kit.side_item(mut v, t, r, label, icon, label, i == here, .Go { page })
+            }
             v.spacer("gap", ui.Sizing.Fixed { pt: 1.0 }, .Fill)
             dictation.kit.side_language(mut v, t, r, "speaking", p.flag(s.language()), dictation.speech.LANGUAGES[s.language()].name, .Go { page: .Languages })
         }

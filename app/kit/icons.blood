@@ -27,6 +27,7 @@ pub enum Icon {
     ArrowRight
     More
     Alert
+    Undo
 }
 
 /// Draws `which` with `p`, in the design's 18 by 18 box.
@@ -368,6 +369,14 @@ fn trace(mut c: ui.canvas.Ctx, p: dictation.kit.Pen, which: dictation.kit.Icon) 
             curve(mut c, p, 16.498, 14.25, 16.498, 13.986, 16.429, 13.728, 16.297, 13.5)
             line(mut c, p, 9.0, 6.75, 9.0, 9.75)
             line(mut c, p, 9.0, 12.75, 9.008, 12.75)
+        }
+        .Undo => {
+            line(mut c, p, 6.75, 10.5, 3.0, 6.75)
+            line(mut c, p, 3.0, 6.75, 6.75, 3.0)
+            line(mut c, p, 3.0, 6.75, 10.875, 6.75)
+            curve(mut c, p, 10.875, 6.75, 13.153, 6.75, 15.0, 8.597, 15.0, 10.875)
+            curve(mut c, p, 15.0, 10.875, 15.0, 13.153, 13.153, 15.0, 10.875, 15.0)
+            line(mut c, p, 10.875, 15.0, 8.25, 15.0)
         }
     }
 }

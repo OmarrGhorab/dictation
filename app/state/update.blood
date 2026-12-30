@@ -158,6 +158,8 @@ fn State.press_bar(mut s: dictation.state.State, act: dictation.kit.BarAct) {
 }
 
 pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: ui.Cmds<dictation.state.Msg>) {
+    // Pressing anything else ends the wait for a new shortcut. So does leaving the window.
+    if msg is .Resized { focused, .. } { if !focused { s.stop_recording() } } else { s.stop_recording() }
     match move msg {
         .None => ()
         .Close => {
@@ -254,6 +256,15 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .Keep => { s.settings.keep = !s.settings.keep; s.setting() }
         .Sounds => { s.settings.sounds = !s.settings.sounds; s.setting() }
         .Dark => { s.settings.dark = !s.settings.dark; s.setting() }
+        .Talk { press } => s.talk(press)
+        .Shortcut { what } => s.record(what)
+        .ShortcutStop => ()
+        .ShortcutBack { what } => s.give_back(what)
+        .ShortcutsBack => {
+            s.settings.shortcuts = []
+            s.job(.Shortcuts)
+            s.setting()
+        }
         .Microphone { ix } => if ix < s.microphones.len() { let name = s.microphones[ix].clone(); s.use_microphone(name) }
 
         .PasteLast => s.paste_last()

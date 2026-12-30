@@ -22,14 +22,14 @@ Package {
             libs: ["tinyasr", "m", "pthread", "dl"]
         }
         macos: Link {
-            c_sources: ["platform/native/unix.c", "platform/native/mac.m"]
+            c_sources: ["platform/native/unix.c", "platform/native/mac.m", "platform/native/mac_aim.m"]
             c_flags: ["-std=c23", "-fobjc-arc"]
             lib_dirs: ["vendor/lib/macos"]
             libs: ["tinyasr"]
             frameworks: ["AVFoundation", "AppKit", "ApplicationServices", "AudioToolbox", "Carbon", "CoreAudio"]
         }
         windows: Link {
-            c_sources: ["platform/native/win.c"]
+            c_sources: ["platform/native/win.c", "platform/native/win_aim.c"]
             c_flags: ["-std=c23"]
             lib_dirs: ["vendor/lib/windows"]
             libs: ["tinyasr", "ole32", "oleaut32", "user32", "shell32", "advapi32", "version", "winmm", "uiautomationcore", "ntdll", "userenv", "ws2_32"]

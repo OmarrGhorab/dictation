@@ -163,6 +163,7 @@ pub fn toggle<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, label:
     let x = v.spring("$key-knob", if on { 22.0 } else { 4.0 }, motion.SNAP)
     let track = v.style(ui.Style {
         radius: 11.0
+        animate: true
         bg: .Some(if on { dictation.kit.cobalt() } else { t.sunken() })
         border_w: if on { 0.0 } else { 1.0 }
         border: .Some(t.border_strong())
@@ -204,8 +205,8 @@ pub fn step_dots<Msg>(mut v: ui.View<Msg>, key: str, step: u64, white: bool) {
     let color = if white { dictation.kit.white() } else { dictation.kit.ink() }
     v.row(key, ui.Box { w: .Hug, h: dictation.kit.pt(26.0), gap: 7.0, align: .Center }) { mut v =>
         for i in 1..=7u64 {
-            let tall = if i == step { 26.0 } else if i < step { 14.0 } else { 8.0 }
-            let dot = v.style(ui.Style { bg: .Some(color), radius: 2.5, opacity: if i == step { 1.0 } else if i < step { 0.8 } else { 0.35 } })
+            let tall = v.spring("tall-$i", if i == step { 26.0 } else if i < step { 14.0 } else { 8.0 }, motion.REFLOW)
+            let dot = v.style(ui.Style { bg: .Some(color), radius: 2.5, opacity: v.spring("seen-$i", if i == step { 1.0 } else if i < step { 0.8 } else { 0.35 }, motion.REFLOW) })
             v.stack_ix(i, ui.Box { style: dot, w: dictation.kit.pt(5.0), h: dictation.kit.pt(tall) }) { mut _v => () }
         }
     }
