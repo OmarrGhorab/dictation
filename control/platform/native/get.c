@@ -90,6 +90,7 @@ static bool get(const Piece *p) {
     wchar_t with[3000];
     // Asking to go on with a file that is already whole fails.
     if (!p->size || size_of(p->part) != p->size) {
+        ctl_tell(CTL_EV_GOT, CTL_GOT_FETCHING);
         swprintf_s(with, 3000, L"-fsSL --retry 5 --connect-timeout 20 --speed-limit 1 --speed-time 40 -C - -o \"%s\\%s\" \"%s\"", g_folder, p->part, p->url);
         if (!run_tool(L"curl.exe", with) && (p->size || !is_right(p))) return false;
     }

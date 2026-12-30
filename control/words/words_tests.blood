@@ -33,6 +33,7 @@ test "commands as people type them" {
     assert b.reads("launch visual studio code", "app Visual Studio Code")
     assert b.reads("could you please pause the video", "Pause")
     assert b.reads("go to youtube", "page YouTube")
+    assert b.reads("go to yt", "page YouTube")
     assert b.reads("make it full screen", "FullScreen")
     assert b.reads("make it louder", "Louder")
     assert b.reads("Click the 4th video", "result 4")

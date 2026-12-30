@@ -2,10 +2,10 @@
 namespace control.words
 
 /// Two spellings of one thing. The left one is what a speech model may write.
-const SAME: [(str, str); 15] = [
+const SAME: [(str, str); 17] = [
     ("you two", "youtube"),     ("you tube", "youtube"), ("note pad", "notepad"), ("fullscreen", "full screen"), ("face book", "facebook"), ("git hub", "github"),
     ("chat gpt", "chatgpt"), ("power point", "powerpoint"), ("1st", "first"), ("2nd", "second"), ("3rd", "third"), ("4th", "fourth"),
-    ("forth", "fourth"), ("paws", "pause"), ("5th", "fifth"),
+    ("forth", "fourth"), ("paws", "pause"), ("5th", "fifth"), ("yt", "youtube"), ("fb", "facebook"),
 ]
 
 /// Words that change nothing.

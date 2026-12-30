@@ -141,6 +141,9 @@ test "what needs no thinking gets none" {
     assert control.mind.at_once("open my homework folder on the desktop") == "open “homework folder”"
     assert control.mind.at_once("Open the budget sheet.") == "open “budget sheet”"
     assert control.mind.at_once("show me the next page") == "scroll bottom"
+    assert control.mind.at_once("go to youtube search for i love u im sorry") == "search “youtube” for “i love u im sorry”"
+    assert control.mind.at_once("open Wikipedia and look for red pandas") == "search “wikipedia” for “red pandas”"
+    assert control.mind.at_once("go to amazon and find a lamp and put it in the basket") == "think"
     for hard in ["open the newest file", "open the second folder", "open a new document", "open the file from Sara", "open this folder", "open the folder"] { assert control.mind.at_once(hard) == "think" }
     for hard in ["find the cheapest one", "look for tree houses on this site", "find a lamp and put it in the basket on amazon", "open the second video", "open chrome settings", "show me what I downloaded"] { assert control.mind.at_once(hard) == "think" }
 }

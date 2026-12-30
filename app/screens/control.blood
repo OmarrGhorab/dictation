@@ -68,7 +68,7 @@ fn mind_offer(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: 
 fn mind_note(s: dictation.state.State) -> str {
     match s.mind {
         .Fetching => "${s.mind_so_far()} is here. Simple commands work already."
-        .Unpacking => "Almost there."
+        .Unpacking => if s.mind_bytes + 50000000u64 < dictation.state.MIND_BYTES { "${s.mind_so_far()} is here. I’m checking it." } else { "Almost there." }
         .Failed => "The connection dropped. I kept the first ${s.mind_so_far()}."
         .Idle => if s.mind_bytes > 0u64 { "${s.mind_so_far()} is here." } else { "It’s downloaded once and runs on this ${s.computer()}. Nothing you say or see leaves it." }
     }

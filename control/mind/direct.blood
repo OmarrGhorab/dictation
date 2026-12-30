@@ -54,6 +54,13 @@ pub fn direct(text: str) -> Option<control.mind.Thought> {
         }
     }
     if control.mind.past(s, control.mind.GOES) is .Some(where) {
+        // "Go to youtube, search for cats" is one thing to do.
+        for site in control.mind.SITES {
+            if control.words.after(where, site) is .Some(rest) {
+                let then = control.words.after(rest, "and") ?? rest
+                if control.mind.past(then, control.mind.FINDS) is .Some(words) { return control.mind.search(site, words) }
+            }
+        }
         let name = control.mind.past(where, ["my", "the"]) ?? where
         let folder = false
         for (say, _) in control.mind.FOLDERS { if name == say || name == "$say folder" { folder = true } }

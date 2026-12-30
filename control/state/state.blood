@@ -169,15 +169,20 @@ fn State.add(mut s: control.state.State, move goal: control.words.Goal, stage: c
     if s.list.len() > 60u64 && s.list[0].stage != .Waiting && s.list[0].stage != .Working { let _ = try s.list.remove(0u64) }
 }
 
+/// Whether every step of a request is known without the language model.
+fn State.clear(s: control.state.State, text: str) -> bool { if control.mind.direct(text) is .Some(t) { !t.steps.contains(.Look) } else { false } }
+
+fn State.unknown(s: control.state.State) -> str { if s.mind == .Missing { "I need the download for that one" } else { "I don’t know that one yet" } }
+
 /// Takes in everything one sentence asked for.
 pub fn State.ask(mut s: control.state.State, text: str) {
     s.typed = true
     s.used_at = .Some(s.ms)
     if s.answered(text) { return }
     let read = s.book.read(text, true)
-    if s.mind == .Ready && !read.sure(text) { s.wish(text, []); return }
+    if !read.sure(text) && (s.mind == .Ready || s.clear(text)) { s.wish(text, []); return }
     for step in read.steps { s.take(step.goal.clone()) }
-    if !read.lost.is_empty() { s.add(.Refused { words: read.lost }, .Failed, "I don’t know that one yet") }
+    if !read.lost.is_empty() { s.add(.Refused { words: read.lost }, .Failed, s.unknown()) }
 }
 
 /// A yes or a no, when something was asked. Anything else is a new request, and what was asked is left alone.
@@ -214,7 +219,7 @@ pub fn State.listen(mut s: control.state.State, text: str, how: control.platform
     for i in 0..read.steps.len() { if done < s.early.len() && read.steps[i].goal == s.early[done] { done += 1u64; from = i + 1u64 } }
     // The words of a command that was carried out may have changed since. What stands in its place isn't a new one.
     if done < s.early.len() { from = std.num.max(from, s.early.len()) }
-    if last && s.mind == .Ready && !text.trim().is_empty() && !read.sure(text) {
+    if last && (s.mind == .Ready || s.clear(text)) && !text.trim().is_empty() && !read.sure(text) {
         let did: Vec<str> = []
         for goal in s.early { did.push(control.state.wish(goal)) }
         s.wish(text, did)
@@ -226,7 +231,7 @@ pub fn State.listen(mut s: control.state.State, text: str, how: control.platform
         s.take(read.steps[i].goal.clone())
     }
     if !last { return }
-    if !read.lost.is_empty() && s.early.is_empty() { s.add(.Refused { words: read.lost }, .Failed, "I don’t know that one yet") }
+    if !read.lost.is_empty() && s.early.is_empty() { s.add(.Refused { words: read.lost }, .Failed, s.unknown()) }
     s.drop()
 }
 

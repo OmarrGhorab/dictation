@@ -122,6 +122,11 @@ test "the download goes on where it was, and ends with a model" {
     s.control.got = .Some(.Failed)
     assert s.follow_control() && s.mind == .Failed
     dictation.state.send(mut s, .GetMind)
+    // It comes in pieces, and each is checked. The next one is a download again.
+    s.control.got = .Some(.Checking)
+    assert s.follow_control() && s.mind == .Unpacking
+    s.control.got = .Some(.Fetching)
+    assert s.follow_control() && s.mind == .Fetching
     s.control.got = .Some(.All)
     assert s.follow_control() && s.has_mind && s.mind == .Idle
 }

@@ -295,7 +295,7 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
         }
         if answer != .Done {
             e.slips += 1u64
-            if e.slips >= control.state.SLIPS { s.errand = .Some(move e); s.end(number, false, "I tried, but it didn’t work"); return }
+            if e.slips >= control.state.SLIPS || s.mind != .Ready { s.errand = .Some(move e); s.end(number, false, "I tried, but it didn’t work"); return }
             e.steps = [.Look]
             e.at = 0u64
         }

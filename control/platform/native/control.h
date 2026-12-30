@@ -64,8 +64,9 @@ enum { CTL_MIND_MISSING = 0, CTL_MIND_READY, CTL_MIND_THOUGHT, CTL_MIND_FAILED, 
 // What is about to be done at a spot: a press, writing, or something for the whole window.
 enum { CTL_SPOT_PRESS = 0, CTL_SPOT_WRITE, CTL_SPOT_WINDOW };
 
-// Fetching the language model: it didn't work and can be tried again, everything is there, or it is all here and being checked.
-enum { CTL_GOT_FAILED = 0, CTL_GOT_ALL, CTL_GOT_CHECKING };
+// Fetching the language model: it didn't work and can be tried again, everything is there, a piece is here and being checked, or the
+// next piece is on its way.
+enum { CTL_GOT_FAILED = 0, CTL_GOT_ALL, CTL_GOT_CHECKING, CTL_GOT_FETCHING };
 
 uint32_t ctl_works(void); // 1 where jobs can be done, 0 on systems that have no code for them yet
 uint32_t ctl_start(void); // 0: started, or already running. 2: failed

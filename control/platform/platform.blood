@@ -80,7 +80,7 @@ pub enum Hand { Press, Write, Window }
 
 /// How fetching the language model goes, numbered as in `control.h`.
 @derive(Copy, Eq, Show)
-pub enum Got { Failed, All, Checking }
+pub enum Got { Failed, All, Checking, Fetching }
 
 /// How far the words are: they may still change, they have stood still for a moment, or they are the last.
 @derive(Copy, Eq, Show)
@@ -105,7 +105,7 @@ pub fn next_event() -> Option<control.platform.Event> needs { control.platform.C
         }
         2u32 => .Some(.Apps)
         3u32 => .Some(match a { 1i32 => .Mind { ready: true, eyes: false }, 4i32 => .Mind { ready: true, eyes: true }, 2i32 => .Thought { there: true }, 3i32 => .Thought { there: false }, 5i32 => .Pointed { there: true }, 6i32 => .Pointed { there: false }, _ => .Mind { ready: false, eyes: false } })
-        4u32 => .Some(.Got { how: match a { 1i32 => .All, 2i32 => .Checking, _ => .Failed } })
+        4u32 => .Some(.Got { how: match a { 1i32 => .All, 2i32 => .Checking, 3i32 => .Fetching, _ => .Failed } })
         5u32 => .Some(.Spot { x: a, y: b, hand: match c { 0i32 => .Press, 1i32 => .Write, _ => .Window } })
         6u32 => .Some(.Seen)
         _ => .None

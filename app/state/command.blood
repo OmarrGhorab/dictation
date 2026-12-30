@@ -101,7 +101,9 @@ fn State.let_last_word_end(mut s: dictation.state.State) -> bool {
 
 /// What became of fetching the language model.
 fn State.got_mind(mut s: dictation.state.State, how: control.platform.Got) {
-    s.mind = match how { .All => .Idle, .Checking => .Unpacking, .Failed => .Failed }
+    // Word of the next piece may still come right after somebody pressed Pause.
+    if how == .Fetching && s.mind != .Unpacking { return }
+    s.mind = match how { .All => .Idle, .Checking => .Unpacking, .Fetching => .Fetching, .Failed => .Failed }
     if how == .All { s.has_mind = true; if s.settings.control { s.job(.Control) } }
 }
 
