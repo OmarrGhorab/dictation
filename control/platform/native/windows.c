@@ -1077,6 +1077,7 @@ static DWORD WINAPI work_thread(void *arg) {
     if (g_changes) UnhookWinEvent(g_changes);
     see_quit();
     words_quit();
+    live_quit();
     OleUninitialize();
     return 0;
 }
