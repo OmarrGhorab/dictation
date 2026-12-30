@@ -9,6 +9,7 @@
 #include "desk.h"
 #include <d3d11.h>
 #include <dxgi1_2.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const GUID IS_MAKER = { 0x770aae78, 0xf26f, 0x4dba, { 0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87 } };  // IID_IDXGIFactory1
@@ -32,9 +33,23 @@ static ULONGLONG g_failed_at, g_used_at;
 static HMONITOR g_failed_of;
 static uint32_t g_count;                   // of the pictures so far
 
+// A small copy of the newest picture, to see at a glance what has changed. The card makes it, so that next to nothing has to be fetched.
+enum { SMALLER = 3 /* halved so many times */, CELL = 4 /* pixels of the small one in each direction, 32 on the screen */, ACROSS = 160, DOWN = 100 };
+static ID3D11Texture2D *g_halves, *g_small;
+static ID3D11ShaderResourceView *g_halves_view;
+static int g_small_wide, g_small_high;
+static uint8_t *g_small_was;
+static struct { uint8_t busy, still; } g_cells[DOWN][ACROSS];
+static uint32_t g_glanced; // the picture that was looked at last
+
 #define LET_GO(type, p) do { if (p) type##_Release(p); p = NULL; } while (0)
 
 static void close_all(void) {
+    LET_GO(ID3D11ShaderResourceView, g_halves_view);
+    LET_GO(ID3D11Texture2D, g_halves);
+    LET_GO(ID3D11Texture2D, g_small);
+    free(g_small_was);
+    g_small_was = NULL;
     LET_GO(ID3D11Texture2D, g_near);
     LET_GO(ID3D11Texture2D, g_newest);
     LET_GO(IDXGIOutputDuplication, g_double);
@@ -42,6 +57,7 @@ static void close_all(void) {
     LET_GO(ID3D11Device, g_card);
     g_near_wide = g_near_high = 0;
     g_has = false;
+    g_glanced = 0;
     g_of = NULL;
 }
 
@@ -180,6 +196,61 @@ bool live_copy(RECT r, uint8_t *to, DWORD wait_ms, uint32_t *count) {
     rest_later();
     LeaveCriticalSection(&g_lock);
     return ok;
+}
+
+static bool open_small(void) {
+    if (g_small) return true;
+    UINT wide = (UINT)(g_room.right - g_room.left), high = (UINT)(g_room.bottom - g_room.top);
+    g_small_wide = (int)(wide >> SMALLER), g_small_high = (int)(high >> SMALLER);
+    D3D11_TEXTURE2D_DESC d = { .Width = wide, .Height = high, .MipLevels = SMALLER + 1, .ArraySize = 1, .Format = DXGI_FORMAT_B8G8R8A8_UNORM, .SampleDesc = { 1, 0 }, .Usage = D3D11_USAGE_DEFAULT,
+                               .BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, .MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS };
+    D3D11_TEXTURE2D_DESC n = { .Width = (UINT)g_small_wide, .Height = (UINT)g_small_high, .MipLevels = 1, .ArraySize = 1, .Format = d.Format, .SampleDesc = { 1, 0 }, .Usage = D3D11_USAGE_STAGING, .CPUAccessFlags = D3D11_CPU_ACCESS_READ };
+    memset(g_cells, 0, sizeof g_cells);
+    g_small_was = calloc((size_t)g_small_wide * (size_t)g_small_high, 4);
+    return g_small_was && SUCCEEDED(ID3D11Device_CreateTexture2D(g_card, &d, NULL, &g_halves)) && SUCCEEDED(ID3D11Device_CreateShaderResourceView(g_card, (ID3D11Resource *)g_halves, NULL, &g_halves_view)) &&
+           SUCCEEDED(ID3D11Device_CreateTexture2D(g_card, &n, NULL, &g_small));
+}
+
+// What changes at every glance is a video, a game or a sign that somebody waits, and says nothing. Once it stands still it does.
+int live_news(HWND w) {
+    enum { RESTLESS = 7, CALM = 3, FAINT = 30 };
+    RECT r;
+    int news = 0;
+    HMONITOR m = MonitorFromWindow(w, MONITOR_DEFAULTTONULL);
+    if (!m || !GetWindowRect(w, &r)) return 0;
+    InitOnceExecuteOnce(&g_once, make_lock, NULL, NULL);
+    EnterCriticalSection(&g_lock);
+    if (!ready(m)) { LeaveCriticalSection(&g_lock); return 0; }
+    if (!catch_up(0) || !open_small()) { close_all(); LeaveCriticalSection(&g_lock); return 0; }
+    bool first = !g_glanced, other = g_count != g_glanced;
+    D3D11_MAPPED_SUBRESOURCE here = { 0 };
+    if (other) {
+        ID3D11DeviceContext_CopySubresourceRegion(g_does, (ID3D11Resource *)g_halves, 0, 0, 0, 0, (ID3D11Resource *)g_newest, 0, NULL);
+        ID3D11DeviceContext_GenerateMips(g_does, g_halves_view);
+        ID3D11DeviceContext_CopySubresourceRegion(g_does, (ID3D11Resource *)g_small, 0, 0, 0, 0, (ID3D11Resource *)g_halves, SMALLER, NULL);
+        if (FAILED(ID3D11DeviceContext_Map(g_does, (ID3D11Resource *)g_small, 0, D3D11_MAP_READ, 0, &here))) { LeaveCriticalSection(&g_lock); return 0; }
+        g_glanced = g_count;
+    }
+    OffsetRect(&r, -g_room.left, -g_room.top);
+    enum { SIDE = CELL << SMALLER };
+    for (int cy = 0; cy < DOWN && (cy + 1) * CELL <= g_small_high; cy++) for (int cx = 0; cx < ACROSS && (cx + 1) * CELL <= g_small_wide; cx++) {
+        bool changed = false;
+        for (int y = cy * CELL; other && y < (cy + 1) * CELL; y++) {
+            const uint8_t *now = (const uint8_t *)here.pData + (size_t)y * here.RowPitch + (size_t)cx * CELL * 4;
+            uint8_t *was = g_small_was + ((size_t)y * (size_t)g_small_wide + (size_t)cx * CELL) * 4;
+            for (int i = 0; i < CELL * 4; i += 4) changed |= abs(now[i] - was[i]) + abs(now[i + 1] - was[i + 1]) + abs(now[i + 2] - was[i + 2]) > FAINT;
+            memcpy(was, now, CELL * 4);
+        }
+        bool restless = g_cells[cy][cx].busy >= RESTLESS;
+        if (changed) { g_cells[cy][cx].still = 0; if (!restless) g_cells[cy][cx].busy++; }
+        else if (g_cells[cy][cx].busy && ++g_cells[cy][cx].still >= CALM) { g_cells[cy][cx].busy = g_cells[cy][cx].still = 0; changed = restless; restless = false; }
+        POINT middle = { cx * SIDE + SIDE / 2, cy * SIDE + SIDE / 2 };
+        news += changed && !restless && PtInRect(&r, middle);
+    }
+    if (other) ID3D11DeviceContext_Unmap(g_does, (ID3D11Resource *)g_small, 0);
+    rest_later();
+    LeaveCriticalSection(&g_lock);
+    return first ? 0 : news;
 }
 
 void live_warm(HWND w) {

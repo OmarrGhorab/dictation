@@ -49,10 +49,24 @@ int main(void) {
     struct { const char *what; HWND w; const char *mark; } W[] = { { "window Notepad", note, "Notepad\t0" }, { "window Calculator", calc, "Calculator\t0" }, { "window Explorer", files, "seen - " }, { "window Edge", edge, " first" } };
     for (int round = 0; round < 3; round++) for (int i = 0; i < 4; i++) if (W[i].w) { double t = ms(); g_trace_from = t; front(W[i].w); until(W[i].what, t, W[i].mark); }
     summary("windows");
-    front(edge); Sleep(2500);
-    { RECT r; GetWindowRect(edge, &r); SetCursorPos((r.left + r.right) / 2, r.bottom - 120); INPUT c[2] = { { .type = INPUT_MOUSE, .mi = { .dwFlags = MOUSEEVENTF_LEFTDOWN } }, { .type = INPUT_MOUSE, .mi = { .dwFlags = MOUSEEVENTF_LEFTUP } } }; SendInput(2, c, sizeof *c); press(VK_CONTROL, '3', 0); Sleep(2500); while (ctl_event(&(int32_t){0}, &(int32_t){0}, &(int32_t){0}, (uint8_t[256]){0}, 256)) {} }
-    for (int i = 0; i < 4; i++) { double t = ms(); g_trace_from = t; press(i & 1 ? VK_PRIOR : VK_NEXT, 0, 0); until("a page down or up", t, "button"); }
+    front(edge); Sleep(2000); press(VK_CONTROL, '3', 0); Sleep(2000); while (ctl_event(&(int32_t){0}, &(int32_t){0}, &(int32_t){0}, (uint8_t[256]){0}, 256)) {}
+    RECT r; GetWindowRect(edge, &r); SetCursorPos((r.left + r.right) / 2, r.bottom - 160);
+    static const char *DEEP[] = { "Charlie button 40", "Charlie button 60" };
+    for (int i = 0; i < 4; i++) { double t = ms(); g_trace_from = t; INPUT in = { .type = INPUT_MOUSE, .mi = { .dwFlags = MOUSEEVENTF_WHEEL, .mouseData = (DWORD)(i & 1 ? 1200 : -1200) } }; SendInput(1, &in, sizeof in); until("wheel", t, i & 1 ? "Charlie first" : DEEP[0]); }
     summary("scrolling");
+    FILETIME a, b, c, d, e; GetProcessTimes(GetCurrentProcess(), &a, &b, &c, &d); Sleep(5000); GetProcessTimes(GetCurrentProcess(), &a, &b, &e, &a); (void)b;
+    ULONGLONG used = (((ULONGLONG)e.dwHighDateTime << 32) + e.dwLowDateTime - ((ULONGLONG)c.dwHighDateTime << 32) - c.dwLowDateTime) / 10000;
+    printf("while nothing happens: %llu ms of 5000 of one core in the kernel\n", used);
+    front(note); Sleep(600); while (ctl_event(&(int32_t){0}, &(int32_t){0}, &(int32_t){0}, (uint8_t[256]){0}, 256)) {}
+    { double t = ms(); int32_t x, y, z; uint8_t text[256]; uint32_t front_at = 0; (void)front_at; ctl_do(7, CTL_APP, 0, (const uint8_t *)"Notepad", 7, NULL, 0); ctl_do(8, CTL_LOOK, 1, NULL, 0, NULL, 0); while (ms() - t < 6000) if (ctl_event(&x, &y, &z, text, 256) == CTL_EV_DONE) { printf("open Notepad, which is in front: job %d answer %d after %.0f ms\n", x, y, ms() - t); if (x == 8) break; } }
+    HWND chess = window(L"Chess ");
+    if (chess) {
+        front(chess); Sleep(1500);
+        int32_t x, y, z; uint8_t text[256]; double t = ms(); wchar_t title[256];
+        ctl_do(20, CTL_PICTURE, 0, NULL, 0, NULL, 0); ctl_do(21, CTL_PLAY, 0, (const uint8_t *)"picture 1000 1000\nchess", 23, NULL, 0);
+        while (ms() - t < 150000) { uint32_t k = ctl_event(&x, &y, &z, text, 256); if (k == CTL_EV_DONE && x == 21) break; if (!k) Sleep(5); }
+        GetWindowTextW(chess, title, 256); printf("chess: answer %d after %.1f s: %s | page: %ls\n", y, (ms() - t) / 1000, text, title);
+    }
     ctl_quit();
     return 0;
 }
