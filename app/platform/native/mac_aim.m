@@ -303,6 +303,14 @@ static void fix_caret(const Aim *a) {
     set(a->box, kAXSelectedTextRangeAttribute, v);
 }
 
+// Gives the focus back to the person's box, and waits until it is there. A busy browser takes its time, and the
+// person's next key goes to whatever has the focus by then.
+static void focus_back(id app, id box) {
+    set(box, kAXFocusedAttribute, @YES);
+    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:0.5];
+    while (!same(get(app, kAXFocusedUIElementAttribute), box) && end.timeIntervalSinceNow > 0) usleep(8000);
+}
+
 static void let_go_of_keys(void) { for (int i = 0; i < 60 && dict_keys_down(); i++) usleep(10000); }
 
 // Goes to the box, writes, and brings the person back to where they were.
@@ -331,7 +339,7 @@ static int visit(Aim *a, NSString *s) {
     if (folded) set(a->window, kAXMinimizedAttribute, @YES);
     if (hidden) set(a->app, kAXHiddenAttribute, @YES);
     if (was > 0 && (was != a->pid || !same(was_window, a->window))) bring_front(was, was_app, was_window);
-    if (was_box && !same(was_box, a->box)) set(was_box, kAXFocusedAttribute, @YES);
+    if (was_box && !same(was_box, a->box)) focus_back(was_app, was_box);
     keep_keys_back(false);
     return typed ? DICT_TYPED : DICT_BOX_GONE;
 }

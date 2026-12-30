@@ -30,6 +30,8 @@ On a Windows PC or a Mac, `scripts/test-aim.sh` compiles that system's code and 
 | | A test took longer on the build machine than it was given. Those have no graphics card and few processors. | Wait for the thing itself, not for a fixed time, and draw as little as the test needs. |
 | | The app gave a browser 0.3 seconds to say which tab was open. One that has just opened on a busy computer needs longer, so the words went to the clipboard, once in many runs. | A check that fails once in many runs still has a cause. Print what the program knew, and make the computer slow on purpose until it fails every time. |
 | | A test opened a second browser and took for granted that it was in front. Windows had left it behind another window. It passed as long as each browser had a machine to itself. | Bring the window to the front and wait until it is there. Try a check the way CI runs it. |
+| | A check pressed Control twice in a row on a Mac. That opens Apple's question about its own dictation, which then took the keys. Two checks failed in one browser, and only sometimes. | When a check with a real browser fails, look at its picture first: CI uploads it as "What went wrong on macOS". Leave a second between two presses of one modifier. |
+| | The app gave the focus back to the address bar and went on at once. A busy browser did it later, so the person's next key went into the page. | Asking for the focus is not having it. Wait until the system says that it is there. |
 
 ## When a build breaks anyway
 

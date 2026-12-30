@@ -147,6 +147,8 @@ pub fn warning(what: dictation.platform.Key, c: dictation.keys.Chord, os: dictat
     let keys = dictation.keys.spoken(c, os)
     if c.key == 0u32 {
         if c.mods == dictation.platform.META && os == .Windows { return "Win won’t open Start any more" }
+        // That is what macOS does with Control unless the person turned it off, and an app can't keep it from doing so.
+        if c.mods == dictation.platform.CTRL && os == .Mac { return "Twice may open Apple’s own dictation" }
         // Held to talk, one of these stops being part of anything else after a moment.
         if what != .Hold && what != .Command { return "" }
         return match c.mods {
