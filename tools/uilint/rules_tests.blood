@@ -35,6 +35,18 @@ test "renaming the view does not hide a call" {
     assert messages("app/screens/b.blood", block).len() == 1
 }
 
+test "a value lent to a call is not a view" {
+    let source = "namespace dictation\nfn f(mut s: State) { step(mut s, x); r.next(mut g, a, b); if s.phase == 1 { g.close() } }"
+    assert messages("app/main.blood", source).is_empty()
+}
+
+test "a view that shares its block with other parameters still counts" {
+    for head in ["mut inner, x", "x, mut inner"] {
+        let source = "namespace dictation.screens\nfn f(mut v: ui.View<Msg>) { v.col_ctx(\"c\", b, x) { $head => inner.label(\"Hi\") } }"
+        assert messages("app/screens/a.blood", source).len() == 1
+    }
+}
+
 test "only the entry file opens windows" {
     let source = "namespace dictation\npub fn main() -> u8 { provide { ui.WindowHost } { ui.run(a) } }"
     assert messages("app/main.blood", source).is_empty()

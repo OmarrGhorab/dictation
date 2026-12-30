@@ -69,11 +69,24 @@ priv fn view_names(tokens: [Token]) -> Vec<str> {
         if tokens[i].kind != .Name { continue }
         let typed = text_at(tokens, i + 1) == ":" && text_at(tokens, i + 2) == "ui"
             && text_at(tokens, i + 3) == "." && text_at(tokens, i + 4) == "View"
-        let block = i > 0 && tokens[i - 1].text == "mut"
-            && (text_at(tokens, i + 1) == "," || (text_at(tokens, i + 1) == "=" && text_at(tokens, i + 2) == ">"))
+        let block = i > 0 && tokens[i - 1].text == "mut" && is_block_parameter(tokens, i)
         if (typed || block) && !out.contains(tokens[i].text) { out.push(tokens[i].text.clone()) }
     }
     move out
+}
+
+/// Whether the name at `at` is in the untyped parameter list that opens a block: `{ mut v, x =>`.
+priv fn is_block_parameter(tokens: [Token], at: u64) -> bool {
+    let i = at
+    while i > 0 && in_parameter_list(tokens[i]) { i -= 1 }
+    if tokens[i].text != "{" { return false }
+    let k = at
+    while k < tokens.len() && in_parameter_list(tokens[k]) { k += 1 }
+    text_at(tokens, k) == "=" && text_at(tokens, k + 1) == ">"
+}
+
+priv fn in_parameter_list(t: Token) -> bool {
+    t.kind == .Name || t.text == ","
 }
 
 priv fn text_at(tokens: [Token], i: u64) -> str {

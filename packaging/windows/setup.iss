@@ -1,4 +1,4 @@
-; Run from the repo root: iscc /DVersion=0.1.0 /DProgram=dist\dictation.exe packaging\windows\setup.iss
+; packaging\windows\package.ps1 runs this.
 [Setup]
 AppId={{4C0B7A53-6E0B-4B53-9D0E-0B3C5E6B1F27}
 AppName=Dictation
@@ -21,6 +21,7 @@ WizardStyle=modern
 
 [Files]
 Source: "{#Program}"; DestDir: "{app}"; DestName: "Dictation.exe"; Flags: ignoreversion
+Source: "dist\runtime\*"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "app\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubdirs skipifsourcedoesntexist
 
 [Icons]
