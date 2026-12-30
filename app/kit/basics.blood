@@ -1,0 +1,158 @@
+/// The app's own components. Every one mirrors a component in the design file, and screens draw with nothing else.
+namespace dictation.kit
+
+const HUG: ui.Sizing = ui.Sizing.Hug
+const FILL: ui.Sizing = ui.Sizing.Fill
+
+fn pt(n: f32) -> ui.Sizing { ui.Sizing.Fixed { pt: n } }
+
+/// One run of text in one of the design's styles, as wide as its words.
+/// Figma: Text
+pub fn text<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, words: str, kind: dictation.kit.Type, ink: dictation.kit.Ink) {
+    let style = v.style(ui.Style { font: kind.font(), color: .Some(ink.color(t)) })
+    v.text(key, words, style)
+}
+
+/// Text that fills the width it is given and wraps.
+/// Figma: Text
+pub fn paragraph<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, words: str, kind: dictation.kit.Type, ink: dictation.kit.Ink) {
+    let style = v.style(ui.Style { font: kind.font(), color: .Some(ink.color(t)) })
+    v.text_box(key, words, dictation.kit.FILL, dictation.kit.HUG, style)
+}
+
+/// Text inside a component that already says what it is to a screen reader.
+fn caption<Msg>(mut v: ui.View<Msg>, key: str, words: str, kind: dictation.kit.Type, color: ui.Color) {
+    let style = v.style(ui.Style { font: kind.font(), color: .Some(color) })
+    v.text(key, words, style)
+}
+
+/// The app's mark: three bars of sound and a caret.
+/// Figma: Mark
+pub fn mark<Msg>(mut v: ui.View<Msg>, key: str, size: f32 = 28.0) {
+    let tile = v.style(ui.Style { bg: .Some(dictation.kit.ink()), radius: size * 0.25 })
+    let k = size / 28.0
+    v.row(key, ui.Box { style: tile, w: dictation.kit.pt(size), h: dictation.kit.pt(size), gap: 2.5 * k, align: .Center, justify: .Center }) { mut v =>
+        let heights: [f32; 3] = [6.0, 12.0, 8.0]
+        let blue = v.style(ui.Style { bg: .Some(dictation.kit.cobalt()), radius: 1.25 * k })
+        for i in 0..3u64 { v.stack_ix(i, ui.Box { style: blue, w: dictation.kit.pt(2.5 * k), h: dictation.kit.pt(heights[i] * k) }) { mut _v => () } }
+        let caret = v.style(ui.Style { bg: .Some(dictation.kit.white()) })
+        v.rect("caret", ui.Box { style: caret, w: dictation.kit.pt(2.0 * k), h: dictation.kit.pt(15.0 * k) })
+    }
+}
+
+/// A key's name in running text.
+/// Figma: Keycap
+pub fn keycap<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, name: str) {
+    let edge = v.style(ui.Style { bg: .Some(t.border_strong()), radius: 6.0 })
+    let face = v.style(ui.Style { bg: .Some(t.raised()), border_w: 1.0, border: .Some(t.border_strong()), radius: 6.0, pad: ui.Insets.xy(8.0, 3.0) })
+    v.stack(key, ui.Box { style: edge, w: .Hug, h: .Hug, pad: ui.Insets { bottom: 1.0 } }) { mut v =>
+        v.row("face", ui.Box { style: face, w: .Hug, h: .Hug }) { mut v =>
+            dictation.kit.caption(mut v, "name", name, .MonoSmall, t.secondary())
+        }
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum ButtonLook { Primary, Secondary, Quiet }
+
+/// A button for sheets and rows.
+/// Figma: Button
+pub fn button<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, label: str, look: dictation.kit.ButtonLook, move msg: Msg) {
+    let base = ui.Style { font: dictation.kit.Type.Label.font(), radius: 8.0, pad: ui.Insets.xy(16.0, 9.0) }
+    let style = match look {
+        .Primary => ui.Style { bg: .Some(dictation.kit.cobalt()), hover_bg: .Some(ui.Color.from_rgb(0x2f58e0u32, 1.0)), color: .Some(dictation.kit.white()), ..base }
+        .Secondary => ui.Style { bg: .Some(t.raised()), hover_bg: .Some(t.hover()), color: .Some(t.primary()), border_w: 1.5, border: .Some(t.border_strong()), ..base }
+        .Quiet => ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(t.hover()), color: .Some(t.primary()), ..base }
+    }
+    let id = v.style(style)
+    v.button_styled(key, label, id, move msg)
+}
+
+@derive(Copy, Eq, Show)
+pub enum BigButtonLook { White, Ink, Cobalt, OutlineWhite, OutlineInk }
+
+/// The one large action of a scene.
+/// Figma: Big button
+pub fn big_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, look: dictation.kit.BigButtonLook, move msg: Msg) {
+    let base = ui.Style { font: dictation.kit.Type.Button.font(), radius: 10.0, pad: ui.Insets.xy(26.0, 13.0), pressed_opacity: .Some(0.86) }
+    let outline = ui.Style { border_w: 2.0, pad: ui.Insets.xy(28.0, 13.0), ..base }
+    let style = match look {
+        .White => ui.Style { bg: .Some(dictation.kit.white()), hover_bg: .Some(ui.Color.from_rgb(0xeef0f4u32, 1.0)), color: .Some(dictation.kit.ink()), ..base }
+        .Ink => ui.Style { bg: .Some(dictation.kit.ink()), hover_bg: .Some(dictation.kit.bar_raised()), color: .Some(dictation.kit.white()), ..base }
+        .Cobalt => ui.Style { bg: .Some(dictation.kit.cobalt()), hover_bg: .Some(ui.Color.from_rgb(0x2f58e0u32, 1.0)), color: .Some(dictation.kit.white()), ..base }
+        .OutlineWhite => ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(dictation.kit.white().with_alpha(0.12)), border: .Some(dictation.kit.white()), color: .Some(dictation.kit.white()), ..outline }
+        .OutlineInk => ui.Style { bg: .Some(ui.Color.clear()), hover_bg: .Some(dictation.kit.ink().with_alpha(0.08)), border: .Some(dictation.kit.ink()), color: .Some(dictation.kit.ink()), ..outline }
+    }
+    let id = v.style(style)
+    v.button_styled(key, label, id, move msg)
+}
+
+/// A key drawn large enough to press on the screen. `down` is the state of the real key.
+/// Figma: Big key
+pub fn big_key<Msg>(mut v: ui.View<Msg>, key: str, name: str, down: bool) {
+    let drop = v.spring("$key-drop", if down { 6.0 } else { 0.0 }, motion.SNAP)
+    let edge = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(if down { 0x0b0d12u32 } else { 0xa9b7e4u32 }, 1.0)), radius: 12.0, shadow_blur: 18.0, shadow_dy: 8.0, shadow_alpha: 0.25 })
+    let face = v.style(ui.Style { bg: .Some(if down { dictation.kit.ink() } else { dictation.kit.white() }), radius: 12.0, pad: ui.Insets.xy(20.0, 14.0) })
+    let color = if down { dictation.kit.white() } else { dictation.kit.ink() }
+    v.stack(key, ui.Box { w: .Hug, h: dictation.kit.pt(63.0), pad: ui.Insets { top: drop } }) { mut v =>
+        v.stack("edge", ui.Box { style: edge, w: .Hug, h: .Hug, pad: ui.Insets { bottom: 7.0 - drop } }) { mut v =>
+            v.row("face", ui.Box { style: face, w: .Hug, h: .Hug, align: .Center, justify: .Center }) { mut v =>
+                dictation.kit.caption(mut v, "name", name, .WordsLarge, color)
+            }
+        }
+    }
+}
+
+/// An on and off switch.
+/// Figma: Toggle
+pub fn toggle<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, label: str, on: bool, move msg: Msg) {
+    let x = v.spring("$key-knob", if on { 22.0 } else { 4.0 }, motion.SNAP)
+    let track = v.style(ui.Style {
+        radius: 11.0
+        bg: .Some(if on { dictation.kit.cobalt() } else { t.sunken() })
+        border_w: if on { 0.0 } else { 1.0 }
+        border: .Some(t.border_strong())
+    })
+    let knob = v.style(ui.Style { radius: 7.0, bg: .Some(if on { dictation.kit.white() } else { t.tertiary() }) })
+    v.stack(key, ui.Box { style: track, w: dictation.kit.pt(40.0), h: dictation.kit.pt(22.0), pad: ui.Insets { left: x, top: 4.0 } }) { mut v =>
+        v.on_click(move msg)
+        v.describe_click_label(label)
+        v.describe_switch(on)
+        v.rect("knob", ui.Box { style: knob, w: dictation.kit.pt(14.0), h: dictation.kit.pt(14.0) })
+    }
+}
+
+/// Which way a speech bubble points.
+@derive(Copy, Eq, Show)
+pub enum Tail { Left, Right }
+
+/// What the character says.
+/// Figma: Speech bubble
+pub fn bubble<Msg>(mut v: ui.View<Msg>, key: str, words: str, tail: dictation.kit.Tail) {
+    let skin = v.style(ui.Style { bg: .Some(dictation.kit.white()), radius: 18.0, pad: ui.Insets.xy(20.0, 12.0), shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.16 })
+    let side: ui.Align = if tail == .Left { .Start } else { .End }
+    v.col(key, ui.Box { w: .Hug, h: .Hug, align: side }) { mut v =>
+        v.row("box", ui.Box { style: skin, w: .Hug, h: .Hug }) { mut v =>
+            dictation.kit.caption(mut v, "words", words, .Bubble, dictation.kit.ink())
+        }
+        v.row("tail", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: 26.0, right: 26.0 } }) { mut v =>
+            v.canvas_static("shape", ui.Size.new(18.0, 11.0)) { mut c =>
+                let tip = if tail == .Left { 4.0 } else { 14.0 }
+                c.tri_solid(ui.canvas.Pt.new(0.0, 0.0), ui.canvas.Pt.new(18.0, 0.0), ui.canvas.Pt.new(tip, 11.0), dictation.kit.white(), 0u32)
+            }
+        }
+    }
+}
+
+/// How far through onboarding this is, from 1 to 7.
+/// Figma: Step dots
+pub fn step_dots<Msg>(mut v: ui.View<Msg>, key: str, step: u64, white: bool) {
+    let color = if white { dictation.kit.white() } else { dictation.kit.ink() }
+    v.row(key, ui.Box { w: .Hug, h: dictation.kit.pt(26.0), gap: 7.0, align: .Center }) { mut v =>
+        for i in 1..=7u64 {
+            let tall = if i == step { 26.0 } else if i < step { 14.0 } else { 8.0 }
+            let dot = v.style(ui.Style { bg: .Some(color), radius: 2.5, opacity: if i == step { 1.0 } else if i < step { 0.8 } else { 0.35 } })
+            v.stack_ix(i, ui.Box { style: dot, w: dictation.kit.pt(5.0), h: dictation.kit.pt(tall) }) { mut _v => () }
+        }
+    }
+}

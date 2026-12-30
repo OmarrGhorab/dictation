@@ -1,0 +1,126 @@
+/// The system, behind one interface: microphone, speech, global keys, typing into other apps, tray icon.
+/// `native/dict.h` says what each call does. Nothing here waits, except typing, which waits for keys to be let go.
+namespace dictation.platform
+
+pub extern service System {
+    fn start() -> u32 = "dict_start"
+    fn stop() = "dict_stop"
+    fn wake_fd() -> i32 = "dict_wake_fd"
+    fn event(mut a: i32, mut b: i32) -> u32 = "dict_event"
+    fn shortcut(which: u32, mods: u32, key: u32) = "dict_shortcut"
+    fn keys_enabled(on: u32) = "dict_keys_enabled"
+    fn keys_down() -> u32 = "dict_keys_down"
+    fn mic_count() -> u32 = "dict_mic_count"
+    fn mic_name(i: u32, mut out: [u8]) -> u64 = "dict_mic_name"
+    fn mic_choose(name: [u8]) = "dict_mic_choose"
+    fn load(model: [u8], folder: [u8], lang: [u8]) = "dict_load"
+    fn names(names: [u8]) = "dict_names"
+    fn listen(recognize: u32) = "dict_listen"
+    fn finish() = "dict_finish"
+    fn cancel() = "dict_cancel"
+    fn levels(mut out: [f32]) = "dict_levels"
+    fn loudest() -> f32 = "dict_loudest"
+    fn ms() -> u64 = "dict_ms"
+    fn text(part: u32, mut out: [u8]) -> u64 = "dict_text"
+    fn save_audio(path: [u8]) -> u32 = "dict_save_audio"
+    fn play(path: [u8]) = "dict_play"
+    fn insert(text: [u8]) -> u32 = "dict_insert"
+    fn copy(text: [u8]) = "dict_copy"
+    fn front_app(mut out: [u8]) -> u64 = "dict_front_app"
+    fn window(action: u32) = "dict_window"
+    fn screen(mut w: i32, mut h: i32) = "dict_screen"
+    fn pointer(mut x: i32, mut y: i32) = "dict_pointer"
+    fn autostart(on: u32) = "dict_autostart"
+    fn open_settings(which: u32) = "dict_open_settings"
+    fn trusted() -> u32 = "dict_trusted"
+    fn fetch(url: [u8], path: [u8]) -> u32 = "dict_fetch"
+    fn fetch_state() -> u32 = "dict_fetch_state"
+    fn fetch_stop() = "dict_fetch_stop"
+}
+
+/// Something that happened outside the app's windows.
+@derive(Copy, Eq, Show)
+pub enum Event {
+    KeyDown { key: dictation.platform.Key }
+    /// `stolen`: the keys turned out to be another app's shortcut.
+    KeyUp { stolen: bool }
+    Tray { x: i32, y: i32 }
+    Reopened
+    SpeechReady
+    SpeechFailed
+    Text
+    MicLost
+    MicBlocked
+}
+
+/// The app's shortcuts, numbered as in `dict.h`.
+@derive(Copy, Eq, Show)
+@repr(u32)
+pub enum Key { Hold, HandsFree, PasteLast, Language, Cancel, Open }
+
+pub fn Key.number(k: dictation.platform.Key) -> u32 {
+    match k { .Hold => 0u32, .HandsFree => 1u32, .PasteLast => 2u32, .Language => 3u32, .Cancel => 4u32, .Open => 5u32 }
+}
+
+fn key_of(n: i32) -> Option<dictation.platform.Key> {
+    let all: [dictation.platform.Key; 6] = [.Hold, .HandsFree, .PasteLast, .Language, .Cancel, .Open]
+    for k in all { if k.number().to_i32() == n { return .Some(k) } }
+    .None
+}
+
+pub const CTRL: u32 = 1u32
+pub const ALT: u32 = 2u32
+pub const SHIFT: u32 = 4u32
+pub const META: u32 = 8u32
+
+/// The next thing that happened, if anything did.
+pub fn next_event() -> Option<dictation.platform.Event> needs { dictation.platform.System } {
+    let a: i32 = 0i32
+    let b: i32 = 0i32
+    let kind = dictation.platform.System.event(mut a, mut b)
+    match kind {
+        1u32 => match dictation.platform.key_of(a) { .Some(key) => .Some(.KeyDown { key }), .None => .None }
+        2u32 => .Some(.KeyUp { stolen: b != 0i32 })
+        3u32 => .Some(.Tray { x: a, y: b })
+        4u32 => .Some(.Reopened)
+        5u32 => .Some(.SpeechReady)
+        6u32 => .Some(.SpeechFailed)
+        7u32 => .Some(.Text)
+        8u32 => .Some(.MicLost)
+        9u32 => .Some(.MicBlocked)
+        _ => .None
+    }
+}
+
+fn read_text(size: u64, buf: [u8]) -> str {
+    let n = if size > buf.len { 0u64 } else { size }
+    std.text.from_utf8_slice(buf[0u64..n]) ?? ""
+}
+
+/// Words heard so far: 0 settled, 1 may still change, 2 final.
+pub fn words(part: u32) -> str needs { dictation.platform.System } {
+    let buf = Vec.filled<u8>(4096u64, 0u8)
+    loop {
+        let size = dictation.platform.System.text(part, mut buf)
+        if size <= buf.len() { break dictation.platform.read_text(size, buf) }
+        buf = Vec.filled<u8>(size + 1024u64, 0u8)
+    }
+}
+
+/// The app the person is typing in.
+pub fn front_app() -> str needs { dictation.platform.System } {
+    let buf: [u8; 1024] = [0u8; 1024]
+    let n = dictation.platform.System.front_app(mut buf)
+    dictation.platform.read_text(n, buf)
+}
+
+/// Every microphone, by name.
+pub fn microphones() -> Vec<str> needs { dictation.platform.System } {
+    let names: Vec<str> = []
+    for i in 0..dictation.platform.System.mic_count() {
+        let buf: [u8; 1024] = [0u8; 1024]
+        let n = dictation.platform.System.mic_name(i, mut buf)
+        names.push(dictation.platform.read_text(n, buf))
+    }
+    names
+}

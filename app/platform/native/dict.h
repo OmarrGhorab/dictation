@@ -1,0 +1,84 @@
+// The app's own small layer over the system: microphone, speech, global keys, typing into other apps, tray icon.
+// The interface calls only what is declared here, always from its own thread, and never waits on it.
+#ifndef DICT_H
+#define DICT_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+enum { DICT_RATE = 16000, DICT_LEVELS = 14 };
+
+// What `dict_event` hands back.
+enum {
+    DICT_EV_NONE = 0,
+    DICT_EV_KEY_DOWN = 1,      // a: which shortcut
+    DICT_EV_KEY_UP = 2,        // a: DICT_KEY_HOLD, b: 1 when it was another app's shortcut after all
+    DICT_EV_TRAY = 3,          // a, b: where on the screen, in points
+    DICT_EV_OPEN = 4,          // the app was started a second time
+    DICT_EV_READY = 5,         // the speech model is loaded
+    DICT_EV_LOAD_FAILED = 6,   // the speech model did not load
+    DICT_EV_TEXT = 7,          // the words are final: read them with dict_text(2)
+    DICT_EV_MIC_LOST = 8,      // the microphone went away or would not start
+    DICT_EV_MIC_BLOCKED = 9,   // the system does not let the app use the microphone
+};
+
+// Shortcuts, in the order Settings shows them.
+enum { DICT_KEY_HOLD, DICT_KEY_HANDS_FREE, DICT_KEY_PASTE, DICT_KEY_LANGUAGE, DICT_KEY_CANCEL, DICT_KEY_OPEN, DICT_KEYS };
+enum { DICT_CTRL = 1, DICT_ALT = 2, DICT_SHIFT = 4, DICT_META = 8 };
+
+// ---- Called by the app ----
+uint32_t dict_start(void); // 0: started, 1: another copy is already running and was asked to open, 2: failed
+void dict_stop(void);
+int32_t dict_wake_fd(void); // readable when an event waits; -1 where there is none
+uint32_t dict_event(int32_t *a, int32_t *b);
+void dict_shortcut(uint32_t which, uint32_t mods, uint32_t key); // key: 0, a capital letter, ' ' or 27
+void dict_keys_enabled(uint32_t on);
+uint32_t dict_keys_down(void); // DICT_CTRL.. held right now
+
+uint32_t dict_mic_count(void);
+uint64_t dict_mic_name(uint32_t i, uint8_t *out, size_t cap);
+void dict_mic_choose(const uint8_t *name, size_t len); // empty: the system's choice
+
+void dict_load(const uint8_t *model, size_t model_len, const uint8_t *folder, size_t folder_len, const uint8_t *lang, size_t lang_len);
+void dict_names(const uint8_t *names, size_t len); // spelled the way they should be written, separated by ", "
+void dict_listen(uint32_t recognize); // 0: only measure how loud it is
+void dict_finish(void);
+void dict_cancel(void);
+void dict_levels(float *out, size_t n);
+float dict_loudest(void); // the loudest moment since dict_listen
+uint64_t dict_ms(void);   // how long it has listened
+uint64_t dict_text(uint32_t part, uint8_t *out, size_t cap); // 0 settled, 1 may still change, 2 final
+uint32_t dict_save_audio(const uint8_t *path, size_t len);    // what was just said, as a WAV file
+void dict_play(const uint8_t *path, size_t len);              // empty: stop
+
+uint32_t dict_insert(const uint8_t *text, size_t len); // 1: typed, 0: no text box, so it is on the clipboard
+void dict_copy(const uint8_t *text, size_t len);
+uint64_t dict_front_app(uint8_t *out, size_t cap);
+
+enum { DICT_WIN_MINIMIZE, DICT_WIN_MAXIMIZE, DICT_WIN_FRONT, DICT_WIN_DRAG, DICT_WIN_DRESS };
+void dict_window(uint32_t action);
+void dict_screen(int32_t *w, int32_t *h); // the usable part of the main screen, in points
+void dict_pointer(int32_t *x, int32_t *y);
+void dict_autostart(uint32_t on);
+void dict_open_settings(uint32_t which); // 0: microphone access, 1: access to type and see keys
+uint32_t dict_trusted(void);              // the system lets the app see keys and type into other apps
+
+uint32_t dict_fetch(const uint8_t *url, size_t url_len, const uint8_t *path, size_t path_len);
+uint32_t dict_fetch_state(void); // 0 idle, 1 running, 2 done, 3 failed
+void dict_fetch_stop(void);
+
+// ---- Between this layer's own files ----
+void dict_post(uint32_t kind, int32_t a, int32_t b);
+void dict_audio(const float *pcm, size_t n); // 16 kHz mono, from the microphone's thread
+
+// One set per system: win.c, mac.m, linux.c.
+bool sys_start(void);
+void sys_stop(void);
+void sys_wake(void);
+bool sys_mic_open(const char *name); // false: it posts why itself
+void sys_mic_close(void);
+void sys_shortcuts(void);
+extern struct dict_chord { uint32_t mods, key; } g_chords[DICT_KEYS];
+extern volatile uint32_t g_keys_on;
+
+#endif

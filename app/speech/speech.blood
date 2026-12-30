@@ -1,0 +1,11 @@
+/// Which languages the app writes, and where their speech packs come from.
+namespace dictation.speech
+
+pub struct Language {
+    pub name: str
+    pub greeting: str
+    pub flag: str
+    pub code: str
+    pub pack: u8
+}
+pub struct Pack { pub file: str, pub bytes: u64, pub sha256: str }
