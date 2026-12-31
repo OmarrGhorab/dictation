@@ -143,6 +143,13 @@ pub fn save_learned(folder: str, all: Vec<control.mind.Learned>) -> bool needs {
     dictation.store.write("$folder/learned.json", std.json.encode(dictation.store.Learned { all: all.clone() }))
 }
 
+/// How long the last requests to voice control took, to find out where the time goes. Numbers only.
+pub fn save_times(folder: str, all: Vec<control.state.Times>) -> bool needs { std.sys.Fs } {
+    let text = "${control.state.TIMES_HEAD}\n"
+    for t in all { text.push("${t.line()}\n") }
+    dictation.store.write("$folder/times.csv", text)
+}
+
 pub fn sound_path(folder: str, at: i64) -> str { "$folder/sounds/$at.wav" }
 
 /// Takes out what is too old to keep and returns those, so their sounds can go too.

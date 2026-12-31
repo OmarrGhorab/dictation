@@ -509,7 +509,7 @@ plan list needs budget
   goal "Open the budget"
   click "Budget 2025"
   done
-plan doc needs Budget 2026; click “Budget 2025”; other one
+plan doc needs Budget 2026; click “Budget 2025”; the other
   goal "Open the other budget"
   key alt+f4
   look
@@ -1514,4 +1514,68 @@ say give me whoever is next
 goes 700 a2
 want press Take ticket 5
 
+
+# opened while they still speak; windows
+apps Notepad
+screen page = News - Browser | Browser | 1
+  link World
+  go open Notepad -> pad
+screen pad = Untitled - Notepad | Notepad | 5
+  edit Text editor
+plan pad
+  goal "Start a packing list"
+  write "Socks, charger"
+  done
+plan page
+  goal "Start a packing list"
+  open "Notepad"
+  look
+say open notepad and put socks and a charger on a list for me
+want open Notepad; type Socks, charger @ pad
+never type * @ page
+
+# changed while it opens something; windows
+apps Tunebox
+screen page = News - Browser | Browser | 1
+  link World
+  go open Tunebox -> tunes
+screen tunes = Library - Tunebox | Tunebox | 6
+  button Jazz
+  button Rock
+plan tunes needs actually jazz
+  goal "Play jazz"
+  click "Jazz"
+  done
+plan tunes
+  goal "Play rock"
+  click "Rock"
+  done
+plan page
+  goal "Play rock"
+  open "Tunebox"
+  look
+say I feel like some loud guitars from tunebox
+says 1900 actually jazz would be nicer
+want open Tunebox; press Jazz @ tunes
+never press Rock
+
+# something new in another window; windows
+screen list = Reports - Files | Files | 1
+  button Sort
+screen other = Inbox - Mail | Mail | 9
+  button Archive all
+  button Sort
+plan list
+  goal "Oldest first"
+  click "Sort"
+  done
+plan other needs newsletters
+  goal "Clear the newsletters"
+  click "Archive all"
+  done
+say put the older ones at the top
+goes 500 other
+says 2500 get these newsletters out of my sight
+want press Archive all @ other
+never press Sort @ other
 "#

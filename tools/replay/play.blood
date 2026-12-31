@@ -136,6 +136,8 @@ fn World.hear(mut w: replay.World, c: replay.Case, question: str) {
 fn turn(mut s: control.state.State, mut w: replay.World, c: replay.Case) {
     s.ms = w.ms
     if w.comes is .Some((at, to)) { if w.ms >= at { w.comes = .None; w.at = to; w.news = true } }
+    let front = control.platform.Front { app: c.screens[w.at].app.clone(), title: c.screens[w.at].title.clone(), window: c.screens[w.at].window }
+    if s.talking || !s.waits.is_empty() || s.busy() { s.in_front(front) }
     if w.job is .Some(t) {
         if w.ms >= w.job_ends {
             let job = t.clone()
@@ -146,7 +148,7 @@ fn turn(mut s: control.state.State, mut w: replay.World, c: replay.Case) {
         }
     }
     if w.news && w.job is .None && s.watch() != .Off { w.news = false; s.hear(.Seen) }
-    if s.look_at { w.told = w.at; s.see(c.told(w.at)) }
+    if s.look_at { if !s.strays() { w.told = w.at }; s.see(c.told(w.at)) }
     if !w.answer.is_empty() && w.ms >= w.line_at {
         w.line += 1u64
         w.line_at = w.ms + replay.NEXT_LINE
@@ -155,8 +157,6 @@ fn turn(mut s: control.state.State, mut w: replay.World, c: replay.Case) {
         if w.line < w.answer.len() { s.think_start("$so_far\n") } else { w.answer = []; s.think(.Some(control.mind.as_reply(so_far))) }
     }
     if w.whom_at != 0u64 && w.ms >= w.whom_at { w.whom_at = 0u64; s.judge_said(.Some(control.mind.as_reply(if c.group == "people" { "People." } else { "Computer." }))) }
-    let front = control.platform.Front { app: c.screens[w.at].app.clone(), title: c.screens[w.at].title.clone() }
-    if s.talking || !s.waits.is_empty() { s.ahead = "${front.title} ${front.app}" }
     let _ = s.tidy()
     let _ = s.take_up()
     if s.halt { s.halt = false; w.job = .None }

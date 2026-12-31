@@ -94,7 +94,7 @@ uint32_t ctl_event(int32_t *a, int32_t *b, int32_t *c, uint8_t *text, size_t cap
 void ctl_do(uint32_t number, uint32_t job, int32_t n, const uint8_t *a, size_t a_len, const uint8_t *b, size_t b_len);
 void ctl_halt(void);      // stops the job that runs and forgets the ones that wait
 uint64_t ctl_apps(uint8_t *out, size_t cap);  // installed programs, one per line; returns the size it needs
-uint64_t ctl_front(uint8_t *out, size_t cap); // the window commands go to: its app, a line break, its title
+uint64_t ctl_front(uint8_t *out, size_t cap); // the window commands go to: its app, its title and a number of its own, with line breaks between them
 // What the last look saw. First line, with tabs: the title of the window in front, how many things in it have no name, and 1 when a picture says more than the list. Second line: the titles of all windows, with tabs
 // between them. Then one thing per line: kind, name, what is in it, how it is. All but "text" have a number, from 1. Then
 // "selected" and the text that is selected, when there is some, with 0x0b for its line breaks. The last line

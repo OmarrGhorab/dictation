@@ -132,6 +132,8 @@ fn State.request(mut s: control.state.State, text: str, did: Vec<str>) {
     if s.triggered(text) is .Some(_) { s.wish(text, did); return }
     // Something else than an answer lets go of what was asked.
     if s.errand is .Some(_) && !s.asking() {
+        // They are somewhere else by now, so it's about something else, unless they say that the last one was wrong.
+        if s.strays() && !control.mind.wrong(text) { s.wish(text, did); return }
         if s.puts_off(text) { return }
         // "Play it faster" while the song is still being looked for is for when it plays.
         if s.errand is .Some(e) { if e.goal.starts_with("Play “") && e.goal.ends_with(" on YouTube") && control.mind.about_video(text) { s.later = text.clone(); return } }

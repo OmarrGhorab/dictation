@@ -122,6 +122,7 @@ fn reply(s: dictation.state.State) -> str {
     if s.control.asking() { return "${dictation.words.beginning(s.control.question(), 26u64)}?" }
     if s.commanding { return "Mhm…" }
     if s.live.now.mode == .Yours { return "After you." }
+    if s.live.now.mode == .Elsewhere { return "I’ll wait for that window." }
     if s.control.busy() { return "On it." }
     if s.notice == .Did && s.about_request { return if s.gave_up() { "Hm, sorry." } else { "Done!" } }
     if s.notice == .DidNot && s.about_request { return "Hm, sorry." }

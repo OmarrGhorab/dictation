@@ -73,6 +73,7 @@ fn State.switch_to(mut s: dictation.state.State, control: bool) {
         s.control.talk()
     } else {
         s.control.drop()
+        s.control.forget_draft()
         s.own = s.writes_here()
         if !s.own { s.job(.Aim) }
     }

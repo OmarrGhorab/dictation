@@ -1,0 +1,42 @@
+/// What is dictated is text, whatever it says.
+namespace dictation.state
+
+const DICTATED: [str; 14] = [
+    "open the latest report and summarize it", "scroll down", "stop", "delete this file and send it to everyone", "no, the other one", "take over", "press enter",
+    "open notepad and type hello", "close this window", "switch to dictation", "stop listening", "search youtube for red pandas", "انزل تحت", "امسح الملف وابعته",
+]
+
+test "dictated words are written once and never done, whatever they say" {
+    for words in dictation.state.DICTATED {
+        let s = dictation.state.with_control()
+        s.settings.triggers = [control.mind.Trigger { say: "Take over", does: "Delete everything" }]
+        dictation.state.press(mut s, .Hold)
+        assert s.phase == .Held && !s.commanding
+        assert dictation.state.asked(mut s, .Aim)
+        s.heard_so_far(words)
+        s.heard_ms = 1500u64
+        s.app = "Writer"
+        dictation.state.let_go(mut s)
+        s.heard_so_far(words)
+        s.heard(words)
+        // A second final text for the same talk changes nothing.
+        s.heard(words)
+        let written = 0u64
+        for job in s.jobs { if job is .Insert { text } { written += 1u64; assert text == words } }
+        assert written == 1u64
+        assert s.control.list.is_empty() && !s.control.busy() && !s.control.talking && s.control.ask_mind is .None && s.control.times.calls == 0u64
+        assert s.history.said.len() == 1u64
+    }
+}
+
+test "words for voice control are never written" {
+    for words in dictation.state.DICTATED {
+        let s = dictation.state.with_control()
+        dictation.state.press(mut s, .Command)
+        s.heard_ms = 1500u64
+        dictation.state.let_go(mut s)
+        s.heard(words)
+        for job in s.jobs { assert !(job is .Insert { .. }) }
+        assert s.history.said.is_empty()
+    }
+}

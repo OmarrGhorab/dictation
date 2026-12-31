@@ -66,6 +66,23 @@ Without a key, trigger words that are the whole sentence need nobody to say whom
 
 The person is. When they move the mouse during a request, voice control lets go and waits until the mouse has been still for a moment. Then it looks again and does what is left. What they say meanwhile changes the course of the request (`State.redirect`), and Esc ends it. `State.live()` in `state/live.blood` says what it is doing, what comes next and where on the screen, for whoever draws it.
 
+## Understanding goals
+
+With a ChatGPT or Claude account, "Understand goals" on the page is on unless the person turns it off (`State.plan_goals`, `state/context.blood`). What is exactly a known command, a key, or the name of one thing on the screen is still done at once. Everything else goes to the model instead of being guessed here: "keep playing", "the other one", "put the older ones first".
+
+- **What it gets to know:** the window, what was asked in the last two minutes (four requests at most), the answer that is still there, and for something that was chosen from a list what stood beside it (`Errand.chooses`), because the list may be gone when "the other one" is asked for. Names only, never the numbers of an older screen.
+- **What is checked:** when it says that it's done right after its steps, it has to look at the screen once more. An answer to an older question is dropped (`State.still_asked`).
+
+## Which window a request is about
+
+The one in front when the person began to speak, and then the one that its own steps led to (`state/where.blood`). `ctl_front` gives every window a number, because two of them can have the same title.
+
+- **In another window nothing is pressed, typed or scrolled.** The request waits, says so, and goes on once they are back, after another look. It gives up after 20 seconds, and on autopilot never. An answer to read, or something that opens a program or page, waits for nothing.
+- **A window that its own step brought** isn't another one: whatever comes for 8 seconds after opening something and for 2.5 seconds after any other step, and later further windows of the same program.
+- **Another tab** in the same window, before anything was done: the model is shown the new page and told so.
+- **What they say there** is a new request, unless it begins with "no".
+- The control that has the cursor isn't kept, only the window. What is written for the person goes back to their text box all the same, because the app keeps that (`State.aims`).
+
 ## Why it is quick
 
 | What | How |
@@ -162,4 +179,4 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 
 ## Checks
 
-`blood test` runs the tests beside each file. They need no language model, no account and no Windows. To try it by hand on Windows without the app, use `tools/trycontrol` as shown above.
+`tools/replay` plays whole requests, and says whether hearing, understanding or clicking went wrong. `blood test` runs the tests beside each file, and those too. They need no language model, no account and no Windows. To try it by hand on Windows without the app, use `tools/trycontrol` as shown above.

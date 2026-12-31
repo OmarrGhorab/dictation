@@ -92,6 +92,7 @@ fn State.recent_context(s: control.state.State) -> Vec<str> {
     if s.planning() {
         let reply = if s.errand is .Some(_) { s.before.clone() } else { s.said_before() }
         if !reply.is_empty() { recent.push(reply) }
+        if s.errand is .Some(e) { if !e.chose.is_empty() { recent.push("- This request so far:${e.chose}") } }
     }
     recent
 }
@@ -103,7 +104,7 @@ fn State.just_before(s: control.state.State) -> Vec<str> {
         let e = s.list[i]
         if e.stage == .Waiting || e.stage == .Working || e.ended_at == 0u64 || s.ms - e.ended_at > 2u64 * control.state.READ_ON_MS || i + 4u64 < s.list.len() { continue }
         let did = if e.did.is_empty() { "" } else { " ${e.did}." }
-        out.push("- ${control.state.wish(e.goal)}:$did ${if e.stage == .Failed { "It didn’t work: " } else { "" }}${if did.contains(e.note) { "" } else { e.note }}")
+        out.push("- ${control.state.wish(e.goal)}:$did ${if e.stage == .Failed { "It didn’t work: " } else { "" }}${if did.contains(e.note) { "" } else { e.note }}${if s.planning() { e.chose } else { "" }}")
     }
     out
 }

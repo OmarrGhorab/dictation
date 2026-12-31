@@ -1,0 +1,42 @@
+namespace replay
+
+test "every case can be read, has a name of its own, and enough of them are kept back" {
+    let (cases, wrong) = replay.read(replay.CASES)
+    assert wrong.is_empty()
+    let names: Vec<str> = []
+    let unseen = 0u64
+    for c in cases { assert !names.contains(c.name); names.push(c.name.clone()); if c.unseen { unseen += 1u64 } }
+    assert cases.len() >= 60u64 && unseen >= 20u64
+}
+
+test "every request comes out right as it was said, and nothing is done in the wrong window" {
+    let (cases, _) = replay.read(replay.CASES)
+    let bad: Vec<str> = []
+    for c in cases {
+        let (said, heard) = replay.both(c)
+        if said.cause != .Fine { bad.push("${c.name}: ${said.why}") }
+        assert said.wrong + heard.wrong == 0u64
+    }
+    assert std.text.join(bad, "; ") == ""
+}
+
+const ONE: str = "# one; goals\nscreen a = A - P | P | 1\n  button Go\nscreen b = B - P | P | 2\n  button Go\nplan a\n  goal \"Go\"\n  click \"Go\"\n  done\n"
+
+fn only(more: str) -> replay.Result {
+    let (cases, wrong) = replay.read("${replay.ONE}$more")
+    assert wrong.is_empty() && cases.len() == 1u64
+    let (said, heard) = replay.both(cases[0u64])
+    if said.cause != .Fine { said } else { heard }
+}
+
+test "it tells hearing, understanding and clicking apart" {
+    assert replay.only("say get this moving for me\nwant press Go").cause == .Fine
+    assert replay.only("say get this moving for me\nwant press Halt").cause == .Understanding
+    assert replay.only("say get this moving for me\nwant press Go @ b").cause == .Clicking
+    assert replay.only("say get this moving for me\nheard scroll down\nwant press Go").cause == .Hearing
+}
+
+test "what can't be read is said" {
+    let (_, wrong) = replay.read("say hello\n# x; goals\nscreen a = A | P\n  go press Go -> nowhere\nsay hello\nwish more")
+    assert wrong.len() == 3u64
+}

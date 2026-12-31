@@ -23,6 +23,8 @@ pub struct Entry {
     pub thoughts: u64 = 0u64
     /// What was done for it, for the next request to be understood by.
     did: str = ""
+    /// What was chosen from a list for it, and what stood beside that.
+    chose: str = ""
     ended_at: u64 = 0u64
 }
 
@@ -112,6 +114,12 @@ pub struct State {
     pub ask_who: Option<str> = .None
     /// The program in front and the title of its window, while somebody speaks. That is known at once, what is in the window isn't.
     pub ahead: str = ""
+    /// The window in front, the one that was in front when they began to speak, the one the model was asked about, and since when
+    /// they are in another one than their request (`where.blood`).
+    pub front: control.platform.Front = control.platform.Front {}
+    said_on: Option<control.platform.Front> = .None
+    read_on: control.platform.Front = control.platform.Front {}
+    strayed_at: Option<u64> = .None
     /// The last command whose outcome was told.
     told: u32 = 0u32
     /// What was carried out while the key was still held.
@@ -383,6 +391,7 @@ pub fn State.ask(mut s: control.state.State, words: str) {
     let text = s.as_meant(words)
     s.typed = true
     s.used_at = .Some(s.ms)
+    s.said_on = .None
     s.time_begins()
     s.times.last = .Some(s.ms)
     s.spoke(0u64)
@@ -454,6 +463,7 @@ pub fn State.talk(mut s: control.state.State) {
     s.talking = true
     s.serial += 1u64
     s.time_begins()
+    s.said_on = .None
     s.revision = 0u64
     s.preview = ""
     s.query = ""
@@ -520,7 +530,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     // Don't let a later partial replace an outstanding question to the classifier.
     if !s.waits.is_empty() && whole.is_empty() && !control.mind.wrong(text) && !control.words.halts(text) {
         if last && !text.trim().is_empty() {
-            s.pending.push(control.state.Pending { serial: s.serial, words: text.clone(), open: s.open })
+            s.pending.push(control.state.Pending { serial: s.serial, words: text.clone(), open: s.open, on: s.said_on.clone() })
             s.drop()
         }
         return
@@ -781,6 +791,7 @@ pub fn State.take_up(mut s: control.state.State) -> bool {
     if s.waits.is_empty() && !s.later.is_empty() && !s.talking && !s.busy() {
         let next = s.later.clone()
         s.later = ""
+        s.said_on = .None // it is for wherever the first request led
         if s.by_hand(next, true) { return true }
         let read = s.book.read(next, true)
         if s.certain(read, next) { for step in read.steps { s.take(step.goal.clone()) } } else { s.wish(next, []) }
@@ -792,6 +803,7 @@ pub fn State.take_up(mut s: control.state.State) -> bool {
         let serial = s.serial
         if p.open { s.overhear() } else { s.talk() }
         s.serial = p.serial
+        s.said_on = p.on.clone()
         s.follows = false
         s.peek = false
         s.judged = ""
@@ -946,13 +958,17 @@ fn State.site_for(s: control.state.State, asked: control.words.Site, front: cont
 
 /// The next thing for the computer, when it has nothing to do. `front` is the window in front now.
 pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> Option<control.state.Task> {
-    if s.now is .Some(_) || ((s.held() || s.flinching()) && !s.peek) { return .None }
+    // What they ask for in the window where they are now is done, also when an earlier request waits for another one.
+    let elsewhere = s.strays()
+    let held = (s.held() && !elsewhere) || s.flinching() || s.paused
+    if s.now is .Some(_) || (held && !s.peek) { return .None }
     // A look while the person still speaks. The request itself is then answered sooner.
     if s.peek {
         s.peek = false
         if s.errand is .None { s.now = .Some(control.state.PEEK); s.untouched = true; return .Some(control.state.Task { number: control.state.PEEK, job: .Look, n: 2i32 }) }
     }
-    if s.eyes == .Wanted { s.now = .Some(control.state.PICTURE); return .Some(control.state.Task { number: control.state.PICTURE, job: .Picture, n: if s.plays() { 0i32 } else if s.asks_far() { 2i32 } else if s.watched { 1i32 } else { 0i32 } }) }
+    if held { return .None }
+    if s.eyes == .Wanted && !elsewhere { s.now = .Some(control.state.PICTURE); return .Some(control.state.Task { number: control.state.PICTURE, job: .Picture, n: if s.plays() { 0i32 } else if s.asks_far() { 2i32 } else if s.watched { 1i32 } else { 0i32 } }) }
     for i in 0..s.list.len() {
         if s.list[i].stage != .Waiting { continue }
         // Everything before it is done, so it's its turn.
@@ -1016,6 +1032,8 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
         s.now = .Some(number)
         return .Some(task)
     }
+    if elsewhere { return .None }
+    let _ = s.other_page()
     s.errand_next()
 }
 
@@ -1057,6 +1075,8 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
             if s.errand is .Some(e) { if e.number == number { s.stepped(answer, app); return } }
             s.now = .None
             if s.entry(number) is .Some(i) {
+                let goal = s.list[i].goal.clone()
+                s.led_on(goal)
                 s.list[i].ms = ms
                 s.list[i].ended_at = s.ms
                 s.list[i].stage = if answer == .Done { .Done } else { .Failed }

@@ -5,6 +5,7 @@ struct Pending {
     serial: u64
     words: str
     open: bool
+    on: Option<control.platform.Front> = .None
 }
 
 fn State.start_early(mut s: control.state.State, goal: control.words.Goal) {

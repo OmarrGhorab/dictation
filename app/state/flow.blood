@@ -33,6 +33,7 @@ fn State.begin(mut s: dictation.state.State, phase: dictation.state.Phase, comma
     s.ending = false
     s.commanding = command
     s.own = !command && s.writes_here()
+    if !command { s.control.forget_draft() }
     if command {
         s.control.talk()
     } else if !s.own { s.job(.Aim) }
@@ -89,7 +90,7 @@ fn State.stop(mut s: dictation.state.State) {
     s.phase = .Resting
     s.ear = false
     s.by_ear = false
-    if s.commanding { s.commanding = false; s.control.drop() } else { s.job(.DropAim) }
+    if s.commanding { s.commanding = false; s.control.drop(); s.control.forget_draft() } else { s.job(.DropAim) }
     s.settled = ""
     s.unsettled = ""
     s.ending_at = 0u64

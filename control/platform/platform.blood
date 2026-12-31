@@ -219,12 +219,13 @@ pub fn apps() -> Vec<str> needs { control.platform.Computer } {
     names
 }
 
-/// The window commands go to.
-pub struct Front { pub app: str = "", pub title: str = "" }
+/// The window commands go to. `window` tells it from every other one, and is 0 when nobody can.
+@derive(Eq, Show)
+pub struct Front { pub app: str = "", pub title: str = "", pub window: u64 = 0u64 }
 
 pub fn front() -> control.platform.Front needs { control.platform.Computer } {
     let buf = Vec.filled<u8>(2048u64, 0u8)
     let size = control.platform.Computer.front(mut buf)
     let parts = control.platform.read_text(size, buf).split("\n")
-    control.platform.Front { app: parts[0].clone(), title: if parts.len() > 1u64 { parts[1].clone() } else { "" } }
+    control.platform.Front { app: parts[0].clone(), title: if parts.len() > 1u64 { parts[1].clone() } else { "" }, window: if parts.len() > 2u64 { std.num.parse_u64(parts[2]) ?? 0u64 } else { 0u64 } }
 }

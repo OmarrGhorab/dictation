@@ -229,6 +229,10 @@ pub fn Work.control(w: dictation.work.Work, mut s: dictation.state.State) -> boo
         // Somebody who doesn't want to keep what they said has none of it on the disk. It's remembered until the app ends.
         if s.settings.keep || s.control.learned.is_empty() { let _ = dictation.store.save_learned(w.data, s.control.learned) }
     }
+    if s.control.timed_new {
+        s.control.timed_new = false
+        if s.settings.keep || s.control.timed.is_empty() { let _ = dictation.store.save_times(w.data, s.control.timed) }
+    }
     if s.follow_control() { changed = true }
     if s.mind == .Fetching || s.mind == .Unpacking {
         let here = control.platform.Computer.got(std.bytes.of_str(w.mind_folder()))
