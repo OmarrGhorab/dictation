@@ -332,6 +332,8 @@ pub fn State.see(mut s: control.state.State, text: str) {
         }
         // What only means something in the program that is in front: "turn on subtitles", "create a new folder".
         if known is .None && !hoped && !fills && e.done.is_empty() && e.looks <= 1u64 && !e.turned { known = s.known(e.words) }
+        // Nobody has to think about where a song is, once it is clear that the words were meant for the computer.
+        if known is .None && !hoped && !fills && e.done.is_empty() && e.looks <= 1u64 && !e.turned && s.thinks() { known = control.mind.plays_named(e.words, s.sight) }
         if known is .Some(t) {
             if !t.goal.is_empty() { e.goal = t.goal.clone() }
             e.steps = t.steps.clone()

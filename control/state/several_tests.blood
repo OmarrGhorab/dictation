@@ -395,3 +395,20 @@ test "a search may have a place in it, and one that says where to look is though
     for said in ["search for invoices in Outlook", "search for John in my contacts", "search for cats in this folder", "search for tree houses on this site", "search for the file I was working on yesterday", "search for notes in calculator", "search for headphones on Amazon"] { if s.certain(s.book.read(said, true), said) { wrong.push(said.clone()) } }
     assert std.text.join(wrong, " | ") == ""
 }
+
+test "a song that is named is played without a word about where" {
+    let wrong: Vec<str> = []
+    for (said, words) in [("Play Despacito.", "despacito"), ("play some lofi", "lofi"), ("listen to Adele", "adele"), ("play Bohemian Rhapsody by Queen", "bohemian+rhapsody+by+queen"), ("play the Beatles", "the+beatles")] {
+        let s = control.state.thinking()
+        s.ask(said)
+        let first = s.does()
+        if first.starts_with("Look") { s.see(control.mind.NOTE); s.finish(.Done); first = s.does() }
+        if !first.contains("youtube.com/results?search_query=$words&") { wrong.push("$said: $first") }
+    }
+    let there = control.mind.sight("Spotify Premium\nSpotify Premium\nbutton\tPlay\t\t")
+    let away = control.mind.sight(control.mind.NOTE)
+    for said in ["play it", "play the first one", "play the next episode", "play music", "play a game", "play something", "play chess", "play it cool with him", "play along", "شغل الغسالة", "شغل البلوتوث", "play a song on spotify"] { if control.mind.plays_named(said, away) is .Some(_) { wrong.push("$said is a song") } }
+    if control.mind.plays_named("play despacito", there) is .Some(_) { wrong.push("not in Spotify") }
+    for said in ["شغل اغنية تملي معاك", "عايز اسمع اغاني فيروز", "شغل سورة البقرة"] { if control.mind.plays_named(said, away) is .None { wrong.push(said.clone()) } }
+    assert std.text.join(wrong, " | ") == ""
+}

@@ -181,9 +181,9 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     .None
 }
 
-const OF_VIDEOS: [str; 24] = [
+const OF_VIDEOS: [str; 27] = [
     "show me videos about", "show me videos of", "show me some videos about", "show me some videos of", "show me a video about", "find videos about", "find videos of", "find me videos about", "find me videos of", "find me a video about", "find a video about", "search for videos about", "search for videos of",
-    "look for videos about", "look for videos of", "watch videos about", "watch videos of", "watch some videos about", "watch a video about", "videos about", "وريني فيديوهات عن", "هات فيديوهات عن", "دور علي فيديوهات عن", "عايز اتفرج علي فيديوهات عن",
+    "اتفرج علي فيديوهات", "وريني فيديوهات", "هات فيديوهات", "look for videos about", "look for videos of", "watch videos about", "watch videos of", "watch some videos about", "watch a video about", "videos about", "وريني فيديوهات عن", "هات فيديوهات عن", "دور علي فيديوهات عن", "عايز اتفرج علي فيديوهات عن",
 ]
 
 /// What somebody wants to see videos of, wherever those are: "show me videos about space", "watch some funny cat videos".
@@ -197,7 +197,7 @@ fn videos_of(said: str) -> Option<str> {
 
 /// Pages of their own that people have on a site.
 const OWN_PAGES: [(str, str); 8] = [
-    ("whats the news|what is the news|whats the news today|whats in the news|what is in the news|whats on the news|whats happening in the world|show me the news|show me the latest news|open the news|read me the news|افتح الاخبار|وريني الاخبار|وريني اخر الاخبار", "https://news.google.com/"),
+    ("whats the news|what is the news|whats the news today|whats in the news|what is in the news|whats on the news|whats happening in the world|show me the news|show me the latest news|open the news|read me the news|افتح الاخبار|وريني الاخبار|عايز اشوف الاخبار|اشوف الاخبار|وريني اخر الاخبار", "https://news.google.com/"),
     ("what is my ip|whats my ip|what is my ip address|whats my ip address", "https://www.google.com/search?q=what+is+my+ip+address"),
     ("my youtube history|youtube history|my watch history|my history on youtube", "https://www.youtube.com/feed/history"),
     ("my subscriptions|my youtube subscriptions|youtube subscriptions|my subscriptions on youtube", "https://www.youtube.com/feed/subscriptions"),
@@ -239,7 +239,9 @@ fn looked_up(said: str) -> Option<str> {
         }
     }
     // "What's the price of gold", "الدولار بكام النهارده"
-    let price = control.words.before(said, "today") ?? control.words.before(said, "right now") ?? control.words.before(said, "النهارده") ?? control.words.before(said, "دلوقتي") ?? said
+    let asked = control.mind.past(said, ["عايز اعرف", "عاوز اعرف", "اعرف", "قولي", "قول لي", "tell me", "i want to know"]) ?? said
+    asked = control.words.before(asked, "النهارده كام") ?? control.words.before(asked, "دلوقتي كام") ?? control.words.before(asked, "كام النهارده") ?? control.words.before(asked, "كام دلوقتي") ?? control.words.before(asked, "كام") ?? asked
+    let price = control.words.before(asked, "today") ?? control.words.before(asked, "right now") ?? control.words.before(asked, "النهارده") ?? control.words.before(asked, "دلوقتي") ?? asked
     let priced = control.mind.past(price, ["whats the price of", "what is the price of", "how much is", "how much is one", "price of", "the price of", "سعر", "كام سعر", "بكام"]) ?? control.words.before(price, "price") ?? control.words.before(price, "بكام") ?? control.words.before(price, "بكام دلوقتي") ?? ""
     if control.mind.among(control.mind.past(priced, ["a", "one", "an", "the"]) ?? priced, control.mind.PRICED) { return .Some(said.clone()) }
     // Somewhere else it's another time.
