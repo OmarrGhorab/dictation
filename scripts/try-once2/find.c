@@ -1,9 +1,9 @@
 // For one run only: which way of asking a page for its list is the quickest.
-#define WIN32_LEAN_AND_MEAN
 #define UNICODE
 #define COBJMACROS
 #define INITGUID
 #include <windows.h>
+#include <objbase.h>
 #include <initguid.h>
 #include <uiautomation.h>
 #include <stdio.h>

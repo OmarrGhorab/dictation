@@ -117,7 +117,8 @@ void grid_middle(const Grid *g, int cell, int *x, int *y) {
 }
 
 bool grid_see(const uint8_t *pixels, int wide, int high, const Grid *g, GridKinds *k, int8_t out[GRID_CELLS]) {
-    enum { SIDE = 8, FINE = 4, UNLIKE = 260 };
+    enum { SIDE = 8, FINE = 4 };
+    const long unlike = g->cols == 4 ? 60 : 260; // 128 and 256 have nearly the same colour, and the same place never looks different
     for (int c = 0; c < g->cols * g->rows; c++) {
         uint8_t is[GRID_PRINT];
         float left = g->x + g->across * (float)(c % g->cols), top = g->y + g->down * (float)(c / g->cols);
@@ -138,7 +139,7 @@ bool grid_see(const uint8_t *pixels, int wide, int high, const Grid *g, GridKind
             for (int q = 0; q < GRID_PRINT; q++) { int d = is[q] - k->is[i][q]; far_off += d * d; }
             if (best < 0 || far_off < least) best = i, least = far_off;
         }
-        if (best < 0 || least > (long)UNLIKE * GRID_PRINT) {
+        if (best < 0 || least > unlike * GRID_PRINT) {
             if (k->count == GRID_KINDS) return false;
             memcpy(k->is[best = k->count++], is, sizeof is);
         }
