@@ -364,6 +364,7 @@ fn step(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
 /// A step that was foreseen, on the screen that came: only when exactly one control has that name.
 pub fn came_true(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
     if control.mind.row_of(line) is .Some(place) { return if s.video(place) is .Some(n) { .Some(.Press { n }) } else { .None } }
+    if control.mind.result_of(line) is .Some(place) { return if s.result(place) is .Some(n) { .Some(.Press { n }) } else { .None } }
     let want = if control.mind.quoted(line) is .Some((name, _)) { control.words.letters(name) } else { "" }
     if want.is_empty() { return .None }
     let n = s.only(want, if line.starts_with("fill") { "edit" } else { "" }, true)

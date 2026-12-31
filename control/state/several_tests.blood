@@ -172,3 +172,12 @@ test "two links with one name lead to the same place, and capitals tell two name
 test "a key can have a name in any letters" {
     assert control.state.on_keyboard("ctrl+t") == "Ctrl + T" && control.state.on_keyboard("ctrl+ص") == "Ctrl + ص"
 }
+
+test "the first page of a search is opened once the list is there" {
+    let page = "Page 0 https://www.google.com/search?q="
+    for words in ["search for red pandas and open the first result", "Google red pandas, then click on the first link.", "look up red pandas on google and open the first one"] { let did = control.state.done_for(words); assert "$words: $did" == "$words: ${page}red+pandas ; Look 1 https" }
+    let arabic = control.state.done_for("ابحث عن القطط وافتح اول نتيجة")
+    assert "$arabic" == "${page}%D8%A7%D9%84%D9%82%D8%B7%D8%B7 ; Look 1 https"
+    let tab = control.state.done_for("open a new tab and search for cats and open the first result")
+    assert "$tab" == "Keys 0 ctrl+t ; Replace 0 https://www.google.com/search?q=cats* ; Look 1 https"
+}

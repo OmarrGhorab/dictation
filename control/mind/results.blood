@@ -1,0 +1,61 @@
+/// The pages in Google's list, in the order they are in: "open the first result".
+namespace control.mind
+
+const RESULTS: [str; 17] = ["", "one", "result", "link", "page", "website", "site", "article", "search result", "result on google", "result here", "نتيجه", "النتيجه", "لينك", "اللينك", "رابط", "موقع"]
+/// How `Then` says which page of such a list it means.
+const RESULT: str = "result "
+/// Every one of them says its address.
+const RESULT_HAS: str = "https"
+
+fn result_of(line: str) -> Option<u64> { if line.starts_with(control.mind.RESULT) { .Some(std.num.parse_u64(line[control.mind.RESULT.len()..line.len()].trim()) ?? 1u64) } else { .None } }
+
+/// Which page of a list these words name, such as "the second link". None when they say more than that. 0 is the last one.
+fn result_named(what: str) -> Option<u64> {
+    let place: Option<u64> = .None
+    let rest = ""
+    for word in what.split(" ") {
+        let is: Option<u64> = .None
+        for (say, n) in control.mind.PLACES_IN_LIST { if word == say { is = .Some(n) } }
+        if is is .Some(_) { if place is .Some(_) { return .None }; place = is } else if word != "the" { rest = if rest.is_empty() { word.clone() } else { "$rest $word" } }
+    }
+    if place is .Some(n) { if n > 0u64 && control.mind.among(rest, control.mind.RESULTS) { return place } }
+    .None
+}
+
+pub fn Sight.at_google(s: control.mind.Sight) -> bool { s.title.contains("Google Search") || s.title.contains("بحث Google") }
+
+/// The number of the page in this place. Which one somebody counts as the first isn't sure when there are adverts before it.
+pub fn Sight.result(s: control.mind.Sight, place: u64) -> Option<i32> {
+    if !s.at_google() { return .None }
+    let count = 0u64
+    let before = ""
+    for t in s.things {
+        let low = t.name.lower()
+        if low.starts_with("sponsored") || low.starts_with("إعلان") { return .None }
+        if t.kind != "link" || t.number <= 0i32 || t.how == "greyed out" { continue }
+        // "Red panda - Wikipedia https://en.wikipedia.org › wiki". The title of another page stands before its address.
+        let at = low.find("https://") ?? 0u64
+        if at == 0u64 || t.name == before { continue }
+        before = t.name.clone()
+        count += 1u64
+        if count == place { return .Some(t.number) }
+    }
+    .None
+}
+
+/// Which one of a list to open, for "open the first result" and "click on the second link".
+pub fn picked(text: str) -> Option<u64> {
+    let what = control.mind.past(control.mind.asked_plainly(text), control.mind.PICKS)?
+    control.mind.result_named(what)
+}
+
+/// The steps for such a request on this page.
+pub fn on_results(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    if s.title.contains("YouTube") {
+        let what = control.mind.past(control.mind.asked_plainly(text), control.mind.PICKS)?
+        let n = s.video(control.mind.place_named(what)?)?
+        return .Some(control.mind.Thought { goal: "Play that video", steps: [.Press { n }, .Done] })
+    }
+    let n = s.result(control.mind.picked(text)?)?
+    .Some(control.mind.Thought { goal: "Open that page", steps: [.Press { n }, .Done] })
+}

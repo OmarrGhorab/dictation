@@ -415,7 +415,7 @@ fn Errand.ends_with_look(e: control.state.Errand) -> bool { if e.steps.is_empty(
 
 /// The name of what the next step needs.
 fn Errand.hope(e: control.state.Errand) -> str {
-    if e.at < e.steps.len() { if e.steps[e.at] is .Then { line } { if control.mind.row_of(line) is .Some(_) { return control.mind.ROW_HAS.clone() }; if control.mind.quoted(line) is .Some((name, _)) { return name } } }
+    if e.at < e.steps.len() { if e.steps[e.at] is .Then { line } { if control.mind.row_of(line) is .Some(_) { return control.mind.ROW_HAS.clone() }; if control.mind.result_of(line) is .Some(_) { return control.mind.RESULT_HAS.clone() }; if control.mind.quoted(line) is .Some((name, _)) { return name } } }
     ""
 }
 

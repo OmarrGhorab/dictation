@@ -10,6 +10,7 @@ fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought
     if control.mind.in_program(text, s.sight) is .Some(t) { return .Some(t) }
     if control.mind.direct(text) is .Some(t) { return .Some(t) }
     if control.mind.handy(text, s.sight) is .Some(t) { return .Some(t) }
+    if control.mind.on_results(text, s.sight) is .Some(t) { return .Some(t) }
     // A folder that is asked for in Arabic.
     let english = control.words.english(text)
     if english != text { if control.mind.direct(english) is .Some(t) { if t.steps[0u64] is .Open { .. } { return .Some(t) } } }
@@ -120,11 +121,11 @@ fn State.meant(s: control.state.State, heard: str, away: bool, before: Option<co
 }
 
 /// Where a search belongs that says nothing about it: on the page that was opened just before it.
-fn searched_at(site: control.words.Site, before: Option<control.mind.Step>) -> Option<str> {
+fn State.searched_at(s: control.state.State, site: control.words.Site, before: Option<control.mind.Step>) -> Option<str> {
     match site {
         .YouTube => .Some("youtube")
         .Google => .Some("google")
-        .Here => if before is .Some(one) { if one is .Web { address } { if address.contains("youtube.com") { .Some("youtube") } else if address.contains("google.com") && !address.contains("mail") { .Some("google") } else { .None } } else if one is .Keys { keys } { if keys == "ctrl+t" || keys == "ctrl+n" || keys == "ctrl+shift+n" { .Some("google") } else { .None } } else { .None } } else { .None }
+        .Here => if before is .Some(one) { if one is .Web { address } { if address.contains("youtube.com") { .Some("youtube") } else if address.contains("google.com") && !address.contains("mail") { .Some("google") } else { .None } } else if one is .Keys { keys } { if keys == "ctrl+t" || keys == "ctrl+n" || keys == "ctrl+shift+n" { .Some("google") } else { .None } } else { .None } } else { .Some(if s.sight.title.contains("YouTube") { "youtube" } else { "google" }) }
     }
 }
 
@@ -157,10 +158,15 @@ fn State.easy(s: control.state.State, part: str, away: bool, before: Option<cont
             // What is typed goes on to the end of the sentence.
             if read.steps[0u64].goal is .Type { .. } { if !last { return [] } }
             if control.state.step_of(read.steps[0u64].goal.clone()) is .Some(step) { return [step] }
-            if read.steps[0u64].goal is .Search { site, words: what, .. } { if control.state.searched_at(site, before) is .Some(where) { return [.Search { site: where, words: what.clone() }] } }
+            if read.steps[0u64].goal is .Search { site, words: what, .. } { if s.searched_at(site, before) is .Some(where) { return [.Search { site: where, words: what.clone() }] } }
         }
         if control.mind.pressed_key(words) is .Some(keys) { return [.Keys { keys }] }
     }
+    // "Google red pandas and open the first result"
+    if before is .Some(one) { if one is .Search { site, .. } {
+        if site.contains("google") { if control.mind.picked(part) is .Some(n) { return [.Then { line: "result $n" }] } }
+        if site.contains("youtube") { if control.mind.past(control.mind.asked_plainly(part), control.mind.PICKS) is .Some(what) { if control.mind.place_named(what) is .Some(n) { return [.Then { line: "row $n" }] } } }
+    } }
     // What is to be pressed may only be there once the rest was done.
     if before is .Some(_) && s.thinks() { if control.mind.named_press(part) is .Some(name) { return [.Then { line: "click \"$name\"" }] } }
     if before is .None { if control.mind.presses(part) || control.mind.on_field(part, s.sight) is .Some(_) { if control.mind.on_screen(part, s.sight) is .Some(t) { for step in t.steps { if step is .Press { .. } { return [step.clone()] } } } } }
