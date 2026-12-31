@@ -4,6 +4,9 @@ namespace control.state
 /// Whoever goes on this soon wasn't done: "open the" … "red one". It is taken for one sentence.
 const HALVES_MS: u64 = 1100u64
 
+/// Short words that mean something now, for the microphone to listen for.
+pub fn State.few(s: control.state.State, language: str) -> str { control.words.few(language, !s.numbered.is_empty(), s.plays()) }
+
 /// How the words so far stand. The microphone waits longer for the next word when some are missing, and no longer when none are.
 @derive(Copy, Eq, Show)
 pub enum Whole { Unknown, Yes, No }
@@ -14,6 +17,7 @@ pub fn State.whole(s: control.state.State, text: str) -> control.state.Whole {
     if s.asking() { return if control.mind.yes(text) is .Some(_) { .Yes } else { .Unknown } }
     if s.busy() && (control.words.halts(text) || control.words.holds(text)) { return .Yes }
     if s.held() && control.words.goes_on(text) { return .Yes }
+    if s.about_numbers(text) { return .Yes }
     if control.words.undone(text) { return .No }
     let read = s.book.read(text, true)
     if s.certain(read, text) {
@@ -37,6 +41,7 @@ fn State.meanwhile(mut s: control.state.State, text: str) -> bool {
     // "Stop" itself is a command, which also stops the music.
     if s.busy() && control.words.halts(text) && !s.certain(s.book.read(text, true), text) { s.stop("Stopped"); return true }
     if s.errand is .None { return false }
+    if s.plays() && control.words.moves(text) { return s.redirect(text) }
     // "No, send it to Karim" is an answer, too.
     if s.asking() { return control.words.objects(text) && s.redirect(text) }
     if control.words.holds(text) { s.pause(); return true }
@@ -46,14 +51,14 @@ fn State.meanwhile(mut s: control.state.State, text: str) -> bool {
 
 /// Keeps what was said without a key, in case the rest of it is still to come. What was clear needs no rest.
 fn State.keep_half(mut s: control.state.State, text: str) {
-    let whole = !s.open || s.certain(s.book.read(text, true), text) || s.clear(text) || s.again(text) is .Some(_) || (s.sight_known() && s.by_name(text) is .Some(_))
+    let whole = !s.open || s.certain(s.book.read(text, true), text) || s.clear(text) || s.about_numbers(text) || s.again(text) is .Some(_) || (s.sight_known() && s.by_name(text) is .Some(_))
     s.half = if whole { "" } else { text.clone() }
     s.half_at = s.spoke_at ?? s.ms
 }
 
 /// Puts the two halves of a request together. Empty when these words stand for themselves.
 fn State.joined(s: control.state.State, text: str) -> str {
-    if !s.open || !s.follows || s.half.is_empty() || text.trim().is_empty() || control.mind.wrong(text) { return "" }
+    if !s.open || !s.follows || s.half.is_empty() || text.trim().is_empty() || control.mind.wrong(text) || s.about_numbers(text) { return "" }
     // "Scroll down" is a request, whatever came before it. "For cats" isn't.
     if s.about_numbers(text) { return "" } // a number on the screen is said alone
     if !control.words.undone(s.half) && s.certain(s.book.read(text, true), text) { return "" }
@@ -87,7 +92,7 @@ fn State.request(mut s: control.state.State, text: str, did: Vec<str>) {
     // Something else than an answer lets go of what was asked.
     if s.errand is .Some(_) && !s.asking() {
         if s.puts_off(text) { return }
-        let known = s.clear(text) || (s.sight_known() && s.by_name(text) is .Some(_)) || !did.is_empty()
+        let known = s.clear(text) || s.about_numbers(text) || (s.sight_known() && s.by_name(text) is .Some(_)) || !did.is_empty()
         if !known {
             if control.mind.wrong(text) { s.learn = .Some(.Wrong); s.unlearn(text) }
             let _ = s.redirect(text)
@@ -95,4 +100,27 @@ fn State.request(mut s: control.state.State, text: str, did: Vec<str>) {
         }
     }
     s.wish(text, did)
+}
+
+/// So long the start of a sentence has to stay the same before it is acted on.
+const BEGIN_MS: u64 = 240u64
+
+/// "Open Notepad and …": what is to be opened is opened while the rest is still being said. YouTube and Google aren't, because a
+/// search there opens its own page.
+pub fn State.begin(mut s: control.state.State, words: str) {
+    if !s.talking || s.busy() || s.asking() || !s.early.is_empty() { return }
+    let first: Option<control.words.Goal> = .None
+    if control.words.first_part(words) is .Some(part) {
+        let read = s.book.read(part, true)
+        if read.steps.len() == 1u64 && read.steps[0u64].exact {
+            match read.steps[0u64].goal {
+                .App { .. } => first = .Some(read.steps[0u64].goal.clone())
+                .Page { name, .. } => if name != "YouTube" && name != "Google" { first = .Some(read.steps[0u64].goal.clone()) }
+                _ => {}
+            }
+        }
+    }
+    if first != s.first { s.first = first; s.first_at = s.ms; return }
+    if s.ms - s.first_at < control.state.BEGIN_MS { return }
+    if s.first.take() is .Some(goal) { s.early.push(goal.clone()); s.take(goal) }
 }

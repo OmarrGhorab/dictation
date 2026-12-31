@@ -144,3 +144,50 @@ test "what the bar turns away from keeps its own words" {
     let info = s.bar_info(.Did)
     assert info.ends.title == "Playing lofi" && info.does.title == "Press Play"
 }
+
+test "numbers on everything are told from notes, and none of them says its number twice" {
+    let s = dictation.state.with_control()
+    let marks: Vec<control.state.Mark> = []
+    let places: Vec<dictation.state.Area> = []
+    for i in 1..40u64 { marks.push(control.state.Mark { place: control.mind.Place {}, words: "$i" }); places.push(dictation.state.Area { x: 10.0, y: 20.0, w: 30.0, h: 10.0 }) }
+    let _ = s.shows_live(control.state.Live { mode: .Watching, marks })
+    s.live.show_notes(places)
+    assert s.layer(true).notes.len() == 39u64 && s.layer(true).is_numbered()
+    let _ = s.shows_live(control.state.Live { mode: .Watching, marks: [control.state.Mark { place: control.mind.Place {}, words: "Here" }] })
+    s.live.show_notes(places)
+    assert !s.layer(true).is_numbered()
+}
+
+test "a snippet to begin with only lacks what is written for it" {
+    let s = dictation.state.State {}
+    for i in 0..dictation.state.STARTERS.len {
+        dictation.state.send(mut s, .SnippetStart { ix: i })
+        assert s.draft.open && s.draft.ix is .None && s.draft.say == dictation.state.STARTERS[i].ask && s.draft.lines == [""]
+        dictation.state.send(mut s, .SnippetClose)
+    }
+}
+
+test "it doesn't smile when it couldn't find something, and doesn't count the time a question took" {
+    let s = dictation.state.at_work()
+    let _ = s.shows_live(control.state.Live { mode: .Acting })
+    s.control.list[0u64].stage = .Done
+    s.control.list[0u64].ms = 1700u64
+    s.control.errand = .None
+    s.news = "I can’t find a purple elephant"
+    s.tell(.Did)
+    let _ = s.shows_live(control.state.Live { mode: .Done })
+    assert s.bar_info(.Did).look.mood == .Sorry && s.bar_info(.Did).ends.took == ""
+    s.news = "Play some lofi"
+    let _ = s.shows_live(control.state.Live { mode: .Done })
+    assert s.bar_info(.Did).look.mood == .Happy && s.bar_info(.Did).ends.took == "1.7 s"
+    s.live.asked = true
+    let _ = s.shows_live(control.state.Live { mode: .Done })
+    assert s.bar_info(.Did).ends.took == ""
+}
+
+test "a number doesn't lie on the word before" {
+    let menu: Vec<dictation.state.Area> = [dictation.state.Area { x: 70.0, y: 90.0, w: 30.0, h: 19.0 }, dictation.state.Area { x: 102.0, y: 90.0, w: 32.0, h: 19.0 }, dictation.state.Area { x: 60.0, y: 110.0, w: 700.0, h: 400.0 }, dictation.state.Area { x: 90.0, y: 200.0, w: 80.0, h: 19.0 }]
+    assert !dictation.state.is_tight(menu, 0u64) && dictation.state.is_tight(menu, 1u64) && !dictation.state.is_tight(menu, 3u64)
+}
+
+test "a request stands without its full stop" { assert dictation.state.without_stop("Open Notepad.") == "Open Notepad" && dictation.state.without_stop("And then...") == "And then..." }

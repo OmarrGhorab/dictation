@@ -4,13 +4,13 @@ test "every short word that is listened for means something" {
     let s = control.state.thinking()
     let unknown: Vec<str> = []
     for language in ["en", "ar"] {
-        for word in control.words.few(language).split("\n") {
-            let known = s.certain(s.book.read(word, true), word) || s.clear(word) || control.mind.yes(word) is .Some(_) || control.words.halts(word) || control.words.holds(word) || control.words.goes_on(word)
+        for word in control.words.few(language, true, false).split("\n") {
+            let known = s.certain(s.book.read(word, true), word) || s.clear(word) || control.mind.yes(word) is .Some(_) || control.words.halts(word) || control.words.holds(word) || control.words.goes_on(word) || control.mind.number_said(word) is .Some(_)
             if !known { unknown.push(word.clone()) }
         }
     }
     assert std.text.join(unknown, " ") == ""
-    assert control.words.few("de").is_empty()
+    assert control.words.few("de", true, true).is_empty()
 }
 
 test "the end comes sooner when nothing is missing, and later when a word is" {
@@ -140,4 +140,43 @@ test "a no with more behind it is an answer and a new wish" {
 test "a word that only sounds like a short command isn't one" {
     let s = control.state.thinking()
     for word in ["done", "town", "app", "top", "own"] { assert !s.certain(s.book.read(word, true), word) }
+}
+
+test "what is to be opened is opened while the rest is still being said" {
+    let s = control.state.thinking()
+    s.ms = 1000u64
+    s.overhear()
+    s.begin("open notepad")
+    s.begin("open notepad and")
+    assert !s.busy()
+    s.ms += 300u64
+    s.begin("open notepad and write")
+    assert s.does() == "App 0 Notepadnotepad"
+    s.finish(.Done)
+    s.listen("Open Notepad and write a poem about the sea", .Last)
+    s.judge_said(control.state.says("computer"))
+    assert s.take_up() && s.list.len() == 2u64
+    let e = s.errand ?? control.state.Errand { number: 0u32, words: "" }
+    assert e.done == ["Open Notepad"]
+    // A search on YouTube opens YouTube by itself.
+    let t = control.state.thinking()
+    t.overhear()
+    t.begin("open youtube and")
+    t.ms += 300u64
+    t.begin("open youtube and find")
+    assert !t.busy()
+}
+
+test "in a game, one word is a move" {
+    let s = control.state.gaming()
+    s.plays_so("when something in 1 2 30 40 then key space\nthink")
+    let _ = s.does()
+    assert s.few("en").contains("jump") && !control.state.thinking().few("en").contains("jump")
+    s.overhear()
+    s.listen("Up.", .Steady)
+    s.listen("Up.", .Last)
+    assert s.plays() && s.list.len() == 1u64 && s.ask_who is .None
+    s.overhear()
+    s.listen("stop", .Last)
+    assert !s.plays()
 }

@@ -362,3 +362,73 @@ test "what is written so far is there before the answer is" {
     c.hear(control.cloud.said("t", "goal \"Go\"\nclick 3\ndone"))
     assert c.take_start() is .None && control.cloud.told(mut c).contains("done")
 }
+
+fn writes(thread: str, text: str) -> str { "{\"method\":\"item/agentMessage/delta\",\"params\":{\"threadId\":\"$thread\",\"turnId\":\"x\",\"itemId\":\"m\",\"delta\":${std.json.encode(text)}}}" }
+
+/// A question in thread "t" that Codex has taken, and another thread that is ready, "s".
+fn late() -> control.cloud.Cloud {
+    let c = control.cloud.asked()
+    c.begin_thread(.Request)
+    c.reply("{\"thread\":{\"id\":\"s\"}}")
+    let _ = c.take_out()
+    c.tick(c.ms + control.cloud.SLOW_MS - 1u64)
+    assert control.cloud.sent(mut c).is_empty()
+    c.tick(c.ms + 1u64)
+    let twice = control.cloud.sent(mut c)
+    assert twice.contains("\"method\":\"turn/start\"") && twice.contains("\"threadId\":\"s\"") && twice.contains("open it")
+    c.reply("{\"turn\":{\"id\":\"v\"}}")
+    c.tick(c.ms + 10000u64)
+    assert control.cloud.sent(mut c).is_empty() // twice is enough
+    c
+}
+
+test "an answer that is late is asked for once more, and the first to begin is the one that counts" {
+    let c = control.cloud.late()
+    c.hear(control.cloud.writes("s", "goal"))
+    assert c.take_start() == .Some("goal")
+    let off = control.cloud.sent(mut c)
+    assert off.contains("turn/interrupt") && off.contains("\"turnId\":\"u\"") && off.contains("thread/unsubscribe") && !off.contains("\"threadId\":\"s\"")
+    c.hear(control.cloud.writes("t", "too late"))
+    assert c.take_start() is .None
+    c.hear(control.cloud.said("s", "goal and more"))
+    assert control.cloud.told(mut c) == "Request goal and more"
+    // What it learns from that is how long an answer takes, and not how long this one took in all.
+    assert c.waits == [10000u64]
+}
+
+test "when the first answer still comes first, the second question is called off" {
+    let c = control.cloud.late()
+    c.hear(control.cloud.said("t", "here"))
+    assert control.cloud.told(mut c) == "Request here"
+    let off = control.cloud.sent(mut c)
+    assert off.contains("\"turnId\":\"v\"") && !off.contains("\"turnId\":\"u\"")
+}
+
+test "one of the two may go wrong" {
+    for bad in ["s", "t"] {
+        let c = control.cloud.late()
+        c.hear(control.cloud.failed(bad, "\"other\""))
+        assert control.cloud.told(mut c) == "nothing"
+        let good = if bad == "s" { "t" } else { "s" }
+        c.hear(control.cloud.said(good, "here"))
+        assert control.cloud.told(mut c) == "Request here"
+    }
+}
+
+test "both are called off together, also when one has no name yet" {
+    let c = control.cloud.late()
+    c.call_off(.Request)
+    let off = control.cloud.sent(mut c)
+    assert off.contains("\"turnId\":\"u\"") && off.contains("\"turnId\":\"v\"")
+}
+
+test "how long it waits comes from how long answers take" {
+    let c = control.cloud.signed_in()
+    assert c.patience() == control.cloud.SLOW_MS
+    c.waits = [1200u64, 900u64, 1000u64]
+    assert c.patience() == 1500u64
+    c.waits = [300u64, 200u64, 300u64]
+    assert c.patience() == control.cloud.LEAST_MS
+    c.waits = [9000u64, 9000u64, 100u64]
+    assert c.patience() == control.cloud.MOST_MS
+}

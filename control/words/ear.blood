@@ -68,6 +68,28 @@ pub fn name_by_ear(said: str, names: [str]) -> Option<u64> {
     .Some(which)
 }
 
+/// The same for a name said in English and heard a little wrong: "setting" for "Settings". Only when nothing else comes near it.
+const FAR_HEARD: f32 = 0.26
+const LEAD_HEARD: f32 = 0.2
+const SHORT_HEARD: f32 = 3.0
+
+pub fn name_misheard(said: str, names: [str]) -> Option<u64> {
+    if control.words.is_arabic(said) { return .None }
+    let heard = control.words.plain(said)
+    let sound = control.words.sound(heard)
+    if control.words.length(sound) < control.words.SHORT_HEARD { return .None }
+    let best = 9u64.to_f32()
+    let second = best
+    let which: Option<u64> = .None
+    for i in 0..names.len {
+        let name = control.words.plain(names[i])
+        if name.is_empty() || name.split(" ").len() > heard.split(" ").len() + 1u64 { continue }
+        let d = control.words.apart(sound, control.words.sound(name))
+        if d < best { second = best; best = d; which = .Some(i) } else if d < second { second = d }
+    }
+    if best <= control.words.FAR_HEARD && second - best >= control.words.LEAD_HEARD { which } else { .None }
+}
+
 /// "Claude" for "Claude desktop". None when there is nothing to take off.
 pub fn without_kind(name: str) -> Option<str> {
     let s = name.clone()

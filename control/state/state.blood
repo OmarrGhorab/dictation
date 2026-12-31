@@ -60,6 +60,8 @@ pub struct State {
     waits: str = ""
     /// The same as it was said the last time, when that is only the second half of it.
     half_two: str = ""
+    /// What of it was done while it was still being said.
+    waits_did: Vec<str> = []
     /// "And then …": begun once this is done.
     later: str = ""
     /// What was said last without a key when more may belong to it, when that was, and whether what is said now came right after.
@@ -68,6 +70,9 @@ pub struct State {
     follows: bool = false
     /// "No …", "wait …": nothing new is begun until it is known what they mean.
     flinched: bool = false
+    /// What a sentence that goes on begins with, and since when it does.
+    first: Option<control.words.Goal> = .None
+    first_at: u64 = 0u64
     /// The words the model was asked about: whether they are for the computer. And what it said.
     judged: str = ""
     heard: str = ""
@@ -106,6 +111,11 @@ pub struct State {
     quick_read: str = ""
     quick_at: u64 = 0u64
     quick_step: Option<control.mind.Step> = .None
+    quick_sight: control.mind.Sight = control.mind.Sight {}
+    quick_title: str = ""
+    /// The words that this was asked about before it was known whom they were meant for, and the screen then.
+    first_of: str = ""
+    first_saw: str = ""
     /// The question for all of it, which the model on this computer gets after that one.
     then_all: Option<str> = .None
     /// The last question it was really asked, for tests to keep.
@@ -210,10 +220,10 @@ const READ_ON_MS: u64 = 60000u64
 pub fn State.watch(s: control.state.State) -> control.state.Watch {
     if !s.thinks() { return .Off }
     if s.plays() { return .Off } // it has pictures
-    if s.busy() { return .Notes }
+    if s.busy() { return if s.waits_for_mind() { .Looks } else { .Notes } }
     if s.talking { return .Looks }
     if s.used_at is .Some(at) { if s.ms - at < control.state.FOLLOW_MS { return .Looks } }
-    .Off
+    .Notes
 }
 
 /// Where voice control does something, for its pointer.
@@ -320,6 +330,7 @@ pub fn State.talk(mut s: control.state.State) {
     s.open = false
     s.flinched = false
     s.follows = false
+    s.first = .None
 }
 
 /// Somebody begins to speak, and nobody pressed a key. Nothing is looked at until there are words.
@@ -348,6 +359,8 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if !s.talking || how == .Changing { return }
     let last = how == .Last
     if s.asking() { if !last { return }; if s.answered(said) { s.drop(); return } }
+    // In a game "up" is a move, and nothing scrolls.
+    if !last && s.plays() && !control.words.halts(said) { return }
     if last && s.meanwhile(said) { s.half = ""; s.drop(); return }
     let whole = s.joined(said)
     let text = if whole.is_empty() { said.clone() } else { whole.clone() }
@@ -360,10 +373,13 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     }
     if !last { s.think_ahead(text) }
     if last && s.open && !s.certain(read, text) {
-        if !s.worth(text) || !s.early.is_empty() { s.drop(); return }
+        if !s.worth(text) { s.drop(); return }
         // It waits for the model to say whom it was meant for.
         s.judge(text)
+        if s.meant is .None && s.asks_far() && s.untouched && !s.look_at && s.now is .None { s.first_early(text) }
         s.waits = text.clone()
+        s.waits_did = []
+        for goal in s.early { s.waits_did.push(control.state.wish(goal)) }
         s.half_two = if whole.is_empty() { "" } else { said.clone() }
         s.drop()
         return
@@ -441,7 +457,7 @@ fn State.judge(mut s: control.state.State, text: str) {
 pub fn State.judge_said(mut s: control.state.State, body: Option<str>) {
     if body is .Some(b) { if control.mind.only_watched(b) { return } } // it read what stands before every sentence
     s.meant = .Some(if body is .Some(b) { control.mind.is_meant(b) } else { false })
-    if s.meant == .Some(false) { s.starts_so = false }
+    if s.meant == .Some(false) { s.starts_so = false; s.forget_first() }
     s.look_closer()
     if s.meant == .Some(true) && s.talking && s.asks_far() { let heard = s.heard.clone(); s.think_ahead(heard) }
 }
@@ -465,7 +481,9 @@ pub fn State.take_up(mut s: control.state.State) -> bool {
     s.half_two = ""
     if s.puts_off(words) { return false }
     // Both halves in one, or what the second one says to the first, when that is already being done.
-    if !two.is_empty() && !s.take_back() { s.request(two, []) } else { s.request(words, []) }
+    let did = move s.waits_did
+    s.waits_did = []
+    if !two.is_empty() && !s.take_back() { s.request(two, []) } else { s.request(words, did) }
     true
 }
 
@@ -668,7 +686,7 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
         }
         .Writes | .Thought { .. } | .Pointed { .. } | .Judged { .. } => {}
         .Got { how } => s.got = .Some(how)
-        .Seen => if s.errand is .None && s.now is .None { s.look_at = true; s.untouched = true }
+        .Seen => if s.now is .None && (s.errand is .None || s.waits_for_mind()) { s.look_at = true; s.untouched = true }
         .Spot { x, y, hand } => { s.spot = .Some((x, y)); s.touch = .Some(control.state.Touch { x, y, hand, words: s.label.clone() }) }
     }
 }

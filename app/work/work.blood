@@ -22,6 +22,8 @@ pub struct Work {
     unpack: Option<dictation.work.Unpack> = .None
     /// What the bar was showing, so the main window isn't drawn again for nothing.
     mics_at: u64 = 0u64
+    /// The short words the microphone listens for.
+    few: str = ""
     pub quit: bool = false
     pub focus: Option<dictation.state.Place> = .None
 }
@@ -117,7 +119,6 @@ fn Work.load_speech(w: dictation.work.Work, mut s: dictation.state.State) needs 
         return
     }
     dictation.platform.System.load(std.bytes.of_str(path), std.bytes.of_str("${w.assets}/speech"), std.bytes.of_str(dictation.speech.LANGUAGES[i].code))
-    dictation.platform.System.few(std.bytes.of_str(control.words.few(dictation.speech.LANGUAGES[i].code)))
 }
 
 /// Does everything that was asked for since the last time.
@@ -187,7 +188,8 @@ fn Work.mind_folder(w: dictation.work.Work) -> str needs { std.sys.Env } { std.s
 fn Work.switch_control(w: dictation.work.Work, mut s: dictation.state.State) needs { control.platform.Computer, std.sys.Fs, std.sys.Env } {
     if !s.controls { return }
     if s.settings.control { let _ = control.platform.Computer.start() }
-    if !s.needs_mind() { control.rest_mind(mut s.control); return }
+    // With ChatGPT it says what comes first long before ChatGPT does, so it stays when it is here anyway.
+    if !s.needs_mind() && !(s.settings.control && s.has_mind) { control.rest_mind(mut s.control); return }
     // It came without its eyes at first, and now they are there.
     if s.has_mind && s.control.mind == .Ready && s.control.eyes == .None { control.rest_mind(mut s.control) }
     if s.control.mind == .Missing && !control.wake_mind(mut s.control, w.mind_folder()) { s.has_mind = false }
@@ -281,6 +283,8 @@ pub fn Work.follow_download(mut w: dictation.work.Work, mut s: dictation.state.S
 /// Takes in everything the system reported. True when something changed.
 pub fn Work.listen(mut w: dictation.work.Work, mut s: dictation.state.State) -> bool needs { dictation.platform.System, control.platform.Computer, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let changed = false
+    let few = s.control.few(dictation.speech.LANGUAGES[s.language()].code)
+    if few != w.few { dictation.platform.System.few(std.bytes.of_str(few)); w.few = few }
     while dictation.platform.next_event() is .Some(event) {
         changed = true
         if event is .Typed { how } {
@@ -309,7 +313,7 @@ pub fn Work.listen(mut w: dictation.work.Work, mut s: dictation.state.State) -> 
             s.settled = dictation.platform.words(0u32)
             s.unsettled = dictation.platform.words(1u32)
             if s.by_ear { s.control.hears(s.settled, s.unsettled) }
-            if s.commanding { s.control.flinch("${s.settled} ${s.unsettled}") }
+            if s.commanding { s.control.flinch("${s.settled} ${s.unsettled}"); s.control.begin("${s.settled} ${s.unsettled}") }
         }
         changed = true
     }

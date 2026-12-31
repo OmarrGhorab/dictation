@@ -5,13 +5,26 @@ namespace control.words
 const FEW: [str; 21] = ["play", "pause", "stop", "skip", "up", "down", "back", "mute", "unmute", "louder", "quieter", "undo", "copy", "paste", "save", "refresh", "yes", "no", "okay", "cancel", "wait"]
 const FEW_ARABIC: [str; 18] = ["لا", "نعم", "ايوه", "وقف", "توقف", "قف", "شغل", "كمل", "ارجع", "انزل", "اطلع", "الغي", "الغاء", "بلاش", "انسخ", "الصق", "احفظ", "استنى"]
 
-/// The short words of a language, one per line.
-pub fn few(language: str) -> str {
+/// The same while there are numbers on the screen, and while it plays a game.
+const COUNTS: [str; 12] = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
+const COUNTS_ARABIC: [str; 15] = ["واحد", "اتنين", "اثنان", "تلاته", "ثلاثه", "اربعه", "خمسه", "سته", "سبعه", "تمانيه", "ثمانيه", "تسعه", "عشره", "حداشر", "اتناشر"]
+const MOVES: [str; 7] = ["left", "right", "jump", "faster", "slower", "up", "down"]
+const MOVES_ARABIC: [str; 8] = ["يمين", "شمال", "يسار", "فوق", "تحت", "نط", "اسرع", "ابطا"]
+
+/// The short words of a language that mean something now, one per line.
+pub fn few(language: str, counts: bool, moves: bool) -> str {
     let all: Vec<str> = []
-    if language == "en" { for w in control.words.FEW { all.push(w.clone()) } }
-    if language == "ar" { for w in control.words.FEW_ARABIC { all.push(w.clone()) } }
+    let arabic = language == "ar"
+    if !arabic && language != "en" { return "" }
+    // "Up" and "down" are among the first already.
+    if arabic { for w in control.words.FEW_ARABIC { all.push(w.clone()) } } else { for w in control.words.FEW { all.push(w.clone()) } }
+    if counts { if arabic { for w in control.words.COUNTS_ARABIC { all.push(w.clone()) } } else { for w in control.words.COUNTS { all.push(w.clone()) } } }
+    if moves { if arabic { for w in control.words.MOVES_ARABIC { all.push(w.clone()) } } else { for w in control.words.MOVES { if !all.contains(w) { all.push(w.clone()) } } } }
     std.text.join(all, "\n")
 }
+
+/// A word that says what to do in a game.
+pub fn moves(text: str) -> bool { control.words.is_one(text, control.words.MOVES) || control.words.is_one(text, control.words.MOVES_ARABIC) }
 
 const HALTS: [str; 28] = [
     "stop", "stop it", "stop that", "stop now", "stop stop", "no stop", "wait stop", "cancel", "cancel that", "cancel it", "never mind", "nevermind", "forget it", "forget that", "abort", "quit it", "enough", "thats enough",
@@ -77,3 +90,10 @@ pub fn objects(text: str) -> bool {
 
 /// Whether `text` starts with the same words as `first`.
 pub fn begins(text: str, first: str) -> bool { control.words.after(control.words.letters(text), control.words.letters(first)) is .Some(_) }
+
+/// What comes before the first "and" or "then", when there is one: "open Notepad" of "open Notepad and write".
+pub fn first_part(text: str) -> Option<str> {
+    let s = "${control.words.plain(text)} "
+    let at = std.num.min(s.find(" and ") ?? s.len(), s.find(" then ") ?? s.len())
+    if at == s.len() || at == 0u64 { .None } else { .Some(s[0u64..at].clone()) }
+}

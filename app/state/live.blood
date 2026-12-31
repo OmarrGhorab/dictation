@@ -8,6 +8,8 @@ pub struct Live {
     number: u32 = 0u32
     /// What voice control says about itself at this moment.
     pub now: control.state.Live = control.state.Live { mode: .Watching }
+    /// It asked something on the way, and the time went on while the person thought about it.
+    asked: bool = false
     /// When the request began.
     pub since: u64 = 0u64
     /// The screen it works on, and in points from that screen's corner what it is about to use and what it points out.
@@ -43,10 +45,17 @@ pub struct Idea { pub icon: dictation.kit.Icon, pub picture: dictation.kit.Sketc
 pub const IDEAS: [dictation.state.Idea; 6] = [
     Idea { icon: .Play, picture: .Video, words: "Play some lofi on YouTube", note: "Opens it, searches, presses play", ask: "Play some lofi on YouTube" }
     Idea { icon: .Pencil, picture: .List, words: "Write a shopping list", note: "In Notepad, ready to change", ask: "Write a short shopping list in Notepad" }
-    Idea { icon: .Folder, picture: .Folder, words: "Show me my downloads", note: "One of a few things that take no time", ask: "Show me my downloads" }
+    Idea { icon: .Screen, picture: .Game, words: "Play 2048 for me", note: "You watch, or take over any time", ask: "Open play2048.co and play the game for me" }
     Idea { icon: .Image, picture: .Wallpaper, words: "Where do I change my wallpaper?", note: "Shows you the way", ask: "Where do I change my wallpaper?" }
     Idea { icon: .Volume, picture: .Volume, words: "Turn it up a bit", note: "Without leaving what you’re in", ask: "Turn the volume up" }
     Idea { icon: .Tabs, picture: .Tabs, words: "Close this tab", note: "In any browser", ask: "Close this tab" }
+]
+
+/// Snippets to begin with. `ask` is what will be said for one.
+pub const STARTERS: [dictation.state.Idea; 3] = [
+    Idea { icon: .Pencil, picture: .Address, words: "My address", note: "All of it, spelled right", ask: "my address" }
+    Idea { icon: .Pencil, picture: .Reply, words: "Kind regards", note: "How your emails end", ask: "kind regards" }
+    Idea { icon: .Pencil, picture: .Link, words: "My calendar link", note: "Nobody can say a link", ask: "my calendar link" }
 ]
 
 /// How often it blinks, about, and how long that takes.
@@ -101,7 +110,8 @@ pub fn State.shows_live(mut s: dictation.state.State, move now: control.state.Li
         let e = s.control.list[s.control.list.len() - 1u64]
         if e.number != s.live.number {
             s.live.number = e.number
-            s.live.request = dictation.state.asked_words(e.goal)
+            s.live.request = dictation.state.without_stop(dictation.state.asked_words(e.goal))
+            s.live.asked = false
             s.live.since = s.ms
             changed = true
         }
@@ -109,7 +119,7 @@ pub fn State.shows_live(mut s: dictation.state.State, move now: control.state.Li
     if s.for_face() {
         let says = s.does_now()
         if s.commanding && s.phase == .Finishing { if says != s.live.says { s.live.says = move says; changed = true } }
-        else if s.control.asking() { if says != s.live.asks { s.live.asks = move says; changed = true } }
+        else if s.control.asking() { s.live.asked = true; if says != s.live.asks { s.live.asks = move says; changed = true } }
         else if s.control.busy() { if says != s.live.says { s.live.says = move says; changed = true } }
         else if says != s.live.ends { s.live.ends = move says; changed = true }
     }
@@ -126,12 +136,13 @@ fn State.does_now(s: dictation.state.State) -> dictation.kit.Does {
         let (done, left) = (s.live.count(.Done), s.live.count(.Next))
         if s.live.now.mode == .Yours { return dictation.kit.Does { title: "You’ve got the mouse", under: "I’ll go on when you stop", done, now: true, left } }
         for one in s.live.now.steps { if one.stand == .Now { return dictation.kit.Does { title: one.words.clone(), under: s.live.request.clone(), done, now: true, left } } }
+        if s.control.plays() { return dictation.kit.Does { title: if s.live.request.is_empty() { "Playing" } else { s.live.request.clone() }, under: "Take the mouse any time" } }
         let wish = if s.live.request.is_empty() { s.control.doing() } else { s.live.request.clone() }
         let under = if s.live.now.mode != .Thinking { "One moment" } else if s.live.now.shows { "Looking at your screen" } else { "Thinking" }
         return dictation.kit.Does { title: if wish.is_empty() { "Working it out" } else { move wish }, under, done, now: done + left > 0u64, left }
     }
     let took = ""
-    if s.notice == .Did && s.control.list.len() > 0u64 { let e = s.control.list[s.control.list.len() - 1u64]; if e.stage == .Done { took = dictation.state.span(e.ms) } }
+    if s.notice == .Did && s.control.list.len() > 0u64 { let e = s.control.list[s.control.list.len() - 1u64]; if e.stage == .Done && !s.live.asked && !s.gave_up() { took = dictation.state.span(e.ms) } }
     dictation.kit.Does { title: s.news.clone(), took }
 }
 
@@ -170,7 +181,7 @@ fn State.look(s: dictation.state.State, state: dictation.kit.BarState) -> dictat
         .Finishing => .Thinking
         .Working => if s.live.now.mode == .Yours { .Resting } else if works { .Working } else { .Thinking }
         .Asking => .Asking
-        .Did => .Happy
+        .Did => if s.gave_up() { .Sorry } else { .Happy }
         .Answer => if s.reads() is .Some(a) { if a.writing { .Working } else { .Calm } } else { .Calm }
         .DidNot => .Sorry
         _ => if s.paused != 0i64 || s.mic_blocked { .Resting } else { .Calm }
@@ -215,8 +226,25 @@ pub fn Live.show_notes(mut l: dictation.state.Live, places: Vec<dictation.state.
     for i in 0..std.num.min(places.len(), l.now.marks.len()) {
         // A mark that is only its number doesn't say it twice.
         let words = l.now.marks[i].words.trim().clone()
-        l.notes.push(dictation.kit.Note { at: l.on_layer(places[i]), number: i + 1u64, words: if words == "${i + 1u64}" { "" } else { move words } })
+        l.notes.push(dictation.kit.Note { at: l.on_layer(places[i]), number: i + 1u64, tight: dictation.state.is_tight(places, i), words: if words == "${i + 1u64}" { "" } else { move words } })
     }
+}
+
+/// How much room a number needs before what it belongs to, and how large something may be to count as a neighbor.
+const NUMBER_W: f32 = 28.0
+const SMALL_THING: f32 = 64.0
+
+/// Whether a number before place `i` would lie on something else that has a number, such as the word before it in a menu.
+fn is_tight(places: Vec<dictation.state.Area>, i: u64) -> bool {
+    let a = places[i]
+    if a.w < 1.0 { return false }
+    let mid = a.y + a.h / 2.0
+    for k in 0..places.len() {
+        let b = places[k]
+        if k == i || b.w < 1.0 || b.h > dictation.state.SMALL_THING { continue }
+        if b.x < a.x && b.x + b.w > a.x - dictation.state.NUMBER_W && b.x + b.w < a.x + a.w / 2.0 && b.y < mid + 10.0 && b.y + b.h > mid - 10.0 { return true }
+    }
+    false
 }
 
 /// Whether there is anything to see over the screen.
@@ -231,7 +259,7 @@ pub fn State.layer(s: dictation.state.State, there: bool) -> dictation.kit.Layer
         there
         glows: s.control.busy()
         waits: mode == .Asking || mode == .Yours
-        beat: (s.ms % dictation.state.GLOW_MS).to_f32() / dictation.state.GLOW_MS.to_f32()
+        beat: if s.control.plays() { 0.0 } else { (s.ms % dictation.state.GLOW_MS).to_f32() / dictation.state.GLOW_MS.to_f32() }
         frame: s.live.frame
         framed: mode != .Yours && s.live.framed_at != 0u64 && (s.live.now.target is .Some(_) || s.ms < s.live.framed_at + dictation.state.FRAMED_MS)
         drags: s.live.drags
@@ -278,6 +306,12 @@ pub fn State.so_far(s: dictation.state.State) -> str { let ms = s.ms - std.num.m
 pub fn time_of(e: control.state.Entry) -> str {
     if e.stage != .Done { "" } else if e.thoughts > 0u64 { "${dictation.state.span(e.thought_ms)} thinking, ${dictation.state.span(e.ms)}" } else { dictation.state.span(e.ms) }
 }
+
+/// What it says now is that it couldn't, although nothing went wrong: "I can't find that here".
+fn State.gave_up(s: dictation.state.State) -> bool { s.news != s.live.request && control.mind.gives_up(s.news) }
+
+/// Speech models end a request like a sentence. A title doesn't.
+fn without_stop(words: str) -> str { if words.ends_with(".") && !words.ends_with("..") { words[0u64..words.len() - 1u64].clone() } else { words.clone() } }
 
 /// What somebody asked for, in their own words where they are kept.
 pub fn asked_words(goal: control.words.Goal) -> str { match goal { .Wish { words } | .Refused { words } => words.clone(), _ => control.state.wish(goal) } }

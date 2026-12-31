@@ -20,6 +20,7 @@ enum {
     ASK = DICT_RATE * 2 / 25,         // 80 ms
     ASK_AGAIN = DICT_RATE * 4 / 25,   // 160 ms
     // They stopped once it is quiet this long: sooner the surer the model is.
+    CERTAIN = DICT_RATE * 3 / 25,     // 120 ms
     SURE = DICT_RATE * 4 / 25,        // 160 ms
     LIKELY = DICT_RATE * 8 / 25,      // 320 ms
     OPEN = DICT_RATE * 7 / 10,        // 0.7 s
@@ -27,6 +28,7 @@ enum {
     UNKNOWN = DICT_RATE * 2 / 5,      // 0.4 s, for languages whose model can't say
     NOTHING = DICT_RATE * 6 / 10,     // no word in it, such as a door or a cough
     NO_MORE = DICT_RATE * 5 / 2,      // 2.5 s without a new word, for a room with music in it
+    OTHER = DICT_RATE * 2 / 5,        // 0.4 s without a voice, though it isn't quiet
     FEW = DICT_RATE * 6 / 25,         // 0.24 s after one of the few short words that say it all
     BRIEF = DICT_RATE * 12 / 10,      // a single short word is over in this time
 };
@@ -181,11 +183,11 @@ void ear_quick(Ear *e, bool command) {
 void ear_whole(Ear *e, uint32_t whole) { if (e->told) e->whole = whole; }
 
 bool ear_over(const Ear *e) {
-    if (e->whole == DICT_ENOUGH) return e->quiet >= SURE;
+    if (e->whole == DICT_ENOUGH) return e->quiet >= CERTAIN;
     if (e->whole == DICT_MORE) return e->quiet >= MORE || e->fed - e->changed >= NO_MORE;
     if (e->picked) return e->quiet >= FEW;
     if (e->words.n < 2) return e->quiet >= NOTHING;
-    size_t wait = e->ends < 0 ? UNKNOWN : e->ends > 0.5f ? SURE : e->ends > 0.35f ? LIKELY : OPEN;
+    size_t wait = e->ends < 0 ? UNKNOWN : e->ends > 0.8f ? CERTAIN : e->ends > 0.5f ? SURE : e->ends > 0.35f ? LIKELY : OPEN;
     return e->quiet >= wait || e->fed - e->changed >= NO_MORE;
 }
 
@@ -217,7 +219,9 @@ static void pick(Ear *e) {
     float next = -1e9f, none = p[n - 1];
     for (size_t i = 1; i + 1 < n; i++) if (p[i] > p[best]) best = i;
     for (size_t i = 0; i + 1 < n; i++) if (i != best && p[i] > next) next = p[i];
-    if (p[best] < -12.0f || p[best] - next < 2.0f || p[best] - none < -8.0f) return;
+    // An odd sound fits all of them badly. One that fits far better than the others may fit less well itself.
+    float lead = p[best] - next;
+    if (p[best] < (lead > 6.0f ? -18.0f : -12.0f) || lead < 2.0f || p[best] - none < -8.0f) return;
     const char *from = e->few;
     while (best--) from = strchr(from, '\n') + 1;
     text_clear(&e->settled);
@@ -234,7 +238,18 @@ static void pick(Ear *e) {
 // Takes in what the model wrote, and notes when that is something else than before.
 static void read_words(Ear *e, const char *events) {
     float ends = -1; // only `ended` says that for commands
+    // Looking at a short word once more it sometimes finds nothing. It was a word all the same.
+    Text settled = { 0 }, open = { 0 };
+    bool had = e->command && e->told && e->quiet;
+    if (had && e->settled.n) text_add(&settled, e->settled.p, e->settled.n);
+    if (had && e->open.n) text_add(&open, e->open.p, e->open.n);
     take_events(events, &e->settled, &e->open, &ends);
+    if (had && !e->settled.n && !e->open.n) {
+        if (settled.n) text_add(&e->settled, settled.p, settled.n);
+        if (open.n) text_add(&e->open, open.p, open.n);
+    }
+    free(settled.p);
+    free(open.p);
     if (!e->command) return;
     // In a pause it puts dots behind a sentence that goes on.
     while (e->open.n > 2 && !strcmp(e->open.p + e->open.n - 3, "...")) e->open.p[e->open.n -= 3] = 0;
@@ -261,12 +276,14 @@ bool ear_push(Ear *e, const float *pcm, size_t n) {
     for (size_t i = 0; i < n; i++) sum += pcm[i] * pcm[i];
     float db = 10.0f * log10f(sum / (float)n + 1e-9f);
     if (db > e->loudest) e->loudest = db;
-    bool quiet = db < e->loudest - 20.0f || db < e->room + 6.0f;
+    // In a quiet room the "s" of "lights" is heard, too, and that is 20 to 27 dB below the loudest sound.
+    bool clear = e->room > -89.0f && e->room < e->loudest - 35.0f; // -90: nobody measured it
+    bool quiet = db < e->loudest - (clear ? 27.0f : 20.0f) || db < e->room + 6.0f;
     e->silent = quiet ? e->silent + n : 0;
     read_words(e, tinyasr_session_push(e->session, pcm, n));
     // Where a fan or music plays it never gets as quiet as that. Another small model knows voices from other sounds.
     size_t no_voice = tinyasr_session_silent(e->session);
-    e->quiet = no_voice > e->silent ? no_voice : e->silent;
+    e->quiet = no_voice > e->silent && (!clear || no_voice >= OTHER) ? no_voice : e->silent;
     if (!e->quiet) { e->voiced += n; e->asked = 0; e->ends = 0; }
     if (!e->command) return false;
     if (e->voiced && e->quiet >= ASK && (!e->asked || (e->quiet >= e->asked + ASK_AGAIN && e->ends <= 0.5f && e->ends >= 0))) {

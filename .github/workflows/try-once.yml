@@ -1,0 +1,39 @@
+# For one run only: the installed app, spoken to with a recording. Taken out again right after.
+name: Try it once on Windows
+on:
+  push:
+    paths: [.github/workflows/try-once.yml]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      BLOOD_CPU: x86-64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Build the app
+        shell: bash
+        run: |
+          mkdir -p dist
+          blood build dictation.main --target windows-x64 -o dist/dictation.exe
+          pip install -q imageio-ffmpeg
+      - name: Speak to it
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          python scripts/try-once-app.py dist\dictation.exe seen
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: seen
+          path: seen
+          retention-days: 1
+# again
+# again
