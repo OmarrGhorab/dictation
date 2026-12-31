@@ -2,7 +2,8 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 369] = [
+const ALWAYS: [(str, str); 374] = [
+    ("maximize this", "win+up"), ("maximise this", "win+up"), ("alt tab", "alt+tab"), ("press alt tab", "alt+tab"), ("make it full size", "win+up"),
     ("قص ده", "ctrl+x"), ("قص دي", "ctrl+x"), 
     ("بدل للشباك التاني", "alt+tab"), ("روح للشباك التاني", "alt+tab"), ("هات الشباك التاني", "alt+tab"),
     ("take a screenshot of this window", "alt+printscreen"), ("screenshot this window", "alt+printscreen"), ("take a picture of this window", "alt+printscreen"), ("take a screenshot of the window", "alt+printscreen"), ("copy a picture of this window", "alt+printscreen"), ("صور الشباك ده", "alt+printscreen"), ("صور النافذه دي", "alt+printscreen"),
