@@ -389,14 +389,15 @@ test "what was copied before isn't pasted when nothing could be copied" {
 
 test "what is said about a video together with playing it waits for that video" {
     let s = control.state.thinking()
-    for (said, key) in [("play lofi on youtube in full screen", "f"), ("Play lofi on YouTube and make it full screen.", "f"), ("play some jazz on youtube with subtitles", "c"), ("play lofi on youtube and mute it", "m"), ("شغل لوفاي على يوتيوب وخليه فول سكرين", "f")] {
-        let t = s.several(said) ?? control.mind.Thought {}
+    for (said, key) in [("play lofi on youtube in full screen", "f"), ("Open YouTube and play lofi in full screen.", "f"), ("Play lofi on YouTube and make it full screen.", "f"), ("play some jazz on youtube with subtitles", "c"), ("play lofi on youtube and mute it", "m"), ("شغل لوفاي على يوتيوب وخليه فول سكرين", "f")] {
+        let t = s.known(said) ?? control.mind.Thought {}
         assert "$said: ${t.steps.len()}" == "$said: 4"
         assert t.steps[1u64] is .Then { .. }
         assert t.steps[2u64] == (control.mind.Step.Keys { keys: key.clone() })
         assert !s.certain(s.book.read(said, true), said)
     }
     // Where it is searched stays the same with a second part.
+    assert !s.certain(s.book.read("search amazon for a gaming mouse and sort by price", true), "search amazon for a gaming mouse and sort by price")
     for said in ["search wikipedia for the pyramids and scroll down", "search amazon for headphones, then scroll down"] {
         assert !s.certain(s.book.read(said, true), said)
         let t = s.several(said) ?? control.mind.Thought {}

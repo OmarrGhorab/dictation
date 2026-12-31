@@ -187,3 +187,14 @@ test "what is looked up by its first words needs no model" {
     for said in ["what is the score", "find my flight to dubai", "احجز تذكرة لدبي", "book a flight to dubai", "what do you think of the hotel in this picture"] { let got = control.mind.does_here(said, away); if got != "" { wrong.push("$said: $got") } }
     assert std.text.join(wrong, " | ") == ""
 }
+
+test "the weather, the news and today's date in the words people use" {
+    let wrong: Vec<str> = []
+    for (said, want) in [("كام درجة الحرارة برا", "search google weather"), ("what's the temperature in Alexandria", "search google weather in alexandria"), ("هي هتمطر بكرة", "search google هتمطر بكره"), ("هات اخبار النهاردة", "search google اخبار النهارده"),
+        ("What's in the news?", "search google news today"), ("ماتش الاهلي الساعة كام", "search google ماتش الاهلي الساعه كام"), ("الدنيا برد النهاردة", ""),
+        ("How far is Alexandria from Cairo?", "https://www.google.com/maps/dir/cairo/alexandria"), ("how far is Alexandria from here", "https://www.google.com/maps/dir//alexandria"), ("directions from Giza to Cairo airport", "https://www.google.com/maps/dir/giza/cairo+airport"), ("الطريق من القاهرة لاسكندرية", "https://www.google.com/maps/dir/${control.words.encoded("القاهره")}/${control.words.encoded("اسكندريه")}")] {
+        let did = control.mind.does_here(said, control.mind.NOTE)
+        if did != want { wrong.push("$said: $did") }
+    }
+    assert std.text.join(wrong, " | ") == ""
+}

@@ -2,7 +2,8 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 352] = [
+const ALWAYS: [(str, str); 357] = [
+    ("switch between windows", "alt+tab"), ("switch between my windows", "alt+tab"), ("switch between the windows", "alt+tab"), ("switch between apps", "alt+tab"), ("بدل بين الشبابيك", "alt+tab"),
     ("switch to arabic keyboard", "win+space"), ("switch to the arabic keyboard", "win+space"), ("switch the keyboard to arabic", "win+space"), ("change the keyboard to arabic", "win+space"), ("switch to english keyboard", "win+space"), ("switch to the english keyboard", "win+space"), ("switch the keyboard to english", "win+space"), ("change the keyboard to english", "win+space"), ("change the language of the keyboard", "win+space"), ("switch the language of the keyboard", "win+space"), ("switch the input language", "win+space"), ("غير اللغه", "win+space"), ("حول الكيبورد عربي", "win+space"), ("حول الكيبورد انجليزي", "win+space"), ("خلي الكيبورد عربي", "win+space"), ("خلي الكيبورد انجليزي", "win+space"), ("غير الكيبورد لعربي", "win+space"), ("غير الكيبورد لانجليزي", "win+space"),
     ("بدل الشباك", "alt+tab"), ("الشباك اللي قبله", "alt+tab"), ("الشباك التاني", "alt+tab"), ("ارجع للشباك اللي قبله", "alt+tab"), ("بدل البرنامج", "alt+tab"),
     ("صغر كل الشبابيك", "win+d"), ("صغر الشبابيك", "win+d"), ("صغر كل البرامج", "win+d"), ("نزل كل الشبابيك", "win+d"), ("اخفي كل الشبابيك", "win+d"), ("اخفي كل حاجه", "win+d"), ("رجع كل حاجه", "win+shift+m"), ("رجعلي الشبابيك", "win+shift+m"),
@@ -65,7 +66,7 @@ const TO_LEFT: [str; 9] = ["on the left", "to the left", "on the left side", "to
 const TO_RIGHT: [str; 9] = ["on the right", "to the right", "on the right side", "to the right side", "on the right half", "to the right half", "right", "علي اليمين", "يمين"]
 const TO_TAB: [str; 11] = ["go to", "switch to", "open", "show me", "show", "jump to", "take me to", "افتح", "روح علي", "روح", "ارجع"]
 /// What is looked for in a place of its own.
-const WEATHER: [str; 18] = ["whats the weather", "whats the weather like", "what is the weather", "what is the weather like", "hows the weather", "how is the weather", "show me the weather", "check the weather", "weather", "the weather", "whats the weather going to be", "weather forecast", "show me the weather forecast", "الجو عامل ايه", "الجو ايه", "الطقس", "حاله الطقس", "الجو"]
+const WEATHER: [str; 27] = ["whats the temperature", "what is the temperature", "temperature", "درجه الحراره كام", "كام درجه الحراره", "درجه الحراره", "اخبار الجو ايه", "اخبار الجو", "ازي الجو", "whats the weather", "whats the weather like", "what is the weather", "what is the weather like", "hows the weather", "how is the weather", "show me the weather", "check the weather", "weather", "the weather", "whats the weather going to be", "weather forecast", "show me the weather forecast", "الجو عامل ايه", "الجو ايه", "الطقس", "حاله الطقس", "الجو"]
 const IMAGES: [str; 14] = ["show me pictures of", "show me photos of", "show me images of", "show pictures of", "find pictures of", "find me pictures of", "find photos of", "find images of", "search for pictures of", "search for images of", "pictures of", "وريني صور", "هات صور", "دور علي صور"]
 const WAYS: [str; 17] = ["how far is", "how long does it take to get to", "how do i get to", "how can i get to", "navigate to", "take me the way to", "ازاي اروح", "عايز اروح", "وديني", "show me directions to", "get directions to", "get me directions to", "give me directions to", "find directions to", "directions to", "show me the way to", "الطريق الي"]
 const IN_PC: [str; 30] = ["search for a file called", "search for the file called", "search for a file named", "search for the file named", "search for a folder called", "search for the folder called", "look for a folder called", "find a folder called", "find a file named", "look for the file named", "find the file called", "find a file called", "find my file called", "find the file named", "find the document called", "find the folder called", "where is the file called", "where is my file called", "look for the file called", "look for a file called", "search my computer for", "search this computer for", "search my pc for", "search this pc for", "search the computer for", "search windows for", "search my files for", "search on my computer for", "look on my computer for", "دور في الكمبيوتر علي"]
@@ -119,8 +120,8 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
             when = control.words.after(when, "like") ?? control.words.after(when, "going to be like") ?? control.words.after(when, "going to be") ?? when
             // "Weather" alone may begin anything: only the time and the place may follow.
             let fits = when.is_empty()
-            for more in ["in", "today", "tomorrow", "now", "for", "this", "right now", "outside", "النهارده", "بكره", "في"] { if control.words.after(when, more) is .Some(_) { fits = true } }
-            if fits { return .Some(control.mind.Thought { goal: "The weather", steps: [.Search { site: "google", words: "weather $when".trim().clone() }, .Done] }) }
+            for more in ["in", "today", "tomorrow", "now", "for", "this", "right now", "outside", "النهارده", "بكره", "في", "بره", "برا", "دلوقتي"] { if control.words.after(when, more) is .Some(_) { fits = true } }
+            if fits { return .Some(control.mind.Thought { goal: "The weather", steps: [.Search { site: "google", words: "weather ${if control.mind.among(when, ["outside", "بره", "برا", "now", "right now", "دلوقتي"]) { "" } else { when }}".trim().clone() }, .Done] }) }
         }
     }
     if control.mind.looked_up(if text.contains("$$") || text.contains("€") || text.contains("£") { control.mind.asked_plainly(control.mind.spelled(text)) } else { said }) is .Some(words) { return .Some(control.mind.Thought { goal, steps: [.Search { site: "google", words }, .Done] }) }
@@ -150,7 +151,18 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     for end in ["on the map", "on a map", "on maps", "علي الخريطه"] { if control.words.before(said, end) is .Some(ask) { if control.mind.past(ask, ["show me", "show", "find", "where is", "whereis", "look up", "وريني", "فين"]) is .Some(where) { if where != "me" && where != "this" && where != "it" { return .Some(control.mind.Thought { goal: "$where on the map", steps: [.Search { site: "google maps", words: where }, .Done] }) } } } }
     if control.mind.past(said, ["map of", "a map of", "the map of", "show me a map of", "show me the map of", "show me map of", "open a map of", "open the map of", "خريطه", "وريني خريطه", "افتح خريطه"]) is .Some(where) { return .Some(control.mind.Thought { goal: "$where on the map", steps: [.Search { site: "google maps", words: where }, .Done] }) }
     if control.words.after(said, "الطريق") is .Some(to) { if to.starts_with("لل") { let where = "ال${to["لل".len()..to.len()]}"; return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) } }
-    if control.mind.past(said, control.mind.WAYS) is .Some(to) { let where = control.mind.past(to, ["علي", "الي"]) ?? to; return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) }
+    // "How far is Alexandria from Cairo", "directions from Cairo to Alexandria"
+    if control.mind.past(said, ["how far is", "how long does it take", "how long does it take to get", "how long is the drive", "directions", "show me directions", "get directions", "get me directions", "give me directions", "المسافه", "الطريق"]) is .Some(way) {
+        if way.ends_with(" from here") { way = way[0u64..way.len() - 10u64].clone() }
+        let between: Option<(str, str)> = .None
+        for (a, b) in [("from ", " to "), ("من ", " ل"), ("من ", " الي ")] {
+            let rest = control.words.after(way, "it") ?? way
+            if rest.starts_with(a) { let at = rest.find(b) ?? 0u64; if at > a.len() { between = .Some((rest[a.len()..at].clone(), rest[at + b.len()..rest.len()].trim().clone())) } }
+        }
+        if between is .None { let at = way.find(" from ") ?? 0u64; if at > 0u64 && !way.starts_with("it ") { between = .Some((way[at + 6u64..way.len()].trim().clone(), (control.mind.past(way[0u64..at], ["to"]) ?? way[0u64..at].clone()))) } }
+        if between is .Some((from, to)) { if !from.is_empty() && !to.is_empty() && from != "here" { return .Some(control.mind.Thought { goal: "From $from to $to", steps: [.Web { address: "https://www.google.com/maps/dir/${control.words.encoded(from)}/${control.words.encoded(to)}" }, .Done] }) } }
+    }
+    if control.mind.past(said, control.mind.WAYS) is .Some(to) { let there = control.words.before(to, "from here") ?? to; let where = control.mind.past(there, ["علي", "الي"]) ?? there; return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) }
     if control.mind.past(said, control.mind.IN_PC) is .Some(what) { return .Some(control.mind.Thought { goal: "Look for “$what” on this computer", steps: [.Keys { keys: "win+s" }, .Write { text: what }, .Done] }) }
     for say in control.mind.SKIPS {
         if said != say { continue }
@@ -231,7 +243,7 @@ const OWN_PAGES: [(str, str); 8] = [
     ("my orders on amazon|my amazon orders", "https://www.amazon.com/your-orders"),
 ]
 const MONEY: [str; 24] = ["dollars", "dollar", "us dollars", "usd", "euros", "euro", "eur", "pounds", "pound", "british pounds", "egyptian pounds", "egp", "saudi riyals", "riyals", "sar", "dirhams", "aed", "yen", "lira", "rupees", "francs", "دولار", "يورو", "جنيه"]
-const RAINS: [str; 12] = ["هتمطر", "هيمطر", "الجو حر", "الجو برد", "is it going to rain", "will it rain", "is it raining", "does it rain", "is it cold", "is it hot", "how hot is it", "how cold is it"]
+const RAINS: [str; 16] = ["الدنيا هتمطر", "الدنيا بتمطر", "do i need an umbrella", "should i take an umbrella", "هتمطر", "هيمطر", "الجو حر", "الجو برد", "is it going to rain", "will it rain", "is it raining", "does it rain", "is it cold", "is it hot", "how hot is it", "how cold is it"]
 
 /// "$100" is "100 dollars".
 fn spelled(text: str) -> str {
@@ -277,8 +289,14 @@ fn prays(said: str) -> bool {
     control.mind.among(when.split(" ")[0u64], control.mind.PRAYERS)
 }
 
+const NEWS: [str; 18] = ["todays news", "whats in the news", "what s in the news", "whats new in the world", "read me the news", "tell me the news", "whats happening in the world", "اخبار النهارده", "هات الاخبار", "هات اخبار النهارده", "وريني الاخبار", "وريني اخبار النهارده", "ايه الاخبار النهارده", "ايه اخبار النهارده", "ايه اخر الاخبار", "اخر الاخبار", "هاتلي الاخبار", "قولي الاخبار"]
+
 /// What changes from day to day, and stands in the first line of a search: "how much is 200 dollars in euros", "is it going to rain".
-fn looked_up(said: str) -> Option<str> {
+fn looked_up(asks: str) -> Option<str> {
+    // "هي هتمطر بكره؟"
+    let said = control.mind.past(asks, ["هي", "هو"]) ?? asks
+    if control.mind.among(said, control.mind.NEWS) { return .Some(if control.words.is_arabic(said) { "اخبار النهارده" } else { "news today" }) }
+    if control.words.before(said, "الساعه كام") is .Some(what) { if what.contains("ماتش") || what.contains("مباراه") { return .Some(said.clone()) } }
     if control.mind.prays(said) { return .Some(said.clone()) }
     // "I'm looking for a cheap hotel in Dubai", and not for something of their own or on this computer.
     if control.mind.past(said, ["i m looking for", "im looking for", "i am looking for"]) is .Some(what) {

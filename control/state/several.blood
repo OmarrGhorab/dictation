@@ -294,8 +294,11 @@ fn State.several(s: control.state.State, text: str) -> Option<control.mind.Thoug
     let said = control.state.joined(text).replace(", and then ", " and ").replace(" and then ", " and ").replace(", then ", " and ").replace(" then ", " and ").replace(", and ", " and ").replace(", ", " and ")
     // On its own "like" may be anything.
     if s.sight.title.contains("YouTube") { for (short, long) in control.state.BOTH { if control.words.letters(said) == short { said = long.clone() } } }
-    for (short, long) in control.state.WATCHED { if said.starts_with("play ") || said.starts_with("Play ") { let whole = said.trim().replace(".", ""); if whole.ends_with(short) { said = "${whole[0u64..whole.len() - short.len()]}$long" } } }
+    let plays = said.starts_with("play ") || said.starts_with("Play ")
+    for (short, long) in control.state.WATCHED { if plays || said.contains(" and play ") { let whole = said.trim().replace(".", ""); if whole.ends_with(short) { said = "${whole[0u64..whole.len() - short.len()]}$long" } } }
     let parts = said.split(" and ")
+    // "Play Despacito in full screen" is about YouTube, too.
+    if plays && parts.len() > 1u64 && !said.lower().contains("youtube") && s.thinks() { if s.song_now(parts[0]) is .Some(_) { let on = "${parts[0].trim()} on YouTube"; parts[0] = on } }
     if parts.len() > control.state.PARTS || (parts.len() == 1u64 && control.mind.times(text) is .None) { return .None }
     // "Type hello and press enter": a key at the end isn't a part of the words.
     let keyed = parts.len() > 1u64 && control.mind.pressed_key(parts[parts.len() - 1u64]) is .Some(_)
