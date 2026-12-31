@@ -455,7 +455,7 @@ fn moves_about(said: str) -> bool {
     control.mind.among(day, control.mind.FEASTS)
 }
 
-const NEWS: [str; 22] = ["the news", "the latest news", "الاخبار", "اخر الاخبار", "todays news", "whats in the news", "what s in the news", "whats new in the world", "read me the news", "tell me the news", "whats happening in the world", "اخبار النهارده", "هات الاخبار", "هات اخبار النهارده", "وريني الاخبار", "وريني اخبار النهارده", "ايه الاخبار النهارده", "ايه اخبار النهارده", "ايه اخر الاخبار", "اخر الاخبار", "هاتلي الاخبار", "قولي الاخبار"]
+const NEWS: [str; 24] = ["check the news", "check the latest news", "tell me the latest news", "read the news", "الاخبار", "اخر الاخبار", "todays news", "whats in the news", "what s in the news", "whats new in the world", "read me the news", "tell me the news", "whats happening in the world", "اخبار النهارده", "هات الاخبار", "هات اخبار النهارده", "وريني الاخبار", "وريني اخبار النهارده", "ايه الاخبار النهارده", "ايه اخبار النهارده", "ايه اخر الاخبار", "اخر الاخبار", "هاتلي الاخبار", "قولي الاخبار"]
 
 /// What changes from day to day, and stands in the first line of a search: "how much is 200 dollars in euros", "is it going to rain".
 fn looked_up(asks: str) -> Option<str> {
