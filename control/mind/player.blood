@@ -1,10 +1,10 @@
 /// What is asked of a video that plays on YouTube, which has a key for each of these: "go back 10 seconds", "turn on subtitles".
 namespace control.mind
 
-const PLAYER: [(str, str); 73] = [
+const PLAYER: [(str, str); 74] = [
     ("play the video from the start", "0"), ("play the video from the beginning", "0"), ("start the video from the beginning", "0"), ("start the video from the start", "0"), ("start the video over", "0"), ("play it from the beginning", "0"), ("play it from the start", "0"), ("play this from the beginning", "0"), ("go back to the start of the video", "0"),
     ("restart the video", "0"), ("restart this video", "0"), ("start the video again", "0"), ("play it again from the start", "0"), ("go to the start of the video", "0"), ("go back to the beginning of the video", "0"), ("رجع الفيديو من الاول", "0"), ("شغل الفيديو من الاول", "0"), ("ابدا الفيديو من الاول", "0"), ("اعمل ريستارت للفيديو", "0"),
-    ("mute the video", "m"), ("mute this video", "m"), ("mute youtube", "m"), ("unmute the video", "m"), ("unmute this video", "m"), ("اكتم الفيديو", "m"),
+    ("mute the video", "m"), ("mute the music", "m"), ("mute this video", "m"), ("mute youtube", "m"), ("unmute the video", "m"), ("unmute this video", "m"), ("اكتم الفيديو", "m"),
     ("صغر الفيديو", "escape"), ("شغل الترجمه", "c"), ("اقفل الترجمه", "c"),
     ("open the video in full screen", "f"), ("play it in full screen", "f"),
     ("turn on subtitles", "c"), ("turn on the subtitles", "c"), ("turn on captions", "c"), ("turn off subtitles", "c"), ("turn off the subtitles", "c"), ("turn off captions", "c"), ("subtitles", "c"), ("show subtitles", "c"), ("hide the subtitles", "c"),
@@ -48,9 +48,14 @@ fn paced(said: str) -> Option<str> {
     .None
 }
 
+const MUTES: [str; 5] = ["mute the video", "mute this video", "mute youtube", "mute the music", "اكتم الفيديو"]
+
 /// The keys for such a request while a video's page is in front, or none. Keys written into a field would only be letters there.
 fn player(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
-    if !s.title.contains("YouTube") || !s.browses() { return .None }
+    if !s.title.contains("YouTube") || !s.browses() {
+        // The video plays somewhere behind this window, and it's the sound that was meant.
+        return if control.mind.among(said, control.mind.MUTES) { .Some(control.mind.Thought { goal: control.mind.sentence(said), steps: [.Act { act: .Mute }, .Done] }) } else { .None }
+    }
     let goal = control.mind.sentence(said)
     for (say, starts) in control.mind.BUTTONS {
         if said != say { continue }

@@ -293,7 +293,8 @@ test "a plain order begins before the sentence is over, and only once" {
     let wrong: Vec<str> = []
     for (heard, said, before, after) in [("Open my downloads.", "Open my downloads.", "App", "nothing"), ("Open my downloads.", "Open my downloads folder.", "App", "nothing"), ("Maximize this window.", "Maximize this window.", "Keys", "nothing"),
         ("Open my downloads.", "Open my downloads and scroll down.", "App", "Scroll"), ("Minimize everything.", "Minimize everything except Chrome.", "Keys", "nothing"), ("Set the volume to 30.", "Set the volume to 35.", "App", "App"),
-        ("Lock my PC.", "Lock my PC.", "nothing", "App"), ("Close this window.", "Close this window.", "Look", "nothing"), ("Play chess.", "Play chess.", "nothing", "Page")] {
+        ("Lock my PC.", "Lock my PC.", "nothing", "App"), ("Close this window.", "Close this window.", "Look", "nothing"), ("Play chess.", "Play chess.", "nothing", "Page"),
+        ("Undo.", "Undo.", "nothing", "Keys"), ("Undo.", "Undo the first button.", "nothing", "nothing"), ("Save.", "Save some for me.", "nothing", "nothing"), ("احفظ.", "احفظ.", "nothing", "Keys"), ("Save it.", "Save it for later.", "nothing", "nothing"), ("Paste it.", "Paste it.", "nothing", "Keys")] {
         let s = control.state.with_chatgpt(true)
         s.see(control.mind.NOTE)
         s.overhear()

@@ -434,7 +434,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if !last && (!s.begun.is_empty() || (whole.is_empty() && s.begins_plain(text))) { return }
     let doubt = s.doubtful(read, text)
     if last && s.open && (!s.certain(read, text) || doubt) {
-        if !s.worth(text) && !(doubt && s.tells_whom()) { s.drop(); return }
+        if !s.worth(text) && !s.plain_order(text) && !(doubt && s.tells_whom()) { s.drop(); return }
         // It waits for the model to say whom it was meant for.
         s.judge(text)
         if !doubt && s.meant is .None && s.asks_far() && s.untouched && !s.look_at && s.now is .None { s.first_early(text) }
@@ -532,13 +532,17 @@ fn State.in_a_row(s: control.state.State, text: str) -> bool {
     false
 }
 
+const CHANGES: [str; 5] = ["ctrl+s", "ctrl+v", "ctrl+z", "ctrl+y", "ctrl+p"]
+
 /// Whether a plain order can begin while the last word is still being listened to, because nothing is lost when more comes after it:
-/// a window that moves, a folder that opens, the volume. Not what locks the computer or opens a page.
+/// a window that moves, a folder that opens, the volume. Not what locks the computer, opens a page or changes what somebody wrote,
+/// and no single word: "undo the first button", "save it for later".
 fn State.begins_plain(mut s: control.state.State, text: str) -> bool {
-    if s.noting is .Some(_) || s.errand is .Some(_) || s.asking() || s.plays() || !s.early.is_empty() || s.held() || !s.plain_order(text) { return false }
+    if s.noting is .Some(_) || s.errand is .Some(_) || s.asking() || s.plays() || !s.early.is_empty() || s.held() || control.words.plain(text).split(" ").len() < 2u64 || !s.plain_order(text) { return false }
     let t = s.known(text) ?? return false
     for step in t.steps { match step {
-        .Keys { .. } | .Scroll { .. } | .Act { .. } | .Done => {}
+        .Keys { keys } => if control.mind.among(keys, control.state.CHANGES) { return false }
+        .Scroll { .. } | .Act { .. } | .Done => {}
         .Open { name } => {
             let to = control.mind.known(name) ?? ""
             if !to.starts_with("shell:") && !to.starts_with("ms-settings:") && !to.starts_with("volume:") { return false }

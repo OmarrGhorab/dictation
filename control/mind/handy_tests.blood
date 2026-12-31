@@ -198,3 +198,13 @@ test "the weather, the news and today's date in the words people use" {
     }
     assert std.text.join(wrong, " | ") == ""
 }
+
+test "a video that plays behind another window is muted with the sound" {
+    let page = control.mind.sight("Lofi - YouTube - Brave\nLofi - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com/watch\t")
+    let note = control.mind.sight(control.mind.NOTE)
+    for said in ["mute the video", "mute the music", "اكتم الفيديو"] {
+        assert control.mind.player(said, page) is .Some(on) && on.steps[0] == control.mind.Step.Keys { keys: "m" }
+        assert control.mind.player(said, note) is .Some(off) && off.steps[0] == control.mind.Step.Act { act: control.words.Act.Mute }
+    }
+    assert control.mind.player("pause the video", note) is .None
+}
