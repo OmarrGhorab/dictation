@@ -366,6 +366,21 @@ fn State.as_meant(s: control.state.State, said: str) -> str {
     if s.surely_known(meant) || meant != text && control.mind.plays_named(meant, s.sight) is .Some(_) { meant } else { text }
 }
 
+/// What people say to nobody, or once all is done.
+const IDLE: [str; 34] = [
+    "okay", "ok", "yes", "yeah", "yep", "alright", "all right", "fine", "cool", "i see", "hmm", "um", "uh", "wait", "wait a second", "wait a minute", "hold on", "one second", "one moment", "just a second", "hang on",
+    "خلاص", "ماشي", "بس كده", "ايوه", "اه", "طيب", "حاضر", "اوكي", "استني", "استنا", "ثانيه", "ثانيه واحده", "لحظه",
+]
+
+/// "Okay", with nothing asked and nothing going on. It is only meant when something in front is called that.
+fn State.says_nothing(s: control.state.State, text: str) -> bool {
+    if s.errand is .Some(_) || s.asking() || s.noting is .Some(_) || !s.sight_known() { return false }
+    let said = control.words.letters(text)
+    if !control.mind.among(said, control.state.IDLE) { return false }
+    for t in s.sight.things { if t.number > 0i32 && control.words.letters(t.name) == said { return false } }
+    true
+}
+
 /// "Uh, open a new tab" is "open a new tab", when that is something that is known.
 fn State.without_ums(s: control.state.State, text: str) -> str {
     if s.noting is .Some(_) || s.asking() || s.surely_known(text) { return text.clone() }
@@ -434,6 +449,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     let whole = s.joined(said)
     let text = if whole.is_empty() { said.clone() } else { whole.clone() }
     text = if last { s.as_meant(text) } else { s.without_ums(text) }
+    if last && s.says_nothing(text) { s.half = ""; s.drop(); return }
     if last { s.keep_half(text) }
     if last && s.early.is_empty() && s.about_reply(text) { s.drop(); return }
     if last { s.keep_last(text) }

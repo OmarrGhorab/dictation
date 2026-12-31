@@ -17,7 +17,8 @@ const POLITE: [str; 28] = [
 const POLITE_LAST: [str; 10] = ["بسرعه", "حالا", "بعد اذنك", "من فضلك", "لو سمحت", "لو سمحتي", "دلوقتي", "الان", "شويه", "قليلا"]
 
 /// A few are how a speech model writes them.
-const SAID: [(str, str); 248] = [
+const SAID: [(str, str); 253] = [
+    ("طفي الموسيقي", "stop the music"), ("اطفي الموسيقي", "stop the music"), ("طفي الاغنيه", "stop the music"), ("كبر شويه", "zoom in"), ("صغر شويه", "zoom out"), 
     ("وديني لاخر الصفحه", "scroll to the bottom"), ("وديني لاول الصفحه", "scroll to the top"), ("وديني اخر الصفحه", "scroll to the bottom"), ("وديني اول الصفحه", "scroll to the top"), ("حدث الصفحه تاني", "refresh the page"), ("خلي الفيديو فول سكرين", "full screen"), ("خلي الفيديو شاشه كامله", "full screen"), ("خلي الشاشه فول سكرين", "full screen"), ("خليها فول سكرين", "full screen"), 
     ("اطلع من الشاشه الكامله", "exit full screen"), ("اطلع من الفول سكرين", "exit full screen"), 
     ("انزل كتير", "scroll down a lot"), ("اطلع كتير", "scroll up a lot"), ("كمل نزول", "scroll down"), ("كمل طلوع", "scroll up"), ("اعلي", "volume up"), ("اوطي", "volume down"), ("اكتم كل حاجه", "mute"), ("اللي قبله", "previous song"), ("اللي قبلها", "previous song"), 

@@ -679,3 +679,34 @@ test "a sentence that begins with an um is over as soon as the rest of it is" {
     s.peek = false
     assert s.does() == "FullScreen 2"
 }
+
+test "an okay to nobody is no request, and a polite question in Arabic is one" {
+    let s = control.state.with_chatgpt(true)
+    s.ms = 5000u64
+    s.untouched = true
+    s.see(control.mind.NOTE)
+    s.look_at = false
+    s.talk()
+    s.listen("Okay.", .Last)
+    assert !s.busy()
+    s.talk()
+    s.listen("خلاص", .Last)
+    assert !s.busy()
+    s.talk()
+    s.listen("ممكن تقفل التاب ده", .Last)
+    assert s.busy()
+    s.stop("Stopped")
+    assert control.words.thought_over("ممكن تعلي الصوت") == "علي الصوت"
+}
+
+test "close this closes the window where there are no tabs" {
+    for (said, does) in [("close this", "Keys 0 alt+f4"), ("can you close this", "Keys 0 alt+f4"), ("اقفل ده", "Keys 0 alt+f4")] {
+        let s = control.state.with_chatgpt(true)
+        s.ms = 5000u64
+        s.untouched = true
+        s.see(control.mind.NOTE)
+        s.look_at = false
+        s.ask(said)
+        assert s.does() == does
+    }
+}

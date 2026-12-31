@@ -21,6 +21,12 @@ fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought
     if s.last_again(text) is .Some(t) { return .Some(t) }
     // Where it goes has to be on the screen first.
     if control.mind.about_field(text) { return if s.sight_known() { s.in_field(text) } else { .None } }
+    // "Close this" is about the whole window where there are no tabs to close.
+    if s.sight_known() && !s.sight.browses() && !s.sight.title.is_empty() && control.mind.among(control.mind.asked_plainly(text), control.state.THIS_ONE) {
+        let tabs = 0u64
+        for t in s.sight.things { if t.kind == "tab" { tabs += 1u64 } }
+        if tabs < 2u64 { return .Some(control.mind.Thought { goal: "Close this window", steps: [.Keys { keys: "alt+f4" }, .Done] }) }
+    }
     if control.state.at_once(text, s.sight) is .Some(t) { return .Some(t) }
     if control.mind.on_results(text, s.sight) is .Some(t) { return .Some(t) }
     // The list they mean is still on its way. It is watched for, as the next step of the search would be.
@@ -38,6 +44,8 @@ fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought
     if s.several(text) is .Some(t) { return .Some(t) }
     s.softly(text)
 }
+
+const THIS_ONE: [str; 7] = ["close this", "close that", "close it", "اقفل ده", "اقفل دي", "اقفله", "اقفلها"]
 
 const AGAINS: [str; 32] = ["more", "a bit more", "a little more", "some more", "a little bit more", "even more", "one more please", "keep going", "زود كمان", "كمان شويه", "كرر", "كررها", "كررها تاني", "عيد", "عيدها", "اعملها تاني", "اعمل كده تاني", "again", "do that again", "do it again", "once more", "one more time", "one more", "repeat that", "repeat it", "same again", "do the same again", "do the same thing again", "تاني", "كمان", "كمان مره", "مره تانيه"]
 
