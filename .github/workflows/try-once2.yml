@@ -36,3 +36,19 @@ jobs:
           name: seen
           path: seen/*.jpg
           retention-days: 1
+  app:
+    runs-on: windows-2025
+    timeout-minutes: 14
+    env:
+      BLOOD_CPU: x86-64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - shell: bash
+        run: mkdir -p dist && blood build trycontrol.main --target windows-x64 -o dist/trycontrol.exe
+      - shell: pwsh
+        timeout-minutes: 7
+        run: scripts/try-once2/app.ps1 -Exe (Resolve-Path dist\trycontrol.exe).Path
