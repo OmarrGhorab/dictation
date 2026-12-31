@@ -445,8 +445,8 @@ fn State.take(mut s: control.state.State, move goal: control.words.Goal) {
             // Stopping can't wait for its turn.
             s.stop("Stopped")
         }
-        .Refused { .. } => { s.add(goal.clone(), .Failed, "I don’t send, buy, delete or close things yet"); return }
-        .Result { .. } => { s.add(goal.clone(), .Failed, "I can’t pick results yet. That comes next"); return }
+        .Refused { .. } => { s.add(goal.clone(), .Failed, s.unknown()); return }
+        .Result { .. } => { s.add(goal.clone(), .Failed, s.unknown()); return }
         .Change { words } => {
             if s.searched is .None && !s.search_waits() { s.add(goal.clone(), .Failed, "There is no search to change"); return }
             // "Search for redstone. No, make that stop motion": only the second one is worth doing.

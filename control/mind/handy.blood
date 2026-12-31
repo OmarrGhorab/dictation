@@ -2,7 +2,8 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 307] = [
+const ALWAYS: [(str, str); 309] = [
+    ("وريني الديسكتوب", "win+d"), ("اعرض الديسكتوب", "win+d"),
     ("رجع اللي مسحته", "ctrl+z"), ("رجع اللي اتمسح", "ctrl+z"), ("الغي اللي عملته", "ctrl+z"), ("الغي اخر حاجه عملتها", "ctrl+z"), ("احفظ الصفحه", "ctrl+s"),
     ("cut this", "ctrl+x"), ("cut that", "ctrl+x"), ("cut it", "ctrl+x"), ("take a picture of my screen", "win+printscreen"), ("take a picture of the screen", "win+printscreen"), ("screenshot", "win+printscreen"), ("screenshot this", "win+printscreen"), ("capture my screen", "win+printscreen"), ("capture the screen", "win+printscreen"), ("select the whole line", "home shift+end"), ("select this whole line", "home shift+end"), ("switch to the other window", "alt+tab"), ("go to the other window", "alt+tab"), ("go back to the other window", "alt+tab"), ("switch to my other window", "alt+tab"), ("switch back to the other window", "alt+tab"),
     ("show my windows again", "win+shift+m"), ("bring my windows back", "win+shift+m"), ("bring back my windows", "win+shift+m"), ("bring everything back", "win+shift+m"), ("restore my windows", "win+shift+m"), ("restore all windows", "win+shift+m"), ("رجع الشبابيك", "win+shift+m"),
@@ -55,7 +56,7 @@ const PRIVATE: [str; 15] = ["open a private window", "new private window", "open
 const CLOSES: [str; 10] = ["قفل", "قفلي", "سكر", "اغلق", "close down", "close", "quit", "exit", "اقفل", "اقفلي"]
 const TO_LEFT: [str; 9] = ["on the left", "to the left", "on the left side", "to the left side", "on the left half", "to the left half", "left", "علي الشمال", "شمال"]
 const TO_RIGHT: [str; 9] = ["on the right", "to the right", "on the right side", "to the right side", "on the right half", "to the right half", "right", "علي اليمين", "يمين"]
-const TO_TAB: [str; 9] = ["go to", "switch to", "open", "show me", "show", "jump to", "take me to", "افتح", "روح علي"]
+const TO_TAB: [str; 11] = ["go to", "switch to", "open", "show me", "show", "jump to", "take me to", "افتح", "روح علي", "روح", "ارجع"]
 /// What is looked for in a place of its own.
 const WEATHER: [str; 18] = ["whats the weather", "whats the weather like", "what is the weather", "what is the weather like", "hows the weather", "how is the weather", "show me the weather", "check the weather", "weather", "the weather", "whats the weather going to be", "weather forecast", "show me the weather forecast", "الجو عامل ايه", "الجو ايه", "الطقس", "حاله الطقس", "الجو"]
 const IMAGES: [str; 14] = ["show me pictures of", "show me photos of", "show me images of", "show pictures of", "find pictures of", "find me pictures of", "find photos of", "find images of", "search for pictures of", "search for images of", "pictures of", "وريني صور", "هات صور", "دور علي صور"]
@@ -147,7 +148,7 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     // Firefox has another key for it.
     if !s.title.contains("Firefox") { for say in control.mind.PRIVATE { if said == say { return .Some(control.mind.typed_keys(goal, "ctrl+shift+n")) } } }
     // "Go to tab 3", "the third tab"
-    let tab = control.mind.past(said, control.mind.TO_TAB) ?? said
+    let tab = (control.mind.past(said, control.mind.TO_TAB) ?? said).replace("للتاب ", "التاب ")
     tab = control.mind.past(tab, ["the", "my"]) ?? tab
     let n = 0i32
     if control.mind.past(tab, ["tab number", "tab", "تاب رقم", "تاب"]) is .Some(which) { n = control.mind.count_of(which) ?? 0i32 }

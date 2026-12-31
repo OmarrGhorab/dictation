@@ -17,7 +17,7 @@ const POLITE: [str; 28] = [
 const POLITE_LAST: [str; 7] = ["من فضلك", "لو سمحت", "لو سمحتي", "دلوقتي", "الان", "شويه", "قليلا"]
 
 /// A few are how a speech model writes them.
-const SAID: [(str, str); 150] = [
+const SAID: [(str, str); 151] = [
     ("ارجع للتاب اللي فات", "previous tab"), ("ارجع للتاب اللي قبله", "previous tab"), ("روح للتاب اللي بعده", "next tab"), ("التاب اللي فات", "previous tab"),
     ("رجع التاب اللي قفلته", "reopen the closed tab"), ("رجع التاب", "reopen the closed tab"), ("افتح التاب اللي قفلته", "reopen the closed tab"), ("كبر الشباك", "maximize the window"), ("كبر النافذه", "maximize the window"), ("سطر جديد", "new line"), ("انزل سطر", "new line"), ("حدد الكل", "select all"), ("ظلل الكل", "select all"), ("اختار الكل", "select all"), ("حدد كله", "select all"), ("تراجع", "undo"), ("الغي اخر حاجه", "undo"), ("انزل تحت خالص", "scroll to the bottom"), ("انزل للاخر", "scroll to the bottom"), ("انزل اخر الصفحه", "scroll to the bottom"), ("اطلع فوق خالص", "scroll to the top"), ("اطلع اول الصفحه", "scroll to the top"), ("اسكت", "mute"), ("وطي الصوت خالص", "mute"),
     ("انزل كمان", "scroll down"), ("انزل كمان شويه", "scroll down"), ("اطلع كمان", "scroll up"), ("الاغنيه الجايه", "next song"), ("الاغنيه اللي جايه", "next song"), ("هات اللي بعده", "next video"), ("هات اللي قبله", "previous video"), ("الفيديو الجاي", "next video"), ("الصوت عالي", "turn it down"), ("الصوت عالي اوي", "turn it down"), ("الصوت واطي", "turn it up"), ("الصوت واطي اوي", "turn it up"), ("مش سامع", "turn it up"), ("اعمل ريفريش", "refresh"), ("ريفريش", "refresh"), ("اعمل رفرش", "refresh"), ("شغل الاغنيه الجايه", "next song"), ("هات الاغنيه الجايه", "next song"), ("اقفل الفيديو", "pause the video"),
@@ -32,7 +32,7 @@ const SAID: [(str, str); 150] = [
     ("الفيديو اللي بعده", "next video"), ("الفيديو التالي", "next video"), ("الاغنيه اللي بعدها", "next song"), ("الاغنيه التاليه", "next song"), ("اللي بعده", "next video"),
     ("الفيديو اللي قبله", "previous video"), ("الفيديو السابق", "previous video"), ("الاغنيه اللي قبلها", "previous song"), ("الاغنيه السابقه", "previous song"),
     ("اكتم الصوت", "mute"), ("اقفل الصوت", "mute"), ("كتم الصوت", "mute"), ("شغل الصوت", "unmute"), ("افتح الصوت", "unmute"), ("رجع الصوت", "unmute"), ("الغ كتم الصوت", "unmute"),
-    ("علي الصوت", "volume up"), ("عالي الصوت", "volume up"), ("ارفع الصوت", "volume up"), ("زود الصوت", "volume up"), ("يرفع الصوت", "volume up"),
+    ("علي الصوت", "volume up"), ("كبر الصوت", "volume up"), ("عالي الصوت", "volume up"), ("ارفع الصوت", "volume up"), ("زود الصوت", "volume up"), ("يرفع الصوت", "volume up"),
     ("وطي الصوت", "volume down"), ("اخفض الصوت", "volume down"), ("خفض الصوت", "volume down"), ("اخفض بالصوت", "volume down"), ("قلل الصوت", "volume down"), ("نزل الصوت", "volume down"),
     ("ارجع", "go back"), ("ارجع ورا", "go back"), ("ارجع لورا", "go back"), ("رجوع", "go back"), ("الصفحه السابقه", "go back"), ("الصفحه اللي قبلها", "go back"), ("ارجع للصفحه السابقه", "go back"),
     ("ارجع للصفحه اللي قبلها", "go back"), ("الصفحه التاليه", "go forward"), ("الصفحه اللي بعدها", "go forward"),

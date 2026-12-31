@@ -12,3 +12,12 @@ test "Arabic requests that were written down with other letters are understood" 
     for (heard, said) in cases { let got = control.words.as_meant(heard); if got != said { wrong.push("$heard: $got") } }
     assert std.text.join(wrong, " | ") == ""
 }
+
+test "ordinary talk in Arabic isn't taken for a request that sounds alike" {
+    let wrong: Vec<str> = []
+    for text in ["انا رايح الشغل دلوقتي", "الصوت ده جاي منين", "وقف عند الباب", "شغل الغسالة يا محمد", "اقفل الباب وراك", "افتح الشباك الجو حر", "نزل تحت يجيب عيش", "التاب بتاعي اتكسر", "الشاشة اتكسرت", "رجع الفلوس لصاحبها", "علي صوتك مش سامعك", "قفل الموضوع خلاص"] {
+        let got = control.words.english(control.words.as_meant(text))
+        if got.is_ascii() { wrong.push("$text: $got") }
+    }
+    assert std.text.join(wrong, " | ") == ""
+}

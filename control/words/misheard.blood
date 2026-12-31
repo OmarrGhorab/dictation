@@ -9,7 +9,8 @@ const BONES: [(str, str); 32] = [
 ]
 
 /// Requests of the other folders, as they are said. Together with `SAID` this is what a whole sentence may have been.
-const WHOLE: [str; 62] = [
+const WHOLE: [str; 72] = [
+    "اعمل كوبي", "اعمل بيست", "الدولار بكام", "الدولار بكام النهارده", "سعر الدولار", "سعر الدهب", "رجع اللي مسحته", "الغي اللي عملته", "احفظ الصفحه", "امسح السطر",
     "احفظ الملف", "اطبع الصفحه", "امسح اخر كلمه", "امسح السطر ده", "امسح الكلمه", "حدد كل حاجه", "انسخ الكل", "انسخ كل حاجه", "الصق هنا", "خد سكرين شوت", "صور الشاشه", "وريني سطح المكتب", "وريني كل الشبابيك", "وريني كل النوافذ", "صغر كل حاجه",
     "اقفل البرنامج", "اقفل البرنامج ده", "اقفل النافذه", "اقفل الشباك", "اقفل الجهاز", "اقفل الكمبيوتر", "اقفل الشاشه", "اعمل ريستارت", "كبر الصفحه", "صغر الصفحه", "كبر الخط", "صغر الخط", "كبر الفيديو", "صغر الفيديو", "اعمل زووم",
     "شغل الوضع الداكن", "فعل الوضع الداكن", "الغي الوضع الداكن", "شغل الوضع الليلي", "شغل الدارك مود", "خلي الشاشه ضلمه", "خلي الشاشه منوره", "خلي الصوت علي النص", "خلي الصوت علي الاخر",
@@ -20,6 +21,8 @@ const WHOLE: [str; 62] = [
 
 /// How far apart they may be, and how much farther the next request has to be that means something else.
 const FAR_BONES: f32 = 0.15
+/// The same when the first word is what it was heard as.
+const FAR_BEGUN: f32 = 0.17
 const LEAD_BONES: f32 = 0.05
 /// What closes something has to be nearly the same.
 const FAR_CLOSING: f32 = 0.05
@@ -27,7 +30,8 @@ const FAR_CLOSING: f32 = 0.05
 const FEW_BONES: u64 = 4u64
 
 /// How a request may begin when its first words were misheard.
-const FIRST_HEARD: [(str, str); 21] = [
+const FIRST_HEARD: [(str, str); 26] = [
+    ("ازايي روح", "ازاي اروح"), ("جود الصوت", "زود الصوت"), ("صدر ال", "صغر ال"), ("يعمل", "اعمل"), ("افتحن", "افتح"),
     ("خل", "خلي"), ("وتي", "وطي"), ("اتبع", "اطبع"), ("اغفل", "اقفل"), ("اكفل", "اقفل"), ("اخفل", "اقفل"), ("افتحه", "افتح"), ("افتحو", "افتح"), ("افتحوا", "افتح"), ("افتح لي يا", "افتح"), ("صفر ال", "صغر ال"), ("كان كيلو", "كام كيلو"), ("كان متر", "كام متر"),
     ("وريني سور", "وريني صور"), ("شغل غاني", "شغل اغاني"), ("ازي روح", "ازاي اروح"), ("ازي اروح", "ازاي اروح"), ("دوسوا انت", "دوس انتر"), ("دوس انت", "دوس انتر"), ("دوسوا", "دوس"), ("ابحس عن", "ابحث عن"),
 ]
@@ -40,10 +44,11 @@ fn bones(text: str) -> str {
     std.text.from_utf8_lossy(out[..])
 }
 
-/// The one that sounds like this, of requests with what each of them means. None when it isn't surely one of them.
-fn nearest(said: str, all: [(str, str)]) -> Option<u64> {
+/// The one that sounds like this, of requests or names with what each of them means. None when it isn't surely one of them. A name of
+/// only three consonants has to sound the same.
+fn nearest(said: str, all: [(str, str)], names: bool) -> Option<u64> {
     let s = control.words.bones(said)
-    if s.len() < control.words.FEW_BONES { return .None }
+    if s.len() < control.words.FEW_BONES && !(names && s.len() + 1u64 == control.words.FEW_BONES) { return .None }
     let best: f32 = 9.0
     let next: f32 = 9.0
     let which: Option<u64> = .None
@@ -53,7 +58,8 @@ fn nearest(said: str, all: [(str, str)]) -> Option<u64> {
         let same = if which is .Some(w) { all[w].1 == means } else { false }
         if d < best { if !same { next = best }; best = d; which = .Some(i) } else if !same && d < next { next = d }
     }
-    if best <= control.words.FAR_BONES && next - best >= control.words.LEAD_BONES { which } else { .None }
+    let far = if s.len() < control.words.FEW_BONES { control.words.FAR_CLOSING } else if !names && which is .Some(w) { if control.words.first_of(said) == control.words.first_of(all[w].0) { control.words.FAR_BEGUN } else { control.words.FAR_BONES } } else { control.words.FAR_BONES }
+    if best <= far && next - best >= control.words.LEAD_BONES { which } else { .None }
 }
 
 /// The Arabic request that was probably said, or the same words. Whoever calls this tries the words as they are first.
@@ -69,14 +75,16 @@ pub fn as_meant(text: str) -> str {
     let all: Vec<(str, str)> = []
     for one in control.words.SAID { all.push(one.clone()) }
     for one in control.words.WHOLE { all.push((one.clone(), one.clone())) }
-    if control.words.nearest(s, all[..]) is .Some(i) {
+    if control.words.nearest(s, all[..], false) is .Some(i) {
         let (say, means) = all[i]
         let closing = means.starts_with("close") || say.starts_with("اقفل") || say.starts_with("اغلق")
         if !closing || control.words.apart(control.words.bones(s), control.words.bones(say)) <= control.words.FAR_CLOSING { return say.clone() }
     }
     // Something with a name: "أقفل نوت بعد".
     for word in ["اقفل", "اغلق", "افتح", "شغل", "روح علي", "وريني"] {
-        if control.words.after(s, word) is .Some(rest) { if control.words.nearest(rest, control.words.NAMES[..]) is .Some(i) { let (name, _) = control.words.NAMES[i]; return "$word $name" } }
+        if control.words.after(s, word) is .Some(rest) {
+            for name in [rest.clone(), if rest.starts_with("ال") { rest["ال".len()..rest.len()].clone() } else { rest.clone() }] { if control.words.nearest(name, control.words.NAMES[..], true) is .Some(i) { let (is, _) = control.words.NAMES[i]; return "$word $is" } }
+        }
     }
     s
 }
