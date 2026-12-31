@@ -21,3 +21,11 @@ test "the search bar is the one of the page, and only without one that of the br
     assert control.mind.put("search for cats here", control.mind.NOTES_PAGE) == ""
     assert control.mind.put("write My day in the title field", control.mind.NOTES_PAGE) == "fill “Title” with “My day”"
 }
+
+test "a page that only shows a sign to search with gets that pressed first" {
+    let narrow: str = "YouTube - Brave\nYouTube - Brave\nedit\tAddress and search bar\tyoutube.com\t\nbutton\tSearch\t\t\nbutton\tSearch with your voice\t\t"
+    for words in ["search here for red pandas", "type red pandas in the search bar and press enter", "go to the search bar and type red pandas"] { assert "$words: ${control.mind.put(words, narrow)}" == "$words: click “Search” ; " }
+    assert control.mind.put("go to the search bar and type bread and butter", control.mind.WATCHING) == "fill “Search” with “bread and butter”"
+    for words in ["search here for red pandas", "type lofi in the search bar", "Write my day in the title field", "go to the search box and type bread and butter", "type cats in the search bar and press enter"] { assert "$words ${control.mind.about_field(words)}" == "$words true" }
+    for words in ["type cats", "type see you in the bar", "search for cats", "write a poem in the garden", "type hello and press enter"] { assert "$words ${control.mind.about_field(words)}" == "$words false" }
+}

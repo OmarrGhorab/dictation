@@ -292,9 +292,9 @@ fn State.certain(s: control.state.State, read: control.words.Reading, text: str)
     if control.mind.elsewhere(text) || control.mind.handy(text, s.sight) is .Some(_) { return false }
     for step in read.steps { if step.goal is .Change { .. } { if s.known(text) is .Some(_) || (s.searched is .None && s.can_try(text)) { return false } } }
     // "Type cats in the search bar": where it goes isn't to be typed either.
-    for step in read.steps { if step.goal is .Type { .. } | .Search { .. } { if control.mind.on_field(text, s.sight) is .Some(_) { return false } } }
+    for step in read.steps { if step.goal is .Type { .. } | .Search { .. } { if control.mind.about_field(text) { return false } } }
     // "Type hello and press enter": the key isn't to be typed.
-    for step in read.steps { if step.goal is .Type { words } { let parts = words.split(" and "); if control.mind.pressed_key(parts[parts.len() - 1u64]) is .Some(_) { if s.several(text) is .Some(_) { return false } } } }
+    for step in read.steps { if step.goal is .Type { words } { if words.contains(" and ") || words.contains(" then ") { if s.several(text) is .Some(_) { return false } } } }
     // Who says "play" doesn't only want to see what there is.
     if s.thinks() && control.mind.on_youtube(text) is .Some(_) { return false }
     true
@@ -304,7 +304,7 @@ fn State.certain(s: control.state.State, read: control.words.Reading, text: str)
 fn State.clear(s: control.state.State, text: str) -> bool { if s.known(text) is .Some(t) { !t.steps.contains(.Look) } else { false } }
 
 /// Whether there is something to try: a model can think about it, or it names a key or something on the screen, which needs none.
-fn State.can_try(s: control.state.State, text: str) -> bool { s.thinks() || s.clear(text) || control.mind.presses(text) || s.about_numbers(text) || control.mind.by_colour(text) is .Some(_) }
+fn State.can_try(s: control.state.State, text: str) -> bool { s.thinks() || s.clear(text) || control.mind.presses(text) || control.mind.about_field(text) || s.about_numbers(text) || control.mind.by_colour(text) is .Some(_) }
 
 fn State.unknown(s: control.state.State) -> str {
     if s.far && !s.asks_far() { return s.far_trouble() }

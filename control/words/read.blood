@@ -108,6 +108,8 @@ const OPENERS: [str; 10] = ["launch", "start", "run", "open up", "go", "switch",
 fn Book.exact(b: control.words.Book, text: str) -> Option<control.words.Goal> {
     let core = control.words.core(text)
     for k in b.known { if k.core == core { return .Some(k.goal.clone()) } }
+    // "It is too loud" is "it's too loud".
+    if control.words.after(core, "it is") is .Some(rest) { return b.exact("its $rest") }
     for o in control.words.OPENERS {
         if control.words.after(core, o) is .Some(rest) {
             let open = "open $rest"

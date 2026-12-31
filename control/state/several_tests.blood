@@ -109,6 +109,50 @@ test "closing a tab by its name leaves the others alone" {
     if s.closes("close YouTube", s.sight) is .Some(t) { assert t.steps[0u64] == .Press { n: 2i32 } && t.steps[1u64] == .Keys { keys: "ctrl+w" } } else { assert false }
     // Two of them, so somebody has to say which.
     assert s.closes("close gmail", s.sight) is .None && s.closes("close this tab", s.sight) is .None && s.closes("close the window", s.sight) is .None
+    // Unless they are looking at one of them.
+    s.sight = control.mind.sight("Red pandas - YouTube - Brave\nRed pandas - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com\t\ntab\tRed pandas - YouTube\t\t\ntab\tYouTube\t\t\ntab\tInbox - Gmail\t\t")
+    if s.closes("close YouTube", s.sight) is .Some(t) { assert t.steps[0u64] == .Keys { keys: "ctrl+w" } } else { assert false }
+}
+
+const NARROW: str = "YouTube - Brave\nYouTube - Brave\nedit\tAddress and search bar\tyoutube.com\t\nbutton\tSearch\t\t\nbutton\tSearch with your voice\t\t"
+
+test "a page without a field to search in shows one once its sign is pressed" {
+    let s = control.state.speaking(control.state.NARROW)
+    s.ask("Type Lofi Girl in the search bar and press enter")
+    assert s.does() == "Press 2 Search"
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    let looked = s.does()
+    assert "${looked.starts_with("Look")} $looked" == "true $looked"
+    s.finish(.Done)
+    s.see("${control.state.NARROW}\nedit\tSearch\t\t")
+    let filled = s.does()
+    assert "$filled" == "Fill 4 Lofi Girl"
+    s.finish(.Done)
+    assert s.does() == "Keys 0 enter" && s.ask_mind is .None
+}
+
+test "a page that is still coming is given a moment before its search is looked for" {
+    let s = control.state.thinking()
+    s.ask("search here for red pandas")
+    assert !s.looks("Wikipedia - Brave\nWikipedia - Brave\nedit\tAddress and search bar\twikipedia.org\t")
+    assert !s.looks("Wikipedia - Brave\nWikipedia - Brave\nedit\tAddress and search bar\twikipedia.org\t\nedit\tSearch Wikipedia\t\t")
+    let filled = s.does()
+    assert "$filled" == "Fill 2 red pandas"
+}
+
+fn steps_for(words: str) -> str {
+    let s = control.state.thinking()
+    s.book = control.words.book(["Notepad", "Calculator"])
+    let out: Vec<str> = []
+    if s.several(words) is .Some(t) { for step in t.steps { if !(step is .Done) { out.push(control.mind.told(step, s.sight)) } } }
+    std.text.join(out, " ; ")
+}
+
+test "keys after a then are pressed, and the rest is typed" {
+    assert control.state.steps_for("Type one line, then select all and copy.") == "write “one line” ; key ctrl+a ; key ctrl+c"
+    assert control.state.steps_for("open the calculator and close it.") == "open “Calculator” ; open “close Calculator”"
+    assert control.state.steps_for("type bread and butter") == "" && control.state.steps_for("type first this then that") == ""
 }
 
 test "what was opened while they were still talking isn't opened again" {

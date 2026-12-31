@@ -5,6 +5,8 @@ namespace control.state
 fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought> {
     let text = control.words.urged(said)
     if s.last_again(text) is .Some(t) { return .Some(t) }
+    // Where it goes has to be on the screen first.
+    if control.mind.about_field(text) { return if s.sight_known() { control.mind.on_field(text, s.sight) } else { .None } }
     if control.mind.in_program(text, s.sight) is .Some(t) { return .Some(t) }
     if control.mind.direct(text) is .Some(t) { return .Some(t) }
     if control.mind.handy(text, s.sight) is .Some(t) { return .Some(t) }
@@ -104,14 +106,17 @@ const PASTES: [str; 12] = ["paste it into", "paste it in", "paste it on", "paste
 const CLOSE: str = "close "
 
 /// What "it" is after something was opened, or on a page.
-fn State.meant(s: control.state.State, part: str, away: bool, before: Option<control.mind.Step>) -> str {
+fn State.meant(s: control.state.State, heard: str, away: bool, before: Option<control.mind.Step>) -> str {
+    // "Close it." is heard with its full stop.
+    let part = heard.clone()
+    while !part.is_empty() && (part.ends_with(".") || part.ends_with("!") || part.ends_with("?") || part.ends_with(",")) { part = part[0u64..part.len() - 1u64].clone() }
     // Only that one, whatever is in front by then.
     if part == "close it" { if before is .Some(one) { if one is .Open { name } { return "close $name" } } }
     let window = away || !s.sight.browses()
     for verb in ["put", "move", "snap", "maximize", "minimize"] { if control.words.after(part, verb) is .Some(rest) { if rest == "it" || rest.starts_with("it ") { return "$verb this window${rest[2u64..rest.len()]}" } } }
     if part == "close it" { return if window { "close this window" } else { "close this tab" } }
     if part == "refresh it" || part == "reload it" { return "refresh the page" }
-    part.clone()
+    heard.clone()
 }
 
 /// Where a search belongs that says nothing about it: on the page that was opened just before it.
@@ -180,6 +185,8 @@ fn State.closes(s: control.state.State, text: str, sight: control.mind.Sight) ->
     let (tab, tabs) = (0i32, 0u64)
     for t in sight.things { if t.kind == "tab" && t.number > 0i32 && " ${control.words.letters(t.name)} ".contains(" $name ") { tab = t.number; tabs += 1u64 } }
     let goal = "Close ${control.mind.site_named(name)}"
+    // Of several with that name the one they are looking at.
+    if tabs > 1u64 && sight.browses() && " ${control.words.letters(sight.title)} ".contains(" $name ") { return .Some(control.mind.Thought { goal, steps: [.Keys { keys: "ctrl+w" }, .Done] }) }
     if tabs == 1u64 && sight.browses() { return .Some(control.mind.Thought { goal, steps: [.Press { n: tab }, .Keys { keys: "ctrl+w" }, .Done] }) }
     let app = s.program(name)
     if app is .Some(.App { name: app, .. }) { .Some(control.mind.Thought { goal: "Close $app", steps: [.Open { name: "${control.state.CLOSE}$app" }, .Done] }) } else { .None }
@@ -201,14 +208,23 @@ fn State.several(s: control.state.State, text: str) -> Option<control.mind.Thoug
     if parts.len() > control.state.PARTS || (parts.len() == 1u64 && control.mind.times(text) is .None) { return .None }
     // "Type hello and press enter": a key at the end isn't a part of the words.
     let keyed = parts.len() > 1u64 && control.mind.pressed_key(parts[parts.len() - 1u64]) is .Some(_)
+    // Nor is what was said after a "then", when all of it is keys: "type one line, then select all and copy".
+    let ends_at = parts.len()
+    let low = text.lower()
+    for i in 1u64..parts.len() {
+        if ends_at < parts.len() || !low.contains("then ${parts[i].lower()}") { continue }
+        let keys = true
+        for k in i..parts.len() { let some = s.easy(parts[k].trim(), true, .None, true); if some.is_empty() { keys = false }; for step in some { if !(step is .Keys { .. }) { keys = false } } }
+        if keys { ends_at = i }
+    }
     // What goes into a field on this screen is one thing to do.
-    if parts.len() < 3u64 && control.mind.on_field(text, s.sight) is .Some(_) { return .None }
+    if control.mind.about_field(text) || (parts.len() < 3u64 && control.mind.on_field(text, s.sight) is .Some(_)) { return .None }
     let steps: Vec<control.mind.Step> = []
     let away = false
     for i in 0u64..parts.len() {
         let before: Option<control.mind.Step> = if steps.is_empty() { .None } else { .Some(steps[steps.len() - 1u64].clone()) }
         let part = s.meant(parts[i].trim(), away, before)
-        let last = i + 1u64 == parts.len() || (keyed && i + 2u64 == parts.len())
+        let last = i + 1u64 == parts.len() || (keyed && i + 2u64 == parts.len()) || i + 1u64 == ends_at
         // Each page of the settings has a name of its own, and on the page "Bluetooth" that name turns it off.
         if before is .Some(one) { if one is .Open { name } { if control.words.plain(name) == "settings" { if control.mind.named_press(part) is .Some(page) { if control.mind.known("$page settings") is .Some(run) { if run != "ms-settings:" {
             steps[steps.len() - 1u64] = .Open { name: "$page settings" }

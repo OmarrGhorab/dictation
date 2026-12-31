@@ -298,7 +298,14 @@ pub fn State.see(mut s: control.state.State, text: str) {
             e.calmly = false
             for k in e.at..e.steps.len() { e.missing.push(e.steps[k].clone()) }
         }
-        let known: Option<control.mind.Thought> = if !hoped && e.done.is_empty() && e.looks <= 1u64 { s.by_name(e.words) } else { .None }
+        let fills = control.mind.about_field(e.words)
+        let known: Option<control.mind.Thought> = if !hoped && e.done.is_empty() && (e.looks <= 1u64 || (fills && e.looks <= control.state.FIELD_LOOKS)) { s.by_name(e.words) } else { .None }
+        if fills && known is .None && !hoped {
+            // The sign to search with was pressed, and now there is something to write in.
+            if e.done.len() == 1u64 && e.looks <= control.state.FIELD_LOOKS { if s.by_name(e.words) is .Some(t) { if t.steps[0u64] is .Fill { .. } { known = .Some(t) } } }
+            // A page that is still coming has no field yet.
+            if known is .None && e.done.is_empty() && e.looks < control.state.FIELD_LOOKS && s.sight.browses() { e.look = 3i32; s.errand = .Some(move e); return }
+        }
         if known is .Some(t) {
             if !t.goal.is_empty() { e.goal = t.goal.clone() }
             e.steps = t.steps.clone()
@@ -313,6 +320,9 @@ pub fn State.see(mut s: control.state.State, text: str) {
     }
     s.look_closer()
 }
+
+/// So often a page is looked at for the field that was named, before anybody thinks about it.
+const FIELD_LOOKS: u64 = 5u64
 
 /// Asks about the request that is being worked on, with the screen as it is now.
 fn State.put_errand(mut s: control.state.State) {

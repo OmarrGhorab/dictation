@@ -36,27 +36,30 @@ fn as_said(text: str, words: str) -> str {
     words.clone()
 }
 
-/// The steps for such a request on this screen, or none when it isn't one or there is no such place.
-pub fn on_field(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
-    let said = control.mind.asked_plainly(text)
-    let enter = false
-    for end in control.mind.THEN_ENTER { if control.words.before(said, end) is .Some(rest) { said = rest; enter = true; break } }
-    let steps: Vec<control.mind.Step> = []
-    let goal = ""
-    if !enter { if control.mind.past(said, control.mind.TO_FIELD) is .Some(what) {
-        let name = control.mind.past(what, ["the", "my"]) ?? what
-        if control.mind.among(name, control.mind.SEARCH_BARS) {
-            let n = s.search_field(true)
-            if n == 0i32 { return .None }
-            return .Some(control.mind.Thought { goal: "Go to the search", steps: [.Press { n }, .Done] })
-        }
-    } }
+/// A narrow page only shows a sign, and what to write in comes once it is pressed. 0 when there is none, or more than one.
+fn Sight.search_sign(s: control.mind.Sight) -> i32 {
+    let found = 0i32
+    for t in s.things {
+        if t.number <= 0i32 || t.kind == control.mind.ON_BAR || t.how == "greyed out" || !(control.mind.is_button(t.kind) || t.kind == "link") || !control.mind.among(t.name.lower(), control.mind.SEARCH_SIGNS) { continue }
+        if found != 0i32 { return 0i32 }
+        found = t.number
+    }
+    found
+}
+const SEARCH_SIGNS: [str; 7] = ["search", "open search", "show search", "toggle search", "search button", "بحث", "البحث"]
+
+/// What to write and where, for "type cats in the search bar", "go to the search bar and type cats" and "search here for cats".
+/// The place is empty for where this page searches.
+fn written(said: str) -> Option<(str, str)> {
     let sought = control.mind.past(said, control.mind.SEARCHES_HERE)
     if sought is .None { if control.mind.past(said, ["search for", "look for"]) is .Some(rest) { sought = control.words.before(rest, "here") } }
-    if sought is .Some(words) {
-        let n = s.search_field(false)
-        if n == 0i32 { return .None }
-        return .Some(control.mind.Thought { goal: "Search here for “$words”", steps: [.Fill { n, text: control.mind.as_said(text, words) }, .Keys { keys: "enter" }, .Done] })
+    if sought is .Some(words) { return if words.is_empty() { .None } else { .Some((words, "")) } }
+    for middle in [" and type ", " and write ", " then type ", " then write ", " واكتب "] {
+        let at = said.find(middle) ?? 0u64
+        if at == 0u64 { continue }
+        if control.mind.past(said[0u64..at].clone(), control.mind.TO_FIELD) is .Some(what) {
+            if control.mind.among(control.mind.past(what, ["the", "my"]) ?? what, control.mind.SEARCH_BARS) { return .Some((said[at + middle.len()..said.len()].trim().clone(), "")) }
+        }
     }
     let rest = control.mind.past(said, control.mind.WRITES)?
     for into in control.mind.INTO {
@@ -65,14 +68,43 @@ pub fn on_field(text: str, s: control.mind.Sight) -> Option<control.mind.Thought
         if at == 0u64 { continue }
         let words = rest[0u64..at].trim().clone()
         let where = rest[at + into.len() + 2u64..rest.len()].trim().clone()
-        let n = if control.mind.among(where, control.mind.SEARCH_BARS) { s.search_field(true) } else { 0i32 }
-        for kind in control.mind.FIELDS { if n == 0i32 { if control.words.before(where, kind) is .Some(name) { n = s.only(name, "edit", true) } } }
-        if n == 0i32 { continue }
-        steps.push(.Fill { n, text: control.mind.as_said(text, words) })
-        if enter { steps.push(.Keys { keys: "enter" }) }
-        steps.push(.Done)
-        goal = "Write “$words” in ${if s.thing(n) is .Some(t) { t.name } else { "it" }}"
-        return .Some(control.mind.Thought { goal, steps })
+        if control.mind.among(where, control.mind.SEARCH_BARS) { return .Some((words, "")) }
+        for kind in control.mind.FIELDS { if control.words.before(where, kind) is .Some(name) { if !control.mind.among(name, ["", "the", "a", "this", "that", "my"]) { return .Some((words, name)) } } }
     }
     .None
+}
+
+/// Whether what is to be written goes into a field that is named, wherever that is.
+pub fn about_field(text: str) -> bool {
+    let said = control.mind.asked_plainly(text)
+    for end in control.mind.THEN_ENTER { if control.words.before(said, end) is .Some(rest) { said = rest; break } }
+    control.mind.written(said) is .Some(_)
+}
+
+/// The steps for such a request on this screen, or none when it isn't one or there is no such place.
+pub fn on_field(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    let said = control.mind.asked_plainly(text)
+    let enter = false
+    for end in control.mind.THEN_ENTER { if control.words.before(said, end) is .Some(rest) { said = rest; enter = true; break } }
+    if !enter { if control.mind.past(said, control.mind.TO_FIELD) is .Some(what) {
+        let name = control.mind.past(what, ["the", "my"]) ?? what
+        if control.mind.among(name, control.mind.SEARCH_BARS) {
+            let n = s.search_field(true)
+            if n == 0i32 { return .None }
+            return .Some(control.mind.Thought { goal: "Go to the search", steps: [.Press { n }, .Done] })
+        }
+    } }
+    let (words, where) = control.mind.written(said)?
+    let seeks = where.is_empty()
+    // To search is more than to write it down.
+    let types = control.mind.past(said, control.mind.WRITES) is .Some(_) || control.mind.past(said, control.mind.TO_FIELD) is .Some(_)
+    if !types { enter = true }
+    let n = if seeks { s.search_field(types) } else { s.only(where, "edit", true) }
+    // What the browser itself has to write in isn't this page's, when the page has a sign for that.
+    if seeks && s.search_field(false) == 0i32 { let sign = s.search_sign(); if sign != 0i32 { return .Some(control.mind.Thought { goal: "Search here for “$words”", steps: [.Press { n: sign }, .Look] }) } }
+    if n == 0i32 { return .None }
+    let steps: Vec<control.mind.Step> = [.Fill { n, text: control.mind.as_said(text, words) }]
+    if enter { steps.push(.Keys { keys: "enter" }) }
+    steps.push(.Done)
+    .Some(control.mind.Thought { goal: if types { "Write “$words” in ${if s.thing(n) is .Some(t) { t.name } else { "it" }}" } else { "Search here for “$words”" }, steps })
 }
