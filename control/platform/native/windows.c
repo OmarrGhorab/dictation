@@ -930,6 +930,7 @@ static void run(const Job *j) {
     wchar_t name[128] = L"";
     HWND from = GetForegroundWindow(), w = place();
     uint32_t answer;
+    ULONGLONG try_began = GetTickCount64(); // TRY ONCE
     if (j->job != CTL_PLAY && j->job != CTL_PICTURE && j->job != CTL_AT && j->job != CTL_LEARN) play_stop(); // the hands are needed for something else
     if (j->job != CTL_LOOK) g_same = false;
     switch (j->job) {
@@ -954,6 +955,7 @@ static void run(const Job *j) {
     }
     if (stopped()) answer = CTL_STOPPED;
     int32_t took = (int32_t)(GetTickCount64() - j->asked);
+    if (getenv("TRY_TIMES")) fprintf(stderr, "@ %llu job %u %ls waited %d took %d\n", GetTickCount64() % 1000000, j->job, j->a, (int)(try_began - j->asked), (int)(GetTickCount64() - try_began)); // TRY ONCE
     // Somebody who typed the command wants to type the next one. After a spoken one, what was asked for stays in front.
     // Keys that a program hasn't read yet are lost when its window leaves the front, so it gets time to read them.
     HWND to = GetForegroundWindow();
@@ -1076,6 +1078,7 @@ static DWORD keep_up(void) {
     g_useless = see_again(InterlockedExchange(&g_say_anyway, 0)) || !drawn ? 0 : min(g_useless + 1, 5);
     g_look_end = GetTickCount64();
     g_look_took = g_look_end - now;
+    if (getenv("TRY_TIMES")) fprintf(stderr, "@ %llu by itself, %s, took %d, %d waiting\n", GetTickCount64() % 1000000, fresh ? "fresh" : "calm", (int)g_look_took, g_job_count); // TRY ONCE
     return 0;
 }
 
