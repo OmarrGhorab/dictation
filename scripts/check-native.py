@@ -119,7 +119,7 @@ def compile_all():
             if subprocess.run([*command, "-Werror", "-fsyntax-only", str(NATIVE / name)], cwd=ROOT).returncode:
                 problems.append(f"{(NATIVE / name).resolve().relative_to(ROOT)}: doesn't compile")
     for command, names in [([clang, "-std=c23", "-D_GNU_SOURCE", "-Wall", "-Wextra"], ["other.c", "mind.c"]),
-                           ([mingw, "-std=c2x", "-Wall", "-Wextra", *words], ["windows.c", "see.c", "person.c", "get.c", "mind.c", "play.c", "game.c", "chess.c", "table.c"])]:
+                           ([mingw, "-std=c2x", "-Wall", "-Wextra", *words], ["windows.c", "see.c", "person.c", "get.c", "mind.c", "play.c", "game.c", "chess.c", "table.c", "grid.c"])]:
         for name in names:
             if subprocess.run([*command, "-Werror", "-fsyntax-only", str(CONTROL / name)], cwd=ROOT).returncode:
                 problems.append(f"control/platform/native/{name}: doesn't compile")

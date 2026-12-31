@@ -466,7 +466,7 @@ static bool reaches(const Chess *c, uint64_t squares, int deep, Chess *found) {
 
 bool chess_begins(const uint8_t *pixels, int wide, int high, const ChessBoard *b, ChessLook *l, bool *black, Chess *c) {
     long sum[2] = { 0 };
-    int many[2] = { 0 };
+    int many[2] = { 0 }, back[2] = { 0 };
     uint64_t squares[2] = { 0 };
     for (int sy = 0; sy < 8; sy++) for (int sx = 0; sx < 8; sx++) {
         uint8_t is[CHESS_CELLS * CHESS_CELLS];
@@ -474,10 +474,10 @@ bool chess_begins(const uint8_t *pixels, int wide, int high, const ChessBoard *b
         if (!square_of(pixels, wide, high, b, sx, sy, is, &light)) continue;
         many[sy > 3]++;
         for (int k = 0; k < 2; k++) squares[k] |= 1ull << place(sx, sy, k);
-        sum[sy > 3] += light;
+        if (!sy || sy == 7) sum[sy > 3] += light, back[sy > 3]++; // a pawn is so thin that it can be more outline than anything else
     }
-    if (many[0] < 15 || many[1] < 15 || many[0] + many[1] < 31) return false;
-    *black = sum[1] * many[0] < sum[0] * many[1];
+    if (many[0] < 15 || many[1] < 15 || many[0] + many[1] < 31 || !back[0] || !back[1]) return false;
+    *black = sum[1] * back[0] < sum[0] * back[1];
     Chess first;
     chess_start(&first);
     bool found = false;

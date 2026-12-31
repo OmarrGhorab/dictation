@@ -72,6 +72,25 @@ fn State.put_play(mut s: control.state.State) {
         let number = e.number
         if e.blind { s.errand = .Some(move e); s.end(number, false, "I can’t see the game"); return }
         if e.play.take() is .Some(p) {
+            // It knows this game by itself, and they have said who plays. So nobody has to be asked, unless it can't find the board.
+            let known = if p.turns == 0u64 && p.said.is_empty() { control.mind.game_of(e.words) } else { "" }
+            if !known.is_empty() && (e.allowed || known == "2048" || control.mind.against_computer(e.words)) {
+                p.turns = 1u64
+                p.wide = 1000u32
+                p.high = 1000u32
+                p.play = control.mind.Play { lines: [known.clone()] }
+                p.whole = true
+                p.done = false
+                p.given = 0u64
+                p.checks = []
+                e.phase = .Acting
+                e.steps = []
+                e.at = 0u64
+                e.play = .Some(move p)
+                s.trail.push("${s.ms - e.began} ms | plays $known by itself")
+                s.errand = .Some(move e)
+                return
+            }
             if p.here >= control.state.PICTURES || far != s.went_far { p.here = 0u64 }
             let wanted = if e.goal.is_empty() { e.words.clone() } else { "${e.words}\n(${e.goal})" }
             if far {
@@ -145,12 +164,13 @@ fn State.play_said(mut s: control.state.State, text: Option<str>) {
             if text is .Some(t) {
                 if s.went_far { p.wide = s.read_sight.wide; p.high = s.read_sight.high }
                 let play = control.mind.play_of(t)
-                // A small model starts the game, and starts it again, but never says that it's chess. It can't tell either who is on the
+                // A small model starts the game, and starts it again, but never says which one it is. It can't tell either who is on the
                 // other side, and against other people this doesn't play.
-                if !s.went_far && control.mind.about_chess("${e.words} ${e.goal}") && play.turn is .Again { .. } && !play.lines.contains("chess") {
+                let game = if s.went_far || !(play.turn is .Again { .. }) { "" } else { control.mind.game_of("${e.words} ${e.goal}") }
+                if !game.is_empty() && !play.lines.contains(game) {
                     if p.turns > 1u64 && !p.came.is_empty() { play.lines = [] }
-                    play.lines.push("chess")
-                    if !e.allowed && !control.mind.against_computer(e.words) { e.ask = "Is this chess against the computer, and not against another person"; e.phase = .Asking; e.asked = s.ms; if s.entry(number) is .Some(i) { s.list[i].note = "${e.ask}? Say yes or no" } }
+                    play.lines.push(game.clone())
+                    if game != "2048" && !e.allowed && !control.mind.against_computer(e.words) { e.ask = "Is this game against the computer, and not against another person"; e.phase = .Asking; e.asked = s.ms; if s.entry(number) is .Some(i) { s.list[i].note = "${e.ask}? Say yes or no" } }
                 }
                 if !e.allowed { p.checks = p.play.clicks_after(p.checks, play, p.wide, p.high) }
                 p.play = move play
