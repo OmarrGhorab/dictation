@@ -124,6 +124,8 @@ test "every idea can be asked for" {
 test "the list says how long a thing took, and how much of it was thinking" {
     let e = control.state.Entry { number: 1u32, goal: .Wish { words: "hi" }, stage: .Done, ms: 1849u64 }
     assert dictation.state.time_of(e) == "1.8 s"
+    e.thoughts = 1u64
+    e.thought_ms = 3u64
     e.ms = 94u64
     assert dictation.state.time_of(e) == "94 ms"
     e.ms = 6240u64
@@ -191,3 +193,37 @@ test "a number doesn't lie on the word before" {
 }
 
 test "a request stands without its full stop" { assert dictation.state.without_stop("Open Notepad.") == "Open Notepad" && dictation.state.without_stop("And then...") == "And then..." }
+
+test "the bar doesn't grow small between the last word and the first step" {
+    let s = dictation.state.with_control()
+    s.ms = 5000u64
+    s.commanding = true
+    s.phase = .HandsFree
+    s.settled = "Open Calculator."
+    let _ = s.follow_live()
+    s.phase = .Resting
+    s.commanding = false
+    s.ms += 100u64
+    let _ = s.follow_live()
+    assert s.bar() == .Some(.Working) && s.bar_info(.Working).does.title == "Open Calculator"
+    s.ms += 500u64
+    assert s.bar() != .Some(.Working)
+}
+
+test "the last words stay on the bar until they are in the list, and go at once when they are called off" {
+    let s = dictation.state.with_control()
+    s.live.request = "Scroll down"
+    s.ms = 5000u64
+    s.commanding = true
+    s.phase = .HandsFree
+    s.settled = "Play some lofi."
+    let _ = s.follow_live()
+    s.phase = .Resting
+    s.commanding = false
+    let _ = s.follow_live()
+    assert s.bar() == .Some(.Working) && s.bar_info(.Working).does.title == "Play some lofi"
+    s.commanding = true
+    s.phase = .HandsFree
+    dictation.state.send(mut s, .Bar { act: .Cancel })
+    assert s.bar() != .Some(.Working)
+}

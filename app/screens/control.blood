@@ -113,7 +113,7 @@ fn reply(s: dictation.state.State) -> str {
     if s.commanding { return "Mhm…" }
     if s.live.now.mode == .Yours { return "After you." }
     if s.control.busy() { return "On it." }
-    if s.notice == .Did { return "Done!" }
+    if s.notice == .Did { return if s.gave_up() { "Hm, sorry." } else { "Done!" } }
     if s.notice == .DidNot { return "Hm, sorry." }
     if s.mind == .Fetching || s.mind == .Unpacking { return "Learning… ${s.mind_percent()}" }
     if s.with_chatgpt() && (s.control.cloud.stage == .SignedOut || s.control.cloud.stage == .SigningIn) { return "Sign in first." }
@@ -237,6 +237,6 @@ fn asked_for(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: d
         i = i - 1u64
         let e = s.control.list[i]
         if e.stage != .Done && e.stage != .Failed { continue }
-        dictation.kit.request(mut v, t, i, dictation.state.asked_words(e.goal), e.note, e.stage == .Failed, dictation.state.time_of(e), e.stage == .Done && e.thoughts == 0u64, w, .AskAgain { ix: i })
+        dictation.kit.request(mut v, t, i, dictation.state.without_stop(dictation.state.asked_words(e.goal)), e.note, e.stage == .Failed, dictation.state.time_of(e), e.stage == .Done && e.thoughts == 0u64, w, .AskAgain { ix: i })
     }
 }
