@@ -719,3 +719,19 @@ test "a song and what is to be done with it follow each other after YouTube" {
         assert t.steps == [.Search { site: "youtube videos", words: "umm kulthum" }, .Then { line: "row 1" }, .Keys { keys: "f" }, .Done]
     }
 }
+
+test "a search goes on when its page was opened while they spoke" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    let t = s.rest_of("Open Google and search for the pyramids.", ["Open Google"]) ?? control.mind.Thought {}
+    assert t.steps == [.Search { site: "google", words: "the pyramids" }, .Done]
+}
+
+test "what the films heard a little wrong is understood" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    for (said, is) in [
+        ("Can you open for me, YouTube?", "open YouTube?"), ("Right, good morning, everyone.", "write good morning, everyone."),
+        ("افتح يوتيوب ودور علاماتش الأهل.", "افتح يوتيوب، دور علي ماتش الاهل"), ("وديني لآخر الصحة.", "وديني لاخر الصفحه"), ("وطي الصوتي.", "وطي الصوتي."),
+    ] { let did = s.as_meant(said); assert "$did ${s.surely_known(did)}" == "$is true" }
+}

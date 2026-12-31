@@ -85,6 +85,14 @@ pub fn as_meant(text: str) -> str {
         if heard.ends_with(" ال") { if s.starts_with(heard) { s = "$said${s[heard.len()..s.len()]}" } }
         else if control.words.after(s, heard) is .Some(rest) { s = "$said $rest".trim().clone(); break }
     }
+    // "دور علاماتش": the "for" and the first word came out as one.
+    if control.words.after(s, "دور") is .Some(what) {
+        let first = what.split(" ")[0u64].clone()
+        if first.starts_with("عل") && first != "علي" && first != "علي" && first.len() >= "علاما".len() {
+            let from = if first.starts_with("علال") || !(first.starts_with("علا") || first.starts_with("علي")) { "عل".len() } else { "علا".len() }
+            s = "دور علي ${what[from..what.len()]}"
+        }
+    }
     if s.starts_with("كان ") && s.len() > 9u64 { let b = s.byte("كان ".len()); if b >= '0' && b <= '9' { s = "كام ${s["كان ".len()..s.len()]}" } }
     if control.words.after(s, "شغل") is .Some(rest) { for one in control.words.HEARD_AS_SAID { if control.words.after(rest, one) is .Some(_) { return s } } }
     // One of the requests that are known as a whole.

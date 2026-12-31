@@ -17,7 +17,8 @@ const POLITE: [str; 28] = [
 const POLITE_LAST: [str; 10] = ["بسرعه", "حالا", "بعد اذنك", "من فضلك", "لو سمحت", "لو سمحتي", "دلوقتي", "الان", "شويه", "قليلا"]
 
 /// A few are how a speech model writes them.
-const SAID: [(str, str); 253] = [
+const SAID: [(str, str); 259] = [
+    ("وطي الصوتي", "quieter"), ("علي الصوتي", "louder"), ("اكتم الصوتي", "mute"), ("روح للتاب اللون", "go to the first tab"), ("التاب اللون", "go to the first tab"), ("ارجع للتاب اللون", "go to the first tab"), 
     ("طفي الموسيقي", "stop the music"), ("اطفي الموسيقي", "stop the music"), ("طفي الاغنيه", "stop the music"), ("كبر شويه", "zoom in"), ("صغر شويه", "zoom out"), 
     ("وديني لاخر الصفحه", "scroll to the bottom"), ("وديني لاول الصفحه", "scroll to the top"), ("وديني اخر الصفحه", "scroll to the bottom"), ("وديني اول الصفحه", "scroll to the top"), ("حدث الصفحه تاني", "refresh the page"), ("خلي الفيديو فول سكرين", "full screen"), ("خلي الفيديو شاشه كامله", "full screen"), ("خلي الشاشه فول سكرين", "full screen"), ("خليها فول سكرين", "full screen"), 
     ("اطلع من الشاشه الكامله", "exit full screen"), ("اطلع من الفول سكرين", "exit full screen"), 
@@ -59,7 +60,8 @@ const SAID: [(str, str); 253] = [
 /// What opens something, with its name behind it.
 const OPEN: [str; 24] = ["خش علي", "هات", "وريني", "هاتلي", "هات لي", "افتحلي", "افتح لي", "افتح", "تفتحلي", "تفتح لي", "تفتح", "يفتح", "فتح", "روح علي", "روح الي", "روح", "اذهب الي", "ادخل علي", "ادخل الي", "ادخل", "وديني علي", "شغلي", "شغل", "انتقل الي"]
 
-const NAMES: [(str, str); 116] = [
+const NAMES: [(str, str); 118] = [
+    ("حجوجل", "google"), ("الحجوجل", "google"), 
     ("ملفاتي", "file explorer"), ("القرص دي", "drive d"), ("القرص سي", "drive c"), ("درايف دي", "drive d"), ("درايف سي", "drive c"), ("البارتشن دي", "drive d"),
     ("اعدادات الشاشه", "display settings"), ("اعدادات الصوت", "sound settings"), ("اعدادات البلوتوث", "bluetooth settings"), ("اعدادات الواي فاي", "wifi settings"), ("اعدادات الشبكه", "network settings"), ("اعدادات الاشعارات", "notification settings"), ("اعدادات البطاريه", "battery settings"), ("اعدادات الماوس", "mouse settings"), ("اعدادات التحديثات", "update settings"),
     ("برايف", "brave"), ("بريف", "brave"), ("متصفح برايف", "brave"),

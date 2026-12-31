@@ -424,6 +424,8 @@ fn State.rest_of(s: control.state.State, text: str, done: [str]) -> Option<contr
         let step = control.state.step_of(read.steps[0u64].goal.clone())?
         // "Open settings and click display" goes to that page, whether the settings are open by now or not.
         if step is .Open { name } { if t.steps[0u64] is .Open { name: page } { if control.words.plain(name) == "settings" && page.ends_with(" settings") { continue } } }
+        // "Open Google and search for the pyramids" is one page, and the empty one is open by now.
+        if step is .Web { address } { if t.steps[0u64] is .Search { site, .. } { if address.contains("${site.split(" ")[0u64]}.com") { continue } } }
         if t.steps[0u64] != step { return .None }
         let _ = try t.steps.remove(0u64)
     }

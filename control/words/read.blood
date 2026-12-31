@@ -259,7 +259,9 @@ const BYE: [str; 16] = [" bro", ", bro", " dude", ", dude", ", man", " buddy", "
 const OWN_TEXT: [str; 18] = ["type", "write", "say", "tell", "send", "reply", "note", "take a note", "dictate", "insert", "message", "search", "google", "look up", "اكتب", "ابعت", "قول", "دور"]
 
 /// How people begin while they still think, or say the same more politely, and what is left of it.
-const THINKING: [(str, str); 82] = [
+const THINKING: [(str, str); 90] = [
+    // "Write" sounds like it.
+    ("right, good ", "write good "), ("right good ", "write good "), ("right, hello", "write hello"), ("right hello", "write hello"), ("right, my name", "write my name"), ("right my name", "write my name"), ("right, thank", "write thank"), ("right thank you ", "write thank you "),
     ("can you ", ""), ("could you ", ""), ("i need you to ", ""), ("i want you to ", ""), ("i need to ", ""), ("i have to ", ""), ("i want to ", ""), ("please ", ""), ("open for me ", "open "), ("open me ", "open "), ("close for me ", "close "), ("close me ", "close "), ("play for me ", "play "), ("play me ", "play "), ("show for me ", "show me "), ("go inside ", "open "), ("go into ", "open "), ("enter to ", "open "), ("enter the ", "open the "), 
     ("ah ", ""), ("oh ", ""), ("hmm ", ""), ("er ", ""), ("erm ", ""), ("well ", ""), ("so ", ""), ("right ", ""), ("alright ", ""), ("okay ", ""), ("ok ", ""), ("yup ", ""), 
     ("محتاج ", "افتح "), ("عايز ", "افتح "), ("عاوز ", "افتح "), 
@@ -283,7 +285,7 @@ pub fn thought_over(text: str) -> str {
     let low = text.lower()
     if low.len() != text.len() || text.contains("’") && low.replace("’", "'").len() == low.len() { return text.clone() }
     for (start, is) in control.words.THINKING {
-        let at = if low.starts_with(start) { start.len() } else if is.is_empty() && low.starts_with("${start[0u64..start.len() - 1u64]}, ") { start.len() + 1u64 } else if low.replace("’", "'").starts_with(start) { start.len() + 2u64 } else { continue }
+        let at = if low.starts_with(start) { start.len() } else if low.starts_with("${start[0u64..start.len() - 1u64]}, ") { start.len() + 1u64 } else if low.replace("’", "'").starts_with(start) { start.len() + 2u64 } else { continue }
         // One word behind it says too little: "maybe later", "yeah right".
         let rest = text[at..text.len()].trim().clone()
         if is.is_empty() && control.words.plain(rest).split(" ").len() < 2u64 && !control.words.is_arabic(rest) { return text.clone() }

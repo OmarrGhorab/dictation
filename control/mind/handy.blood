@@ -179,7 +179,7 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
         if between is .Some((from, to)) { if !from.is_empty() && !to.is_empty() && from != "here" { return .Some(control.mind.Thought { goal: "From $from to $to", steps: [.Web { address: "https://www.google.com/maps/dir/${control.words.encoded(from)}/${control.words.encoded(to)}" }, .Done] }) } }
     }
     // "وديني لاخر الصفحه" is no place either.
-    if control.words.after(said, "وديني") is .Some(to) { for one in ["صفحه", "تاب", "شباك", "فيديو", "برنامج"] { if to.contains(one) { return .None } } }
+    if control.words.after(said, "وديني") is .Some(to) { if to.starts_with("لاخر") || to.starts_with("لاول") || to.starts_with("اخر ") || to.starts_with("اول ") { return .None }; for one in ["صفحه", "تاب", "شباك", "فيديو", "برنامج"] { if to.contains(one) { return .None } } }
     // "وديني على جوجل" is no place.
     if control.mind.past(said, control.mind.WAYS) is .Some(to) { if !to.is_ascii() && control.words.after(control.words.english("افتح ${control.mind.past(to, ["علي", "الي"]) ?? to}"), "open") is .Some(site) { if site.is_ascii() { return .None } } }
     if control.mind.past(said, control.mind.WAYS) is .Some(to) { let there = control.words.before(to, "from here") ?? to; let where = control.mind.past(there, ["علي", "الي"]) ?? there; return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) }
