@@ -198,9 +198,10 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     .None
 }
 
-const OF_VIDEOS: [str; 27] = [
+const OF_VIDEOS: [str; 28] = [
     "show me videos about", "show me videos of", "show me some videos about", "show me some videos of", "show me a video about", "find videos about", "find videos of", "find me videos about", "find me videos of", "find me a video about", "find a video about", "search for videos about", "search for videos of",
-    "اتفرج علي فيديوهات", "وريني فيديوهات", "هات فيديوهات", "look for videos about", "look for videos of", "watch videos about", "watch videos of", "watch some videos about", "watch a video about", "videos about", "وريني فيديوهات عن", "هات فيديوهات عن", "دور علي فيديوهات عن", "عايز اتفرج علي فيديوهات عن",
+    "look for videos about", "look for videos of", "watch videos about", "watch videos of", "watch some videos about", "watch a video about", "videos about", "وريني فيديوهات عن", "هات فيديوهات عن", "دور علي فيديوهات عن", "عايز اتفرج علي فيديوهات عن", "اتفرج علي فيديوهات عن",
+    "اتفرج علي فيديوهات", "وريني فيديوهات", "هات فيديوهات",
 ]
 
 /// What somebody wants to see videos of, wherever those are: "show me videos about space", "watch some funny cat videos".
@@ -257,7 +258,7 @@ fn looked_up(said: str) -> Option<str> {
     }
     // "What's the price of gold", "الدولار بكام النهارده"
     let asked = control.mind.past(said, ["عايز اعرف", "عاوز اعرف", "اعرف", "قولي", "قول لي", "tell me", "i want to know"]) ?? said
-    asked = control.words.before(asked, "النهارده كام") ?? control.words.before(asked, "دلوقتي كام") ?? control.words.before(asked, "كام النهارده") ?? control.words.before(asked, "كام دلوقتي") ?? control.words.before(asked, "كام") ?? asked
+    asked = control.words.before(asked, "النهارده كام") ?? control.words.before(asked, "النهارده كان") ?? control.words.before(asked, "دلوقتي كام") ?? control.words.before(asked, "كام النهارده") ?? control.words.before(asked, "كام دلوقتي") ?? control.words.before(asked, "كام") ?? asked
     let price = control.words.before(asked, "today") ?? control.words.before(asked, "right now") ?? control.words.before(asked, "النهارده") ?? control.words.before(asked, "دلوقتي") ?? asked
     let priced = control.mind.past(price, ["whats the price of", "what is the price of", "how much is", "how much is one", "price of", "the price of", "سعر", "كام سعر", "بكام"]) ?? control.words.before(price, "price") ?? control.words.before(price, "بكام") ?? control.words.before(price, "بكام دلوقتي") ?? ""
     if control.mind.among(control.mind.past(priced, ["a", "one", "an", "the"]) ?? priced, control.mind.PRICED) { return .Some(said.clone()) }
@@ -267,7 +268,7 @@ fn looked_up(said: str) -> Option<str> {
         for word in rate.split(" ") { if control.mind.among(word, control.mind.MONEY) { return .Some(rate) } }
     }
     // Somewhere else it's another time.
-    for start in ["what time is it in", "whats the time in", "what is the time in", "time in", "what time is it now in", "whats the time now in", "الساعه كام في"] { if control.words.after(said, start) is .Some(place) { if !place.is_empty() && place.split(" ").len() <= 3u64 { return .Some("time in $place") } } }
+    for start in ["what time is it in", "whats the time in", "what is the time in", "time in", "الساعه كم في", "what time is it now in", "whats the time now in", "الساعه كام في"] { if control.words.after(said, start) is .Some(place) { if !place.is_empty() && place.split(" ").len() <= 3u64 { return .Some("time in $place") } } }
     // "How much is $100 in euros"
     let sum = control.mind.past(said, ["how much is", "how much are", "convert", "change", "what is", "whats", "كام", "حول"]) ?? said
     for middle in [" in ", " to ", " into ", " كام ", " بال"] {
