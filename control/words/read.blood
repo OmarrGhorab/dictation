@@ -31,9 +31,19 @@ pub fn plain(text: str) -> str {
     let s = std.text.from_utf8_lossy(out[..])
     // A curly apostrophe is three bytes that all count as letters.
     s = s.replace("’", "").trim().clone()
-    for (from, to) in control.words.SAME { if s.contains(from) { s = control.words.swap_words(s, from, to) } }
+    // Every name on a page comes through here, and hardly any has one of these in it. Which letters follow each other tells most of them apart.
+    let pairs: u64 = 0u64
+    for i in 1u64..s.len() { pairs = pairs | control.words.pair_bit(s, i) }
+    for (from, to) in control.words.SAME {
+        if pairs & control.words.pair_bit(from, 1u64) == 0u64 || pairs & control.words.pair_bit(from, from.len() - 1u64) == 0u64 || !s.contains(from) { continue }
+        s = control.words.swap_words(s, from, to)
+        for i in 1u64..s.len() { pairs = pairs | control.words.pair_bit(s, i) }
+    }
     s
 }
+
+/// One of 64 bits for the letter at `i` and the one before it.
+fn pair_bit(s: str, i: u64) -> u64 { 1u64 << ((s.byte(i - 1u64).to_u64() * 5u64 + s.byte(i).to_u64()) & 63u64) }
 
 fn swap_words(s: str, from: str, to: str) -> str {
     let padded = " $s "
