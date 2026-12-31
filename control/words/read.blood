@@ -334,6 +334,7 @@ pub fn thought_over(text: str) -> str {
 
 pub fn friendly(text: str) -> str {
     let s = text.trim().clone()
+    if control.words.is_arabic(s) { for (mixed, is) in [("الـ volume", "الصوت"), ("ال volume", "الصوت"), ("على google", "على جوجل"), ("في google", "في جوجل"), ("على amazon", "على أمازون"), ("في amazon", "في أمازون"), ("على wikipedia", "على ويكيبيديا"), ("في wikipedia", "في ويكيبيديا"), ("على github", "على جيت هب")] { if s.contains(mixed) { s = s.replace(mixed, is) } } }
     // A breath or a click after the sentence comes out as one letter: "Go to the first tab. t".
     let n = s.len()
     if n > 8u64 && s.byte(n - 2u64) == ' ' && s.byte(n - 1u64) >= 'a' && s.byte(n - 1u64) <= 'z' && (s.byte(n - 3u64) == '.' || s.byte(n - 3u64) == '?' || s.byte(n - 3u64) == '!') { s = s[0u64..n - 2u64].clone() }

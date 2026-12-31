@@ -42,6 +42,9 @@ fn loan(words: str) -> Option<str> {
     if control.words.by_ear(s, sounds[..]) is .Some(i) { .Some(control.words.LOANS[i].clone()) } else { .None }
 }
 
+/// What is turned on and off, and isn't opened or closed.
+fn is_switch(what: str) -> bool { for one in ["dark mode", "light mode", "night light", "bluetooth", "wifi", "wi fi", "airplane mode", "flight mode", "hotspot", "do not disturb", "captions", "subtitles"] { if what == one { return true } }; false }
+
 /// Such a request in English, or none when it isn't one.
 pub fn borrowed(text: str) -> Option<str> {
     if !control.words.is_arabic(text) { return .None }
@@ -49,14 +52,15 @@ pub fn borrowed(text: str) -> Option<str> {
     for word in control.words.DO_IT {
         if control.words.after(s, word) is .Some(rest) {
             if control.words.loan(rest) is .Some(what) {
-                return .Some(match what { "back" => "go back", "enter" => "press enter", "escape" => "press escape", "delete" => "press delete", "next" => "next video", "previous" => "previous video", _ => what })
+                return .Some(match what { "back" => "go back", "enter" => "press enter", "escape" => "press escape", "delete" => "press delete", "next" => "next video", "previous" => "previous video", "lock" => "lock the computer", "sleep" => "put the computer to sleep", "search" => "click the search box", _ => if control.words.is_switch(what) { "turn on $what" } else { what } })
             }
         }
     }
-    for word in control.words.CLOSE_IT { if control.words.after(s, word) is .Some(rest) { let what = control.words.without_the(rest); for end in ["ده", "دي"] { if control.words.before(what, end) is .Some(bare) { what = bare } }; if control.words.all_ascii(what) { return .Some("close $what") } } }
+    for word in control.words.CLOSE_IT { if control.words.after(s, word) is .Some(rest) { let what = control.words.without_the(rest); for end in ["ده", "دي"] { if control.words.before(what, end) is .Some(bare) { what = bare } }; if control.words.all_ascii(what) { return .Some(if control.words.is_switch(what) { "turn off $what" } else { "close $what" }) } } }
     for word in control.words.OPEN {
         if control.words.after(s, word) is .Some(rest) {
             let what = control.words.without_the(rest)
+            if control.words.is_switch(what) { return .Some("turn on $what") }
             if control.words.all_ascii(what) { return .Some(if word.starts_with("شغل") { "play $what" } else { "open $what" }) }
             // "افتح نيو تاب"
             for (say, is) in control.words.NEW_ONES { if what == say { return .Some(is.clone()) } }

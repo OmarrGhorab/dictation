@@ -21,3 +21,7 @@ test "English words in Arabic letters are known when they were misheard" {
     }
     assert std.text.join(wrong, " | ") == ""
 }
+
+test "what is a switch is turned on, and not opened" {
+    for (said, is) in [("افتح الـ dark mode", "turn on dark mode"), ("شغل الـ bluetooth", "turn on bluetooth"), ("اقفل الـ bluetooth", "turn off bluetooth"), ("اعمل dark mode", "turn on dark mode"), ("افتح الـ settings", "open settings")] { assert "$said: ${control.words.borrowed(said) ?? ""}" == "$said: $is" }
+}
