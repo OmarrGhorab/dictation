@@ -1,4 +1,4 @@
-/// Asks a model in the ChatGPT account that Codex is signed in to, or one of Claude's with the person's API key, about the made-up screens of `measure.blood`, and says what it
+/// Asks a model in the ChatGPT account that Codex is signed in to, or one of Claude's through Claude Code, about the made-up screens of `measure.blood`, and says what it
 /// would do and how long it took. Nothing is done to the programs that are open.
 namespace trycontrol
 
@@ -13,11 +13,12 @@ fn wait(mut s: control.state.State, from: u64, over: |control.state.State| -> bo
     (std.sys.Clock.now() - began) / 1000000u64
 }
 
-fn chatgpt(maker: control.cloud.Maker, model: str) -> u8 needs { std.sys.Host, control.platform.Computer } {
+fn chatgpt(maker: control.cloud.Maker, plan: bool, model: str) -> u8 needs { std.sys.Host, control.platform.Computer } {
     defer { control.platform.Computer.cloud_over() }
     let s = control.state.State { far: true }
     let from = std.sys.Clock.now()
     s.think_far(maker)
+    s.cloud.plan_on = plan
     s.cloud.wanted = true
     s.cloud.choice = model.clone()
     let ready = trycontrol.wait(mut s, from) { s => match s.cloud.stage { .Off | .Starting => false, _ => true } }

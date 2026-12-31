@@ -91,7 +91,8 @@ The person can choose "ChatGPT" on the page. Then the third and fourth step go t
 
 The person can choose "Claude" instead. Almost everything above holds for it too, and the page says that it goes to Anthropic. What is different (`cloud/claude.blood`):
 
-- **An API key, not a plan.** Voice control starts [Claude Code](https://code.claude.com/docs/en/setup), Anthropic's own program, as `claude --bare -p`, which takes nothing but an API key. Anthropic [doesn't permit other programs](https://code.claude.com/docs/en/legal-and-compliance) to offer the sign-in of a Claude plan or to send requests through it, so that sign-in is neither used nor read. A token of a plan on the clipboard is refused.
+- **An API key first.** Voice control starts [Claude Code](https://code.claude.com/docs/en/setup), Anthropic's own program, as `claude --bare -p`, which takes nothing but an API key and leaves its own sign-in alone. A token of a plan on the clipboard is refused.
+- **A Claude plan, only when the person chooses it.** Then it starts as `claude -p` and uses the plan it is signed in to. That sign-in is made in Claude Code and stays there: the app offers no sign-in and neither reads nor keeps one. A key that was set outside is left out, because it would be billed instead. Anthropic's [rules](https://code.claude.com/docs/en/legal-and-compliance) don't let other programs send requests through a plan for their users, but let people sign in to the unmodified Claude Code with their own. Which of the two holds here isn't confirmed, so the page says so before the choice, and that Anthropic could limit the account. Don't take that warning away unless Anthropic says yes.
 - **Where the key is:** "Paste my key" takes it from the clipboard to Windows' Credential Manager, and from there it goes to Claude Code when that is started (`native/key.c`). The rest of the app never sees it. Without one, `ANTHROPIC_API_KEY` counts.
 - **What Claude Code gets to do:** nothing. It runs without tools, without the person's settings, hooks and commands, and without a record.
 - **A program for every talk:** what is a thread with Codex is a program of its own here, about 120 MB each. Two are kept ready while somebody talks, and all end five minutes after the last request.
@@ -104,7 +105,7 @@ blood build trycontrol.main --target windows-x64 -o dist/trycontrol.exe
 dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scroll down"
 ```
 
-`DICTATION_MIND` names the folder with the language model; `trycontrol.exe --get <folder>` fetches it (3.4 GB). `DICTATION_QUESTIONS` names a folder in which everything asked of the model is kept, to ask it again elsewhere. `trycontrol.exe --chatgpt` asks a model in the ChatGPT account ten things about made-up screens, and says what it would do and how long it took. `trycontrol.exe --claude` does the same with Claude. `DICTATION_CODEX` and `DICTATION_CLAUDE` name other programs to take for Codex and Claude Code.
+`DICTATION_MIND` names the folder with the language model; `trycontrol.exe --get <folder>` fetches it (3.4 GB). `DICTATION_QUESTIONS` names a folder in which everything asked of the model is kept, to ask it again elsewhere. `trycontrol.exe --chatgpt` asks a model in the ChatGPT account ten things about made-up screens, and says what it would do and how long it took. `trycontrol.exe --claude` does the same with Claude and an API key, and `--claude-plan` with the plan Claude Code is signed in to. `DICTATION_CODEX` and `DICTATION_CLAUDE` name other programs to take for Codex and Claude Code.
 
 ## How it's built
 

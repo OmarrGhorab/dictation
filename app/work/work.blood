@@ -69,6 +69,7 @@ pub fn wake(mut w: dictation.work.Work, mut s: dictation.state.State) needs { di
         s.control.book = control.words.book([])
         s.control.cloud.choice = s.settings.chatgpt_model.clone()
         s.control.other.choice = s.settings.claude_model.clone()
+        s.control.other.plan_on = s.settings.claude_plan
         s.control.cloud.hurry(s.settings.chatgpt_fast)
         if s.settings.keep { s.control.learned = dictation.store.load_learned(w.data, s.now) }
         if s.settings.claude { s.settings.chatgpt = false }

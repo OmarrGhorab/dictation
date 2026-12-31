@@ -99,3 +99,23 @@ test "Claude can think instead of ChatGPT, with a key, and each keeps its model"
     dictation.state.send(mut s, .ThinkWith { who: .Here })
     assert !s.settings.claude && !s.control.far
 }
+
+test "a Claude plan is only used after its warning was shown and accepted" {
+    let s = dictation.state.on_its_page()
+    dictation.state.send(mut s, .ThinkWith { who: .Claude })
+    s.control.cloud.stage = .SignedOut
+    dictation.state.send(mut s, .UsePlan { on: true })
+    assert !s.settings.claude_plan && !s.control.cloud.plan_on
+    dictation.state.send(mut s, .OfferPlan { on: true })
+    let (what, why, bad) = s.account_note(.Anthropic)
+    assert what == "Use your Claude plan?" && why.contains("limit your Claude account") && bad
+    dictation.state.send(mut s, .OfferPlan { on: false })
+    assert !s.settings.claude_plan && s.account_note(.Anthropic).0 == "Claude Code needs your API key"
+    dictation.state.send(mut s, .OfferPlan { on: true })
+    dictation.state.send(mut s, .UsePlan { on: true })
+    assert s.settings.claude_plan && s.control.cloud.plan_on && s.control.cloud.stage == .Off && s.jobs.contains(.SaveSettings)
+    s.control.cloud.stage = .SignedOut
+    assert s.account_note(.Anthropic).0 == "Sign in to Claude Code"
+    dictation.state.send(mut s, .UsePlan { on: false })
+    assert !s.settings.claude_plan && !s.control.cloud.plan_on
+}

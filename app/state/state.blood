@@ -119,6 +119,8 @@ pub enum Msg {
     GetClaudeCode
     /// Anthropic's page where a key is made, and taking one from the clipboard.
     GetKey
+    OfferPlan { on: bool }
+    UsePlan { on: bool }
     PasteKey
     ForgetKey
     SeeCredit
@@ -313,6 +315,8 @@ pub struct State {
     pub ask: str = ""
     /// The models of ChatGPT or Claude are shown, to choose one.
     pub choosing_model: bool = false
+    /// The page asks whether Claude Code may use its plan, and says what could come of it.
+    pub asks_plan: bool = false
     /// The panel that says how voice control works is open.
     pub how_it_works: bool = false
     /// Fetching its language model: what happens now, and how much is here.

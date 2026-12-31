@@ -87,6 +87,9 @@ pub struct Cloud {
     /// It is one this program keeps, and not one that was set outside.
     pub kept_key: bool = false
     refused_key: bool = false
+    /// The person chose the Claude plan that Claude Code is signed in to, instead of a key. And whether it is signed in.
+    pub plan_on: bool = false
+    signed: bool = false
     pub key_note: control.platform.Taken = .Yes
     pub acts: Vec<control.cloud.Act> = []
     ways: Vec<str> = []
@@ -175,8 +178,8 @@ fn inside(j: std.json.Value, keys: [str]) -> Option<std.json.Value> {
 pub fn Cloud.should_start(c: control.cloud.Cloud) -> bool {
     if !c.wanted { return false }
     if c.asleep { return c.wakes || c.looked_at }
-    // A key only comes from this program's own page.
-    if c.maker == .Anthropic && c.stage == .SignedOut { return false }
+    // A key only comes from this program's own page. A sign-in is made elsewhere.
+    if c.maker == .Anthropic && c.stage == .SignedOut && !c.plan_on { return false }
     if !c.runs && c.stage == .Off { return true }
     let gone = c.stage == .Missing || c.stage == .Lost || (c.stage == .SignedOut && c.known)
     gone && c.ms - c.ran_at >= (if c.looked_at { control.cloud.AGAIN_MS } else { control.cloud.SELDOM_MS })
@@ -186,6 +189,7 @@ pub fn Cloud.should_start(c: control.cloud.Cloud) -> bool {
 pub fn Cloud.started(mut c: control.cloud.Cloud) {
     if c.stage == .Off { c.stage = .Starting }
     c.runs = true
+    if c.plan_on { c.refused_key = false }
     c.greeted = false
     c.known = false
     c.ran_at = c.ms

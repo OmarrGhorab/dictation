@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Whether this is a key for the API. One that belongs to the sign-in of a Claude plan isn't: other programs aren't allowed to use that.
+// Whether this is a key for the API. One that belongs to the sign-in of a Claude plan isn't: that stays in Claude Code.
 static uint32_t judge(const char *key) {
     size_t n = strlen(key);
     if (!strncmp(key, "sk-ant-oat", 10) || !strncmp(key, "sk-ant-ort", 10)) return CTL_KEY_OF_A_PLAN;

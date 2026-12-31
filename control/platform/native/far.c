@@ -1,8 +1,8 @@
 // Talks with the makers' own programs on this computer: OpenAI's Codex, which people sign in to with their ChatGPT account, and
-// Anthropic's Claude Code, which gets their API key (`key.c`). "codex app-server" and "claude -p" are made for that: they take one
-// JSON message per line and answer the same way. What the messages say is decided in `control/cloud`. Codex keeps its sign-in to
-// itself, and Claude Code's sign-in to a Claude plan is never used: "--bare" leaves it alone, because Anthropic doesn't allow other
-// programs to use it.
+// Anthropic's Claude Code, which gets their API key (`key.c`) or, when they chose that, uses the Claude plan they signed
+// in to. "codex app-server" and "claude -p" are made for that: they take one JSON message per line and answer the same way. What the
+// messages say is decided in `control/cloud`. Both keep their sign-in to themselves, and nothing here reads it. "--bare" makes Claude
+// Code take the key and leave its sign-in alone.
 #include "control.h"
 #include "threads.h"
 #include <stdlib.h>
@@ -37,6 +37,7 @@ typedef int Pipe;
 typedef struct {
     uint32_t who, state;
     bool quit, writes, over; // `over`: its threads are done
+    bool plan, spoke;        // Claude Code uses its own sign-in, and it has said something
     Queue out, in;           // lines for it, and lines from it
     Thread writer;
     Pipe to, from;
@@ -56,7 +57,7 @@ static Lock g_starts; // one is started at a time
 static Cond g_unused;
 
 // Claude Code answers and does nothing else: no tools, none of the person's settings, commands or hooks, and no record.
-#define CLAUDE_ARGS "--bare -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --tools \"\" --no-session-persistence --strict-mcp-config --disable-slash-commands --setting-sources \"\" --effort low --model"
+#define CLAUDE_ARGS "-p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --tools \"\" --no-session-persistence --strict-mcp-config --disable-slash-commands --setting-sources \"\" --effort low --model"
 
 // Both hold the lock.
 static void push(Queue *q, Text *t) {
@@ -143,8 +144,9 @@ static bool find(uint32_t who, wchar_t *out, bool *script) {
     return false;
 }
 
-// What this program was started with, but with this key and without a sign-in that would come before it. To be freed.
-static wchar_t *with_key(const char *key) {
+// What this program was started with, but with this key and nothing that would come before it. For a plan there is no key, also none
+// that was set outside: that would be billed instead. To be freed.
+static wchar_t *with_key(const char *key, bool plan) {
     static const wchar_t *const DROPPED[] = { L"ANTHROPIC_API_KEY=", L"ANTHROPIC_AUTH_TOKEN=", L"CLAUDE_CODE_OAUTH_TOKEN=" };
     wchar_t *old = GetEnvironmentStringsW(), *end = old;
     if (!old) return NULL;
@@ -152,7 +154,7 @@ static wchar_t *with_key(const char *key) {
     wchar_t *all = malloc(((size_t)(end - old) + CTL_KEY + 32) * sizeof *all), *to = all;
     for (const wchar_t *one = old; all && *one; one += wcslen(one) + 1) {
         bool keep = true;
-        for (int i = 0; i < 3; i++) if (!_wcsnicmp(one, DROPPED[i], wcslen(DROPPED[i]))) keep = false;
+        for (int i = 0; i < (plan ? 2 : 3); i++) if (!_wcsnicmp(one, DROPPED[i], wcslen(DROPPED[i]))) keep = false;
         if (keep) { wcscpy(to, one); to += wcslen(one) + 1; }
     }
     FreeEnvironmentStringsW(old);
@@ -172,7 +174,7 @@ static int begin_process(Way *w, const char *key) {
     static wchar_t program[PATH], line[PATH * 2], folder[PATH], shell[MAX_PATH + 16], args[512]; // under g_starts
     bool script = false;
     if (!find(w->who, program, &script)) return 1;
-    if (w->who == CTL_CODEX) wcscpy_s(args, 512, L"app-server"); else swprintf_s(args, 512, L"%hs %hs", CLAUDE_ARGS, w->model);
+    if (w->who == CTL_CODEX) wcscpy_s(args, 512, L"app-server"); else swprintf_s(args, 512, L"%hs%hs %hs", w->plan ? "" : "--bare ", CLAUDE_ARGS, w->model);
     UINT n = GetSystemDirectoryW(shell, MAX_PATH);
     if (script) wcscpy_s(shell + n, 16, L"\\cmd.exe");
     swprintf_s(line, PATH * 2, script ? L"\"%ls\" /d /s /c \"\"%ls\" %ls\"" : L"\"%ls\" %.0ls%ls", script ? shell : program, program, args);
@@ -191,7 +193,7 @@ static int begin_process(Way *w, const char *key) {
     ok = ok && UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, theirs, sizeof theirs, NULL, NULL);
     STARTUPINFOEXW s = { .StartupInfo = { .cb = sizeof s, .dwFlags = STARTF_USESTDHANDLES, .hStdInput = in, .hStdOutput = out, .hStdError = nothing }, .lpAttributeList = list };
     PROCESS_INFORMATION p = { 0 };
-    wchar_t *names = w->who == CTL_CLAUDE ? with_key(key) : NULL; // Codex gets what this program has
+    wchar_t *names = w->who == CTL_CLAUDE ? with_key(key, w->plan) : NULL; // Codex gets what this program has
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit = { .BasicLimitInformation = { .LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE } };
     w->family = CreateJobObjectW(NULL, NULL); // so that it never outlives this program
     ok = ok && w->family && SetInformationJobObject(w->family, JobObjectExtendedLimitInformation, &limit, sizeof limit);
@@ -250,15 +252,16 @@ static bool find(uint32_t who, char *out) {
     return false;
 }
 
-// What this program was started with, but with this key and without a sign-in that would come before it. To be freed.
-static char **with_key(char *key) {
+// What this program was started with, but with this key and nothing that would come before it. For a plan there is no key, also none
+// that was set outside: that would be billed instead. To be freed.
+static char **with_key(char *key, bool plan) {
     static const char *const DROPPED[] = { "ANTHROPIC_API_KEY=", "ANTHROPIC_AUTH_TOKEN=", "CLAUDE_CODE_OAUTH_TOKEN=" };
     size_t n = 0, to = 0;
     while (environ[n]) n++;
     char **all = malloc((n + 2) * sizeof *all);
     for (size_t i = 0; all && i < n; i++) {
         bool keep = true;
-        for (int k = 0; k < 3; k++) if (!strncmp(environ[i], DROPPED[k], strlen(DROPPED[k]))) keep = false;
+        for (int k = 0; k < (plan ? 2 : 3); k++) if (!strncmp(environ[i], DROPPED[k], strlen(DROPPED[k]))) keep = false;
         if (keep) all[to++] = environ[i];
     }
     if (all && *key) all[to++] = key;
@@ -280,11 +283,11 @@ static int begin_process(Way *w, const char *key) {
     for (int i = 0; i < 2; i++) { fcntl(in[i], F_SETFD, FD_CLOEXEC); fcntl(out[i], F_SETFD, FD_CLOEXEC); }
     signal(SIGPIPE, SIG_IGN);
     char words[512], named[CTL_KEY + 24], *args[32] = { program }, *rest = NULL;
-    snprintf(words, sizeof words, w->who == CTL_CODEX ? "app-server" : CLAUDE_ARGS " %s", w->model);
+    if (w->who == CTL_CODEX) strcpy(words, "app-server"); else snprintf(words, sizeof words, "%s" CLAUDE_ARGS " %s", w->plan ? "" : "--bare ", w->model);
     int n = 1;
     for (char *one = strtok_r(words, " ", &rest); one && n < 31; one = strtok_r(NULL, " ", &rest)) args[n++] = strcmp(one, "\"\"") ? one : "";
     snprintf(named, sizeof named, *key ? "ANTHROPIC_API_KEY=%s" : "%s", key);
-    char **names = w->who == CTL_CLAUDE ? with_key(named) : environ;
+    char **names = w->who == CTL_CLAUDE ? with_key(named, w->plan) : environ;
     posix_spawn_file_actions_t to;
     posix_spawn_file_actions_init(&to);
     posix_spawn_file_actions_adddup2(&to, in[0], 0);
@@ -340,6 +343,7 @@ THREAD_FN(listen_to_it) {
             if (!t) continue;
             lock(&g_lock);
             push(&w->in, t);
+            w->spoke = true;
             unlock(&g_lock);
             ctl_wake();
         }
@@ -392,7 +396,7 @@ static Text *with_picture(Text *t, uint32_t who) {
 THREAD_FN(talk_to_it) {
     Way *w = arg;
     char key[CTL_KEY] = "";
-    if (w->who == CTL_CLAUDE) ctl_key(key);
+    if (w->who == CTL_CLAUDE && !w->plan) ctl_key(key);
     lock(&g_starts);
     int how = begin_process(w, key);
     unlock(&g_starts);
@@ -417,6 +421,14 @@ THREAD_FN(talk_to_it) {
     }
     // Its input ends first, then what it runs in, and with that its output, which the other thread waits for.
     close_to(w);
+    // Claude Code renews its sign-in before it says anything. Ended in the middle of that, it could lose it, and the person would have
+    // to sign in again.
+    for (double until = now() + 2.5; reads && w->plan && now() < until; pause_ms(10)) {
+        lock(&g_lock);
+        bool done = w->spoke || w->state != CTL_CLOUD_UP;
+        unlock(&g_lock);
+        if (done) break;
+    }
     end_process(w);
     if (reads) THREAD_JOIN(reader);
     close_from(w);
@@ -438,7 +450,7 @@ void ctl_cloud_quit(uint32_t way) {
 }
 
 void ctl_cloud(uint32_t way, uint32_t who, const uint8_t *folder, size_t size, const uint8_t *model, size_t model_size) {
-    if (way >= CTL_WAYS || who > CTL_CLAUDE || size >= PATH || model_size >= sizeof g_ways->model) return;
+    if (way >= CTL_WAYS || who > CTL_CLAUDE_PLAN || size >= PATH || model_size >= sizeof g_ways->model) return;
     // The model's name stands in a command line, where nothing but a name may come from outside.
     for (size_t i = 0; i < model_size; i++) if (!strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._[]", model[i]) || !model[i] || (!i && model[i] == '-')) return;
     if (!g_made) { locks_init(&g_lock, &g_wake); locks_init(&g_starts, &g_unused); g_made = true; }
@@ -450,9 +462,10 @@ void ctl_cloud(uint32_t way, uint32_t who, const uint8_t *folder, size_t size, c
     w->folder[size] = 0;
     memcpy(w->model, model, model_size);
     w->model[model_size] = 0;
-    w->who = who;
+    w->who = who == CTL_CLAUDE_PLAN ? CTL_CLAUDE : who;
+    w->plan = who == CTL_CLAUDE_PLAN;
     w->to = w->from = NO_PIPE;
-    w->quit = w->over = false;
+    w->quit = w->over = w->spoke = false;
     w->state = CTL_CLOUD_STARTING;
     w->writes = THREAD_START_WITH(w->writer, talk_to_it, w);
     if (!w->writes) w->state = CTL_CLOUD_ENDED;

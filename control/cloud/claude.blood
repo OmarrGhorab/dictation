@@ -1,6 +1,6 @@
-/// Claude, through Claude Code, Anthropic's own program on this computer, with the person's own API key. It is started as
-/// `claude --bare -p` and takes one JSON message per line. The sign-in to a Claude plan is left alone: Anthropic doesn't allow other
-/// programs to use it. One program is one talk, so what is a thread with Codex is a program here, in a way of its own.
+/// Claude, through Claude Code, Anthropic's own program on this computer, with the person's own API key, or signed in to
+/// their Claude plan when they chose that. It is started as `claude -p` and takes one JSON message per line. Its sign-in is its own:
+/// nothing here reads it, and with a key it is left alone. One program is one talk, so what is a thread with Codex is a program here, in a way of its own.
 namespace control.cloud
 
 /// What is to be done with the programs. `way` 0 is Codex's.
@@ -79,9 +79,24 @@ pub fn Cloud.open_ways(c: control.cloud.Cloud) -> Vec<u32> {
     all
 }
 
+/// Whether there is something to ask Claude with.
+fn Cloud.may_ask(c: control.cloud.Cloud) -> bool { !c.refused_key && (if c.plan_on { c.signed } else { c.has_key }) }
+
+/// The person wants Claude Code to use the plan it is signed in to, or a key again.
+pub fn Cloud.use_plan(mut c: control.cloud.Cloud, on: bool) {
+    if c.plan_on == on { return }
+    c.plan_on = on
+    c.signed = false
+    c.refused_key = false
+    c.key_note = .Yes
+    // What runs has the other one, so it starts anew.
+    c.ended()
+}
+
 /// There is a key now, or none any more.
 pub fn Cloud.key_is(mut c: control.cloud.Cloud, there: bool) {
     c.has_key = there
+    if c.plan_on { return }
     c.refused_key = false
     if there { c.key_note = .Yes; if c.trouble == .SignIn || c.trouble == .Limit { c.trouble = .None } }
     // It is still being looked for, and what there is gets known with that.
@@ -89,7 +104,7 @@ pub fn Cloud.key_is(mut c: control.cloud.Cloud, there: bool) {
     // Programs that run still have the old one.
     c.let_go()
     if c.stage != .Ready && c.stage != .SignedOut { return }
-    c.stage = if there && !c.models.is_empty() { .Ready } else { .SignedOut }
+    c.stage = if c.may_ask() && !c.models.is_empty() { .Ready } else { .SignedOut }
 }
 
 // ---- What Claude Code says ----
@@ -138,7 +153,7 @@ pub fn Cloud.hear_way(mut c: control.cloud.Cloud, way: u32, text: str) {
             if (why == .Away || why == .Other) && c.ms - c.talks[line.at()].since < control.cloud.RETRY_MS { return }
             c.way_failed(thread, why)
         }
-        "assistant" => { let error = control.cloud.word(j, ["error"]); if !error.is_empty() { c.way_failed(thread, control.cloud.claude_trouble(error)) } }
+        "assistant" => { let error = control.cloud.word(j, ["error"]); if !error.is_empty() { c.way_failed(thread, if error == "rate_limit" && c.plan_on { .Limit } else { control.cloud.claude_trouble(error) }) } }
         "result" => {
             let bad = if control.cloud.inside(j, ["is_error"]) is .Some(b) { b.as_bool() == .Some(true) } else { false }
             if bad || control.cloud.word(j, ["subtype"]) != "success" { c.way_failed(thread, .Other); return }
@@ -219,6 +234,8 @@ fn Cloud.take_claude(mut c: control.cloud.Cloud, r: std.json.Value) {
     c.model = c.models[0].id.clone()
     for m in c.models { if m.id.contains("haiku") { c.model = m.id.clone(); break } }
     for m in c.models { if m.id == c.choice { c.model = m.id.clone() } }
-    c.stage = if c.has_key && !c.refused_key { .Ready } else { .SignedOut }
+    // It says that it is signed in, and never with what.
+    c.signed = control.cloud.inside(r, ["account"]) is .Some(_) && control.cloud.word(r, ["account", "tokenSource"]) != "none"
+    c.stage = if c.may_ask() { .Ready } else { .SignedOut }
     if c.stage == .Ready { c.catch_up() }
 }

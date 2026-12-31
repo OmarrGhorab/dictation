@@ -56,7 +56,7 @@ fn keep_cloud(mut c: control.cloud.Cloud, ms: u64, folder: str, talks: bool) -> 
 fn act(mut c: control.cloud.Cloud, folder: str) needs { control.platform.Computer } {
     for act in c.take_acts() {
         match act {
-            .Begin { way, model } => control.platform.Computer.cloud(way, 1u32, std.bytes.of_str(folder), std.bytes.of_str(model))
+            .Begin { way, model } => control.platform.Computer.cloud(way, if c.plan_on { 2u32 } else { 1u32 }, std.bytes.of_str(folder), std.bytes.of_str(model))
             .Say { way, line } => control.platform.Computer.cloud_say(way, std.bytes.of_str(line))
             .End { way } => control.platform.Computer.cloud_quit(way)
         }

@@ -116,7 +116,7 @@ fn reply(s: dictation.state.State) -> str {
     if s.notice == .Did { return if s.gave_up() { "Hm, sorry." } else { "Done!" } }
     if s.notice == .DidNot { return "Hm, sorry." }
     if s.mind == .Fetching || s.mind == .Unpacking { return "Learning… ${s.mind_percent()}" }
-    if s.asks_out() && (s.control.cloud.stage == .SignedOut || s.control.cloud.stage == .SigningIn) { return if s.settings.claude { "Your key first." } else { "Sign in first." } }
+    if s.asks_out() && (s.control.cloud.stage == .SignedOut || s.control.cloud.stage == .SigningIn) { return if s.settings.claude && !s.control.cloud.plan_on { "Your key first." } else { "Sign in first." } }
     if s.settings.control { "I’m all ears." } else { "Switch me on." }
 }
 
@@ -145,9 +145,10 @@ fn far_option(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: 
     let claude = who == .Anthropic
     let on = s.thinker() == (if claude { dictation.state.Thinker.Claude } else { dictation.state.Thinker.ChatGPT })
     let name = if claude { "Claude" } else { "ChatGPT" }
-    let first = if claude { if ready { "Your API key is here, so it’s ready. Quick and clever." } else { "With your own API key, through Claude Code." } } else if ready { "Codex is signed in, so it’s ready. Quick and clever." } else { "With your own plan, through Codex. Quick and clever." }
-    let about = if !on { first } else if ready { note } else { "$what. $note" }
-    dictation.kit.option(mut v, t, name.lower(), if on && ready { "$name, $what" } else { name }, about, bad && on, on, if on { dictation.screens.account_h(mut v, s) } else { 0.0 }, .ThinkWith { who: if claude { .Claude } else { .ChatGPT } }) { mut v => if on { dictation.screens.account_choices(mut v, s, t) } }
+    let first = if claude { if ready { "Claude Code is ready. Quick and clever." } else { "With your own key or plan, through Claude Code." } } else if ready { "Codex is signed in, so it’s ready. Quick and clever." } else { "With your own plan, through Codex. Quick and clever." }
+    let title = on && ready && !(claude && s.asks_plan)
+    let about = if !on { first } else if title { note } else { "$what${if what.ends_with("?") { "" } else { "." }} $note" }
+    dictation.kit.option(mut v, t, name.lower(), if title { "$name, $what" } else { name }, about, bad && on, on, if on { dictation.screens.account_h(mut v, s) } else { 0.0 }, .ThinkWith { who: if claude { .Claude } else { .ChatGPT } }) { mut v => if on { dictation.screens.account_choices(mut v, s, t) } }
 }
 
 /// How the account's own choices need to be tall: the button to sign in, or the speed and the models.
@@ -185,13 +186,20 @@ fn account_choices(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State
 /// What there is to press for the account while something is missing.
 fn account_button(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
     if s.settings.claude {
+        if s.asks_plan {
+            dictation.kit.button(mut v, t, "plan-yes", "Use my plan", .Primary, .UsePlan { on: true })
+            dictation.kit.button(mut v, t, "plan-no", "Not now", .Secondary, .OfferPlan { on: false })
+            return
+        }
+        let plan = s.control.cloud.plan_on
         match s.control.cloud.stage {
             .Missing | .Lost => dictation.kit.button(mut v, t, "claude-code", "Get Claude Code", .Primary, .GetClaudeCode)
-            .SignedOut | .SigningIn => {
+            .SignedOut | .SigningIn => if plan { dictation.kit.button(mut v, t, "no-plan", "Use a key instead", .Secondary, .UsePlan { on: false }) } else {
                 dictation.kit.button(mut v, t, "paste", "Paste my key", .Primary, .PasteKey)
                 dictation.kit.button(mut v, t, "key", "Get a key", .Secondary, .GetKey)
+                dictation.kit.button(mut v, t, "plan", "Use my plan", .Quiet, .OfferPlan { on: true })
             }
-            .Ready => if s.control.cloud.trouble == .Limit { dictation.kit.button(mut v, t, "credit", "Add credit", .Secondary, .SeeCredit) } else if s.control.cloud.kept_key { dictation.kit.button(mut v, t, "forget", "Forget my key", .Quiet, .ForgetKey) }
+            .Ready => if plan { dictation.kit.button(mut v, t, "no-plan", "Use a key instead", .Quiet, .UsePlan { on: false }) } else if s.control.cloud.trouble == .Limit { dictation.kit.button(mut v, t, "credit", "Add credit", .Secondary, .SeeCredit) } else if s.control.cloud.kept_key { dictation.kit.button(mut v, t, "forget", "Forget my key", .Quiet, .ForgetKey) } else { dictation.kit.button(mut v, t, "plan", "Use my plan", .Quiet, .OfferPlan { on: true }) }
             _ => ()
         }
         return

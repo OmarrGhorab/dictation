@@ -56,15 +56,15 @@ fn State.far_trouble(s: control.state.State) -> str {
     if s.cloud.maker == .Anthropic {
         match s.cloud.stage {
             .Missing => return "I need Claude Code for Claude, and it isn’t here"
-            .SignedOut | .SigningIn => return if s.cloud.trouble == .SignIn { "Anthropic doesn’t take your API key" } else { "Claude needs your API key first" }
+            .SignedOut | .SigningIn => return if s.cloud.plan_on { if s.cloud.trouble == .SignIn { "Claude Code has to be signed in again" } else { "Sign in to Claude Code first" } } else if s.cloud.trouble == .SignIn { "Anthropic doesn’t take your API key" } else { "Claude needs your API key first" }
             .Lost => return "Claude Code doesn’t start"
             .Starting | .Off => return "One moment, I’m still connecting to Claude"
             .Ready => {}
         }
         match s.cloud.trouble {
-            .Limit => return "Your Claude API credit is used up"
-            .SignIn => return "Anthropic doesn’t take your API key"
-            .Model => return "Your key can’t use that model. Choose another"
+            .Limit => return if s.cloud.plan_on { "Your Claude plan is used up for now" } else { "Your Claude API credit is used up" }
+            .SignIn => return if s.cloud.plan_on { "Claude Code has to be signed in again" } else { "Anthropic doesn’t take your API key" }
+            .Model => return if s.cloud.plan_on { "Your plan can’t use that model. Choose another" } else { "Your key can’t use that model. Choose another" }
             _ => {}
         }
     }

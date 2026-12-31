@@ -50,6 +50,48 @@ test "Claude is ready as soon as Claude Code and a key are there" {
     assert d.stage == .SignedOut
 }
 
+test "the plan Claude Code is signed in to counts only once it is chosen, and a sign-in is noticed when it comes" {
+    let signed = control.cloud.HAS.replace("\"tokenSource\":\"none\"", "\"subscriptionType\":\"Claude Max\"")
+    let c = control.cloud.claude()
+    c.wanted = true
+    c.looked_at = true
+    c.ms = 100000u64
+    c.started()
+    c.look()
+    c.hear_way(c.open_ways()[0u64], signed)
+    assert c.stage == .SignedOut && !c.should_start()
+    c.use_plan(true)
+    assert c.stage == .Off && c.should_start()
+    c.started()
+    c.look()
+    c.hear_way(c.open_ways()[0u64], control.cloud.HAS)
+    assert c.stage == .SignedOut
+    // A key doesn't come before the plan.
+    c.key_is(true)
+    assert c.stage == .SignedOut
+    c.ms += 10000u64
+    assert c.should_start()
+    c.started()
+    c.look()
+    c.hear_way(c.open_ways()[0u64], signed)
+    assert c.stage == .Ready
+    // Too many requests mean that the plan is used up.
+    c.ask(.Request, "open it", false, false, false)
+    let way = c.open_ways()[0u64]
+    c.hear_way(way, control.cloud.GREETED)
+    c.hear_way(way, "{\"type\":\"assistant\",\"error\":\"rate_limit\"}")
+    assert c.trouble == .Limit && c.stage == .Ready
+    // The sign-in ran out. It is looked at again.
+    c.ask(.Request, "open it", false, false, false)
+    way = c.open_ways()[0u64]
+    c.hear_way(way, control.cloud.GREETED)
+    c.hear_way(way, "{\"type\":\"assistant\",\"error\":\"authentication_failed\"}")
+    c.ms += 10000u64
+    assert c.stage == .SignedOut && c.trouble == .SignIn && c.should_start()
+    c.use_plan(false)
+    assert !c.plan_on && c.stage == .Off && c.has_key
+}
+
 test "a key that comes while Claude Code is still being looked for counts" {
     let c = control.cloud.claude()
     c.wanted = true

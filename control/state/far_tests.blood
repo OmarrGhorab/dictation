@@ -286,6 +286,8 @@ test "going from ChatGPT to Claude calls off what was asked, and says whose faul
     s.cloud.stage = .Ready
     s.cloud.trouble = .Limit
     assert s.far_trouble() == "Your Claude API credit is used up"
+    s.cloud.plan_on = true
+    assert s.far_trouble() == "Your Claude plan is used up for now"
     s.think_far(.OpenAI)
     assert s.cloud.model == "m"
 }
