@@ -152,7 +152,7 @@ pub fn State.shows_live(mut s: dictation.state.State, move now: control.state.Li
         let heard = dictation.state.without_stop("${s.settled} ${s.unsettled}".trim())
         if !heard.is_empty() {
             s.live.holds = s.ms + dictation.state.HOLDS_MS
-            if heard != s.live.heard { s.live.says = dictation.kit.Does { title: heard.clone(), under: "One moment" }; s.live.heard = move heard; changed = true }
+            if heard != s.live.heard { s.live.says = if s.hides_words() { dictation.kit.Does { title: "One moment" } } else { dictation.kit.Does { title: heard.clone(), under: "One moment" } }; s.live.heard = move heard; changed = true }
         }
     }
     if s.for_face() {
@@ -172,6 +172,7 @@ fn State.for_face(s: dictation.state.State) -> bool { s.control.busy() || s.noti
 const BY_ITSELF: str = "On autopilot. Esc stops it"
 
 fn State.does_now(s: dictation.state.State) -> dictation.kit.Does {
+    if s.commanding && s.phase == .Finishing && s.hides_words() { return dictation.kit.Does { title: "Got it", under: "ChatGPT writes it down", tells: true } }
     if s.commanding && s.phase == .Finishing { return dictation.kit.Does { title: dictation.state.without_stop("${s.settled} ${s.unsettled}".trim()), under: "Got it" } }
     if s.control.asking() { return dictation.kit.Does { title: "${s.control.question()}?", yes: dictation.state.yes_to(s.control.question()) } }
     if s.control.busy() {
@@ -376,7 +377,7 @@ pub fn came_of(e: control.state.Entry) -> str { if e.note == "Done" && !e.plan.i
 /// all of it together. One that was typed says so, because nothing had to be heard. Nothing for one that didn't work.
 pub fn time_of(e: control.state.Entry) -> str {
     if e.stage != .Done { return "" }
-    let first = if e.typed { "typed, " } else if e.heard_ms is .Some(ms) { "${dictation.state.span(ms)} hearing, " } else { "" }
+    let first = if e.typed { "typed, " } else if e.heard_ms is .Some(ms) { "${dictation.state.span(ms)} hearing${if e.heard_there { " by ChatGPT" } else { "" }}, " } else { "" }
     let thought = if e.thoughts > 0u64 && e.thought_ms >= dictation.state.NOTICED_MS { "${dictation.state.span(e.thought_ms)} thinking, " } else { "" }
     "$first$thought${dictation.state.span(e.ms + (e.heard_ms ?? 0u64))}"
 }

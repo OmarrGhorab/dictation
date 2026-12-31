@@ -44,7 +44,9 @@ pub enum Job {
     Copy { text: str }
     KeepSound { at: i64 }
     /// Keeps the last of these recordings for a moment and asks ChatGPT what is said in all of them. And removes them again.
-    AskEars { parts: Vec<u64>, text: str }
+    AskEars { parts: Vec<u64>, from: u64, text: str }
+    /// The same about what was said until they paused, while they may go on. `from`: so many milliseconds of it are written down already.
+    AskAhead { part: u64, from: u64, text: str }
     DropHeard { parts: Vec<u64> }
     PlaySound { at: i64 }
     DropSound { at: i64 }
@@ -145,6 +147,8 @@ pub enum Msg {
     AskAgain { ix: u64 }
     /// Opens or closes the panel that says how voice control works.
     HowItWorks { on: bool }
+    /// Shows who listens, from the menu.
+    WhoListens
     /// Opens or closes the panel with their own trigger words.
     Triggers { on: bool }
     TriggerNew
@@ -322,6 +326,7 @@ pub struct State {
     pub typing_at: i64 = 0i64
     pub mend: dictation.state.Mend = dictation.state.Mend {}
     pub ears: dictation.state.Ears = dictation.state.Ears {}
+    pub heard_by: dictation.state.HeardBy = .Here
     /// The shortcut being replaced, the modifiers pressed for it so far, and why the last try was refused.
     pub recording: Option<dictation.platform.Key> = .None
     pub record_mods: u32 = 0u32
@@ -496,7 +501,7 @@ pub fn State.bar(s: dictation.state.State) -> Option<dictation.kit.BarState> {
     }
 }
 
-fn State.shows_words(s: dictation.state.State) -> bool { s.settings.live && !(s.settled.is_empty() && s.unsettled.is_empty()) }
+fn State.shows_words(s: dictation.state.State) -> bool { s.settings.live && !s.hides_words() && !(s.settled.is_empty() && s.unsettled.is_empty()) }
 
 /// Everything the bar needs to draw itself.
 pub fn State.bar_info(s: dictation.state.State, state: dictation.kit.BarState) -> dictation.kit.BarInfo {
@@ -519,9 +524,10 @@ pub fn State.bar_info(s: dictation.state.State, state: dictation.kit.BarState) -
         modes: s.can_command() && s.step == .Done
         note: dictation.words.beginning(match state { .Asking => s.control.question(), .Working => s.control.doing(), _ => s.news.clone() }, 72u64)
         target: if s.away { dictation.words.beginning(s.app, 18u64) } else { "" }
-        language: if s.settings.languages.len() > 1u64 { dictation.speech.LANGUAGES[s.language()].name.clone() } else { "" }
+        language: if s.settings.languages.len() > 1u64 && !s.any_language() { dictation.speech.LANGUAGES[s.language()].name.clone() } else { "" }
         settled: s.settled.clone()
         open: s.unsettled.clone()
+        by: match s.heard_by { .Here => "", .ChatGPT => "ChatGPT wrote it", .Instead => "ChatGPT couldn’t listen, so I wrote it" }
         app: dictation.words.beginning(s.app, 30u64)
         microphone: dictation.words.beginning(s.mic_lost, 24u64)
         other_microphone: if s.mic_blocked || s.microphones.is_empty() { "" } else { dictation.words.beginning(s.microphones[0u64], 24u64) }

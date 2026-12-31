@@ -14,10 +14,11 @@ const HEARS: [str; 9] = [
     "Answer with one line of JSON and nothing else: {\"text\":\"what was said\"}.",
 ]
 
-/// The question that goes along with the recordings.
-pub fn asked_to_hear(names: [str]) -> str {
+/// The question that goes along with the recordings. `piece`: they are only a part of what is said.
+pub fn asked_to_hear(names: [str], piece: bool) -> str {
     let out = if names.is_empty() { "" } else { "Names they use: ${std.json.encode(control.mind.join_names(names))}\n" }
     out.push("Write down what is said.")
+    if piece { out.push(" It is a piece of a longer talk, cut in a pause: put a full stop at its end only when the sentence is over there, and begin with a capital only where one belongs.") }
     out
 }
 

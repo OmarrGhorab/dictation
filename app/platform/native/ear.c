@@ -28,6 +28,7 @@ enum {
     UNKNOWN = DICT_RATE * 2 / 5,      // 0.4 s, for languages whose model can't say
     NOTHING = DICT_RATE * 6 / 10,     // no word in it, such as a door or a cough
     NO_MORE = DICT_RATE * 5 / 2,      // 2.5 s without a new word, for a room with music in it
+    RESTS = DICT_RATE * 3 / 10,       // 0.3 s of voice, and then 0.3 s without: ChatGPT can begin with what there is
     OTHER = DICT_RATE * 2 / 5,        // 0.4 s without a voice, though it isn't quiet
     FEW = DICT_RATE * 6 / 25,         // 0.24 s after one of the few short words that say it all
     BRIEF = DICT_RATE * 12 / 10,      // a single short word is over in this time
@@ -193,6 +194,8 @@ void ear_quick(Ear *e, bool command) {
 }
 
 void ear_whole(Ear *e, uint32_t whole) { if (e->told) e->whole = whole; }
+
+bool ear_rests(const Ear *e) { return e->voiced >= RESTS && e->quiet >= RESTS; }
 
 bool ear_over(const Ear *e) {
     if (e->whole == DICT_ENOUGH) return e->quiet >= CERTAIN;

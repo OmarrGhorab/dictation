@@ -17,7 +17,8 @@ enum {
     DICT_EV_OPEN = 4,          // the app was started a second time
     DICT_EV_READY = 5,         // the speech model is loaded
     DICT_EV_LOAD_FAILED = 6,   // the speech model did not load
-    DICT_EV_TEXT = 7,          // the words are final: read them with dict_text(2). a: how many ms ago the person was done speaking
+    DICT_EV_TEXT = 7,          // the words are final: read them with dict_text(2). a: how many ms ago the person was done speaking.
+                               // b: 1 when nothing was said after the last DICT_EV_REST
     DICT_EV_MIC_LOST = 8,      // the microphone went away or would not start
     DICT_EV_MIC_BLOCKED = 9,   // the system does not let the app use the microphone
     DICT_EV_TYPED = 10,        // a: how dict_insert went, one of DICT_TYPED..
@@ -26,6 +27,7 @@ enum {
     DICT_EV_STEADY = 13,       // a command's words stand still, though the person may go on
     DICT_EV_VOICE = 14,        // a: 1 when somebody began to speak while it waited for that, 0 when they stopped, and DICT_EV_TEXT comes next. While a
                                // command is heard the other way, 0 only says that they stopped, and it goes on
+    DICT_EV_REST = 15,         // they talk and paused for a moment. What they said until then can be saved already. a: how many ms of sound that is
 };
 
 // How an insert went. Words that could not be typed are on the clipboard.
@@ -73,7 +75,7 @@ void dict_levels(float *out, size_t n);
 float dict_loudest(void); // the loudest moment since dict_listen
 uint64_t dict_ms(void);   // how long it has listened
 uint64_t dict_text(uint32_t part, uint8_t *out, size_t cap); // 0 settled, 1 may still change, 2 final
-uint32_t dict_save_audio(const uint8_t *path, size_t len);    // what was just said, as a WAV file
+uint32_t dict_save_audio(uint32_t so_far, uint64_t from, const uint8_t *path, size_t len); // what was just said, as a WAV file, without its first `from` ms. so_far: what was said until the last DICT_EV_REST, while they talk
 void dict_play(const uint8_t *path, size_t len);              // empty: stop
 
 // Words go into the text box that had the focus when dict_aim was called, wherever the person has gone since.

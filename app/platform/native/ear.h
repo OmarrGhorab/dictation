@@ -37,6 +37,7 @@ void ear_begin(Ear *e, const tinyasr_models *m, const char *lang, const char *na
 void ear_quick(Ear *e, bool command); // the person switched between writing and commands while they talk
 bool ear_push(Ear *e, const float *pcm, size_t n); // true once when a command's words stand still
 void ear_whole(Ear *e, uint32_t whole);             // whether the words that stand still are all there is to say
+bool ear_rests(const Ear *e);                      // they said something and paused, though they may go on
 bool ear_over(const Ear *e);                       // the person is done, as far as one can hear
 void ear_finish(Ear *e);                           // `settled` is then all of it
 void ear_drop(Ear *e);

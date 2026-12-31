@@ -37,6 +37,7 @@ typedef int Pipe;
 typedef struct {
     uint32_t who, state;
     bool quit, writes, over; // `over`: its threads are done
+    bool app;                // Codex as the ChatGPT app has it
     bool plan, spoke;        // Claude Code uses its own sign-in, and it has said something
     Queue out, in;           // lines for it, and lines from it
     Thread writer;
@@ -144,6 +145,26 @@ static bool find(uint32_t who, wchar_t *out, bool *script) {
     return false;
 }
 
+// The Codex that OpenAI's ChatGPT app brings along. It is newer than the one in the PATH for whoever never updates that. Nobody may
+// look through the folder of such apps, but Windows says where one of them lies. Not every compiler's headers know these two.
+static bool find_in_app(wchar_t *out) {
+    typedef LONG(WINAPI *Packages)(const wchar_t *, UINT32 *, wchar_t **, UINT32 *, wchar_t *);
+    typedef LONG(WINAPI *Folder)(const wchar_t *, UINT32 *, wchar_t *);
+    if (GetEnvironmentVariableW(L"DICTATION_CODEX", out, PATH)) return false; // a test has its own
+    HMODULE system = GetModuleHandleW(L"kernel32.dll");
+    Packages packages = system ? (Packages)(void *)GetProcAddress(system, "GetPackagesByPackageFamily") : NULL;
+    Folder folder = system ? (Folder)(void *)GetProcAddress(system, "GetPackagePathByFullName") : NULL;
+    static wchar_t names[2048], path[PATH]; // under g_starts
+    wchar_t *all[8];
+    UINT32 count = 8, size = 2048;
+    if (!packages || !folder || packages(L"OpenAI.Codex_2p2nqsd0c76g0", &count, all, &size, names)) return false;
+    for (UINT32 i = 0; i < count; i++) {
+        UINT32 length = PATH;
+        if (!folder(all[i], &length, path) && swprintf_s(out, PATH, L"%ls\\app\\resources\\codex.exe", path) > 0 && there(out)) return true;
+    }
+    return false;
+}
+
 // What this program was started with, but with this key and nothing that would come before it. For a plan there is no key, also none
 // that was set outside: that would be billed instead. To be freed.
 static wchar_t *with_key(const char *key, bool plan) {
@@ -173,7 +194,7 @@ static void end_process(Way *w) {
 static int begin_process(Way *w, const char *key) {
     static wchar_t program[PATH], line[PATH * 2], folder[PATH], shell[MAX_PATH + 16], args[512]; // under g_starts
     bool script = false;
-    if (!find(w->who, program, &script)) return 1;
+    if (w->app ? !find_in_app(program) : !find(w->who, program, &script)) return 1;
     if (w->who == CTL_CODEX) wcscpy_s(args, 512, L"app-server"); else swprintf_s(args, 512, L"%hs%hs %hs", w->plan ? "" : "--bare ", CLAUDE_ARGS, w->model);
     UINT n = GetSystemDirectoryW(shell, MAX_PATH);
     if (script) wcscpy_s(shell + n, 16, L"\\cmd.exe");
@@ -252,6 +273,15 @@ static bool find(uint32_t who, char *out) {
     return false;
 }
 
+// The Codex that OpenAI's app for the Mac brings along. It is newer than the one in the PATH for whoever never updates that. There is
+// no such app for Linux, where nothing is found.
+static bool find_in_app(char *out) {
+    static const char *const APPS[] = { "/Applications/ChatGPT.app", "/Applications/Codex.app" };
+    if (getenv("DICTATION_CODEX")) return false; // a test has its own
+    for (int i = 0; i < 2; i++) if (snprintf(out, PATH, "%s/Contents/Resources/codex", APPS[i]) < PATH && !access(out, X_OK)) return true;
+    return false;
+}
+
 // What this program was started with, but with this key and nothing that would come before it. For a plan there is no key, also none
 // that was set outside: that would be billed instead. To be freed.
 static char **with_key(char *key, bool plan) {
@@ -277,7 +307,7 @@ static void end_process(Way *w) {
 static int begin_process(Way *w, const char *key) {
     static char program[PATH];
     int in[2], out[2];
-    if (!find(w->who, program)) return 1;
+    if (w->app ? !find_in_app(program) : !find(w->who, program)) return 1;
     if (pipe(in)) return 2;
     if (pipe(out)) { close(in[0]); close(in[1]); return 2; }
     for (int i = 0; i < 2; i++) { fcntl(in[i], F_SETFD, FD_CLOEXEC); fcntl(out[i], F_SETFD, FD_CLOEXEC); }
@@ -450,7 +480,7 @@ void ctl_cloud_quit(uint32_t way) {
 }
 
 void ctl_cloud(uint32_t way, uint32_t who, const uint8_t *folder, size_t size, const uint8_t *model, size_t model_size) {
-    if (way >= CTL_WAYS || who > CTL_CLAUDE_PLAN || size >= PATH || model_size >= sizeof g_ways->model) return;
+    if (way >= CTL_WAYS || who > CTL_CODEX_APP || size >= PATH || model_size >= sizeof g_ways->model) return;
     // The model's name stands in a command line, where nothing but a name may come from outside.
     for (size_t i = 0; i < model_size; i++) if (!strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._[]", model[i]) || !model[i] || (!i && model[i] == '-')) return;
     if (!g_made) { locks_init(&g_lock, &g_wake); locks_init(&g_starts, &g_unused); g_made = true; }
@@ -462,7 +492,8 @@ void ctl_cloud(uint32_t way, uint32_t who, const uint8_t *folder, size_t size, c
     w->folder[size] = 0;
     memcpy(w->model, model, model_size);
     w->model[model_size] = 0;
-    w->who = who == CTL_CLAUDE_PLAN ? CTL_CLAUDE : who;
+    w->who = who == CTL_CLAUDE_PLAN ? CTL_CLAUDE : who == CTL_CODEX_APP ? CTL_CODEX : who;
+    w->app = who == CTL_CODEX_APP;
     w->plan = who == CTL_CLAUDE_PLAN;
     w->to = w->from = NO_PIPE;
     w->quit = w->over = w->spoke = false;

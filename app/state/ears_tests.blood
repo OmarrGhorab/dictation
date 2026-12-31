@@ -28,7 +28,7 @@ test "what ChatGPT wrote down is written, in any language, and the way back is k
     let s = dictation.state.with_ears(.Hold)
     dictation.state.let_go(mut s)
     s.heard("a foot tea her")
-    assert s.phase == .Finishing && s.written() == "" && s.jobs.contains(.AskEars { parts: [0u64], text: "Write down what is said." })
+    assert s.phase == .Finishing && s.written() == "" && s.jobs.contains(.AskEars { parts: [0u64], from: 0u64, text: "Write down what is said." })
     s.later(2400u64)
     assert s.written() == ""
     s.control.wrote_down = dictation.state.said_in("ابعت الـ report النهارده.")
@@ -96,7 +96,7 @@ fn State.speaks(mut s: dictation.state.State, words: str) {
 
 test "who goes on talking is asked about once more, with both recordings" {
     let s = dictation.state.overheard("reed the last male")
-    assert s.jobs.contains(.AskEars { parts: [0u64], text: "Write down what is said." })
+    assert s.jobs.contains(.AskEars { parts: [0u64], from: 0u64, text: "Write down what is said." })
     s.hear(.Voice { on: true })
     assert s.phase == .HandsFree
     // The answer to the first half comes while they talk, and also before the words of the second one are there.
@@ -106,7 +106,7 @@ test "who goes on talking is asked about once more, with both recordings" {
     s.later(20u64)
     assert s.phase == .Finishing && s.ears.waits
     s.heard("from Sarah")
-    assert s.jobs.contains(.AskEars { parts: [0u64, 1u64], text: "Write down what is said." }) && s.ears.here == "reed the last male from Sarah"
+    assert s.jobs.contains(.AskEars { parts: [0u64, 1u64], from: 0u64, text: "Write down what is said." }) && s.ears.here == "reed the last male from Sarah"
     s.later(6100u64)
     assert s.phase == .Resting && !s.ears.waits && s.jobs.contains(.DropHeard { parts: [0u64, 1u64] })
 }
@@ -151,4 +151,157 @@ test "nothing is sent while the computer itself does the thinking, or when it wa
     dictation.state.let_go(mut t)
     t.heard("hello there")
     assert t.sent_to_ears() == 0u64 && t.written() == "[hello there]"
+}
+
+test "it says who wrote the words down" {
+    let s = dictation.state.with_ears(.Hold)
+    dictation.state.let_go(mut s)
+    s.heard("a foot tea her")
+    s.control.wrote_down = dictation.state.said_in("Send it today.")
+    s.later(20u64)
+    assert s.heard_by == .ChatGPT && s.bar_info(.Inserted).by == "ChatGPT wrote it"
+    let late = dictation.state.with_ears(.Hold)
+    dictation.state.let_go(mut late)
+    late.heard("see you tomorrow")
+    late.later(9000u64)
+    assert late.heard_by == .Instead && late.bar_info(.Inserted).by.contains("couldn’t")
+    // Codex is too old for recordings.
+    let old = dictation.state.with_ears(.Hold)
+    old.control.cloud.models[1u64].hears = false
+    dictation.state.let_go(mut old)
+    old.heard("see you tomorrow")
+    assert old.written() == "[see you tomorrow]" && old.heard_by == .Instead && old.ears_lack().contains("too old") && old.needs_new_codex()
+    // Somebody who doesn't want it isn't told about it.
+    let off = dictation.state.with_ears(.Hold)
+    off.settings.chatgpt_ears = false
+    dictation.state.let_go(mut off)
+    off.heard("see you tomorrow")
+    assert off.heard_by == .Here && off.bar_info(.Inserted).by.is_empty()
+}
+
+test "a request says that ChatGPT heard it" {
+    let s = dictation.state.with_ears(.Command)
+    dictation.state.let_go(mut s)
+    s.heard("reed the last male from Sarah")
+    s.control.wrote_down = dictation.state.said_in("Read the last mail from Sarah")
+    s.later(20u64)
+    assert s.control.list[0u64].heard_there
+    let known = dictation.state.with_ears(.Command)
+    dictation.state.let_go(mut known)
+    known.heard("scroll down")
+    assert !known.control.list[0u64].heard_there && known.heard_by == .Here
+}
+
+test "while ChatGPT listens there is no language to choose, and wrong words stay off the screen" {
+    let s = dictation.state.with_ears(.Hold)
+    s.settings.languages = ["en", "ar"]
+    s.settings.live = true
+    s.settled = "a foot tea her"
+    assert s.any_language() && s.bar() == .Some(.Held) && s.bar_info(.Held).language.is_empty()
+    s.control.cloud.models[1u64].hears = false
+    assert !s.any_language() && s.bar() == .Some(.LiveWords) && !s.bar_info(.Held).language.is_empty()
+    let c = ui.Cmds.new<dictation.state.Msg>()
+    dictation.state.on(mut s, .WhoListens, mut c)
+    assert s.open && s.page == .Control && s.how_it_works
+}
+
+fn State.sent_ahead(s: dictation.state.State) -> u64 { let n = 0u64; for job in s.jobs { if job is .AskAhead { .. } { n += 1u64 } }; n }
+
+test "what was said is sent while they pause, and that answer counts when it was all" {
+    let s = dictation.state.with_ears(.Hold)
+    s.asks_ahead(900u64, "a foot tea her")
+    assert s.sent_ahead() == 1u64 && s.phase == .Held
+    // It may be there before they let go. Nothing is written until then.
+    s.control.wrote_down = dictation.state.said_in("Send it today.")
+    s.later(300u64)
+    assert s.written() == ""
+    dictation.state.let_go(mut s)
+    s.ears.all = true
+    s.heard("a foot tea her")
+    s.later(20u64)
+    assert s.written() == "[Send it today.]" && s.sent_to_ears() == 0u64 && s.jobs.contains(.DropHeard { parts: [0u64] })
+}
+
+test "somebody who goes on after a pause is asked about once more, with all of it" {
+    let s = dictation.state.with_ears(.Hold)
+    s.asks_ahead(900u64, "send it")
+    s.control.wrote_down = dictation.state.said_in("Send it.")
+    dictation.state.let_go(mut s)
+    s.heard("send it today")
+    s.later(20u64)
+    assert s.written() == "" && s.sent_to_ears() == 1u64 && s.jobs.contains(.DropHeard { parts: [0u64] })
+    s.control.wrote_down = dictation.state.said_in("Send it today.")
+    s.later(20u64)
+    assert s.written() == "[Send it today.]"
+}
+
+test "asking ahead has limits" {
+    let s = dictation.state.with_ears(.Hold)
+    for _ in 0u64..9u64 { s.asks_ahead(900u64, "so many pauses") }
+    assert s.sent_ahead() == dictation.state.EARS_AHEAD
+    // One that failed is asked once more in the end.
+    s.control.wrote_down = .Some(.None)
+    dictation.state.let_go(mut s)
+    s.ears.all = true
+    s.heard("so many pauses")
+    assert s.sent_to_ears() == 1u64
+    // What is known here isn't sent, and nothing stays when they call it off.
+    let t = dictation.state.with_ears(.Command)
+    t.asks_ahead(900u64, "scroll down")
+    assert t.sent_ahead() == 0u64
+    t.asks_ahead(900u64, "read the last mail")
+    assert t.sent_ahead() == 1u64
+    t.stop()
+    assert t.jobs.contains(.DropHeard { parts: [0u64] }) && t.ears.ahead is .None
+}
+
+test "a long dictation is written down in pieces while they talk, and only its end is waited for" {
+    let s = dictation.state.with_ears(.Hold)
+    s.asks_ahead(9000u64, "one")
+    // The next pause doesn't stop a piece that is on its way.
+    s.asks_ahead(12000u64, "one two")
+    assert s.sent_ahead() == 1u64
+    s.control.wrote_down = dictation.state.said_in("The first part")
+    s.later(20u64)
+    assert s.ears.cut == 9000u64 && s.written() == "" && s.jobs.contains(.DropHeard { parts: [0u64] })
+    s.asks_ahead(14000u64, "one two three")
+    assert s.sent_ahead() == 2u64
+    dictation.state.let_go(mut s)
+    s.ears.all = true
+    s.heard("one two three")
+    s.control.wrote_down = dictation.state.said_in("and the second.")
+    s.later(20u64)
+    assert s.written() == "[The first part and the second.]" && s.sent_to_ears() == 0u64
+}
+
+test "a piece that isn't there in the end is asked about with the rest, and a failure loses nothing" {
+    let s = dictation.state.with_ears(.Hold)
+    s.asks_ahead(9000u64, "one")
+    s.asks_ahead(12000u64, "one two")
+    dictation.state.let_go(mut s)
+    // Nothing came after the last pause, but what was sent ends at the one before.
+    s.ears.all = true
+    s.heard("one two")
+    assert s.sent_to_ears() == 1u64 && s.ears.cut == 0u64
+    let t = dictation.state.with_ears(.Hold)
+    t.asks_ahead(9000u64, "one")
+    t.control.wrote_down = dictation.state.said_in("One.")
+    t.later(20u64)
+    dictation.state.let_go(mut t)
+    t.heard("one two")
+    t.control.wrote_down = .Some(.None)
+    t.later(20u64)
+    assert t.written() == "[one two]"
+}
+
+test "nothing is waited for when the last piece was all" {
+    let s = dictation.state.with_ears(.Hold)
+    s.asks_ahead(9000u64, "one")
+    s.control.wrote_down = dictation.state.said_in("All of it.")
+    s.later(20u64)
+    dictation.state.let_go(mut s)
+    s.ears.all = true
+    s.heard("one")
+    assert s.written() == "[All of it.]" && s.sent_to_ears() == 0u64
+    assert s.written() == "[All of it.]" && s.heard_by == .ChatGPT
 }

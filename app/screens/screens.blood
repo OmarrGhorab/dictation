@@ -94,7 +94,7 @@ fn side(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictat
                 dictation.kit.side_item(mut v, t, r, label, icon, label, i == here, .Go { page })
             }
             v.spacer("gap", ui.Sizing.Fixed { pt: 1.0 }, .Fill)
-            dictation.kit.side_language(mut v, t, r, "speaking", p.flag(s.language()), dictation.speech.LANGUAGES[s.language()].name, .Go { page: .Languages })
+            if s.any_language() { dictation.kit.side_item(mut v, t, r, "any", .Mic, "Any language", false, .Go { page: .Languages }) } else { dictation.kit.side_language(mut v, t, r, "speaking", p.flag(s.language()), dictation.speech.LANGUAGES[s.language()].name, .Go { page: .Languages }) }
         }
     }
 }

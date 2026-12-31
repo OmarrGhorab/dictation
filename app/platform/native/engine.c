@@ -78,6 +78,7 @@ static float *g_pcm;          // everything said since dict_listen
 static size_t g_pcm_n, g_pcm_cap;
 static float *g_said;         // the last sentence that was finished, which stays while somebody goes on talking
 static size_t g_said_n, g_said_cap;
+static size_t g_rest_n;       // how much of g_pcm there was when they paused last, or 0
 static float g_level[DICT_LEVELS], g_loudest, g_sum;
 static uint32_t g_sum_n;
 static double g_began;
@@ -290,16 +291,24 @@ uint64_t dict_text(uint32_t part, uint8_t *out, size_t cap) {
 
 static void put32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i)); }
 
-uint32_t dict_save_audio(const uint8_t *path, size_t len) {
+uint32_t dict_save_audio(uint32_t so_far, uint64_t from, const uint8_t *path, size_t len) {
     char *name = dup_n(path, len);
     FILE *f = name ? OPEN_WRITE(name) : NULL;
     free(name);
     if (!f) return 0;
     lock(&g_lock);
-    size_t n = g_said_n;
+    const float *pcm = so_far ? g_pcm : g_said;
+    size_t n = so_far ? g_rest_n : g_said_n;
+    size_t skip = from > n / (DICT_RATE / 1000) ? n : (size_t)from * (DICT_RATE / 1000);
+    n -= skip;
+    if ((so_far || from) && !n) { // they were done meanwhile
+        unlock(&g_lock);
+        fclose(f);
+        return 0;
+    }
     int16_t *s = malloc(n * 2 + 2);
     for (size_t i = 0; s && i < n; i++) {
-        float v = g_said[i] < -1 ? -1 : g_said[i] > 1 ? 1 : g_said[i];
+        float v = pcm[skip + i] < -1 ? -1 : pcm[skip + i] > 1 ? 1 : pcm[skip + i];
         s[i] = (int16_t)lrintf(v * 32767.0f);
     }
     unlock(&g_lock);
@@ -401,7 +410,7 @@ THREAD_FN(work) {
     uint32_t take = 0;
     float *chunk = malloc(EAR_STEP * sizeof *chunk);
     Ear ear = { 0 };
-    bool told = false;
+    bool told = false, rests = false;
     size_t late = 0; // what came in while the end was being noticed
     lock(&g_lock);
     while (!g_stop && chunk) {
@@ -425,8 +434,9 @@ THREAD_FN(work) {
         if (ear.session && (!active || take != g_take)) ear_drop(&ear); // cancelled, or a new listen began
         if (active && take != g_take) {
             take = g_take;
-            told = false;
+            told = rests = false;
             late = 0;
+            g_rest_n = 0;
             bool command = g_commands;
             float room = g_ear ? g_room.db : -90.0f;
             char *names = g_names ? strdup(g_names) : NULL, *few = g_few ? strdup(g_few) : NULL;
@@ -449,7 +459,15 @@ THREAD_FN(work) {
             bool steady = ear_push(&ear, chunk, n);
             publish(take, &ear.settled, &ear.open);
             if (steady) dict_post(DICT_EV_STEADY, 0, 0);
+            bool rested = rests;
+            rests = ear_rests(&ear);
             lock(&g_lock);
+            if (rests && !rested && take == g_take && g_mode == LISTENING) {
+                g_rest_n = ear.fed;
+                unlock(&g_lock);
+                dict_post(DICT_EV_REST, (int32_t)(ear.fed / (DICT_RATE / 1000)), 0);
+                lock(&g_lock);
+            }
             if (g_whole_of == take && g_whole) ear_whole(&ear, g_whole);
             g_whole = 0;
             // After a click or a short press nothing is held either. The app knows which of them it was.
@@ -477,7 +495,7 @@ THREAD_FN(work) {
             ear_finish(&ear);
             if (g_ear && ear.fed > TALK) text_clear(&ear.settled); // it was for nobody here
             lock(&g_lock);
-            bool wanted = take == g_take;
+            bool wanted = take == g_take, all = g_rest_n && ear.fed - ear.quiet <= g_rest_n;
             if (wanted) {
                 g_mode = g_ear ? WAITING : IDLE;
                 float *was = g_said;
@@ -486,14 +504,14 @@ THREAD_FN(work) {
                 g_said_n = g_pcm_n;
                 g_said_cap = g_pcm_cap;
                 g_pcm = was;
-                g_pcm_n = 0;
+                g_pcm_n = g_rest_n = 0;
                 g_pcm_cap = cap;
                 text_clear(&g_final);
                 text_clear(&g_open);
                 if (ear.settled.n) text_add(&g_final, ear.settled.p, ear.settled.n);
             }
             unlock(&g_lock);
-            if (wanted) dict_post(DICT_EV_TEXT, (int32_t)((ear.quiet + late) * 1000 / DICT_RATE), 0);
+            if (wanted) dict_post(DICT_EV_TEXT, (int32_t)((ear.quiet + late) * 1000 / DICT_RATE), all);
             lock(&g_lock);
             continue;
         }

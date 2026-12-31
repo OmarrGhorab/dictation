@@ -160,14 +160,21 @@ fn Work.one(mut w: dictation.work.Work, mut s: dictation.state.State, job: dicta
         .DropAim => dictation.platform.System.aim_drop()
         .Insert { text } => dictation.platform.System.insert(std.bytes.of_str(text))
         .Copy { text } => dictation.platform.System.copy(std.bytes.of_str(text))
-        .KeepSound { at } => { let _ = dictation.platform.System.save_audio(std.bytes.of_str(dictation.store.sound_path(w.data, at))) }
-        .AskEars { parts, text } => {
+        .KeepSound { at } => { let _ = dictation.platform.System.save_audio(0u32, 0u64, std.bytes.of_str(dictation.store.sound_path(w.data, at))) }
+        .AskEars { parts, from, text } => {
             let path = w.heard_path(parts[parts.len() - 1u64])
-            if dictation.platform.System.save_audio(std.bytes.of_str(path)) == 0u32 { s.control.wrote_down = .Some(.None); return }
+            if dictation.platform.System.save_audio(0u32, from, std.bytes.of_str(path)) == 0u32 { s.control.wrote_down = .Some(.None); return }
             let all: Vec<str> = []
             for one in parts { all.push(w.heard_path(one)) }
             let c = s.control.of(.OpenAI)
             c.ask_to_hear(all, text)
+            s.control.put_back(move c)
+        }
+        .AskAhead { part, from, text } => {
+            let path = w.heard_path(part)
+            if dictation.platform.System.save_audio(1u32, from, std.bytes.of_str(path)) == 0u32 { s.control.wrote_down = .Some(.None); return }
+            let c = s.control.of(.OpenAI)
+            c.ask_to_hear([path], text)
             s.control.put_back(move c)
         }
         .DropHeard { parts } => for one in parts { dictation.work.drop_file(w.heard_path(one)) }
@@ -334,7 +341,8 @@ pub fn Work.listen(mut w: dictation.work.Work, mut s: dictation.state.State) -> 
             if s.control.is_putting() && !s.typing { let app = s.app.clone(); s.control.put_done(match how { .Done => .Done, .NoBox => .NoBox, .BoxGone => .Gone }, app); continue }
         }
         match event {
-            .Text { ago } => { if s.commanding { s.control.spoke(ago) }; s.heard(dictation.platform.words(2u32)) }
+            .Text { ago, all } => { if s.commanding { s.control.spoke(ago) }; s.ears.all = all; s.heard(dictation.platform.words(2u32)) }
+            .Rest { at } => s.asks_ahead(at, "${dictation.platform.words(0u32)} ${dictation.platform.words(1u32)}")
             .Steady => {
                 let words = "${dictation.platform.words(0u32)} ${dictation.platform.words(1u32)}"
                 if s.commanding { match s.control.whole(words.trim()) { .Yes => dictation.platform.System.whole(1u32), .No => dictation.platform.System.whole(2u32), .Unknown => () } }

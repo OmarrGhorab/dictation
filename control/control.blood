@@ -32,16 +32,20 @@ fn keep_cloud(mut c: control.cloud.Cloud, ms: u64, folder: str, talks: bool) -> 
         if c.stage != .Off { if codex { control.platform.Computer.cloud_quit(0u32) }; c.ended() }
     } else if c.should_start() {
         if codex { control.platform.Computer.cloud_quit(0u32) } else { let there = control.platform.Computer.key_there(); c.has_key = there != 0u32; c.kept_key = there == 1u32 }
-        c.started()
-        if codex { control.platform.Computer.cloud(0u32, 0u32, std.bytes.of_str(folder), []) } else { c.look() }
+        if codex { control.start_codex(mut c, folder) } else { c.started(); c.look() }
     }
+    if c.should_switch() || c.should_return() { c.switch(!c.in_app); control.platform.Computer.cloud_quit(0u32); control.start_codex(mut c, folder) }
     if talks { c.wake() }
     if c.can_sleep() { if codex { control.platform.Computer.cloud_quit(0u32) }; c.sleep() }
     control.act(mut c, folder)
     if codex {
         let how = control.platform.far(0u32)
         while how == .Said { c.hear(control.platform.far_said(0u32)); how = control.platform.far(0u32) }
-        match how { .Up => c.greet(), .Missing => c.gone(true), .Ended => c.gone(false), _ => {} }
+        match how {
+            .Up => c.greet()
+            .Missing | .Ended => if c.other_codex(how == .Missing) { control.start_codex(mut c, folder) } else { c.gone(how == .Missing) }
+            _ => {}
+        }
     } else {
         for way in c.open_ways() {
             let how = control.platform.far(way)
@@ -50,6 +54,11 @@ fn keep_cloud(mut c: control.cloud.Cloud, ms: u64, folder: str, talks: bool) -> 
         }
     }
     before != c.stage
+}
+
+fn start_codex(mut c: control.cloud.Cloud, folder: str) needs { control.platform.Computer } {
+    c.started()
+    control.platform.Computer.cloud(0u32, if c.in_app { 3u32 } else { 0u32 }, std.bytes.of_str(folder), [])
 }
 
 /// Starts, tells and ends the programs that talk with Claude.

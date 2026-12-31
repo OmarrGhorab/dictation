@@ -27,7 +27,7 @@ pub extern service System {
     fn loudest() -> f32 = "dict_loudest"
     fn ms() -> u64 = "dict_ms"
     fn text(part: u32, mut out: [u8]) -> u64 = "dict_text"
-    fn save_audio(path: [u8]) -> u32 = "dict_save_audio"
+    fn save_audio(so_far: u32, from: u64, path: [u8]) -> u32 = "dict_save_audio"
     fn play(path: [u8]) = "dict_play"
     fn aim() = "dict_aim"
     fn aim_drop() = "dict_aim_drop"
@@ -69,7 +69,9 @@ pub enum Event {
     SpeechReady
     SpeechFailed
     /// `ago`: how many milliseconds ago the person was done speaking.
-    Text { ago: u64 }
+    Text { ago: u64, all: bool = false }
+    /// Somebody who talks paused for a moment, after so many milliseconds.
+    Rest { at: u64 }
     MicLost
     MicBlocked
     Typed { how: dictation.platform.Typed }
@@ -118,7 +120,7 @@ pub fn next_event() -> Option<dictation.platform.Event> needs { dictation.platfo
         4u32 => .Some(.Reopened)
         5u32 => .Some(.SpeechReady)
         6u32 => .Some(.SpeechFailed)
-        7u32 => .Some(.Text { ago: if a > 0i32 { a.to_u64() } else { 0u64 } })
+        7u32 => .Some(.Text { ago: if a > 0i32 { a.to_u64() } else { 0u64 }, all: b == 1i32 })
         8u32 => .Some(.MicLost)
         9u32 => .Some(.MicBlocked)
         10u32 => .Some(.Typed { how: if a == 0i32 { .Done } else if a == 1i32 { .NoBox } else { .BoxGone } })
@@ -126,6 +128,7 @@ pub fn next_event() -> Option<dictation.platform.Event> needs { dictation.platfo
         12u32 => .Some(.Chord { mods: a.to_u32(), key: b.to_u32() })
         13u32 => .Some(.Steady)
         14u32 => .Some(.Voice { on: a == 1i32 })
+        15u32 => .Some(.Rest { at: if a > 0i32 { a.to_u64() } else { 0u64 } })
         _ => .None
     }
 }

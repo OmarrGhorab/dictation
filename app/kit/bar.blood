@@ -37,6 +37,8 @@ pub struct BarInfo {
     pub open: str = ""
     /// The app the words went into.
     pub app: str = ""
+    /// Who wrote them down, when that isn't clear: "ChatGPT wrote it".
+    pub by: str = ""
     /// The app the words will go into while the person is somewhere else.
     pub target: str = ""
     /// The microphone that went away and the one that can take over.
@@ -200,7 +202,7 @@ fn BarInfo.says(info: dictation.kit.BarInfo, state: dictation.kit.BarState) -> d
         .Resting | .Held | .HandsFree | .LiveWords | .Working | .Asking | .Did | .DidNot | .Answer => dictation.kit.BarWords { dots: 6u64 }
         .PointerOver => dictation.kit.BarWords { icon: .Some(.Mic), tint: dictation.kit.white(), words: if info.always { "I’m listening, just ask" } else { "${if info.press { "Press" } else { "Hold" }} ${info.keys} and ${if info.command { "ask" } else { "speak" }}" }, mode: if info.modes { info.mode() } else { "" } }
         .Finishing => dictation.kit.BarWords { dots: 14u64, words: if info.stands { "" } else { "Finishing" }, quiet: true }
-        .Inserted => dictation.kit.BarWords { icon: .Some(.Check), tint: blue, words: if info.app.is_empty() { "Inserted" } else { "Inserted in ${info.app}" }, link: "Fix a word", act: .FixWord }
+        .Inserted => dictation.kit.BarWords { icon: .Some(.Check), tint: blue, words: if !info.by.is_empty() { info.by.clone() } else if info.app.is_empty() { "Inserted" } else { "Inserted in ${info.app}" }, link: "Fix a word", act: .FixWord }
         .NoTextBox => dictation.kit.BarWords { icon: .Some(.Clipboard), tint: blue, words: "No text box selected, so it’s on your clipboard" }
         .BoxGone => dictation.kit.BarWords { icon: .Some(.Clipboard), tint: blue, words: "That text box is gone, so it’s on your clipboard" }
         .NothingHeard => dictation.kit.BarWords { icon: .Some(.Mic), tint: dictation.kit.bar_muted(), words: "Didn’t catch any speech", link: "Check microphone", act: .CheckMicrophone }

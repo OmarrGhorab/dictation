@@ -258,6 +258,7 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .AskThis { ix } => if ix < dictation.state.IDEAS.len && s.can_command() { s.command(dictation.state.IDEAS[ix].ask) }
         .AskAgain { ix } => if ix < s.control.list.len() && s.can_command() { let words = dictation.state.again_words(s.control.list[ix].goal); s.command(words) }
         .HowItWorks { on } => { s.how_it_works = on; s.choosing_model = false; s.asks_plan = false; if on { s.show_triggers(false); s.show_hands(false) } }
+        .WhoListens => s.show_ears()
         .Triggers { on } => s.show_triggers(on)
         .TriggerNew => { s.pilot = dictation.state.Draft { open: true }; s.job(.Focus { place: .TriggerSay }) }
         .TriggerStart { ix } => if ix < dictation.state.PILOTS.len {
