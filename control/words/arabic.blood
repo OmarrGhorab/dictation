@@ -140,7 +140,11 @@ pub fn english(text: str) -> str {
     for turn in 0..2 {
         for (say, to) in control.words.SAID { if s == say { return to.clone() } }
         for word in control.words.OPEN {
-            if control.words.after(s, word) is .Some(rest) { for (say, to) in control.words.NAMES { if rest == say { return "open $to" } } }
+            if control.words.after(s, word) is .Some(rest) {
+                for (say, to) in control.words.NAMES { if rest == say { return "open $to" } }
+                // "الجيميل" is "جيميل".
+                if rest.starts_with("ال") { let bare = rest["ال".len()..rest.len()].clone(); for (say, to) in control.words.NAMES { if bare == say { return "open $to" } } }
+            }
         }
         if turn == 0 { for word in control.words.POLITE_LAST { if control.words.before(s, word) is .Some(rest) { if !rest.is_empty() { s = rest.clone() } } } }
     }
