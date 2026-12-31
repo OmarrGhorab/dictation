@@ -1,0 +1,77 @@
+/// Questions with one plain answer that this computer knows itself: "what's seven times eight", "what time is it".
+namespace control.mind
+
+const WANTS_SUM: [str; 16] = ["whats", "what is", "what s", "how much is", "how much are", "how many is", "work out", "calculate", "compute", "solve", "tell me", "can you calculate", "احسب", "احسبلي", "كام", "يساوي كام"]
+const SUM_ENDS: [str; 6] = ["for me", "equal", "equals", "please", "كام", "يساوي كام"]
+/// How they are said, and how they are written.
+const SIGNS: [(str, str); 15] = [
+    (" percent of ", "%"), (" divided by ", "÷"), (" multiplied by ", "×"), (" times ", "×"), (" plus ", "+"), (" minus ", "−"), (" over ", "÷"),
+    (" في المية من ", "%"), (" في الميه من ", "%"), (" بالمايه من ", "%"), (" علي ", "÷"), (" في ", "×"), (" ضرب ", "×"), (" زايد ", "+"), (" ناقص ", "−"),
+]
+/// The same as people type them. A hyphen alone may stand inside a number, as in "twenty-five".
+const TYPED: [(str, str); 9] = [("%", " percent "), ("×", " times "), (" x ", " times "), ("*", " times "), ("+", " plus "), ("÷", " divided by "), ("/", " divided by "), (" - ", " minus "), ("−", " minus ")]
+
+/// The answer to a sum of two numbers, such as "7 × 8 = 56".
+fn sum(text: str) -> Option<str> {
+    let s = " ${text.lower()} "
+    // "3.5" and "1,000" aren't taken apart here, so that nothing is worked out wrong.
+    for i in 1u64..s.len() - 1u64 { if (s.byte(i) == '.' || s.byte(i) == ',') && s.byte(i + 1u64) >= '0' && s.byte(i + 1u64) <= '9' { return .None } }
+    for (from, to) in control.mind.TYPED { s = s.replace(from, to) }
+    s = control.words.letters(s)
+    while control.mind.past(s, control.mind.POLITE) is .Some(rest) { s = rest }
+    for start in control.mind.WANTS_SUM { if control.words.after(s, start) is .Some(rest) { s = rest; break } }
+    for end in control.mind.SUM_ENDS { if control.words.before(s, end) is .Some(rest) { s = rest } }
+    for (say, sign) in control.mind.SIGNS {
+        let parts = s.split(say)
+        if parts.len() != 2u64 { continue }
+        let a = control.mind.count_or_zero(parts[0])?.to_i64()
+        let b = control.mind.count_or_zero(parts[1])?.to_i64()
+        if sign == "÷" && b == 0i64 { return .None }
+        // In hundredths.
+        let n = if sign == "%" { a * b } else if sign == "×" { a * b * 100i64 } else if sign == "+" { (a + b) * 100i64 } else if sign == "−" { (a - b) * 100i64 } else { (a * 1000i64 / b + 5i64) / 10i64 }
+        let exact = sign != "÷" || a * 100i64 % b == 0i64
+        let asked = if sign == "%" { "$a% of $b" } else { "$a $sign $b" }
+        return .Some("$asked ${if exact { "=" } else { "≈" }} ${control.mind.hundredths(n)}")
+    }
+    .None
+}
+
+fn count_or_zero(said: str) -> Option<i32> { let s = said.trim(); if s == "zero" || s == "0" || s == "صفر" { .Some(0i32) } else { control.mind.count_of(s) } }
+
+/// "56", "3.5", "0.25", with a real minus sign.
+fn hundredths(n: i64) -> str {
+    let (all, less) = if n < 0i64 { (0i64 - n, "−") } else { (n, "") }
+    let rest = all % 100i64
+    let end = if rest == 0i64 { "" } else if rest % 10i64 == 0i64 { ".${rest / 10i64}" } else if rest < 10i64 { ".0$rest" } else { ".$rest" }
+    "$less${all / 100i64}$end"
+}
+
+const ASKS_TIME: [str; 12] = ["what time is it", "what time is it now", "whats the time", "what is the time", "tell me the time", "the time", "what s the time", "do you know what time it is", "الساعه كام", "الساعه كام دلوقتي", "كم الساعه", "كام الساعه"]
+const ASKS_DAY: [str; 14] = ["what day is it", "what day is it today", "whats the date", "what is the date", "whats the date today", "what is the date today", "whats todays date", "what is todays date", "what s the date", "what date is it", "what day is today", "النهارده ايه", "النهارده كام", "التاريخ ايه"]
+const DAYS: [str; 7] = ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"]
+const MONTHS: [str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+
+/// "Thursday, December 31, 2026" for so many days since 1970, which began on a Thursday.
+fn date(days: i64) -> str {
+    let z = days + 719468i64
+    let era = z / 146097i64
+    let doe = z - era * 146097i64
+    let yoe = (doe - doe / 1460i64 + doe / 36524i64 - doe / 146096i64) / 365i64
+    let doy = doe - (365i64 * yoe + yoe / 4i64 - yoe / 100i64)
+    let mp = (5i64 * doy + 2i64) / 153i64
+    let day = doy - (153i64 * mp + 2i64) / 5i64 + 1i64
+    let month = if mp < 10i64 { mp + 3i64 } else { mp - 9i64 }
+    let year = yoe + era * 400i64 + (if month <= 2i64 { 1i64 } else { 0i64 })
+    "${control.mind.DAYS[(days % 7i64).to_u64()]}, ${control.mind.MONTHS[(month - 1i64).to_u64()]} $day, $year"
+}
+
+/// The answer to such a question, or none when it takes more. `clock`: the local time in seconds since 1970, or 0.
+pub fn fact(text: str, clock: i64) -> Option<control.mind.Thought> {
+    let s = control.mind.asked_plainly(text)
+    let answer = control.mind.sum(text) ?? ""
+    if clock > 0i64 {
+        for ask in control.mind.ASKS_TIME { if s == ask { let m = clock % 86400i64 / 60i64; answer = "${m / 60i64}:${if m % 60i64 < 10i64 { "0" } else { "" }}${m % 60i64}" } }
+        for ask in control.mind.ASKS_DAY { if s == ask { answer = control.mind.date(clock / 86400i64) } }
+    }
+    if answer.is_empty() { .None } else { .Some(control.mind.Thought { goal: answer.clone(), steps: [.Answer { text: answer }] }) }
+}

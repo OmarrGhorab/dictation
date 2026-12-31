@@ -778,6 +778,8 @@ fn on_github(words: str) -> Option<str> {
 pub fn results(site: str, words: str) -> str {
     let q = control.mind.encoded(words)
     let s = control.words.plain(site)
+    // Only the videos, without the channels, mixes and Shorts that may come before the first of them.
+    if s == "youtube videos" { return "https://www.youtube.com/results?search_query=$q&sp=EgIQAQ%253D%253D" }
     if s.contains("youtube") { return "https://www.youtube.com/results?search_query=$q" }
     if s.contains("maps") { return "https://www.google.com/maps/search/$q" }
     if s.contains("amazon") { return "https://www.amazon.com/s?k=$q" }

@@ -28,7 +28,7 @@ fn parted(s: str, by: [str]) -> Option<(str, str)> {
 fn row(words: str, place: u64) -> control.mind.Thought {
     let line = "$ROW$place"
     if words.is_empty() { return control.mind.Thought { goal: "Play a video on YouTube", steps: [.Web { address: "https://www.youtube.com/" }, .Then { line }, .Done] } }
-    control.mind.Thought { goal: "Play “$words” on YouTube", steps: [.Search { site: "youtube", words: words.clone() }, .Then { line }, .Done] }
+    control.mind.Thought { goal: "Play “$words” on YouTube", steps: [.Search { site: "youtube videos", words: words.clone() }, .Then { line }, .Done] }
 }
 
 /// The place that a `Then` means, when it means one in a list of videos.

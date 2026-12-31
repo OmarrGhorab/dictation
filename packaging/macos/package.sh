@@ -31,4 +31,10 @@ codesign --force --sign - "$work/image/Dictation.app"
 codesign --verify --strict "$work/image/Dictation.app"
 
 ln -s /Applications "$work/image/Applications"
-hdiutil create -quiet -volname Dictation -srcfolder "$work/image" -format UDZO -ov "$output"
+# macOS looks through a new disk by itself, and while it does, the disk can't be let go: "Resource busy".
+made=""
+for wait in 2 5 10 20 0; do
+  if hdiutil create -volname Dictation -srcfolder "$work/image" -format UDZO -ov "$output"; then made=1; break; fi
+  sleep "$wait"
+done
+[ -n "$made" ] || { echo "The disk image could not be made." >&2; exit 1; }

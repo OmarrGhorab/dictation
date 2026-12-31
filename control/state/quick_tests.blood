@@ -425,23 +425,24 @@ test "the pointer waits at what is likely meant, and nothing is pressed" {
 
 test "a press is known before its name is written out" {
     let s = control.state.at_shop("show me what I'm about to buy")
-    for soon in ["cl", "click \"", "click \"O", "open \"Open"] { s.quick_writes(control.state.sure(soon, -0.05) ?? "") }
+    for soon in ["cl", "click \"", "click \"O", "click \"Open", "open \"Open"] { s.quick_writes(control.state.sure(soon, -0.05) ?? "") }
     assert s.does() == "nothing"
-    s.quick_writes(control.state.sure("click \"Open", -0.05) ?? "")
+    // "Open" could still become a name that isn't here.
+    s.quick_writes(control.state.sure("click \"Open b", -0.05) ?? "")
     assert s.does() == "Press 4 Open basket"
     // The rest of it says nothing new.
     s.quick_said(control.state.sure("click \"Open basket\" 4", -0.05))
     s.finish(.Done)
     assert s.does() == "Look 1"
     let t = control.state.at_shop("show me what I'm about to buy")
-    t.quick_writes(control.state.sure("click \"Open", -0.4) ?? "")
+    t.quick_writes(control.state.sure("click \"Open b", -0.4) ?? "")
     assert t.does() == "nothing"
     // Two of them begin like that.
     let u = control.state.at_shop("get me the usual")
     u.see("Tea - Browser\nBrowser\nlink\tGreen tea\t\t\nlink\tGreen cup\t\t")
     u.quick_sight = u.sight.clone()
     u.quick_for = "get me the usual"
-    u.quick_writes(control.state.sure("click \"Green", -0.01) ?? "")
+    u.quick_writes(control.state.sure("click \"Green ", -0.01) ?? "")
     assert u.does() == "nothing"
     let v = control.state.at_shop("get my notes")
     v.quick_writes(control.state.sure("open \"Notepad\"", -0.05) ?? "")

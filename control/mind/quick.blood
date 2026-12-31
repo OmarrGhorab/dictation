@@ -67,7 +67,8 @@ pub fn first_step(body: str, words: str, s: control.mind.Sight, next: bool) -> O
 fn QuickReply.sure(r: control.mind.QuickReply, next: bool) -> bool { r.first >= (if next { control.mind.SURE_NEXT } else { control.mind.SURE }) && r.least >= (if next { control.mind.RATHER_NEXT } else { control.mind.RATHER }) }
 
 /// The same while it is still being written: as soon as only one thing on the screen has a name that begins like that. More than
-/// half of the words are never waited for.
+/// half of the words are never waited for. A name of several words has to have come to its second one: "View" alone may still become
+/// the "View history" of a page that isn't there yet, and not "View site information".
 pub fn first_begun(body: str, words: str, s: control.mind.Sight, next: bool) -> Option<control.mind.Step> {
     if control.mind.quick_reply(body) is .Some(r) {
         if !r.sure(next) { return .None }
@@ -81,6 +82,7 @@ pub fn first_begun(body: str, words: str, s: control.mind.Sight, next: bool) -> 
         if name.trim().len() < 2u64 { return .None }
         let (n, count) = (0i32, 0u64)
         for t in s.things { if t.number > 0i32 && (if whole { t.name == name } else { t.name.starts_with(name) }) { n = t.number; count += 1u64 } }
+        if !whole && count == 1u64 { if s.thing(n) is .Some(t) { let first = t.name.find(" ") ?? 0u64; if first > 0u64 && name.len() < first + 2u64 { return .None } } }
         if count == 1u64 { return control.mind.harmless(.Press { n }, words, s, next) }
     }
     .None

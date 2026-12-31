@@ -20,12 +20,13 @@ fn done_for(words: str) -> str {
 
 test "who wants to hear something on YouTube gets the first video, without a model" {
     let page = "Page 0 https://www.youtube.com/results?search_query="
-    for words in ["play lofi on YouTube", "Search lofi on YouTube and play the first video", "Go to YouTube and play some lofi", "open youtube and play lofi", "search youtube for lofi and open the first one"] { assert control.state.done_for(words) == "${page}lofi ; Look 1 Action menu" }
-    assert control.state.done_for("play rock and roll on youtube") == "${page}rock+and+roll ; Look 1 Action menu"
+    let only = "&sp=EgIQAQ%253D%253D"
+    for words in ["play lofi on YouTube", "Search lofi on YouTube and play the first video", "Go to YouTube and play some lofi", "open youtube and play lofi", "search youtube for lofi and open the first one"] { assert control.state.done_for(words) == "${page}lofi$only ; Look 1 Action menu" }
+    assert control.state.done_for("play rock and roll on youtube") == "${page}rock+and+roll$only ; Look 1 Action menu"
     assert control.state.done_for("Open YouTube and play the second video") == "Page 0 https://www.youtube.com/ ; Look 1 Action menu"
     assert control.state.done_for("افتح يوتيوب وشغل اول فيديو") == "Page 0 https://www.youtube.com/ ; Look 1 Action menu"
-    assert control.state.done_for("شغل lofi على اليوتيوب") == "${page}lofi ; Look 1 Action menu"
-    assert control.state.done_for("ابحث في يوتيوب عن lofi وشغل تاني فيديو") == "${page}lofi ; Look 1 Action menu"
+    assert control.state.done_for("شغل lofi على اليوتيوب") == "${page}lofi$only ; Look 1 Action menu"
+    assert control.state.done_for("ابحث في يوتيوب عن lofi وشغل تاني فيديو") == "${page}lofi$only ; Look 1 Action menu"
     // More than that has to be thought about, and so does what doesn’t say where.
     for words in ["play lofi on youtube and send it to Sara", "play lofi"] { assert control.state.done_for(words) == "think" }
 }

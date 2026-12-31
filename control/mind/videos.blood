@@ -13,18 +13,26 @@ fn runs_for(name: str) -> bool {
 }
 
 /// The number of the video in this place, and of the last one for 0. A row without a running time between them, such as a playlist
-/// or an advert, makes it uncertain which one somebody counts as the second, and then nothing is sure.
+/// or an advert, makes it uncertain which one somebody counts as the second, and then nothing is sure. What is live has no running
+/// time, but says how many are watching.
 pub fn Sight.video(s: control.mind.Sight, place: u64) -> Option<i32> {
     let count = 0u64
     let (before, last) = ("", 0i32)
     let in_row = false
-    for t in s.things {
+    for i in 0u64..s.things.len() {
+        let t = s.things[i]
         let name = control.words.letters(t.name)
-        if name == "action menu" || name.starts_with("go to channel ") {
-            if !in_row { return .None }
-            if name == "action menu" { in_row = false }
-            continue
+        if name == "action menu" && !in_row && i > 0u64 && i + 1u64 < s.things.len() {
+            let says = " ${control.words.letters(s.things[i + 1u64].name)} "
+            if s.things[i - 1u64].kind == "link" && s.things[i - 1u64].how != "greyed out" && (says.contains(" watching ") || says.contains(" مشاهد") || says.contains(" يشاهد")) {
+                count += 1u64
+                last = s.things[i - 1u64].number
+                if count == place { return .Some(s.things[i - 1u64].number) }
+                continue
+            }
         }
+        // Its channel stands before that button or after it.
+        if name == "action menu" { if !in_row { return .None }; in_row = false; continue }
         // The picture and the title are two links to the same.
         if t.kind != "link" || !control.mind.runs_for(name) || name == before { continue }
         if t.how == "greyed out" || name.starts_with("sponsored ") { return .None }

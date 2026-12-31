@@ -50,6 +50,8 @@ pub struct State {
     site: control.words.Site = .Here
     site_at: u64 = 0u64
     pub ms: u64 = 0u64
+    /// The local time in seconds since 1970, or 0 when nobody told.
+    pub clock: i64 = 0i64
     /// Esc, or a spoken "stop": the computer has to let go of what it does.
     pub halt: bool = false
     /// Somebody is speaking to it.
