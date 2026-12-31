@@ -818,13 +818,18 @@ fn Cloud.news(mut c: control.cloud.Cloud, method: str, p: std.json.Value) {
             if control.cloud.inside(p, ["success"]) is .Some(j) { if j.as_bool() == .Some(true) { c.login = ""; c.ask_account(); return } }
             if c.stage == .SigningIn { c.stage = .SignedOut; c.trouble = .Other; c.login = "" }
         }
-        "item/agentMessage/delta" => if c.speaks(p) == .Some(.Request) {
-            let i = control.cloud.Line.Request.at()
+        // What was heard is one line of JSON, and nothing comes after its end that is worth waiting for.
+        "item/agentMessage/delta" => {
+            let line = c.speaks(p) ?? return
+            if line != .Hearing && line != .Request { return }
+            let i = line.at()
             let message = control.cloud.word(p, ["itemId"])
             // It may say something before the answer.
             if c.talks[i].message != message { c.talks[i].message = message; c.talks[i].so_far = "" }
             c.talks[i].so_far.push(control.cloud.word(p, ["delta"]))
-            c.start = .Some(c.talks[i].so_far.clone())
+            if line == .Request { c.start = .Some(c.talks[i].so_far.clone()); return }
+            let all = c.talks[i].so_far.trim().clone()
+            if all.ends_with("}") && (try std.json.Value.parse(all)) is .Ok(_) { c.finish(line, .Some(all)) }
         }
         "item/completed" => {
             if control.cloud.word(p, ["item", "type"]) != "agentMessage" || control.cloud.word(p, ["item", "phase"]) == "commentary" { return }

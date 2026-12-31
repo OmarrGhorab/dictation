@@ -44,7 +44,9 @@ pub enum Job {
     Copy { text: str }
     KeepSound { at: i64 }
     /// Keeps the last of these recordings for a moment and asks ChatGPT what is said in all of them. And removes them again.
-    AskEars { parts: Vec<u64>, text: str }
+    AskEars { parts: Vec<u64>, from: u64, text: str }
+    /// The same about what was said until they paused, while they may go on. `from`: so many milliseconds of it are written down already.
+    AskAhead { part: u64, from: u64, text: str }
     DropHeard { parts: Vec<u64> }
     PlaySound { at: i64 }
     DropSound { at: i64 }

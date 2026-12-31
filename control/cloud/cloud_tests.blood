@@ -555,3 +555,14 @@ test "the ChatGPT app is enough for somebody without Codex, and without either i
     c.started()
     assert c.other_codex(true) && c.in_app
 }
+
+test "what was heard is taken as soon as all of it is there" {
+    let c = control.cloud.hearing()
+    c.hear(control.cloud.writes("h", "{\"text\":\"press {this}"))
+    assert control.cloud.told(mut c) == "nothing"
+    c.hear(control.cloud.writes("h", " now\"}"))
+    assert control.cloud.told(mut c) == "Hearing {\"text\":\"press {this} now\"}"
+    // The rest of that turn changes nothing.
+    c.hear(control.cloud.said("h", "{\"text\":\"press {this} now\"}"))
+    assert control.cloud.told(mut c) == "nothing"
+}

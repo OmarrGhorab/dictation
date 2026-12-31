@@ -11,6 +11,10 @@ const EARS_MOST_MS: u64 = 300000u64
 const EARS_LEAST_MS: u64 = 250u64
 /// So many recordings can wait at once.
 pub const EARS_FILES: u64 = 6u64
+/// So often it is asked before a talk is over. Every time uses a little of the person's plan.
+const EARS_AHEAD: u64 = 4u64
+/// A dictation is written down in pieces of at least this length, because the answer to 40 seconds takes 6 and to 5 only 2.6.
+const EARS_PIECE_MS: u64 = 8000u64
 
 /// Who wrote down the last words: this computer because that is how it is set, ChatGPT, or this computer because ChatGPT couldn't.
 @derive(Copy, Eq, Show)
@@ -27,6 +31,16 @@ pub struct Ears {
     next: u64 = 0u64
     /// They went on talking, and what they said isn't there yet.
     more: bool = false
+    /// It was asked while they paused, about this recording, and how often it was in this talk. `all`: nothing was said after that.
+    ahead: Option<u64> = .None
+    times: u64 = 0u64
+    /// How far that recording goes, and when they paused last, in milliseconds of the talk.
+    ahead_to: u64 = 0u64
+    rest: u64 = 0u64
+    /// What is written down already of a long dictation, and how far that goes.
+    begun: str = ""
+    cut: u64 = 0u64
+    pub all: bool = false
 }
 
 /// Whether the person lets ChatGPT listen.
@@ -72,32 +86,96 @@ fn State.sure_here(s: dictation.state.State, words: str) -> bool {
     control.mind.stops_ear(text) || control.mind.to_app(text) || control.mind.to_dictation(text) || control.words.halts(text) || (!s.ears.waits && s.control.whole(text) == .Yes)
 }
 
+/// The question about a recording. `piece`: it isn't all of what they say.
+fn State.ears_ask(s: dictation.state.State, piece: bool) -> str {
+    let names: Vec<str> = []
+    for name in s.settings.names { names.push(name.word.clone()) }
+    control.mind.asked_to_hear(names, piece)
+}
+
+/// Whether what was sent in a pause is long enough to stay as it is, whatever they say after it.
+fn State.is_piece(s: dictation.state.State) -> bool { !s.commanding && s.ears.ahead is .Some(_) && s.ears.ahead_to >= s.ears.cut + dictation.state.EARS_PIECE_MS }
+
+/// Keeps a piece of a long dictation that was written down while they talk, so that only the rest is left for the end.
+fn State.keep_piece(mut s: dictation.state.State) {
+    if (s.phase != .Held && s.phase != .HandsFree) || !s.is_piece() { return }
+    let answer = s.control.wrote_down.take() ?? return
+    // Without an answer all of it is asked about once more.
+    let text: Option<str> = if answer is .Some(t) { control.mind.written_down(t, s.ears.ahead_to - s.ears.cut) } else { .None }
+    if text is .Some(said) {
+        s.ears.begun = dictation.state.after(s.ears.begun, said)
+        s.ears.cut = s.ears.ahead_to
+        s.ears.times = 0u64
+    }
+    s.drop_ahead()
+}
+
+/// They paused. Often that was all, and then the answer is on its way before anybody knows. When they go on, it is asked again.
+pub fn State.asks_ahead(mut s: dictation.state.State, at: u64, words: str) {
+    s.ears.rest = at
+    if (s.phase != .Held && s.phase != .HandsFree) || s.ears.waits || s.ears.times >= dictation.state.EARS_AHEAD || !s.can_ask_ears() || s.heard_ms > dictation.state.EARS_MOST_MS { return }
+    if s.commanding && s.sure_here(words.trim()) { return }
+    // A piece that is on its way comes first.
+    if s.is_piece() && s.control.wrote_down is .None { return }
+    s.keep_piece()
+    s.drop_ahead()
+    let part = s.ears.next
+    s.ears.ahead_to = at
+    s.ears.next = (part + 1u64) % dictation.state.EARS_FILES
+    s.ears.ahead = .Some(part)
+    s.ears.times += 1u64
+    s.control.wrote_down = .None
+    s.job(.AskAhead { part, from: s.ears.cut, text: s.ears_ask(s.ears.cut > 0u64 || s.is_piece()) })
+}
+
+/// What was asked in a pause is no use any more.
+fn State.drop_ahead(mut s: dictation.state.State) {
+    if s.ears.ahead.take() is .Some(part) {
+        s.control.cloud.call_off(.Hearing)
+        s.control.other.call_off(.Hearing)
+        s.control.wrote_down = .None
+        s.job(.DropHeard { parts: [part] })
+    }
+}
+
 /// The small model is done with a sentence. True when that waits for what ChatGPT makes of the recording.
 fn State.asks_ears(mut s: dictation.state.State, words: str) -> bool {
     s.ears.more = false
     if !s.can_ask_ears() || s.heard_ms > dictation.state.EARS_MOST_MS || (words.trim().is_empty() && (s.by_ear || s.heard_ms < dictation.state.EARS_LEAST_MS)) {
         // What waits already is still asked about.
         if s.ears.waits && s.by_ear { if !words.trim().is_empty() { s.ears.here = dictation.state.after(s.ears.here, words.trim()); s.settle_ears() } else { s.phase = .Finishing }; return true }
+        s.drop_ears()
         return false
     }
     if s.commanding && s.sure_here(words) { s.drop_ears(); return false }
+    // All of a long dictation is written down already.
+    if s.ears.all && s.ears.cut > 0u64 && s.ears.cut == s.ears.rest {
+        let said = s.ears.begun.clone()
+        s.ears_were(true)
+        s.heard_by = .ChatGPT
+        s.drop_ears()
+        s.take_words(said, if words.trim().is_empty() { said.clone() } else { words })
+        return true
+    }
     if s.ears.parts.len() + 1u64 >= dictation.state.EARS_FILES { s.ears.here = dictation.state.after(s.ears.here, words.trim()); s.settle_ears(); return true }
-    s.ears.parts.push(s.ears.next)
-    s.ears.next = (s.ears.next + 1u64) % dictation.state.EARS_FILES
+    // Nothing was said after the pause in which it was asked, so that answer is the one to wait for.
+    let ahead: Option<u64> = if s.ears.all && s.ears.ahead_to == s.ears.rest && s.control.wrote_down != .Some(.None) { s.ears.ahead.take() } else { s.drop_ahead(); .None }
+    s.ears.parts.push(ahead ?? s.ears.next)
+    if ahead is .None { s.ears.next = (s.ears.next + 1u64) % dictation.state.EARS_FILES }
     s.ears.here = if s.ears.waits { dictation.state.after(s.ears.here, words.trim()) } else { words.trim().clone() }
     s.ears.long = (if s.ears.waits { s.ears.long } else { 0u64 }) + s.heard_ms
     s.ears.waits = true
     s.ears.since = s.ms
     s.phase = .Finishing
+    if ahead is .Some(_) { return true }
     s.control.wrote_down = .None
-    let names: Vec<str> = []
-    for name in s.settings.names { names.push(name.word.clone()) }
-    s.job(.AskEars { parts: s.ears.parts.clone(), text: control.mind.asked_to_hear(names) })
+    s.job(.AskEars { parts: s.ears.parts.clone(), from: s.ears.cut, text: s.ears_ask(s.ears.cut > 0u64) })
     true
 }
 
 /// Takes in what it wrote down. Without that the words are what the small model heard.
 fn State.follow_ears(mut s: dictation.state.State) -> bool {
+    s.keep_piece()
     // While they go on talking, the next recording is asked about together with this one.
     if !s.ears.waits || s.ears.more || s.phase != .Finishing { return false }
     let answer = s.control.wrote_down.take()
@@ -106,10 +184,12 @@ fn State.follow_ears(mut s: dictation.state.State) -> bool {
     let text: Option<str> = if (answer ?? .None) is .Some(t) { control.mind.written_down(t, s.ears.long) } else { .None }
     s.ears_were(text is .Some(_))
     s.heard_by = if text is .Some(_) { .ChatGPT } else { .Instead }
+    let begun = s.ears.begun.clone()
     let here = s.ears.here.clone()
     let by_ear = s.by_ear
     s.drop_ears()
-    if text is .Some(said) {
+    if text is .Some(last) {
+        let said = dictation.state.after(begun, last).trim().clone()
         // It heard nobody. A noise in the room is dropped then, but words somebody wanted to say aren't lost.
         if said.is_empty() && !by_ear { s.take_words(here, "") } else { s.take_words(said, if here.is_empty() { said.clone() } else { here }) }
     } else { s.take_words(here, "") }
@@ -129,7 +209,8 @@ fn State.settle_ears(mut s: dictation.state.State) {
 
 /// Nothing waits for it any more, and the recordings go.
 fn State.drop_ears(mut s: dictation.state.State) {
-    if s.ears.parts.is_empty() { return }
+    s.drop_ahead()
+    if s.ears.parts.is_empty() { s.ears = dictation.state.Ears { next: s.ears.next }; return }
     s.control.cloud.call_off(.Hearing)
     s.control.other.call_off(.Hearing)
     s.control.wrote_down = .None
