@@ -32,6 +32,9 @@ const PLAYS_MS: u64 = 3600000u64
 
 pub fn State.plays(s: control.state.State) -> bool { if s.errand is .Some(e) { e.play is .Some(_) } else { false } }
 
+/// Whether a page moves on by itself until they say stop.
+fn State.rolls(s: control.state.State) -> bool { if s.errand is .Some(e) { for step in e.steps { if step is .Scroll { n } { if n > 2i32 || n < -2i32 { return true } } } }; false }
+
 fn State.waits_for_moves(s: control.state.State) -> bool { if s.errand is .Some(e) { if e.play is .Some(p) { return !p.whole && e.phase != .Pointing && e.phase != .Showing } }; false }
 
 /// Takes the next picture of the game.

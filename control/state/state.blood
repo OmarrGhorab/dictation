@@ -520,7 +520,7 @@ fn State.take(mut s: control.state.State, move goal: control.words.Goal) {
         _ => {}
     }
     // A game may go on for minutes. Who asks for something else has had enough of it, unless it's only about the sound.
-    if s.plays() && !control.state.sounds(goal) { if s.errand is .Some(e) { s.end(e.number, false, "You asked for something else") } }
+    if (s.plays() || s.rolls()) && !control.state.sounds(goal) { if s.errand is .Some(e) { s.end(e.number, false, "You asked for something else") } }
     s.add(goal.clone(), .Waiting, "")
 }
 

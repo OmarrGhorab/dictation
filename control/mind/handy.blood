@@ -93,6 +93,14 @@ const IN_FOLDER: [(str, str); 35] = [
     ("create a new folder", "ctrl+shift+n"), ("make a new folder", "ctrl+shift+n"), ("create a folder", "ctrl+shift+n"), ("new folder", "ctrl+shift+n"), ("add a new folder", "ctrl+shift+n"), ("اعمل فولدر جديد", "ctrl+shift+n"), ("rename this file", "f2"), ("rename this folder", "f2"), ("rename it", "f2"), ("rename this", "f2"),
     ("show the properties", "alt+enter"), ("show its properties", "alt+enter"), ("go up one folder", "alt+up"), ("go to the parent folder", "alt+up"),
 ]
+/// "Keep scrolling": a little at a time until they say stop, at the pace of somebody who reads.
+const ROLLS: [(str, i32); 28] = [
+    ("keep scrolling", 3), ("keep scrolling down", 3), ("scroll until i say stop", 3), ("scroll down until i say stop", 3), ("scroll until i tell you to stop", 3), ("keep scrolling until i say stop", 3), ("auto scroll", 3), ("autoscroll", 3), ("start scrolling", 3), ("scroll by yourself", 3), ("keep going down", 3),
+    ("keep scrolling up", -3), ("scroll up until i say stop", -3), ("scroll slowly", 4), ("scroll down slowly", 4), ("slowly scroll down", 4), ("keep scrolling slowly", 4), ("scroll slowly down", 4), ("scroll the page slowly", 4), ("scroll up slowly", -4),
+    ("خليك نازل", 3), ("كمل نزول", 3), ("افضل انزل", 3), ("فضل نازل", 3), ("انزل بالراحه", 4), ("انزل شويه شويه", 4), ("انزل ببطء", 4), ("نزل الصفحه بالراحه", 4),
+]
+const ROLL_STEPS: i32 = 90i32
+
 /// What a page of the settings is for.
 const PAGES: [(str, str); 59] = [
     ("change the theme", "themes settings"), ("change my theme", "themes settings"), ("change the windows theme", "themes settings"), ("change the microphone", "sound settings"), ("change my microphone", "sound settings"), ("switch the sound to my headphones", "sound settings"), ("change the sound output", "sound settings"), ("change the output device", "sound settings"), ("change the speakers", "sound settings"), ("change the time zone", "time settings"), ("change the keyboard language", "language settings"), ("change the display language", "language settings"), ("show me my recent files", "recent files"), ("open recent files", "recent files"), ("show my recent files", "recent files"), ("show recent files", "recent files"), ("وريني الملفات الاخيره", "recent files"), ("غير الثيم", "themes settings"), ("غير المايك", "sound settings"),
@@ -128,6 +136,12 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     // What enters or takes away something depends on where that is.
     if control.mind.pressed_key(text) is .Some(keys) { if keys.contains("+") || keys.starts_with("f") || control.mind.among(keys, ["escape", "tab", "up", "down", "left", "right", "pageup", "pagedown", "home", "end"]) { if !keys.contains("enter") && !keys.contains("delete") && s.only(control.mind.past(said, control.mind.PRESSES) ?? said, "", false) == 0i32 { return .Some(control.mind.typed_keys(goal, keys)) } } }
     if control.mind.sits_down(text, s) is .Some(t) { return .Some(t) }
+    for (say, n) in control.mind.ROLLS { if said == say {
+        let steps: Vec<control.mind.Step> = []
+        for _ in 0i32..control.mind.ROLL_STEPS { steps.push(.Scroll { n }) }
+        steps.push(.Done)
+        return .Some(control.mind.Thought { goal, steps })
+    } }
     for (say, page) in control.mind.PAGES { if said == say { return .Some(control.mind.Thought { goal, steps: [.Open { name: page.clone() }, .Done] }) } }
     if control.mind.switches(said) is .Some(t) { return .Some(t) }
     if control.mind.player(said, s) is .Some(t) { return .Some(t) }

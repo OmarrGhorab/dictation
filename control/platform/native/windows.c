@@ -1248,6 +1248,11 @@ static uint32_t work_window(const Job *j, HWND w) {
     bool new_video = j->job == CTL_KEYS && !_wcsicmp(j->a, L"f") && GetTickCount64() - g_page_at < 3000 && title_has(w, L"YouTube");
     if (j->job == CTL_KEYS && !j->a[1] && !page_came(w, 700)) return CTL_STOPPED;
     if (j->job == CTL_SCROLL) window_spot(w, false);
+    if (j->job == CTL_SCROLL && abs(j->n) > 2) { // a little, at the pace of somebody who reads
+        if (!turn_wheel(w, j->n > 0 ? -1 : 1, false)) return CTL_FAILED;
+        for (ULONGLONG until = GetTickCount64() + (abs(j->n) == 3 ? 650 : 1500); GetTickCount64() < until; Sleep(10)) if (stopped()) return CTL_STOPPED;
+        return CTL_OK;
+    }
     if (j->job == CTL_SCROLL) return turn_wheel(w, j->n == 1 ? -6 : j->n == -1 ? 6 : j->n == 2 ? -240 : 240, abs(j->n) == 1) ? CTL_OK : CTL_FAILED;
     if (j->job == CTL_FULL_SCREEN && j->n == 2) return ShowWindowAsync(w, SW_MINIMIZE) ? CTL_OK : CTL_FAILED;
     if (j->job == CTL_FULL_SCREEN && fills_screen(w) == (j->n == 1)) return CTL_OK;

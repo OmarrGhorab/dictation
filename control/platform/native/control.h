@@ -10,7 +10,7 @@ enum {
     CTL_APP = 1,    // a: name in the start menu, b: how to start it when nothing there has that name. Without b also a file or folder of theirs
     CTL_PAGE,       // a: address, opened in a new tab
     CTL_REPLACE,    // a: address, opened in the tab in front when its title contains b, otherwise in a new tab
-    CTL_SCROLL,     // n: -1 up, 1 down, -2 to the top, 2 to the bottom
+    CTL_SCROLL,     // n: -1 up, 1 down, -2 to the top, 2 to the bottom, -3 and 3 a little and a pause, -4 and 4 with a longer pause
     CTL_BACK, CTL_FORWARD, CTL_REFRESH,
     CTL_NEXT_TAB, CTL_PREVIOUS_TAB, CTL_NEW_TAB, CTL_CLOSE_TAB,
     CTL_FULL_SCREEN, // n: 1 on, 0 off, 2 the window goes down to the taskbar

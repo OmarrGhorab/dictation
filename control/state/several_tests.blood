@@ -766,3 +766,22 @@ test "play the video means the first one of a list" {
     s.see(control.mind.NOTE)
     assert s.surely_known(s.as_meant("وطي صوتي.")) && s.surely_known("روح على الشباك الثاني.")
 }
+
+test "a page moves on by itself until they say stop, or want something else" {
+    for (said, does, then) in [("Keep scrolling.", "Scroll 3", "stop"), ("Scroll slowly.", "Scroll 4", "open notepad"), ("انزل بالراحة.", "Scroll 4", "وقف")] {
+        let s = control.state.with_chatgpt(true)
+        s.ms = 5000u64
+        s.untouched = true
+        s.see("Tea - Brave\nTea - Brave\nedit\tAddress and search bar\ttea.shop\t\nlink\tGreen tea\t\t")
+        s.look_at = false
+        s.ask(said)
+        for _ in 0u64..3u64 {
+            assert s.does() == does
+            s.hear(.Finished { number: s.now ?? 0u32, answer: .Done, ms: 5u64, app: "" })
+        }
+        s.talk()
+        s.listen(then, .Last)
+        assert !s.rolls()
+        if then == "open notepad" { assert s.does() == "App 0 Notepadnotepad" } else { assert !s.busy() }
+    }
+}
