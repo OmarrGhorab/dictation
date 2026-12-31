@@ -57,6 +57,8 @@ pub struct Errand {
     resumes: bool = false
     /// What it hopes for isn't clear yet, so it waits until the screen stands still.
     calmly: bool = false
+    /// Where the pointer waits while it is being thought about.
+    leans: Option<control.state.Target> = .None
     /// The last step was a press of a button.
     pressed: bool = false
     /// How to look at what the last step did (`control.mind.look_after`).
@@ -335,6 +337,7 @@ fn State.put_errand(mut s: control.state.State) {
         let next = e.thoughts > 0u64 && s.went_far
         e.streams = false
         e.waits_from = s.ms
+        e.leans = .None
         e.thoughts += 1u64
         s.errand = .Some(move e)
         s.put(words, done)

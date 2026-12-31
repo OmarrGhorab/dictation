@@ -408,3 +408,20 @@ test "what was said to somebody else is forgotten, and never leaves this compute
     s.judge_said(control.state.says("computer"))
     assert s.take_up() && s.does() == "nothing"
 }
+
+test "the pointer waits at what is likely meant, and nothing is pressed" {
+    let shop = control.state.at_shop("get me the usual")
+    shop.see("${control.state.SHOP}\nplaces\t10 10 80 20\t10 40 80 20\t10 70 80 20\t10 100 80 20\t10 130 80 20")
+    let s = shop
+    s.quick_sight = s.sight.clone()
+    s.quick_for = "get me the usual"
+    s.quick_said(control.state.sure("click \"Open basket\" 4", -0.5))
+    assert s.does() == "nothing" && s.live().mode == .Thinking
+    if s.live().target is .Some(to) { assert to.deed == .Lean && to.name == "Open basket" && to.place.y == 100i32 } else { assert false }
+    // ChatGPT means something else.
+    s.think_start("goal \"The menu\"\nclick \"Menu\" 5\n")
+    if s.live().target is .Some(to) { assert to.deed == .Press && to.name == "Menu" } else { assert false }
+    let t = control.state.at_shop("get me the usual")
+    t.quick_said(control.state.sure("click \"Open basket\" 4", -0.9))
+    assert t.live().target is .None
+}

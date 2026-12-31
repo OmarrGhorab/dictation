@@ -71,6 +71,18 @@ pub fn first_step(body: str, words: str, s: control.mind.Sight, next: bool) -> O
     .None
 }
 
+/// How likely every word has to be for the pointer to go there already. Nothing is pressed, so more may be wrong: 0.5.
+const LEANS: f64 = -0.6931
+
+/// Where the pointer can wait when nobody is sure enough to press: the number of what that answer means, or 0.
+pub fn leaning(body: str, s: control.mind.Sight) -> i32 {
+    let r = match try std.json.decode<control.mind.QuickReply>(body) { .Ok(r) => r, .Err(_) => return 0i32 }
+    if r.completion_probabilities.is_empty() { return 0i32 }
+    for one in r.completion_probabilities { if one.logprob < control.mind.LEANS { return 0i32 } }
+    if control.mind.step(r.content.trim(), s) is .Some(step) { match step { .Press { n } | .Fill { n, .. } => if n > 0i32 { return n }, _ => {} } }
+    0i32
+}
+
 /// Whether both do the same, in other words perhaps. The one was done on the screen `on`, and the other is said about `s`.
 pub fn alike(did: control.mind.Step, on: control.mind.Sight, said: control.mind.Step, s: control.mind.Sight) -> bool {
     if said is .Then { line } { return if control.mind.came_true(line, on) is .Some(step) { step == did } else { false } }

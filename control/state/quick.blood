@@ -97,7 +97,18 @@ pub fn State.quick_said(mut s: control.state.State, body: Option<str>) {
     if words.is_empty() { return }
     if body is .Some(b) { s.quick_step = control.mind.first_step(b, words, s.quick_sight, if s.errand is .Some(e) { e.quick } else { false }) }
     s.begin_quickly()
+    if body is .Some(b) { s.lean(control.mind.leaning(b, s.quick_sight)) }
     if s.then_all.take() is .Some(all) { s.ask_mind = .Some(all) }
+}
+
+/// The pointer goes ahead to what will likely be used, so that it's on its way long before anybody is sure.
+fn State.lean(mut s: control.state.State, n: i32) {
+    if s.errand.take() is .Some(e) {
+        if e.phase == .Thinking && !e.streams && s.quick_sight.title == s.sight.title {
+            if s.quick_sight.thing(n) is .Some(t) { if t.place.w > 0i32 { e.leans = .Some(control.state.Target { place: t.place, name: t.name.clone(), deed: .Lean }) } }
+        }
+        s.errand = .Some(move e)
+    }
 }
 
 /// Does that step, when there is one and ChatGPT hasn't begun to answer.
