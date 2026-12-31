@@ -34,7 +34,7 @@ pub fn is_question(words: str) -> bool {
 }
 
 @derive(std.Json)
-struct Quick { prompt: str, n_predict: u64, temperature: f64, cache_prompt: bool, id_slot: u64, grammar: str, n_probs: u64, stream: bool, return_progress: bool }
+struct Quick { prompt: str, n_predict: u64, temperature: f64, cache_prompt: bool, id_slot: u64, grammar: str, n_probs: u64, stream: bool }
 
 /// What it has written so far, how likely the first word was and how likely the least likely one, as `control.h` tells it.
 @derive(std.Json)
@@ -51,7 +51,7 @@ pub fn first(s: control.mind.Sight, words: str, done: [str], eyes: bool, may_end
     let shape: Vec<str> = [if may_end { "root ::= \"think\" | \"done\" | step" } else { "root ::= \"think\" | step" }]
     for line in control.mind.SHAPE { if !line.starts_with("root") && !line.starts_with("last") && !line.starts_with("note") { shape.push(line.clone()) } }
     let prompt = "${control.mind.before(s, eyes)}\n${so_far}The person said: $words\n${if may_end { control.mind.NEXT } else { control.mind.FIRST }}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
-    std.json.encode(control.mind.Quick { prompt, n_predict: 48u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: std.text.join(shape, "\n"), n_probs: 1u64, stream: true, return_progress: true })
+    std.json.encode(control.mind.Quick { prompt, n_predict: 48u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: std.text.join(shape, "\n"), n_probs: 1u64, stream: true })
 }
 
 /// The step in that answer, if it was sure of it and nobody minds when it is done. Pressing, opening and searching are. Keys aren't,
