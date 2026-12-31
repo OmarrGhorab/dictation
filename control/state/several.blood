@@ -311,6 +311,8 @@ fn State.several(s: control.state.State, text: str) -> Option<control.mind.Thoug
         if some.is_empty() { return .None }
         // A box to print from stays until somebody has looked at it.
         if i + 1u64 < parts.len() { for step in some { if step == (control.mind.Step.Keys { keys: "ctrl+p" }) { return .None } } }
+        // A page gets a tab of its own anyway.
+        if some[0u64] is .Web { .. } { if before == .Some(control.mind.Step.Keys { keys: "ctrl+t" }) { let _ = try steps.remove(steps.len() - 1u64) } }
         // A search opens the page it is on.
         if some[0u64] is .Search { site, .. } { if before is .Some(one) { if one is .Web { address } { if address.contains("$site.com") { let _ = try steps.remove(steps.len() - 1u64) } } } }
         for _ in 0u64..often { for step in some { steps.push(step.clone()) } }

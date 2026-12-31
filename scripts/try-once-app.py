@@ -4,7 +4,7 @@ from ctypes import wintypes as w
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 app, out = os.path.abspath(sys.argv[1]), pathlib.Path(sys.argv[2]); out.mkdir(exist_ok=True)
 here = pathlib.Path(__file__).resolve().parent
-SAY = [(9, 'Search for red pandas and open the first result.'), (9, 'Go back to the previous page.'), (7, 'Open YouTube.'), (4, 'Type lofi girl in the search bar and press enter.'), (8, 'Open the second video.'), (8, 'Switch to the Google tab.'), (6, 'Open Notepad and type hello from Cairo, then select all and copy.'), (8, 'What is twenty percent of fifty?'), (7, 'How are you?'), (7, 'Stop listening.'), (6, 'Open the calculator.')]
+SAY = [(9, 'Open YouTube.'), (4, 'Search here for red pandas.'), (8, 'Open the second video.'), (9, 'Go back to the results.'), (7, 'Play some lofi on YouTube.'), (9, 'Mute the video.'), (7, 'Open Notepad and type hello from Cairo, then select all and copy.'), (8, 'Put the browser on the left and Notepad on the right.'), (8, 'How much is two hundred dollars in euros?'), (8, 'Stop listening.'), (6, 'Open the calculator.')]
 ssml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US">' + ''.join(f'<break time="{n}s"/>{t}' for n, t in SAY) + '<break time="10s"/></speak>'
 wav = str(out / 'said.wav')
 subprocess.run(['powershell', '-NoProfile', '-Command', "Add-Type -AssemblyName System.Speech; $f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('" + wav + "', $f); $s.SpeakSsml('" + ssml.replace("'", "''") + "'); $s.Dispose()"], check=True)

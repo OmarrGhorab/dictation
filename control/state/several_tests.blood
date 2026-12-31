@@ -66,7 +66,7 @@ test "a part may be done again and again, or be about what was opened before it"
         ("open Notepad and put it on the left", "App 0 Notepadnotepad ; Keys 0 win+left"), ("open the calculator and close it", "App 0 Calculatorcalc ; App 0 Calculatorclose:"), ("close Notepad and open Paint", "App 0 Notepadclose: ; App 0 Paintmspaint"),
         ("open my downloads and create a new folder", "App 0 shell:Downloads ; Keys 0 ctrl+shift+n"), ("copy everything and paste it into Notepad", "Keys 0 ctrl+a ; Keys 0 ctrl+c ; App 0 Notepadnotepad ; Keys 0 ctrl+v"),
         ("open settings and click bluetooth", "App 0 ms-settings:bluetooth"), ("go to github.com and press the sign in button", "Page 0 https://github.com/ ; Look 1 sign in"), ("open settings and click the first one", "think"), ("open settings and click find my device", "App 0 ms-settings: ; Look 1 find my device"),
-        ("open a new tab and go to github.com", "Keys 0 ctrl+t ; Replace 0 https://github.com/*"), ("open a new tab and search for lofi", "NewTab 0 ; Replace 0 https://www.google.com/search?q=lofi*"),
+        ("open a new tab and go to github.com", "Page 0 https://github.com/"), ("open a new tab and search for lofi", "NewTab 0 ; Replace 0 https://www.google.com/search?q=lofi*"),
         ("open Notepad and type hello and press enter", "App 0 Notepadnotepad ; Type 0 hello ; Keys 0 enter"),
         ("type hello and press enter", "Type 0 hello ; Keys 0 enter"), ("type bread and butter", "Type 0 bread and butter"), ("print this page and close it", "think"),
         ("افتح يوتيوب ودور على قطط", "Page 0 https://www.youtube.com/results?search_query=%D9%82%D8%B7%D8%B7"), ("انزل تحت مرتين", "Scroll 1 ; Scroll 1"), ("اقفل نوتباد وافتح الحاسبة", "App 0 Notepadclose: ; App 0 Calculatorcalc"),
@@ -257,4 +257,26 @@ test "two programs are put side by side" {
         ("put notepad on the left and the calculator on the left", "think"), ("put the kettle on the left and notepad on the right", "think"), ("حط المفكرة على الشمال والآلة الحاسبة على اليمين", "App 0 Notepadnotepad ; Keys 0 win+left ; App 0 Calculatorcalc ; Keys 0 win+right"),
     ]
     for (words, want) in cases { let did = control.state.done_for(words); assert "$words: $did" == "$words: $want" }
+}
+
+test "the second video is found on the screen, whoever said it and how long it took" {
+    let s = control.state.thinking()
+    s.see("cats - YouTube - Brave\ncats - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com\t\nlink\tOne cat 3 minutes, 2 seconds\t\t\nbutton\tAction menu\t\t\nlink\tTwo cats 5 minutes\t\t\nbutton\tAction menu\t\t")
+    s.says(["Open the second", "Open the second video.", "Open the second video."])
+    assert s.wishes() == "“Open the second video.”"
+    let does = s.does()
+    assert does == "Press 4 Two cats 5 minutes"
+}
+
+test "a new tab and a page are one tab" {
+    let did = control.state.done_for("Open a new tab and go to Wikipedia.")
+    assert did == "Page 0 https://www.wikipedia.org/"
+    let t = control.state.fresh()
+    t.talk()
+    t.listen("Open a new tab.", .Steady)
+    t.peek = false
+    assert t.does() == "NewTab 0"
+    t.finish(.Done)
+    t.listen("Open a new tab. Go to Wikipedia.", .Last)
+    assert t.does() == "Replace 0 https://www.wikipedia.org/*"
 }

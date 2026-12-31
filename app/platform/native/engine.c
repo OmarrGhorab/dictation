@@ -455,7 +455,9 @@ THREAD_FN(work) {
                 dict_post(DICT_EV_VOICE, 0, 0);
                 lock(&g_lock);
             }
-            if (g_ear && take == g_take && g_mode == LISTENING && (!ear.session || ear.fed > TALK || ear_over(&ear))) {
+            // On a slow computer they may have gone on by the time their pause is noticed. Ending it then would cut a word in two.
+            bool over = !ear.session || ear.fed > TALK || (ear_over(&ear) && !(g_pcm_n > ear.fed && room_goes_on(&g_room, g_pcm + ear.fed, g_pcm_n - ear.fed)));
+            if (g_ear && take == g_take && g_mode == LISTENING && over) {
                 late = g_pcm_n > ear.fed ? g_pcm_n - ear.fed : 0;
                 g_mode = FINISHING;
                 g_taken_to = g_room.n;

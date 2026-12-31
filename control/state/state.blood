@@ -615,10 +615,16 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
                 }
             }
         }
+        // A page that is opened gets a tab of its own anyway.
+        if goal == (control.words.Goal.Act { act: .NewTab }) && i + 1u64 < s.list.len() && s.list[i + 1u64].stage == .Waiting {
+            if s.list[i + 1u64].goal is .Page { .. } { s.list[i].stage = .Done; s.list[i].note = "Went straight to the page"; continue }
+        }
+        // The empty tab they asked for a moment ago is where it belongs.
+        let empty = i > 0u64 && s.list[i - 1u64].goal == (control.words.Goal.Act { act: .NewTab }) && s.list[i - 1u64].stage == .Done && s.list[i - 1u64].ended_at != 0u64 && s.ms - s.list[i - 1u64].ended_at < 6000u64
         let fresh = if s.ms - s.site_at < 6000u64 { 1i32 } else { 0i32 }
         let task = match goal {
             .App { name, run } => control.state.Task { number, job: .App, a: name, b: run }
-            .Page { name, url } => { s.site = if name == "YouTube" { .YouTube } else if name == "Google" { .Google } else { .Here }; s.site_at = s.ms; control.state.Task { number, job: .Page, a: url } }
+            .Page { name, url } => { s.site = if name == "YouTube" { .YouTube } else if name == "Google" { .Google } else { .Here }; s.site_at = s.ms; if empty { control.state.Task { number, job: .Replace, a: url, b: "*" } } else { control.state.Task { number, job: .Page, a: url } } }
             .Search { site, words, tab } => {
                 let to = s.site_for(site, front)
                 s.searched = .Some((to, words.clone()))
@@ -626,8 +632,6 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
                 let same = to == s.site
                 s.site = to
                 s.site_at = s.ms
-                // The empty tab they asked for a moment ago is where it belongs.
-                let empty = i > 0u64 && s.list[i - 1u64].goal == (control.words.Goal.Act { act: .NewTab }) && s.list[i - 1u64].stage == .Done && s.ms - s.list[i - 1u64].ended_at < 6000u64
                 if empty { control.state.Task { number, job: .Replace, a: control.state.address(to, words), b: "*" } } else { control.state.Task { number, job: if tab { .Page } else { .Replace }, n: if same && !tab { fresh } else { 0i32 }, a: control.state.address(to, words), b: if tab { "" } else { control.state.mark_of(to, front, same && fresh == 1i32) } } }
             }
             .Change { words } => {

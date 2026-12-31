@@ -1,7 +1,8 @@
 /// What is asked of a video that plays on YouTube, which has a key for each of these: "go back 10 seconds", "turn on subtitles".
 namespace control.mind
 
-const PLAYER: [(str, str); 48] = [
+const PLAYER: [(str, str); 54] = [
+    ("mute the video", "m"), ("mute this video", "m"), ("mute youtube", "m"), ("unmute the video", "m"), ("unmute this video", "m"), ("اكتم الفيديو", "m"),
     ("صغر الفيديو", "escape"), ("شغل الترجمه", "c"), ("اقفل الترجمه", "c"),
     ("open the video in full screen", "f"), ("play it in full screen", "f"),
     ("turn on subtitles", "c"), ("turn on the subtitles", "c"), ("turn on captions", "c"), ("turn off subtitles", "c"), ("turn off the subtitles", "c"), ("turn off captions", "c"), ("subtitles", "c"), ("show subtitles", "c"), ("hide the subtitles", "c"),

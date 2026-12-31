@@ -143,6 +143,18 @@ void room_hear(Room *r, float sample) {
 bool room_voice(const Room *r) { return r->voice >= VOICE_STEPS; }
 uint64_t room_from(const Room *r) { return r->voice_at > LEAD + ROOM_STEP ? r->voice_at - LEAD - ROOM_STEP : 0; }
 
+bool room_goes_on(const Room *r, const float *pcm, size_t n) {
+    uint32_t loud = 0;
+    for (; n >= ROOM_STEP; pcm += ROOM_STEP, n -= ROOM_STEP) {
+        float sum = 0;
+        for (size_t i = 0; i < ROOM_STEP; i++) sum += pcm[i] * pcm[i];
+        float db = 10.0f * log10f(sum / ROOM_STEP + 1e-9f);
+        loud = db > r->db + 9.0f && db > -56.0f ? loud + 1 : loud ? loud - 1 : 0;
+        if (loud >= VOICE_STEPS) return true;
+    }
+    return false;
+}
+
 // ---- A sentence ----
 
 void ear_drop(Ear *e) {

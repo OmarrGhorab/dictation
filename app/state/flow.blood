@@ -181,6 +181,7 @@ pub fn State.show(mut s: dictation.state.State) {
 fn State.hush(mut s: dictation.state.State) {
     s.paused = s.now + 3600i64
     s.hushed = true
+    s.control.close_reply()
     s.news = "I’ve stopped listening. ${s.spoken(.Command)} wakes me"
     s.tell(.Did)
 }

@@ -17,6 +17,7 @@ void room_clear(Room *r);
 void room_hear(Room *r, float sample);
 bool room_voice(const Room *r);
 uint64_t room_from(const Room *r); // where what they say begins
+bool room_goes_on(const Room *r, const float *pcm, size_t n); // whether somebody speaks in this sound
 
 typedef struct {
     tinyasr_session *session;
