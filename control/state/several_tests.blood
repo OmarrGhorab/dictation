@@ -69,3 +69,7 @@ test "two links with one name lead to the same place, and capitals tell two name
     assert control.mind.came_true("click \"View history\"", s) == .Some(.Press { n: 1i32 })
     assert control.mind.came_true("click \"Add\"", s) is .None
 }
+
+test "a key can have a name in any letters" {
+    assert control.state.on_keyboard("ctrl+t") == "Ctrl + T" && control.state.on_keyboard("ctrl+ص") == "Ctrl + ص"
+}

@@ -241,7 +241,7 @@ pub struct Touch {
 /// The keys as they are written on a keyboard: "Ctrl + T".
 fn on_keyboard(keys: str) -> str {
     let names: Vec<str> = []
-    for key in keys.split("+") { let k = key.trim(); if !k.is_empty() { names.push("${k[0u64..1u64].upper()}${k[1u64..k.len()]}") } }
+    for key in keys.split("+") { let k = key.trim(); if !k.is_empty() { names.push(if k.byte(0u64) < 128u8 { "${k[0u64..1u64].upper()}${k[1u64..k.len()]}" } else { k.clone() }) } }
     std.text.join(names, " + ")
 }
 

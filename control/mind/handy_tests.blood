@@ -1,0 +1,24 @@
+namespace control.mind
+
+const PAGE: str = "Tea - Brave\nTea - Brave\nedit\tAddress and search bar\ttea.shop\t\nlink\tGreen tea\t\t"
+const NOTE: str = "Untitled - Notepad\nUntitled - Notepad\nedit\tText editor\t\t"
+
+/// What such a request does, in the lines a model would write.
+fn does_here(said: str, screen: str) -> str {
+    let t = control.mind.handy(said, control.mind.sight(screen)) ?? control.mind.Thought {}
+    let out: Vec<str> = []
+    for step in t.steps { match step { .Keys { keys } => out.push(keys.clone()), .Write { text } => out.push("write $text"), .Open { name } => out.push("open $name"), _ => {} } }
+    std.text.join(out, ", ")
+}
+
+test "everyday requests are the same few keys, and only where they mean something" {
+    let pages: Vec<(str, str)> = [
+        ("Go to tab 3.", "ctrl+3"), ("switch to the second tab", "ctrl+2"), ("open tab number five please", "ctrl+5"), ("go to the last tab", "ctrl+9"), ("open the last tab I closed", "ctrl+shift+t"), ("open incognito", "ctrl+shift+n"),
+        ("bookmark this page", "ctrl+d"), ("find the word panda on this page", "ctrl+f, write panda, enter"), ("make the text bigger", "ctrl+plus"), ("copy everything", "ctrl+a, ctrl+c"), ("put this window on the left", "win+left"), ("move the window to the right half", "win+right"),
+        ("lock my computer", "open lock screen"), ("close Brave", "alt+f4"),
+    ]
+    for (said, keys) in pages { assert "$said: ${control.mind.does_here(said, control.mind.PAGE)}" == "$said: $keys" }
+    for other in ["close the calculator", "close the tea tab", "go to the tea tab", "go to tab nine hundred", "find a cheap tea", "put it on the left", "move this to the left", "lock the document", "copy the first line"] { assert control.mind.does_here(other, control.mind.PAGE) == "" }
+    for only in ["go to tab 3", "make the text bigger", "open incognito", "bookmark this page"] { assert control.mind.does_here(only, control.mind.NOTE) == "" }
+    assert control.mind.does_here("close notepad", control.mind.NOTE) == "alt+f4" && control.mind.does_here("minimize everything", control.mind.NOTE) == "win+d"
+}

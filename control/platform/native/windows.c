@@ -333,7 +333,7 @@ static WORD key_named(const wchar_t *s) {
         { L"del", VK_DELETE }, { L"insert", VK_INSERT }, { L"home", VK_HOME }, { L"end", VK_END }, { L"pageup", VK_PRIOR }, { L"pagedown", VK_NEXT }, { L"up", VK_UP }, { L"down", VK_DOWN },
         { L"left", VK_LEFT }, { L"right", VK_RIGHT }, { L"plus", VK_OEM_PLUS }, { L"minus", VK_OEM_MINUS }, { L"volumeup", VK_VOLUME_UP }, { L"volumedown", VK_VOLUME_DOWN },
         { L"volumemute", VK_VOLUME_MUTE }, { L"mute", VK_VOLUME_MUTE }, { L"playpause", VK_MEDIA_PLAY_PAUSE }, { L"nexttrack", VK_MEDIA_NEXT_TRACK }, { L"prevtrack", VK_MEDIA_PREV_TRACK },
-        { L"printscreen", VK_SNAPSHOT },
+        { L"printscreen", VK_SNAPSHOT }, { L"dot", VK_OEM_PERIOD },
     };
     if (s[0] && !s[1]) return (s[0] >= L'a' && s[0] <= L'z') ? (WORD)(s[0] - 32) : (s[0] >= L'0' && s[0] <= L'9') ? (WORD)s[0] : 0;
     int f = s[0] == L'f' ? _wtoi(s + 1) : 0;
@@ -658,6 +658,7 @@ bool desk_same(void) { return g_same; }
 static uint32_t open_app(const Job *j) {
     static wchar_t file[1024];
     static Before before;
+    if (!wcscmp(j->b, L"lock:")) return LockWorkStation() ? CTL_OK : CTL_FAILED;
     const App *app = j->a[0] ? find_app(j->a) : NULL;
     if (!app && j->a[0]) {
         wchar_t name[128];

@@ -754,6 +754,7 @@ pub fn known(name: str) -> Option<str> {
     let s = control.words.plain(name)
     for (say, run) in control.mind.FOLDERS { if s == say || s == "$say folder" { return .Some(run.clone()) } }
     if s == "settings" || s == "windows settings" { return .Some("ms-settings:") }
+    if s == "lock screen" { return .Some("lock:") }
     if !(s.contains("settings") || s.contains("display") || s.contains("night light") || s.contains("wallpaper") || s.contains("bluetooth") || s.contains("windows update")) { return .None }
     for (say, page) in control.mind.SETTINGS { if s.contains(say) { return .Some("ms-settings:$page") } }
     .None

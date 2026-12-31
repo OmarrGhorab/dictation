@@ -4,8 +4,9 @@ namespace control.state
 /// The steps for a request that needs no model, or none.
 fn State.known(s: control.state.State, text: str) -> Option<control.mind.Thought> {
     if control.mind.direct(text) is .Some(t) { return .Some(t) }
-    // In front of a calculator it is meant for its buttons.
-    if !s.at_calculator() { if control.mind.fact(text, s.clock) is .Some(t) { return .Some(t) } }
+    if control.mind.handy(text, s.sight) is .Some(t) { return .Some(t) }
+    // In front of a calculator a sum that nobody asks about is meant for its buttons.
+    if !s.at_calculator() || control.mind.asks_sum(text) { if control.mind.fact(text, s.clock) is .Some(t) { return .Some(t) } }
     // When the videos can't be told apart, somebody has to look at them.
     if s.thinks() { if control.mind.on_youtube(text) is .Some(t) { return .Some(t) } }
     s.several(text)

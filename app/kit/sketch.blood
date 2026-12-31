@@ -36,11 +36,13 @@ fn between(a: f32, b: f32, part: f32) -> f32 { a + (b - a) * part }
 /// Figma: Idea
 fn sketch<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, which: dictation.kit.Sketch, w: f32, h: f32, on: f32) {
     let back = v.style(ui.Style { radius: 10.0, bg: .Some(t.pick(0xdfe7ffu32, 0x263463u32)), gradient: .Some(ui.Gradient { from: t.pick(0xe6ecffu32, 0x2a3a70u32), to: t.pick(0xcddaffu32, 0x1f2b55u32), vertical: true, rim_alpha: 0.0 }), clip_children: true })
-    let k = std.num.max(std.num.min(std.num.min(w / 300.0, h / 134.0), 1.45), 0.54)
+    let k = std.num.max(std.num.min(std.num.min(w / 280.0, h / 134.0), 1.45), 0.54)
     let (ww, wh) = (dictation.kit.SKETCH_W * k, dictation.kit.SKETCH_H * k)
+    // A window that fits with room around it stands free in the middle. Otherwise it looks over the lower edge.
+    let top = if h - wh >= 44.0 { (h - wh) / 2.0 } else { std.num.max(h - wh * 0.86, 12.0) }
     v.stack(key, ui.Box { style: back, w: dictation.kit.pt(w), h: dictation.kit.pt(h) }) { mut v =>
         // The window comes up a little when the card is pointed at.
-        v.col("place", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: (w - ww) / 2.0, top: std.num.max(h - wh * 0.86, 12.0) - 6.0 * on } }) { mut v =>
+        v.col("place", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: (w - ww) / 2.0, top: top - 6.0 * on } }) { mut v =>
             let page = v.style(ui.Style { radius: 11.0 * k, bg: .Some(t.pick(0xffffffu32, 0x151a26u32)), shadow_blur: 22.0, shadow_dy: 8.0, shadow_alpha: t.pick_f(0.14, 0.34), clip_children: true })
             v.stack("window", ui.Box { style: page, w: dictation.kit.pt(ww), h: dictation.kit.pt(wh) }) { mut v =>
                 match which {
