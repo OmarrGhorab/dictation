@@ -76,6 +76,8 @@ static struct { uint32_t kind; int32_t a, b; } g_events[EVENTS];
 static uint32_t g_ev_from, g_ev_count;
 static float *g_pcm;          // everything said since dict_listen
 static size_t g_pcm_n, g_pcm_cap;
+static float *g_said;         // the last sentence that was finished, which stays while somebody goes on talking
+static size_t g_said_n, g_said_cap;
 static float g_level[DICT_LEVELS], g_loudest, g_sum;
 static uint32_t g_sum_n;
 static double g_began;
@@ -294,10 +296,10 @@ uint32_t dict_save_audio(const uint8_t *path, size_t len) {
     free(name);
     if (!f) return 0;
     lock(&g_lock);
-    size_t n = g_pcm_n;
+    size_t n = g_said_n;
     int16_t *s = malloc(n * 2 + 2);
     for (size_t i = 0; s && i < n; i++) {
-        float v = g_pcm[i] < -1 ? -1 : g_pcm[i] > 1 ? 1 : g_pcm[i];
+        float v = g_said[i] < -1 ? -1 : g_said[i] > 1 ? 1 : g_said[i];
         s[i] = (int16_t)lrintf(v * 32767.0f);
     }
     unlock(&g_lock);
@@ -478,6 +480,14 @@ THREAD_FN(work) {
             bool wanted = take == g_take;
             if (wanted) {
                 g_mode = g_ear ? WAITING : IDLE;
+                float *was = g_said;
+                size_t cap = g_said_cap;
+                g_said = g_pcm;
+                g_said_n = g_pcm_n;
+                g_said_cap = g_pcm_cap;
+                g_pcm = was;
+                g_pcm_n = 0;
+                g_pcm_cap = cap;
                 text_clear(&g_final);
                 text_clear(&g_open);
                 if (ear.settled.n) text_add(&g_final, ear.settled.p, ear.settled.n);

@@ -43,6 +43,9 @@ pub enum Job {
     Insert { text: str }
     Copy { text: str }
     KeepSound { at: i64 }
+    /// Keeps the last of these recordings for a moment and asks ChatGPT what is said in all of them. And removes them again.
+    AskEars { parts: Vec<u64>, text: str }
+    DropHeard { parts: Vec<u64> }
     PlaySound { at: i64 }
     DropSound { at: i64 }
     Names
@@ -167,6 +170,7 @@ pub enum Msg {
     HandClose
     ScrollBy { ix: u64 }
     EarlySearch
+    Ears
     PlanGoals
     /// Dictated words may be put right, and how long that may take.
     Mend
@@ -317,6 +321,7 @@ pub struct State {
     pub typing_since: u64 = 0u64
     pub typing_at: i64 = 0i64
     pub mend: dictation.state.Mend = dictation.state.Mend {}
+    pub ears: dictation.state.Ears = dictation.state.Ears {}
     /// The shortcut being replaced, the modifiers pressed for it so far, and why the last try was refused.
     pub recording: Option<dictation.platform.Key> = .None
     pub record_mods: u32 = 0u32

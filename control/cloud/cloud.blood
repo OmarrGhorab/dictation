@@ -33,14 +33,16 @@ pub enum Trouble { None, Limit, SignIn, Model, Away, Other }
 @derive(Eq, Show)
 /// `effort` is the least it offers to everybody. `quick` as long as it hasn't refused to answer without thinking first. `fast` is
 /// what Codex calls its fast speed, which uses more of the plan. Empty when it has none. `slow` once the account was refused it.
-pub struct Model { pub id: str, pub name: str, pub effort: str = "low", pub sees: bool = true, pub quick: bool = true, pub fast: str = "", pub slow: bool = false }
+/// `hears`: it takes recordings. Codex says so from version 0.177 on.
+pub struct Model { pub id: str, pub name: str, pub effort: str = "low", pub sees: bool = true, pub hears: bool = false, pub quick: bool = true, pub fast: str = "", pub slow: bool = false }
 
 /// The questions have lines of their own, as with the model on this computer: a request, whom some words were meant for,
-/// where something is in a picture, and dictated words to put right. What comes on that last one is text and never something to do.
+/// where something is in a picture, dictated words to put right, and what is said in a recording. What comes on the last two is text
+/// and never something to do.
 @derive(Copy, Eq, Show)
-pub enum Line { Request, Whom, Picture, Dictation }
+pub enum Line { Request, Whom, Picture, Dictation, Hearing }
 
-pub const LINES: [control.cloud.Line; 4] = [.Request, .Whom, .Picture, .Dictation]
+pub const LINES: [control.cloud.Line; 5] = [.Request, .Whom, .Picture, .Dictation, .Hearing]
 
 /// What was asked under a number.
 @derive(Eq, Show)
@@ -51,6 +53,8 @@ struct Talk {
     number: u32 = 0u32
     text: str = ""
     picture: bool = false
+    /// Files with what was said, which go along.
+    sounds: Vec<str> = []
     busy: bool = false
     since: u64 = 0u64
     thread: str = ""
@@ -131,7 +135,10 @@ pub struct Cloud {
     login: str = ""
     last: u32 = 0u32
     asked: Vec<(u32, control.cloud.Asked)> = []
-    talks: Vec<control.cloud.Talk> = [control.cloud.Talk {}, control.cloud.Talk {}, control.cloud.Talk {}, control.cloud.Talk {}]
+    talks: Vec<control.cloud.Talk> = [control.cloud.Talk {}, control.cloud.Talk {}, control.cloud.Talk {}, control.cloud.Talk {}, control.cloud.Talk {}]
+    /// How often in a row nothing came of a recording, and until when none is sent because of that.
+    misheard: u32 = 0u32
+    deaf_until: u64 = 0u64
 }
 
 /// How long an answer may take, how long Codex may try again after something went wrong, and how long a thread is kept for a question.
@@ -153,13 +160,16 @@ const LEAST_MS: u64 = 900u64
 const MOST_MS: u64 = 3000u64
 /// How long an account that is used up is left alone when something else can answer.
 const TIRED_MS: u64 = 600000u64
+/// So many recordings in a row that came to nothing are enough for now, and this long none is sent then.
+const MISHEARD: u32 = 3u32
+const DEAF_MS: u64 = 300000u64
 
 /// Codex ends after this long without a word. A program that runs can't be updated. Starting it again costs a second or two.
 const SLEEP_MS: u64 = 1800000u64
 /// Claude Code is a program for every talk and is there again in no time, so it ends sooner.
 const NAP_MS: u64 = 300000u64
 
-fn Line.at(l: control.cloud.Line) -> u64 { match l { .Request => 0u64, .Whom => 1u64, .Picture => 2u64, .Dictation => 3u64 } }
+fn Line.at(l: control.cloud.Line) -> u64 { match l { .Request => 0u64, .Whom => 1u64, .Picture => 2u64, .Dictation => 3u64, .Hearing => 4u64 } }
 
 fn quote(s: str) -> str { std.json.encode(s) }
 
@@ -371,7 +381,7 @@ fn Cloud.take_models(mut c: control.cloud.Cloud, result: std.json.Value) {
                 for k in 0u64..all.len() { if (try all.at(k)) is .Ok(e) { if control.cloud.word(e, ["reasoningEffort"]) == "low" { m.effort = "low" } } }
             }
             match control.cloud.inside(j, ["inputModalities"]) {
-                .Some(all) => for k in 0u64..all.len() { if (try all.at(k)) is .Ok(one) { if one.as_str() == .Some("image") { m.sees = true } } }
+                .Some(all) => for k in 0u64..all.len() { if (try all.at(k)) is .Ok(one) { if one.as_str() == .Some("image") { m.sees = true }; if one.as_str() == .Some("audio") { m.hears = true } } }
                 .None => { m.sees = true }
             }
             if control.cloud.inside(j, ["serviceTiers"]) is .Some(all) {
@@ -416,6 +426,35 @@ pub fn Cloud.chosen(c: control.cloud.Cloud) -> control.cloud.Model {
     for m in c.models { if m.id == c.model { return m.clone() } }
     control.cloud.Model { id: c.model.clone(), name: c.model.clone() }
 }
+
+/// The model that writes down what is said in a recording: the chosen one if it can, and otherwise a quick one. A model that can't
+/// must never get one: Codex leaves the recording out then, and the answer would be made up.
+pub fn Cloud.listener(c: control.cloud.Cloud) -> Option<control.cloud.Model> {
+    if c.maker != .OpenAI { return .None }
+    if c.chosen().hears { return .Some(c.chosen()) }
+    for quick in ["luna", "terra", ""] { for m in c.models { if m.hears && m.id.contains(quick) { return .Some(m.clone()) } } }
+    .None
+}
+
+/// Whether a recording can be sent now.
+pub fn Cloud.can_hear(c: control.cloud.Cloud) -> bool { c.stage == .Ready && !c.tired() && c.ms >= c.deaf_until && c.listener() is .Some(_) }
+
+/// Asks what is said in these files, which follow each other.
+pub fn Cloud.ask_to_hear(mut c: control.cloud.Cloud, sounds: [str], text: str) {
+    let all: Vec<str> = []
+    for one in sounds { all.push(one.clone()) }
+    c.talks[control.cloud.Line.Hearing.at()].sounds = move all
+    c.ask(.Hearing, text, false, false, false)
+}
+
+/// Whether something came of a recording in time. After a few that failed none is sent for a while, so that nobody waits each time.
+pub fn Cloud.heard_well(mut c: control.cloud.Cloud, well: bool) {
+    c.misheard = if well { 0u32 } else { c.misheard + 1u32 }
+    if c.misheard >= control.cloud.MISHEARD { c.misheard = 0u32; c.deaf_until = c.ms + control.cloud.DEAF_MS }
+}
+
+/// The model for this line.
+fn Cloud.model_for(c: control.cloud.Cloud, line: control.cloud.Line) -> control.cloud.Model { if line == .Hearing { c.listener() ?? c.chosen() } else { c.chosen() } }
 
 /// Whether the account is used up for now, so that something else should answer when it can.
 pub fn Cloud.tired(c: control.cloud.Cloud) -> bool { c.trouble == .Limit && c.ms - c.trouble_at < control.cloud.TIRED_MS }
@@ -507,7 +546,7 @@ fn Cloud.begin_thread(mut c: control.cloud.Cloud, line: control.cloud.Line) {
     if c.maker == .Anthropic { c.begin_way(line); return }
     let (who, rules) = control.mind.told_first(line)
     // It gets these rules and nothing else: none of Codex's own, no tools, none of the person's settings, and no record is kept of it.
-    c.request(.Thread { line }, "thread/start", "{\"model\":${control.cloud.quote(c.model)},\"ephemeral\":true,\"isolatedDynamicTools\":true,\"dynamicTools\":[],\"environments\":[],\"baseInstructions\":${control.cloud.quote(who)},\"developerInstructions\":${control.cloud.quote(rules)},\"approvalPolicy\":\"never\",\"sandbox\":\"read-only\"}")
+    c.request(.Thread { line }, "thread/start", "{\"model\":${control.cloud.quote(c.model_for(line).id)},\"ephemeral\":true,\"isolatedDynamicTools\":true,\"dynamicTools\":[],\"environments\":[],\"baseInstructions\":${control.cloud.quote(who)},\"developerInstructions\":${control.cloud.quote(rules)},\"approvalPolicy\":\"never\",\"sandbox\":\"read-only\"}")
 }
 
 fn Cloud.begin_turn(mut c: control.cloud.Cloud, line: control.cloud.Line, thread: str) {
@@ -519,7 +558,7 @@ fn Cloud.begin_turn(mut c: control.cloud.Cloud, line: control.cloud.Line, thread
     c.talks[i].twice = false
     if line == .Request { c.start = .None }
     // Thinking is most of what somebody waits for, before every single step. The next thing to press rarely needs it.
-    let m = c.chosen()
+    let m = c.model_for(line)
     c.talks[i].quick = m.quick && !c.talks[i].deep
     let effort = if c.talks[i].quick { control.cloud.AT_ONCE.clone() } else { m.effort.clone() }
     // Some models are fast by default and use more of the plan that way, so the normal speed is asked for by name too.
@@ -530,10 +569,13 @@ fn Cloud.begin_turn(mut c: control.cloud.Cloud, line: control.cloud.Line, thread
 fn Cloud.put_turn(mut c: control.cloud.Cloud, line: control.cloud.Line, thread: str, effort: str) {
     if c.maker == .Anthropic { c.ask_way(line, thread); return }
     let i = line.at()
-    let m = c.chosen()
+    let m = c.model_for(line)
+    // It would only hear that something is missing.
+    if line == .Hearing && !m.hears { c.fail(line, .Other); return }
     let picture = if c.talks[i].picture { "{\"type\":\"image\",\"url\":\"${control.mind.PICTURE}\"}," } else { "" }
+    if line == .Hearing { for one in c.talks[i].sounds { picture.push("{\"type\":\"localAudio\",\"path\":${control.cloud.quote(one)}},") } }
     let speed = if m.fast.is_empty() { "" } else { ",\"serviceTier\":${control.cloud.quote(if c.talks[i].fast { m.fast.clone() } else { "default" })}" }
-    let params = "{\"threadId\":${control.cloud.quote(thread)},\"model\":${control.cloud.quote(c.model)},\"input\":[$picture{\"type\":\"text\",\"text\":${control.cloud.quote(c.talks[i].text)}}],\"effort\":${control.cloud.quote(effort)}$speed,\"summary\":\"none\"}"
+    let params = "{\"threadId\":${control.cloud.quote(thread)},\"model\":${control.cloud.quote(m.id)},\"input\":[$picture{\"type\":\"text\",\"text\":${control.cloud.quote(c.talks[i].text)}}],\"effort\":${control.cloud.quote(effort)}$speed,\"summary\":\"none\"}"
     c.request(.Turn { line, number: c.talks[i].number, thread: thread.clone() }, "turn/start", params)
 }
 
@@ -623,7 +665,7 @@ fn Cloud.went_wrong(mut c: control.cloud.Cloud, line: control.cloud.Line, error:
     let i = line.at()
     let why = control.cloud.trouble_of(error)
     if !c.talks[i].busy || !(c.talks[i].quick || c.talks[i].fast) || !(why == .Other || why == .Model) { c.fail(line, why); return }
-    let id = c.model.clone()
+    let id = c.model_for(line).id
     let thought = !c.talks[i].quick
     for m in mut c.models { if m.id == id { m.quick = thought; if thought { m.slow = true } } }
     c.leave(line)
@@ -632,6 +674,12 @@ fn Cloud.went_wrong(mut c: control.cloud.Cloud, line: control.cloud.Line, error:
 }
 
 fn Cloud.fail(mut c: control.cloud.Cloud, line: control.cloud.Line, why: control.cloud.Trouble) {
+    // What the listening model can't do says nothing about the one that thinks.
+    if line == .Hearing && (why == .Model || why == .Other || why == .Away) {
+        if why == .Model { let id = c.model_for(line).id; for m in mut c.models { if m.id == id { m.hears = false } } }
+        c.finish(line, .None)
+        return
+    }
     c.trouble = why
     c.trouble_at = c.ms
     c.finish(line, .None)

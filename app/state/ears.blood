@@ -1,0 +1,116 @@
+/// ChatGPT writes down what is said, because it knows many more languages than the small speech model here, and people who mix them.
+/// The small model still listens: it says when somebody is done, what it knows as a command is done at once, and its words are used
+/// when nothing comes from ChatGPT in time. Claude takes no recordings, so while Claude thinks ChatGPT can do this too.
+namespace dictation.state
+
+/// How long the words may wait for it after the last one, in voice control and when they are to be written. A long dictation takes longer.
+const EARS_COMMAND_MS: u64 = 6000u64
+const EARS_WRITE_MS: u64 = 8000u64
+/// More than this isn't sent, and less than this is no word.
+const EARS_MOST_MS: u64 = 300000u64
+const EARS_LEAST_MS: u64 = 250u64
+/// So many recordings can wait at once.
+pub const EARS_FILES: u64 = 6u64
+
+pub struct Ears {
+    /// It was asked, since when, and about how much talk.
+    waits: bool = false
+    since: u64 = 0u64
+    long: u64 = 0u64
+    /// The recordings it was asked about, and what the small model made of them.
+    parts: Vec<u64> = []
+    here: str = ""
+    next: u64 = 0u64
+    /// They went on talking, and what they said isn't there yet.
+    more: bool = false
+}
+
+/// Whether the person lets ChatGPT listen.
+pub fn State.ears_on(s: dictation.state.State) -> bool { s.asks_out() && (if s.settings.claude { s.settings.claude_ears } else { s.settings.chatgpt_ears }) }
+
+/// Why it can't listen although the person wants that, or nothing.
+pub fn State.ears_lack(s: dictation.state.State) -> str {
+    let c = s.control.of(.OpenAI)
+    match c.stage {
+        .Ready => if c.listener() is .None { "Codex has to be updated for that." } else if !c.can_hear() { "It didn’t answer, so I listen myself for now." } else { "" }
+        .Off | .Starting => ""
+        _ => "That needs Codex, signed in to ChatGPT."
+    }
+}
+
+fn State.can_ask_ears(s: dictation.state.State) -> bool { s.ears_on() && s.step == .Done && s.control.of(.OpenAI).can_hear() }
+
+/// They talk: a thread is got ready, so that the recording can go at once.
+fn State.warm_ears(mut s: dictation.state.State) {
+    if (s.phase != .Held && s.phase != .HandsFree) || !s.can_ask_ears() { return }
+    if s.settings.claude { s.control.other.wake(); s.control.other.prepare_line(.Hearing, 1u64) } else { s.control.cloud.wake(); s.control.cloud.prepare_line(.Hearing, 1u64) }
+}
+
+/// Whether voice control knows these words well enough to do them at once.
+fn State.sure_here(s: dictation.state.State, words: str) -> bool {
+    let text = s.named(words)
+    control.mind.stops_ear(text) || control.mind.to_app(text) || control.mind.to_dictation(text) || control.words.halts(text) || (!s.ears.waits && s.control.whole(text) == .Yes)
+}
+
+/// The small model is done with a sentence. True when that waits for what ChatGPT makes of the recording.
+fn State.asks_ears(mut s: dictation.state.State, words: str) -> bool {
+    s.ears.more = false
+    if !s.can_ask_ears() || s.heard_ms > dictation.state.EARS_MOST_MS || (words.trim().is_empty() && (s.by_ear || s.heard_ms < dictation.state.EARS_LEAST_MS)) {
+        // What waits already is still asked about.
+        if s.ears.waits && s.by_ear { if !words.trim().is_empty() { s.ears.here = dictation.state.after(s.ears.here, words.trim()); s.settle_ears() } else { s.phase = .Finishing }; return true }
+        return false
+    }
+    if s.commanding && s.sure_here(words) { s.drop_ears(); return false }
+    if s.ears.parts.len() + 1u64 >= dictation.state.EARS_FILES { s.ears.here = dictation.state.after(s.ears.here, words.trim()); s.settle_ears(); return true }
+    s.ears.parts.push(s.ears.next)
+    s.ears.next = (s.ears.next + 1u64) % dictation.state.EARS_FILES
+    s.ears.here = if s.ears.waits { dictation.state.after(s.ears.here, words.trim()) } else { words.trim().clone() }
+    s.ears.long = (if s.ears.waits { s.ears.long } else { 0u64 }) + s.heard_ms
+    s.ears.waits = true
+    s.ears.since = s.ms
+    s.phase = .Finishing
+    s.control.wrote_down = .None
+    let names: Vec<str> = []
+    for name in s.settings.names { names.push(name.word.clone()) }
+    s.job(.AskEars { parts: s.ears.parts.clone(), text: control.mind.asked_to_hear(names) })
+    true
+}
+
+/// Takes in what it wrote down. Without that the words are what the small model heard.
+fn State.follow_ears(mut s: dictation.state.State) -> bool {
+    // While they go on talking, the next recording is asked about together with this one.
+    if !s.ears.waits || s.ears.more || s.phase != .Finishing { return false }
+    let answer = s.control.wrote_down.take()
+    let most = if s.commanding { dictation.state.EARS_COMMAND_MS } else { dictation.state.EARS_WRITE_MS + s.ears.long / 10u64 }
+    if answer is .None && s.ms - s.ears.since < most { return false }
+    let text: Option<str> = if (answer ?? .None) is .Some(t) { control.mind.written_down(t, s.ears.long) } else { .None }
+    s.ears_were(text is .Some(_))
+    let here = s.ears.here.clone()
+    let by_ear = s.by_ear
+    s.drop_ears()
+    if text is .Some(said) {
+        // It heard nobody. A noise in the room is dropped then, but words somebody wanted to say aren't lost.
+        if said.is_empty() && !by_ear { s.take_words(here, "") } else { s.take_words(said, if here.is_empty() { said.clone() } else { here }) }
+    } else { s.take_words(here, "") }
+    true
+}
+
+fn State.ears_were(mut s: dictation.state.State, well: bool) { if s.settings.claude { s.control.other.heard_well(well) } else { s.control.cloud.heard_well(well) } }
+
+/// Goes on with what was heard here, without waiting any longer.
+fn State.settle_ears(mut s: dictation.state.State) {
+    if !s.ears.waits { return }
+    let here = s.ears.here.clone()
+    s.drop_ears()
+    s.take_words(here, "")
+}
+
+/// Nothing waits for it any more, and the recordings go.
+fn State.drop_ears(mut s: dictation.state.State) {
+    if s.ears.parts.is_empty() { return }
+    s.control.cloud.call_off(.Hearing)
+    s.control.other.call_off(.Hearing)
+    s.control.wrote_down = .None
+    s.job(.DropHeard { parts: s.ears.parts.clone() })
+    s.ears = dictation.state.Ears { next: s.ears.next }
+}

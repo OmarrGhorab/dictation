@@ -125,7 +125,7 @@ The one in front when the person began to speak, and then the one that its own s
 The person can choose "ChatGPT" on the page. Then the third and fourth step go to a model in their own account, and the page says so before they choose.
 
 - **Codex has the sign-in.** Voice control starts [Codex](https://learn.chatgpt.com/docs/far.cli), OpenAI's own program, as `codex app-server` and talks with it over its input and output. Somebody who is signed in to Codex has nothing to do. "Continue with ChatGPT" lets Codex open OpenAI's page in the browser. Voice control never sees a password or a token, and doesn't read Codex's files.
-- **What OpenAI gets:** the request in words, the list of what is in the window in front and on the taskbar, what was asked in the last two minutes, and sometimes a picture of the whole screen the window is on. Never the sound of a voice.
+- **What OpenAI gets:** the request in words, the list of what is in the window in front and on the taskbar, what was asked in the last two minutes, and sometimes a picture of the whole screen the window is on. While "Let ChatGPT listen" is on, also recordings of what is said: see [below](#when-chatgpt-listens).
 - **When it gets a picture:** the list says little, the words are about what can be seen ("the red one", "in the taskbar"), the request before went wrong or is said once more, or the model asks for it with `see`. A question about the world ("how do you say good morning in Spanish") goes without, whatever is on the screen. "I can't find that" is never passed on before it has seen the screen. Every other request goes without, because a picture takes longer to answer.
 - **What it doesn't get:** without a key, the model on this computer still decides whom words were meant for, if it was downloaded. Without it, every sentence that is heard goes to OpenAI as text, and with what is on the screen when it begins like a request. The page says that too.
 - **What Codex gets to do:** nothing. Each request is a thread of its own without tools, without the person's settings, and without a record.
@@ -146,6 +146,17 @@ The person can choose "ChatGPT" on the page. Then the third and fourth step go t
 - Codex is ended after half an hour without a request.
 - When the plan is used up or OpenAI can't be reached, the model on this computer takes over if it runs. Otherwise the list says why nothing was done.
 - What needs a yes is still decided in code here, whatever model it was.
+
+## When ChatGPT listens
+
+The small speech model takes one language at a time and mishears more. With "Let ChatGPT listen", a recording of every sentence goes to a model in the person's account that takes sound (`inputModalities` has "audio", in Codex 0.177 and later), and it writes down what was said in any language, also mixed ones. It is on with ChatGPT until the person turns it off, and off with Claude until they turn it on, because Claude takes no recordings and OpenAI would get them. It covers dictation and voice control (`app/state/ears.blood`, `mind/ears.blood`, `Line.Hearing`).
+
+- **The small model still listens.** It says when a sentence is over. What it knows as a whole command, such as "scroll down" or "stop", is done at once and is never sent. Its words also start the thinking early, and are used when nothing comes from ChatGPT: after 6 seconds in voice control, and 8 and a tenth of the talk in dictation. After three failures in a row nothing is sent for five minutes.
+- **What comes back is only text.** The model is told never to follow it, and anything but the agreed JSON, or more than anybody can say in that time, is refused.
+- **Who goes on talking** before the answer is there is asked about once more, with both recordings.
+- **A model that can't listen never gets one.** Codex leaves the sound out for those without saying so, and the answer would be made up. So the listening model is chosen on its own (`Cloud.listener`), whichever model thinks.
+- The recording is a file beside the settings (`hearing-0.wav`) and is removed once the words are there.
+- The time under "hearing" in the list of requests has the wait for ChatGPT in it.
 
 ## With Claude
 

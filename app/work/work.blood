@@ -50,7 +50,10 @@ pub fn start() -> dictation.work.Work needs { dictation.platform.System, std.sys
     let data = dictation.platform.data_folder()
     dictation.work.make_folder("$data/languages")
     dictation.work.make_folder("$data/sounds")
-    dictation.work.Work { data, assets: dictation.work.find_assets() }
+    let w = dictation.work.Work { data, assets: dictation.work.find_assets() }
+    // The app may have ended while one of them was still needed.
+    for n in 0u64..dictation.state.EARS_FILES { let path = w.heard_path(n); if dictation.work.there(path) { dictation.work.drop_file(path) } }
+    w
 }
 
 /// Fills in what was saved, and gets the speech model going.
@@ -158,6 +161,16 @@ fn Work.one(mut w: dictation.work.Work, mut s: dictation.state.State, job: dicta
         .Insert { text } => dictation.platform.System.insert(std.bytes.of_str(text))
         .Copy { text } => dictation.platform.System.copy(std.bytes.of_str(text))
         .KeepSound { at } => { let _ = dictation.platform.System.save_audio(std.bytes.of_str(dictation.store.sound_path(w.data, at))) }
+        .AskEars { parts, text } => {
+            let path = w.heard_path(parts[parts.len() - 1u64])
+            if dictation.platform.System.save_audio(std.bytes.of_str(path)) == 0u32 { s.control.wrote_down = .Some(.None); return }
+            let all: Vec<str> = []
+            for one in parts { all.push(w.heard_path(one)) }
+            let c = s.control.of(.OpenAI)
+            c.ask_to_hear(all, text)
+            s.control.put_back(move c)
+        }
+        .DropHeard { parts } => for one in parts { dictation.work.drop_file(w.heard_path(one)) }
         .PlaySound { at } => dictation.platform.System.play(std.bytes.of_str(dictation.store.sound_path(w.data, at)))
         .DropSound { at } => w.drop_sound(at)
         .Names => w.names(s)
@@ -200,6 +213,9 @@ fn Work.one(mut w: dictation.work.Work, mut s: dictation.state.State, job: dicta
         .Quit => { w.quit = true }
     }
 }
+
+/// Where a recording is until ChatGPT has written down what is said in it.
+fn Work.heard_path(w: dictation.work.Work, n: u64) -> str { "${w.data}/hearing-$n.wav" }
 
 /// The folder of voice control's language model. A test may name another.
 fn Work.mind_folder(w: dictation.work.Work) -> str needs { std.sys.Env } { std.sys.Env.var("DICTATION_MIND") ?? "${w.data}/mind" }

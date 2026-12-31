@@ -19,6 +19,7 @@ fn State.begin(mut s: dictation.state.State, phase: dictation.state.Phase, comma
     if s.step != .Done && (command || (s.step != .Try && s.step != .Ready)) { return }
     if s.now < s.paused { return }
     // Keys go before what is heard without them.
+    if s.by_ear { s.settle_ears() }
     if s.by_ear { s.stop() }
     if s.phase != .Resting { return }
     if s.speech != .Ready { s.tell(.NotReady); return }
@@ -93,6 +94,7 @@ fn State.stop(mut s: dictation.state.State) {
     s.ear = false
     s.by_ear = false
     if s.commanding { s.commanding = false; s.control.drop(); s.control.forget_draft() } else { s.drop_mend(); s.job(.DropAim) }
+    s.drop_ears()
     s.settled = ""
     s.unsettled = ""
     s.ending_at = 0u64
@@ -191,6 +193,12 @@ fn State.turn(mut s: dictation.state.State) {
 /// The words are final. They get the person's names and snippets, then go where the cursor is.
 pub fn State.heard(mut s: dictation.state.State, words: str) {
     if s.phase != .Finishing || s.typing || s.mend.waits is .Some(_) { return }
+    if s.asks_ears(words) { return }
+    s.take_words(words, "")
+}
+
+/// `heard`: what the small model here made of it, when ChatGPT wrote down these words.
+fn State.take_words(mut s: dictation.state.State, words: str, heard: str) {
     s.phase = .Resting
     s.settled = ""
     s.unsettled = ""
@@ -220,6 +228,7 @@ pub fn State.heard(mut s: dictation.state.State, words: str) {
         s.answer_ms = s.heard_ms
         return
     }
+    if !heard.is_empty() { s.drop_mend(); s.write(move text, if heard.trim() == words.trim() { "" } else { s.polish(heard) }); return }
     if s.mend_last(words) { return }
     s.drop_mend()
     s.write(move text, "")
@@ -406,7 +415,9 @@ pub fn State.pulse(mut s: dictation.state.State, now: i64, ms: u64) -> bool {
     if s.let_last_word_end() { changed = true }
     s.keep_ear()
     s.warm_mend()
+    s.warm_ears()
     if s.follow_mend() { changed = true }
+    if s.follow_ears() { changed = true }
     if s.notice != .Resting && ms >= s.notice_end { s.notice = .Resting; changed = true }
     if s.typing && ms - s.typing_since > dictation.state.TYPING_MS { s.typed(.BoxGone); changed = true }
     if s.step == .Keys && !s.keys_done && s.held_since != 0u64 && ms - s.held_since >= dictation.state.PRACTICE_MS {

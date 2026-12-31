@@ -80,6 +80,9 @@ pub struct Settings {
     /// ChatGPT or Claude may put dictated words right, and how long these wait for that, in milliseconds.
     pub mend: bool = false
     pub mend_wait: u64 = 350u64
+    /// ChatGPT writes down what is said, from a recording: while it does the thinking, and while Claude does.
+    pub chatgpt_ears: bool = true
+    pub claude_ears: bool = false
 }
 
 @derive(std.Json, Eq, Show)

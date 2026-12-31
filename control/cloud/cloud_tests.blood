@@ -3,7 +3,7 @@ namespace control.cloud
 
 const ME: str = "{\"id\":2,\"result\":{\"account\":{\"type\":\"chatgpt\",\"email\":\"x@example.com\",\"planType\":\"plus\"},\"requiresOpenaiAuth\":true}}"
 const NOBODY: str = "{\"id\":2,\"result\":{\"account\":null,\"userId\":null,\"requiresOpenaiAuth\":true}}"
-const MODELS: str = "\"result\":{\"data\":[{\"id\":\"gpt-6.3-astra\",\"displayName\":\"GPT-6.3-Astra\",\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"low\"},{\"reasoningEffort\":\"high\"}],\"defaultReasoningEffort\":\"medium\",\"isDefault\":true,\"inputModalities\":[\"text\",\"image\"]},{\"id\":\"gpt-6.1-terra\",\"displayName\":\"GPT-6.1 Terra\",\"serviceTiers\":[{\"id\":\"priority\",\"name\":\"Fast\",\"description\":\"1.5x speed\"}],\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"low\"}],\"defaultReasoningEffort\":\"medium\",\"isDefault\":false},{\"id\":\"words\",\"displayName\":\"Words\",\"supportedReasoningEfforts\":[],\"defaultReasoningEffort\":\"medium\",\"isDefault\":false,\"inputModalities\":[\"text\"]}]}"
+const MODELS: str = "\"result\":{\"data\":[{\"id\":\"gpt-6.3-astra\",\"displayName\":\"GPT-6.3-Astra\",\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"low\"},{\"reasoningEffort\":\"high\"}],\"defaultReasoningEffort\":\"medium\",\"isDefault\":true,\"inputModalities\":[\"text\",\"image\",\"audio\"]},{\"id\":\"gpt-6.1-terra\",\"displayName\":\"GPT-6.1 Terra\",\"serviceTiers\":[{\"id\":\"priority\",\"name\":\"Fast\",\"description\":\"1.5x speed\"}],\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"low\"}],\"defaultReasoningEffort\":\"medium\",\"isDefault\":false},{\"id\":\"words\",\"displayName\":\"Words\",\"supportedReasoningEfforts\":[],\"defaultReasoningEffort\":\"medium\",\"isDefault\":false,\"inputModalities\":[\"text\"]}]}"
 
 /// Codex was started and greeted.
 fn begun() -> control.cloud.Cloud {
@@ -445,4 +445,51 @@ test "dictated words have a line of their own, and its answer is never one to a 
     assert all.len() == 1u64
     let (line, _) = all[0]
     assert line == .Dictation && c.take_start() is .None
+}
+
+/// A recording was sent, in thread "h".
+fn hearing() -> control.cloud.Cloud {
+    let c = control.cloud.signed_in()
+    c.ask_to_hear(["/a/1.wav", "/a/2.wav"], "Write down what is said.")
+    let first = control.cloud.sent(mut c)
+    assert first.contains("thread/start") && first.contains("gpt-6.3-astra") && !first.contains("terra")
+    c.reply("{\"thread\":{\"id\":\"h\"}}")
+    c
+}
+
+test "a recording goes to a model that can listen, also when another one thinks" {
+    let c = control.cloud.hearing()
+    assert c.model == "gpt-6.1-terra" && !c.chosen().hears && c.can_hear()
+    let turn = control.cloud.sent(mut c)
+    assert turn.contains("\"model\":\"gpt-6.3-astra\",\"input\":[{\"type\":\"localAudio\",\"path\":\"/a/1.wav\"},{\"type\":\"localAudio\",\"path\":\"/a/2.wav\"},{\"type\":\"text\"") && turn.contains("\"effort\":\"none\"")
+    c.hear(control.cloud.said("h", "{\"text\":\"hello\"}"))
+    assert control.cloud.told(mut c) == "Hearing {\"text\":\"hello\"}"
+}
+
+test "no recording goes to a model that can't listen" {
+    let c = control.cloud.signed_in()
+    for m in mut c.models { m.hears = false }
+    assert !c.can_hear()
+    c.ask_to_hear(["/a/1.wav"], "Write down what is said.")
+    c.reply("{\"thread\":{\"id\":\"h\"}}")
+    assert !control.cloud.sent(mut c).contains("localAudio") && control.cloud.told(mut c) == "Hearing failed"
+    let claude = control.cloud.claude()
+    claude.stage = .Ready
+    claude.models = [control.cloud.Model { id: "a", name: "A", hears: true }]
+    assert !claude.can_hear()
+}
+
+test "a plan without the listening model goes on thinking, and after a few failures nobody waits for it" {
+    let c = control.cloud.hearing()
+    // First without thinking, then as the model itself wants it.
+    c.hear(control.cloud.failed("h", "\"other\""))
+    c.reply("{\"thread\":{\"id\":\"i\"}}")
+    assert control.cloud.sent(mut c).contains("\"effort\":\"low\"")
+    c.hear("{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"i\",\"turn\":{\"id\":\"u\",\"status\":\"failed\",\"error\":{\"message\":\"The model is not supported\"}}}}")
+    assert control.cloud.told(mut c) == "Hearing failed" && c.trouble == .None && !c.can_hear() && c.stage == .Ready
+    let d = control.cloud.signed_in()
+    for _ in 0u64..3u64 { assert d.can_hear(); d.heard_well(false) }
+    assert !d.can_hear()
+    d.ms += control.cloud.DEAF_MS
+    assert d.can_hear()
 }

@@ -107,7 +107,9 @@ fn State.voice(mut s: dictation.state.State, on: bool) {
         if s.phase == .HandsFree && s.commanding { if s.by_ear { s.phase = .Finishing } else { s.finish() } }
         return
     }
-    if !s.ear || s.phase != .Resting { return }
+    // They go on while ChatGPT still writes down what came before. That is put together with this.
+    if !s.ear || (s.phase != .Resting && !(s.by_ear && s.ears.waits)) { return }
+    s.ears.more = s.ears.waits
     s.ear_lost = false
     let notice = s.notice
     s.phase = .HandsFree

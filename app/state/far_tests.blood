@@ -30,7 +30,9 @@ test "choosing ChatGPT says what goes to OpenAI, and is remembered" {
     // The model here still tells whom words are meant for.
     assert s.needs_mind()
     s.control.mind = .Ready
-    assert s.thinker_note().starts_with("Your request")
+    assert s.thinker_note().starts_with("Recordings of what you say go to OpenAI")
+    dictation.state.send(mut s, .Ears)
+    assert !s.settings.chatgpt_ears && s.thinker_note().starts_with("Your request")
     s.control.mind = .Missing
     assert s.thinker_note().starts_with("While voice control is on, what I hear")
     // Turned off there is nothing to tell apart, and its memory is given back.

@@ -150,6 +150,8 @@ pub struct State {
     pub plan_goals: bool = false
     /// What came back about dictated words, for the dictation that asked. Empty when nothing did. Nothing here reads it.
     pub mended: Option<str> = .None
+    /// What ChatGPT says about a recording, or that it failed.
+    pub wrote_down: Option<Option<str>> = .None
     pub cloud: control.cloud.Cloud = control.cloud.Cloud {}
     pub other: control.cloud.Cloud = control.cloud.claude()
     /// The last question of each kind went there.
