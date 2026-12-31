@@ -18,6 +18,7 @@ bool desk_write(const wchar_t *text); // types it; a new line is Shift and Enter
 bool desk_protected(HWND w);          // runs as administrator
 bool desk_known(HWND w);              // nothing has changed in this window since the last look
 void desk_looked(void);               // a look begins
+void desk_again(void);                // that look made way for a job, so there has to be another one
 bool desk_settle(void);               // waits until what was done shows and stands still; false when it was stopped
 bool desk_calm(DWORD starts, DWORD still); // the same for a program that shows at once what it does, and with other times
 bool desk_changed(void);              // something may have changed in the window in front since the last look
@@ -32,6 +33,8 @@ void desk_program(HWND w, wchar_t out[64]); // the program's file name, without 
 // see.c: what is on the screen, and working it.
 uint32_t see_look(int32_t how, const wchar_t *next, bool had); // takes in the window in front; all as with CTL_LOOK
 bool see_again(bool anyway);          // takes it in once more and says so when there is something else to see, or `anyway`; true when there was
+void see_step(void);                  // something is about to be done, and
+void see_stepped(void);               // it has been done
 uint32_t see_press(int32_t n, const wchar_t *name);
 uint32_t see_fill(int32_t n, const wchar_t *text);
 uint32_t see_picture(int32_t how);    // takes a picture of the window in front; `how` as with CTL_PICTURE

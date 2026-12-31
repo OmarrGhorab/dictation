@@ -11,7 +11,7 @@ bool table_begin(Table *t, const char *what, uint32_t now) {
     int i = 0;
     while (i < 4 && (strncmp(what, GAMES[i].name, strlen(GAMES[i].name)) || (what[strlen(GAMES[i].name)] > ' '))) i++;
     if (i == 4) return false;
-    *t = (Table){ .on = true, .began = now, .sure_at = now, .done_at = now, .think_ms = i == 3 ? TILES_MS : THINK_MS, .game = GAMES[i].game, .pressed = -1, .mine_kind = -1 };
+    *t = (Table){ .on = true, .began = now, .sure_at = now, .done_at = now, .think_ms = i == 3 ? TILES_MS : THINK_MS, .game = GAMES[i].game, .pressed = -1, .mine_kind = -1, .their_kind = -1 };
     what += strlen(GAMES[i].name);
     while (*what == ' ') what++;
     if (t->game == GRID_TILES) {
@@ -75,6 +75,13 @@ static bool press(Table *t, TableMove *m, int cell, uint32_t now) {
     return true;
 }
 
+// The same mark never looks quite the same where it is drawn by hand, or as if. So what counts is whose it looks like more.
+static bool not_mine(const Table *t, int kind) {
+    if (kind == t->mine_kind) return false;
+    if (t->mine_kind < 0 || t->their_kind < 0) return kind == t->their_kind || (t->mine_kind >= 0 && t->game == GRID_FOUR);
+    return grid_apart(&t->kinds, kind, t->their_kind) < grid_apart(&t->kinds, kind, t->mine_kind);
+}
+
 static bool row_step(Table *t, const int8_t is[], uint32_t (*clock)(void), TableMove *m) {
     int many = t->grid.cols * t->grid.rows, marks = 0, fresh = 0, cell = -1;
     uint32_t now = clock();
@@ -84,16 +91,16 @@ static bool row_step(Table *t, const int8_t is[], uint32_t (*clock)(void), Table
         if (t->own[i]) continue; // it may shine once it has won
         fresh++;
         bool here = t->pressed >= 0 && (t->game == GRID_THREE ? i == t->pressed : i % 7 == t->pressed && (i / 7 == 5 || is[i + 7] != t->empty));
-        if (here && (!t->tries || (t->mine_kind >= 0 && is[i] != t->mine_kind))) here = false;
+        if (here && (!t->tries || not_mine(t, is[i]))) here = false;
         if (here) { // of two that fell into one column, the lower one was the first
             if (t->mine_kind < 0) t->mine_kind = is[i];
             cell = i;
             if (t->game == GRID_FOUR && t->mine_kind == is[i] && !t->moves) for (int k = i + 7; k < 42; k += 7) if (!t->own[k] && is[k] != t->empty) cell = k;
-            t->mine_kind = is[cell];
+            if (t->mine_kind < 0 || t->game == GRID_FOUR) t->mine_kind = is[cell];
         }
     }
     if (fresh) {
-        for (int i = 0; i < many; i++) if (is[i] != t->empty && !t->own[i]) t->own[i] = i == cell || is[i] == t->mine_kind ? 1 : 2;
+        for (int i = 0; i < many; i++) if (is[i] != t->empty && !t->own[i]) { t->own[i] = i == cell || is[i] == t->mine_kind ? 1 : 2; if (t->own[i] == 2 && t->their_kind < 0) t->their_kind = is[i]; }
         t->done_at = now;
         if (cell >= 0) t->moves++;
         t->pressed = -1; // another board, another move
@@ -203,8 +210,8 @@ static bool grid_step(Table *t, const uint8_t *pixels, int wide, int high, uint3
     }
     if (memcmp(is, t->cells, sizeof is)) { memcpy(t->cells, is, sizeof is); t->last_at = now; t->fresh_from = t->fresh_from < before ? t->fresh_from : before; return false; }
     if (now - t->last_at < (uint32_t)(t->game == GRID_FOUR ? 90 : 35)) return false;
-    // Something never seen before may be a tile that is still growing.
-    for (int i = 0; t->game == GRID_TILES && i < many; i++) if (is[i] >= t->fresh_from && now - t->last_at < 160) return false;
+    // Something never seen before may be a tile that is still growing, or a mark that is still being drawn.
+    for (int i = 0; t->game != GRID_FOUR && i < many; i++) if (is[i] >= t->fresh_from && now - t->last_at < 160) return false;
     // What was only there while something moved is no kind.
     if (t->fresh_from < t->kinds.count) {
         int to = t->fresh_from;
