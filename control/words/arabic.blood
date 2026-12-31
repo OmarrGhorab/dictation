@@ -17,7 +17,8 @@ const POLITE: [str; 28] = [
 const POLITE_LAST: [str; 10] = ["بسرعه", "حالا", "بعد اذنك", "من فضلك", "لو سمحت", "لو سمحتي", "دلوقتي", "الان", "شويه", "قليلا"]
 
 /// A few are how a speech model writes them.
-const SAID: [(str, str); 228] = [
+const SAID: [(str, str); 237] = [
+    ("انزل كتير", "scroll down a lot"), ("اطلع كتير", "scroll up a lot"), ("كمل نزول", "scroll down"), ("كمل طلوع", "scroll up"), ("اعلي", "volume up"), ("اوطي", "volume down"), ("اكتم كل حاجه", "mute"), ("اللي قبله", "previous song"), ("اللي قبلها", "previous song"), 
     ("توطي الصوت", "volume down"), ("توطي الصوت شويه", "volume down"), ("تعلي الصوت", "volume up"), ("تعلي الصوت شويه", "volume up"), ("تكتم الصوت", "mute"), 
     ("سكت الكمبيوتر", "mute"), ("سكت الجهاز", "mute"), 
     ("اعمل سكرول", "scroll down"), ("سكرول", "scroll down"), ("اعمل سكرول تحت", "scroll down"), ("اعمل سكرول فوق", "scroll up"), ("اعمل سكرول لتحت", "scroll down"), ("اعمل سكرول لفوق", "scroll up"), ("سكت الصوت", "mute"), ("اسكت الصوت", "mute"), ("بطل", "stop"), ("بس بطل", "stop"),
@@ -53,7 +54,7 @@ const SAID: [(str, str); 228] = [
 ]
 
 /// What opens something, with its name behind it.
-const OPEN: [str; 22] = ["وريني", "هاتلي", "هات لي", "افتحلي", "افتح لي", "افتح", "تفتحلي", "تفتح لي", "تفتح", "يفتح", "فتح", "روح علي", "روح الي", "روح", "اذهب الي", "ادخل علي", "ادخل الي", "ادخل", "وديني علي", "شغلي", "شغل", "انتقل الي"]
+const OPEN: [str; 24] = ["خش علي", "هات", "وريني", "هاتلي", "هات لي", "افتحلي", "افتح لي", "افتح", "تفتحلي", "تفتح لي", "تفتح", "يفتح", "فتح", "روح علي", "روح الي", "روح", "اذهب الي", "ادخل علي", "ادخل الي", "ادخل", "وديني علي", "شغلي", "شغل", "انتقل الي"]
 
 const NAMES: [(str, str); 116] = [
     ("ملفاتي", "file explorer"), ("القرص دي", "drive d"), ("القرص سي", "drive c"), ("درايف دي", "drive d"), ("درايف سي", "drive c"), ("البارتشن دي", "drive d"),
@@ -97,6 +98,19 @@ pub fn letters(text: str) -> str {
 fn is_arabic(text: str) -> bool {
     for i in 0..text.len() { let b = text.byte(i); if b >= 0xD8u8 && b <= 0xDBu8 { return true } }
     false
+}
+
+/// "ارجع ليوتيوب": the "to" has grown into a name that is known. The same with it as a word of its own.
+pub fn led_to(text: str) -> str {
+    let s = control.words.letters(text)
+    for verb in ["ارجع", "روح", "ادخل", "رجعني", "وديني"] {
+        if control.words.after(s, verb) is .Some(to) {
+            if !to.starts_with("ل") { continue }
+            let name = to["ل".len()..to.len()].clone()
+            for (say, _) in control.words.NAMES { if name == say { return "$verb علي $name" } }
+        }
+    }
+    text.clone()
 }
 
 /// The last words of a text, as they were written.

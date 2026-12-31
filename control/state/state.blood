@@ -355,6 +355,8 @@ fn State.as_meant(s: control.state.State, said: str) -> str {
     let less = control.words.plain(text)
     if less.starts_with("open ") && less.ends_with(" man") { less = less[0u64..less.len() - 4u64].clone(); if s.book.exact(less) is .Some(_) { return less } }
     if !control.words.is_arabic(text) || s.asking() || s.surely_known(text) { return text }
+    let led = control.words.led_to(text)
+    if led != text { return led }
     let parts: Vec<str> = []
     for part in control.state.joined(text.replace(" وأ", " وا").replace(" وإ", " وا")).split(" and ") { parts.push(control.words.as_meant(part.trim())) }
     let meant = std.text.join(parts, "، ")

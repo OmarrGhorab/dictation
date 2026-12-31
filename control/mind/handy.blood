@@ -171,6 +171,8 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
         if between is .None { let at = way.find(" from ") ?? 0u64; if at > 0u64 && !way.starts_with("it ") { between = .Some((way[at + 6u64..way.len()].trim().clone(), (control.mind.past(way[0u64..at], ["to"]) ?? way[0u64..at].clone()))) } }
         if between is .Some((from, to)) { if !from.is_empty() && !to.is_empty() && from != "here" { return .Some(control.mind.Thought { goal: "From $from to $to", steps: [.Web { address: "https://www.google.com/maps/dir/${control.words.encoded(from)}/${control.words.encoded(to)}" }, .Done] }) } }
     }
+    // "وديني على جوجل" is no place.
+    if control.mind.past(said, control.mind.WAYS) is .Some(to) { if !to.is_ascii() && control.words.after(control.words.english("افتح ${control.mind.past(to, ["علي", "الي"]) ?? to}"), "open") is .Some(site) { if site.is_ascii() { return .None } } }
     if control.mind.past(said, control.mind.WAYS) is .Some(to) { let there = control.words.before(to, "from here") ?? to; let where = control.mind.past(there, ["علي", "الي"]) ?? there; return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) }
     if control.mind.past(said, control.mind.IN_PC) is .Some(what) { return .Some(control.mind.Thought { goal: "Look for “$what” on this computer", steps: [.Keys { keys: "win+s" }, .Write { text: what }, .Done] }) }
     for say in control.mind.SKIPS {
