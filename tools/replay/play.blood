@@ -5,21 +5,30 @@ namespace replay
 /// How the made-up world behaves, in milliseconds. The first two are what was published for a quick ChatGPT model, and not measured here.
 const FIRST_WORD: u64 = 1350u64
 const NEXT_LINE: u64 = 110u64
-const WHOM: u64 = 700u64
+/// Whom words were meant for, when the model on this computer says it. ChatGPT needs as long for that as for its first word.
+const WHOM: u64 = 250u64
 const LOOK: u64 = 60u64
 const STEP: u64 = 40u64
 /// How soon a window changes after a step, and a page after its address.
 const SHOWS: u64 = 120u64
 const LOADS: u64 = 500u64
-/// From one word to the next, and how long the microphone waits after the last one.
+/// From one word to the next, and how long the microphone waits after the last one: when nothing is known about the words, when they
+/// say all there is to say, and when some are missing (`State.whole`).
 const WORD: u64 = 300u64
 const QUIET: u64 = 320u64
+const ENOUGH: u64 = 120u64
+const MISSING: u64 = 1000u64
 /// Words stand still once nothing was said for this long, or once they stayed the same for that long (`app/platform/native/ear.c`).
 const PAUSE: u64 = 80u64
 const STOOD: u64 = 320u64
 /// One turn of the loop, and when it gives up.
 const TICK: u64 = 10u64
 const LONGEST: u64 = 40000u64
+
+/// How a request reaches it: as the case says, written down, with a key held, or without a key. `Heard` has the small model on this
+/// computer to say whom the words were meant for, and `Shared` has only ChatGPT for that.
+@derive(Copy, Eq, Show)
+pub enum Way { Told, Typed, Held, Heard, Shared }
 
 @derive(Copy, Eq, Show)
 pub enum Cause { Fine, Hearing, Understanding, Clicking, Stopping }
@@ -37,6 +46,9 @@ pub struct Result {
     pub times: Vec<control.state.Times> = []
     /// From being stopped to the last thing that was still begun, when there was one.
     pub late: u64 = 0u64
+    /// From the last word of the first sentence, or from handing it over in writing, to the first thing that was done. Below nothing when
+    /// it was done while they still spoke.
+    pub first: Option<i64> = .None
     pub log: Vec<str> = []
 }
 
@@ -170,7 +182,7 @@ fn turn(mut s: control.state.State, mut w: replay.World, c: replay.Case) {
     if s.ask_mind.take() is .Some(q) { if q.is_empty() { w.answer = [] } else { w.hear(c, if s.shows { s.shown(q, 1280u32, 720u32) } else { q }) } }
     let _ = s.ask_quick.take()
     let _ = s.ask_eyes.take()
-    if s.ask_who.take() is .Some(_) { w.whom_at = w.ms + replay.WHOM }
+    if s.ask_who.take() is .Some(_) { w.whom_at = w.ms + (if s.who_far { replay.FIRST_WORD } else { replay.WHOM }) }
 }
 
 /// What the words sound like while they are still being said.
@@ -195,8 +207,10 @@ fn began(c: replay.Case) -> control.state.State {
 }
 
 /// Plays all sentences of a case, as they were said or as they were heard. The first thing that goes wrong ends it.
-pub fn play(c: replay.Case, heard: bool, plans: bool = true) -> replay.Result {
+pub fn play(c: replay.Case, heard: bool, plans: bool = true, way: replay.Way = .Told) -> replay.Result {
     let s = replay.began(c)
+    if way == .Heard { s.mind = .Ready }
+    let open = match way { .Told => c.open, .Heard | .Shared => true, _ => false }
     s.plan_goals = plans
     let w = replay.World { at: 0u64 }
     let r = replay.Result {}
@@ -208,9 +222,10 @@ pub fn play(c: replay.Case, heard: bool, plans: bool = true) -> replay.Result {
         let start = w.ms
         s.ms = w.ms
         w.note("says “$words”")
-        if c.open { s.overhear() } else { s.talk() }
+        if open { s.overhear() } else { s.talk() }
+        if way == .Typed { s.drop(); s.ask(words); parts = [] }
         let voiced = start + (if parts.is_empty() { 0u64 } else { let (at, _) = parts[parts.len() - 1u64]; at })
-        let last = voiced + replay.QUIET
+        let last = if way == .Typed { start } else { voiced + replay.QUIET }
         let next = 0u64
         let deed = 0u64
         let stopped: Option<u64> = .None
@@ -219,18 +234,20 @@ pub fn play(c: replay.Case, heard: bool, plans: bool = true) -> replay.Result {
             s.ms = w.ms
             if next < parts.len() {
                 let (at, so_far) = parts[next]
-                if w.ms >= start + at { s.hears(so_far, ""); s.flinch(so_far); s.begin(so_far); next += 1u64 }
+                if w.ms >= start + at { s.hears(so_far, ""); s.flinch(so_far); next += 1u64 }
             }
+            // The app says it again in every turn, because words that stand say more than new ones.
+            if next > 0u64 && s.talking && w.ms < last { let (_, so_far) = parts[next - 1u64]; s.begin(so_far) }
             // Words that stood still for a moment. They come again and again until there are others.
-            if next > 0u64 && w.ms < last && s.talking { let (at, so_far) = parts[next - 1u64]; if w.ms == start + at + (if next == parts.len() { replay.PAUSE } else { replay.STOOD }) { s.listen(so_far, .Steady) } else { s.begin(so_far) } }
-            if w.ms == last && s.talking { s.spoke(replay.QUIET); s.listen(words, .Last) }
+            if next > 0u64 && w.ms < last && s.talking { let (at, so_far) = parts[next - 1u64]; if w.ms == start + at + (if next == parts.len() { replay.PAUSE } else { replay.STOOD }) { if next == parts.len() { last = voiced + (match s.whole(so_far) { .Yes => replay.ENOUGH, .No => replay.MISSING, .Unknown => replay.QUIET }) }; s.listen(so_far, .Steady) } else { s.begin(so_far) } }
+            if w.ms == last && s.talking { s.spoke(last - voiced); s.listen(words, .Last) }
             if deed < t.deeds.len() {
                 let (at, does) = t.deeds[deed].clone()
                 if w.ms >= voiced + at {
                     deed += 1u64
                     match does {
                         .Goes { to } => { w.at = c.at(to) ?? w.at; w.news = true; w.note("the person goes to $to") }
-                        .Says { words } => { w.note("says “$words” meanwhile"); if c.open { s.overhear() } else { s.talk() }; s.spoke(0u64); s.listen(words, .Last); if control.words.halts(words) { stopped = .Some(w.ms) } }
+                        .Says { words } => { w.note("says “$words” meanwhile"); if open { s.overhear() } else { s.talk() }; s.spoke(0u64); s.listen(words, .Last); if control.words.halts(words) { stopped = .Some(w.ms) } }
                         .Stops => { s.stop("Stopped"); stopped = .Some(w.ms); w.answer = []; w.note("the person stops it") }
                     }
                 }
@@ -241,6 +258,7 @@ pub fn play(c: replay.Case, heard: bool, plans: bool = true) -> replay.Result {
             if calm > 40u64 { break }
             w.ms += replay.TICK
         }
+        if r.first is .None && from < w.did.len() { r.first = .Some(w.did[from].ms.to_i64() - voiced.to_i64()) }
         w.ms = (w.ms / replay.TICK) * replay.TICK + 1500u64
         s.ms = w.ms
         let said = "${s.question()} ${if s.reply is .Some(p) { p.text } else { "" }} ${if s.list.is_empty() { "" } else { s.list[s.list.len() - 1u64].note }}"

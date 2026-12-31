@@ -35,7 +35,7 @@ pub fn State.whole(s: control.state.State, said: str) -> control.state.Whole {
         for step in read.steps { match step.goal { .Search { .. } | .Change { .. } | .Type { .. } => return .Unknown, _ => {} } }
         return .Yes
     }
-    if s.needs_context(text) { return .Unknown }
+    if s.needs_context(text) { return if s.sight_known() && s.exact_press(text) is .Some(_) { .Yes } else { .Unknown } }
     if s.known(text) is .Some(t) { for step in t.steps { match step { .Search { .. } | .Write { .. } | .Answer { .. } | .Play { .. } | .Look => return .Unknown, _ => {} } }; return .Yes }
     if s.sight_known() { if s.by_name(text) is .Some(_) { return .Yes } }
     if s.again(text) is .Some(_) { return .Yes }
@@ -153,6 +153,9 @@ const BEGIN_MS: u64 = 240u64
 /// "Open Notepad and …": what is to be opened is opened while the rest is still being said. YouTube and Google aren't, because a
 /// search there opens its own page.
 pub fn State.begin(mut s: control.state.State, words: str) {
+    if !s.talking { return }
+    if !s.due.is_empty() { let (now, due) = (control.words.plain(words), control.words.plain(s.due)); if !now.ends_with(due) && !due.ends_with(now) { s.due = "" } }
+    if s.clause { s.preview = words.trim().clone(); let _ = s.begin_clause(words); return }
     if !s.talking || s.asking() || !s.early.is_empty() || !s.waits.is_empty() || !s.pending.is_empty() || s.errand is .Some(_) { return }
     let text = words.trim().clone()
     if s.preview != text {
@@ -170,7 +173,7 @@ pub fn State.begin(mut s: control.state.State, words: str) {
         if !s.sight_old() && s.draft_steps is .None && s.guess.is_empty() { s.prepare_trigger(text, false) }
         return
     }
-    if (s.busy() && !s.only_looks()) || s.held() { return }
+    if s.begin_clause(words) || (s.busy() && !s.only_looks()) || s.held() { return }
     let first: Option<control.words.Goal> = .None
     if control.words.first_part(words) is .Some(part) {
         let read = s.book.read(part, true)

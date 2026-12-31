@@ -5,6 +5,7 @@ blood run replay.main                       # all of them
 blood run replay.main -- "the other one"    # one, with every step and its times
 blood run replay.main -- --unseen           # only those that are kept back
 blood run replay.main -- --without          # with "Understand goals" off
+blood run replay.main -- --speed            # the same requests typed and spoken: when the first thing is done
 ```
 
 `blood test` plays all of them too. It needs no Windows, no microphone and no account.

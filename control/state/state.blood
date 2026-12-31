@@ -130,6 +130,11 @@ pub struct State {
     /// A plain order that was begun before the sentence was over, and what it does (`begins_plain`).
     begun: str = ""
     begun_does: Vec<control.mind.Step> = []
+    /// It was the first thing to do of a sentence that goes on (`ahead.blood`). Since when each word of it stands, and the words that
+    /// stood still and that the model should be asked about as soon as the screen is known.
+    clause: bool = false
+    stood: Vec<(str, u64)> = []
+    due: str = ""
     pub mind: control.state.Mind = .Missing
     /// The model on this computer came with its eyes.
     own_eyes: bool = false
@@ -486,6 +491,9 @@ pub fn State.talk(mut s: control.state.State) {
     s.early = []
     s.begun = ""
     s.begun_hand = ""
+    s.clause = false
+    s.stood = []
+    s.due = ""
     s.guess = ""
     s.guessed = .None
     s.sees_first = ""
@@ -514,7 +522,7 @@ fn State.worth(s: control.state.State, text: str) -> bool {
 }
 
 /// What was said is of no interest after all.
-pub fn State.drop(mut s: control.state.State) { s.talking = false; s.early = []; s.early_ids = []; s.begun = ""; s.begun_hand = "" }
+pub fn State.drop(mut s: control.state.State) { s.talking = false; s.early = []; s.early_ids = []; s.begun = ""; s.begun_hand = ""; s.clause = false; s.due = "" }
 
 /// Takes in what was heard so far, or all of it once the person is done. While somebody still talks, only a command that
 /// stands still and that no further word can change is carried out. Nothing is ever taken back.
@@ -545,6 +553,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if last && s.failed_early(s.early_ids) { s.drop(); return }
     if !last && !s.launched.is_empty() { return }
     if last && s.early.is_empty() && s.about_reply(text) { s.drop(); return }
+    if s.clause { if last { s.half = ""; s.goes_further(text); s.drop() } else { s.think_rest(text) }; return }
     if s.by_hand(text, last) { if last { s.half = ""; s.drop() }; return }
     if last { s.keep_last(text) }
     if last && s.was_begun(text) { s.drop(); return }
@@ -559,6 +568,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if !last && s.may_trigger(text) { s.prepare_trigger(text, true); return }
     if !last && s.defers_home(text) { return }
     if !last {
+        s.due = text.clone()
         s.think_ahead(text)
         // A stable fragment may still have a different meaning once the sentence ends.
         if s.plans() && !s.certain(whole_read, text) && s.needs_context(text) { return }
@@ -744,7 +754,7 @@ fn State.judge(mut s: control.state.State, text: str) {
     s.heard = text.clone()
     // It was for the computer the last time, too.
     let own = if s.triggered(text) is .Some((_, whole)) { whole } else { false }
-    if own || control.mind.video_chain(text) is .Some(_) || s.about_numbers(text) || s.again(text) is .Some(_) || s.plain_order(text) || s.in_a_row(text) { s.meant = .Some(true); return }
+    if own || control.mind.video_chain(text) is .Some(_) || s.about_numbers(text) || s.again(text) is .Some(_) || s.plain_order(text) || s.in_a_row(text) || (s.plans() && s.for_computer(text)) { s.meant = .Some(true); return }
     // Without a model only what is certain gets here.
     s.meant = if s.tells_whom() { .None } else { .Some(true) }
     // The model on this computer is asked when it is there, so that talk that isn't meant for the computer stays here.
@@ -759,7 +769,7 @@ pub fn State.judge_said(mut s: control.state.State, body: Option<str>) {
     if s.meant == .Some(false) { s.starts_so = false; s.forget_first() }
     s.look_closer()
     if s.meant == .Some(true) && s.talking && s.asks_far() && s.waits.is_empty() {
-        let heard = s.heard.clone()
+        let heard = if s.plans() { s.due.clone() } else { s.heard.clone() }
         if s.may_trigger(heard) { s.prepare_trigger(heard, true) } else { s.think_ahead(heard) }
     }
 }

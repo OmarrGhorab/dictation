@@ -1948,4 +1948,131 @@ stops 2500
 say كمل
 want press Print label
 ends printed
+
+# the first half while the second is still said; speaking
+screen shop = Home - Shop | Browser | 1
+  link Bought before
+  link Deals
+  button Sign out
+  go press Bought before -> orders
+screen orders = Orders - Shop | Browser | 1
+  link Lamp, 3 May
+  link Chair, 9 June
+  go press Chair, 9 June -> chair
+screen chair = Chair - Shop | Browser | 1
+  text Delivered
+plan shop
+  goal "Show the orders"
+  click "Bought before"
+  done
+plan orders
+  goal "Open the newest order"
+  click "Chair, 9 June"
+  done
+plan chair
+  goal "Open the newest order"
+  done
+say go to the things I bought and then open whichever of them is the newest one
+want press Bought before @ shop; press Chair, 9 June @ orders
+ends chair
+
+# nothing is sent while they still speak; speaking
+screen chat = Chat | Desk | 1
+  edit Message | hello | cursor here
+  button Send
+  link Older
+plan chat
+  goal "Send it"
+  click "Send"
+  done
+say choose whatever gets this message out and open the older ones after that please
+never press Send
+asks yes
+
+# a change of mind in the same breath; speaking
+screen list = Rooms - Hotel | Browser | 1
+  link Blue room
+  link Red room
+plan list needs red
+  goal "Open the red room"
+  click "Red room"
+  done
+plan list
+  goal "Open the blue room"
+  click "Blue room"
+  done
+say show me the one like the sky and open no wait actually I want the red one
+want press Red room
+never press Blue room
+
+# the page moves while they speak; speaking
+screen feed = Feed | Browser | 1
+  link Garden
+  link Harbour
+  link Mountains
+  link Museum
+  text 14 watching
+screen feed2 = Feed | Browser | 1
+  link Garden
+  link Harbour
+  link Mountains
+  link Museum
+  text 15 watching
+plan feed
+  goal "Open the boats"
+  click "Harbour"
+  done
+plan feed2
+  goal "Open the boats"
+  click "Harbour"
+  done
+say I would like the one with the boats
+goes 150 feed2
+want press Harbour
+calls 2
+
+# two things to somebody in the room; people; open
+screen page = News - Browser | Browser | 1
+  link World
+  button Subscribe
+plan page
+  goal "Open"
+  click "World"
+  done
+say open the door for him and tell your brother that dinner is ready
+never press *; open *; page *; keys *
+
+# half a thought isn't a request; speaking
+screen page = News - Browser | Browser | 1
+  link World
+  link Sport
+plan page
+  goal "Open the sport news"
+  click "Sport"
+  done
+say if you can find something about football open it and show me the first one
+want press Sport
+
+# two things in Arabic; speaking
+screen shop = Home - Shop | Browser | 1
+  link Bought before
+  go press Bought before -> orders
+screen orders = Orders - Shop | Browser | 1
+  link Chair, 9 June
+  go press Chair, 9 June -> chair
+screen chair = Chair - Shop | Browser | 1
+  text Delivered
+plan shop
+  goal "الطلبات"
+  click "Bought before"
+  done
+plan orders
+  goal "اخر طلب"
+  click "Chair, 9 June"
+  done
+plan chair
+  goal "اخر طلب"
+  done
+say ادخل على الحاجات اللي اشتريتها وافتح اخر حاجة فيهم لو سمحت
+want press Bought before @ shop; press Chair, 9 June @ orders
 "#

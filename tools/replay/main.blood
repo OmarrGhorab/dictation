@@ -22,6 +22,7 @@ fn go(args: Vec<str>) -> u8 needs { std.sys.Stdio } {
     let plans = !args.contains("--without")
     let only = ""
     for a in args { if !a.starts_with("--") { only = a.clone() } }
+    if args.contains("--speed") { replay.speed(cases, plans, only); return 0u8 }
     let groups: Vec<str> = []
     let tally: Vec<(u64, u64, u64)> = []
     let causes: Vec<(replay.Cause, u64)> = [(.Hearing, 0u64), (.Understanding, 0u64), (.Clicking, 0u64), (.Stopping, 0u64)]
@@ -55,4 +56,29 @@ fn go(args: Vec<str>) -> u8 needs { std.sys.Stdio } {
     replay.print("  known here: ${replay.middle(first, 50u64)}, ${replay.middle(first, 95u64)} (${first.len()})")
     replay.print("  with a model: ${replay.middle(planned, 50u64)}, ${replay.middle(planned, 95u64)} (${planned.len()})")
     if bad == 0u64 && wrong.is_empty() { 0u8 } else { 1u8 }
+}
+
+/// The same requests written down, with a key held and without a key: when the first thing is done, counted from the last word.
+fn speed(cases: Vec<replay.Case>, plans: bool, only: str) needs { std.sys.Stdio } {
+    let ways: [replay.Way; 4] = [.Typed, .Held, .Heard, .Shared]
+    let all: Vec<Vec<i64>> = [[], [], [], []]
+    replay.print("request | typed | key held | no key | no key, no small model")
+    for c in cases {
+        if c.group == "people" || c.alone || (!only.is_empty() && c.name != only) { continue }
+        let line = c.name.clone()
+        let some: Vec<Option<i64>> = []
+        for i in 0u64..ways.len() {
+            let r = replay.play(c, false, plans, ways[i])
+            if !only.is_empty() { for one in r.log { replay.print("     | $one") }; replay.print("") }
+            line.push(" | ${if r.first is .Some(ms) { "$ms" } else { "–" }}${if r.cause == .Fine { "" } else { " (${r.why})" }}")
+            some.push(r.first)
+        }
+        // Only what was done in every way can be compared.
+        let every = true
+        for one in some { if one is .None { every = false } }
+        if every { for i in 0u64..ways.len() { all[i].push(some[i] ?? 0i64) } }
+        replay.print(line)
+    }
+    replay.print("")
+    for i in 0u64..ways.len() { replay.print("${ways[i]}: half ${replay.middle(all[i], 50u64)}, 95 of 100 ${replay.middle(all[i], 95u64)} (${all[i].len()})") }
 }

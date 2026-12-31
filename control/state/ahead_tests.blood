@@ -1,0 +1,93 @@
+namespace control.state
+
+test "a part of a sentence is whole once the next thing to do has begun" {
+    for (said, first) in [
+        ("go to my list and then open", "go to my list"), ("sort by date and open", "sort by date"), ("open settings, then click", "open settings"),
+        ("افتح الطلبات وافتح", "افتح الطلبات"),
+    ] { let part = control.state.first_clause(said) ?? ""; assert part == first }
+    for said in ["find bread and butter", "go to terms and conditions", "open the list", "open the list and", "find drag and drop"] { assert control.state.first_clause(said) is .None }
+}
+
+test "only what can be taken back is begun before the sentence is over" {
+    let s = control.state.for_goals()
+    for said in ["go to my list", "sort by date", "show me the newest one", "find the blue one", "ادخل على الطلبات"] { assert s.may_begin(said) }
+    for said in ["send it", "delete the first one", "buy the lamp", "open it if it is new", "dont open that", "type hello", "write a poem", "search how to open", "open the", "open", "close the document", "open google", "click pay"] { assert !s.may_begin(said) }
+}
+
+test "words are firm once they stood and others came after them" {
+    let s = control.state.for_goals()
+    s.ms = 1000u64
+    assert s.firm("open the") == ""
+    s.ms = 1400u64
+    assert s.firm("open the") == "open"
+    assert s.firm("open a list") == "open"
+    s.ms = 1800u64
+    assert s.firm("open a list") == "open a"
+}
+
+test "what only a computer can do needs nobody to say whom it is for" {
+    let s = control.state.for_goals()
+    for said in ["click the second one", "please scroll a bit further", "open the last email", "show me my github inbox", "افتح اخر ايميل في يوتيوب"] { assert s.for_computer(said) }
+    for said in ["open the window", "close the door please", "go to bed", "show me your hand", "find my keys", "i got an email from her", "play with your brother"] { assert !s.for_computer(said) }
+}
+
+test "an answer that was asked for early still counts when something small changed on the page" {
+    let page = "Shop\nShop\tBrowser\nlink\tLamp\t\t\nlink\tChair\t\t\nlink\tTable\t\t\nlink\tSofa\t\t\ntext\t3 watching\t\t"
+    let s = control.state.for_goals()
+    s.ms = 1000u64
+    s.talk()
+    let _ = s.looks(page)
+    s.listen("the one to sit on alone", .Steady)
+    assert s.ask_mind.take() is .Some(_)
+    s.see(page.replace("link\tLamp", "link\tMirror\t\t\nlink\tLamp"))
+    s.think(.Some(control.mind.as_reply("goal \"Open the chair\"\nclick \"Chair\" 2\ndone")))
+    s.listen("The one to sit on alone.", .Last)
+    assert s.ask_mind is .None && s.does() == "Press 3 Chair"
+    // Another page is another question.
+    let t = control.state.for_goals()
+    t.ms = 1000u64
+    t.talk()
+    let _ = t.looks(page)
+    t.listen("the one to sit on alone", .Steady)
+    let _ = t.ask_mind.take()
+    t.see("Shop\nShop\tBrowser\nlink\tChair\t\t\nlink\tStool\t\t")
+    assert t.ask_mind is .Some(_)
+}
+
+test "words that stood still while the screen was being read are asked about once it is known" {
+    let s = control.state.for_goals()
+    s.ms = 1000u64
+    s.talk()
+    assert s.does().starts_with("Look")
+    s.listen("the one to sit on alone", .Steady)
+    assert s.ask_mind is .None
+    s.finish(.Done)
+    s.see("Shop\nShop\tBrowser\nlink\tChair\t\t")
+    assert s.ask_mind is .Some(_)
+}
+
+test "the model is told that spoken words may be misheard, and nothing of it for typed ones" {
+    let s = control.state.for_goals()
+    s.ask("sort by rice")
+    assert !s.at(control.state.FORM).contains(control.mind.HEARD)
+    let t = control.state.for_goals()
+    t.talk()
+    t.listen("sort by rice", .Last)
+    assert t.at(control.state.FORM).contains(control.mind.HEARD)
+}
+
+test "nothing is typed or sent for the first part until the sentence is over" {
+    let s = control.state.for_goals()
+    s.ms = 1000u64
+    s.talk()
+    let _ = s.looks(control.state.FORM)
+    s.begin("show me the oldest and open it now")
+    s.ms = 1500u64
+    s.begin("show me the oldest and open it now")
+    let _ = s.does()
+    assert s.busy() && s.ask_mind.take() is .Some(_)
+    s.think(.Some(control.mind.as_reply("goal \"Oldest\"\nwrite \"hello\"\nkey enter\ndone")))
+    assert s.does() == "nothing" && s.busy()
+    s.stop("Stopped")
+    assert !s.busy()
+}
