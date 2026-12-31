@@ -105,7 +105,8 @@ void ctl_mind(const uint8_t *server, size_t server_len, const uint8_t *model, si
 void ctl_mind_quit(void);
 void ctl_think(const uint8_t *body, size_t len);  // what the server's /completion takes; empty only calls off
 uint64_t ctl_thought(uint8_t *out, size_t cap);   // what it gave back
-uint64_t ctl_thinks(uint8_t *out, size_t cap);    // the same, as far as it is written, when the question had "stream": true
+uint64_t ctl_thinks(uint8_t *out, size_t cap);    // the same, as far as it is written, when the question had "stream": true. With "n_probs"
+                                                  // both say in "first" and "least" how likely the first piece and the least likely one were
 void ctl_judge(const uint8_t *body, size_t len);  // the same, for a short question that mustn't disturb the others
 uint64_t ctl_judged(uint8_t *out, size_t cap);
 void ctl_point(const uint8_t *body, size_t len);  // the same, about the last picture: that takes the place of CTL_PICTURE_HERE

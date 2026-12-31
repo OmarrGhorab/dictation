@@ -11,6 +11,10 @@ $env:TRY_LLAMA = "$PSScriptRoot\try-once-llama.py"
 New-Item -Force "HKLM:\SOFTWARE\Policies\Microsoft\Edge" | Out-Null
 Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Edge" HideFirstRunExperience 1
 Start-Process calc; Start-Process notepad; Start-Process msedge "https://en.wikipedia.org/wiki/Main_Page"; Start-Sleep 8
+foreach ($at in "https://www.youtube.com/results?search_query=lofi", "https://www.youtube.com/results?search_query=amr+diab", "https://www.youtube.com/", "https://www.google.com/search?q=red+pandas") {
+    Start-Process msedge $at; Start-Sleep 9
+    Write-Host "== list of $at"; & $Exe --screen 2>&1 | Out-String -Stream | Where-Object { $_ } | ForEach-Object { Write-Host "   $_" }
+}
 function Go([string[]]$say) {
     Set-Content $log ""
     & $Exe @say 2>&1 | Out-String -Stream | Where-Object { $_ } | ForEach-Object { Write-Host "   $_" }
