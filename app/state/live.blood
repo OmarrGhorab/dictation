@@ -177,11 +177,11 @@ fn State.does_now(s: dictation.state.State) -> dictation.kit.Does {
     if s.control.busy() {
         let (done, left) = (s.live.count(.Done), s.live.count(.Next))
         if s.live.now.mode == .Yours { return dictation.kit.Does { title: "You’ve got the mouse", under: "I’ll go on when you stop", tells: true, done, now: true, left } }
-        for one in s.live.now.steps { if one.stand == .Now { return dictation.kit.Does { title: one.words.clone(), under: if s.live.now.auto { dictation.state.BY_ITSELF.clone() } else { s.live.request.clone() }, done, now: true, left } } }
+        for one in s.live.now.steps { if one.stand == .Now { return dictation.kit.Does { title: one.words.clone(), under: if s.live.now.auto { dictation.state.BY_ITSELF.clone() } else { s.live.request.clone() }, tells: s.live.now.auto, done, now: true, left } } }
         if s.control.plays() { return dictation.kit.Does { title: if s.live.request.is_empty() { "Playing" } else { s.live.request.clone() }, under: "Take the mouse any time", tells: true } }
         let wish = if s.control.errand is .None && !s.live.heard.is_empty() { s.live.heard.clone() } else if s.live.request.is_empty() { s.control.doing() } else { s.live.request.clone() }
         let under = if s.live.now.auto { dictation.state.BY_ITSELF.clone() } else if s.live.now.mode != .Thinking { "One moment" } else if s.live.now.shows { "Looking at your screen" } else { "Thinking" }
-        return dictation.kit.Does { title: if wish.is_empty() { "Working it out" } else { move wish }, under, done, now: done + left > 0u64, left }
+        return dictation.kit.Does { title: if wish.is_empty() { "Working it out" } else { move wish }, under, tells: s.live.now.auto, done, now: done + left > 0u64, left }
     }
     let took = ""
     if s.notice == .Did && s.about_request && s.control.list.len() > 0u64 { let e = s.control.list[s.control.list.len() - 1u64]; if e.stage == .Done && !s.live.asked && !s.gave_up() { took = dictation.state.span(e.ms) } }
