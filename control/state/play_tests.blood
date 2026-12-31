@@ -135,8 +135,11 @@ test "chess is played to its end by this computer" {
     s.came("")
     s.plays_so("plan \"Win\"\nclick 20 20\nchess\nlook")
     assert s.does() == "Play 0 picture 1000 500\nchess"
+    // Over is over, and no model is asked about it.
     s.came("The game is over: checkmate, you won")
-    assert s.sees_game().contains("checkmate, you won")
+    assert s.does() == "nothing" && !s.busy() && s.note() == "Checkmate. You won"
+    assert control.mind.more_rounds("play three games of chess") && !control.mind.more_rounds("play this game for me")
+    assert control.mind.ending_of("The game is over: no move is left. The largest number is 512") == "No move is left. The largest number is 512" && control.mind.ending_of("I lost track").is_empty()
 }
 
 test "a small model needs no words for chess, and nobody else is played against" {

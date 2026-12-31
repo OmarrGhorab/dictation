@@ -183,23 +183,12 @@ static IUIAutomationCacheRequest *wanted(void) {
     return r;
 }
 
-// On the screen, and one of the kinds above.
+// On the screen. Asking for the kinds above as well makes a long page a third slower than leaving out the others here.
 static IUIAutomationCondition *useful(void) {
-    enum { N = sizeof KINDS / sizeof *KINDS };
-    IUIAutomationCondition *kinds[N] = { 0 }, *any = NULL, *seen = NULL, *both = NULL;
-    VARIANT v = { .vt = VT_I4 };
-    int n = 0;
-    for (int i = 0; i < N; i++) {
-        v.lVal = KINDS[i].type;
-        if (SUCCEEDED(IUIAutomation2_CreatePropertyCondition(g_ui, UIA_ControlTypePropertyId, v, &kinds[n]))) n++;
-    }
+    IUIAutomationCondition *seen = NULL;
     VARIANT no = { .vt = VT_BOOL, .boolVal = VARIANT_FALSE };
-    if (n && SUCCEEDED(IUIAutomation2_CreateOrConditionFromNativeArray(g_ui, kinds, n, &any)) && SUCCEEDED(IUIAutomation2_CreatePropertyCondition(g_ui, UIA_IsOffscreenPropertyId, no, &seen)))
-        IUIAutomation2_CreateAndCondition(g_ui, seen, any, &both);
-    for (int i = 0; i < n; i++) IUIAutomationCondition_Release(kinds[i]);
-    if (any) IUIAutomationCondition_Release(any);
-    if (seen) IUIAutomationCondition_Release(seen);
-    return both;
+    IUIAutomation2_CreatePropertyCondition(g_ui, UIA_IsOffscreenPropertyId, no, &seen);
+    return seen;
 }
 
 // `page`: the largest document, such as the page in a browser. `line`: where the last line of text begins, and `text` where it
@@ -242,12 +231,13 @@ static void list_window(HWND w, IUIAutomationCacheRequest *cache, IUIAutomationC
         if (FAILED(IUIAutomationElementArray_GetElement(all, i, &e)) || !e) continue;
         CONTROLTYPEID type = prop_int(e, UIA_ControlTypePropertyId, 0);
         const char *kind = kind_of(type);
+        if (!kind) { IUIAutomationElement_Release(e); continue; }
         RECT r = { 0 }, shown;
         IUIAutomationElement_get_CachedBoundingRectangle(e, &r);
         wchar_t name[NAME], value[NAME] = L"";
         prop_text(e, UIA_NamePropertyId, name, NAME);
         bool writes = type == UIA_EditControlTypeId || type == UIA_DocumentControlTypeId || type == UIA_ComboBoxControlTypeId, focus = prop_int(e, UIA_HasKeyboardFocusPropertyId, 0);
-        bool keep = kind && r.right - r.left > 3 && r.bottom - r.top > 3 && IntersectRect(&shown, &r, &l->room);
+        bool keep = r.right - r.left > 3 && r.bottom - r.top > 3 && IntersectRect(&shown, &r, &l->room);
         // A page is a document too. Only one that can be written in is something to fill in.
         if (type == UIA_DocumentControlTypeId && prop_int(e, UIA_ValueIsReadOnlyPropertyId, 1)) {
             if (keep && size_of(shown) > size_of(l->page)) l->page = shown;

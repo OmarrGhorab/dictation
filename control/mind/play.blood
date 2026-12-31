@@ -185,6 +185,24 @@ fn is_game(line: str) -> bool {
     false
 }
 
+/// How a game that this computer played by itself came out, or nothing when it isn't over (`native/table.c`).
+pub fn ending_of(came: str) -> str {
+    if came == "You reached 2048" { return came.clone() }
+    if !came.starts_with("The game is over: ") { return "" }
+    if came.contains("you won") { return if came.contains("checkmate") { "Checkmate. You won" } else { "You won" } }
+    if came.contains("other side won") { return "The other side won" }
+    if came.contains("a draw") { return "It’s a draw" }
+    let largest = control.words.after(came, "The game is over: no move is left.") ?? ""
+    if largest.is_empty() { "The game is over" } else { "No move is left. ${largest.trim()}" }
+}
+
+/// Whether they want more than one game.
+pub fn more_rounds(text: str) -> bool {
+    let s = " ${control.words.plain(text)} "
+    for one in ["games", "rounds", "matches", " again and again", " until ", " keep playing", "best of", " times ", "دورين", "ادوار", "لحد ما", "مرات"] { if s.contains(one) { return true } }
+    false
+}
+
 /// Whether they said that no other person is on the other side.
 pub fn against_computer(text: str) -> bool {
     let s = control.words.plain(text)

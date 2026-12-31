@@ -245,6 +245,7 @@ fn State.play_next(mut s: control.state.State) -> Option<control.state.Task> {
 /// The computer looked at a place that would be pressed, or did the moves. `app`: what is there, or what the rules did.
 fn State.played(mut s: control.state.State, answer: control.platform.Answer, app: str) {
     let trouble = ""
+    let over = ""
     let number = 0u32
     if s.errand.take() is .Some(e) {
         number = e.number
@@ -261,6 +262,8 @@ fn State.played(mut s: control.state.State, answer: control.platform.Answer, app
                 }
             } else {
                 p.came = if answer == .Done { app.clone() } else if answer == .Gone { "Another window came to the front, so not all of it was done" } else { "That didn’t work" }
+                // Played to the end, and one game is what they asked for. Nobody has to be asked whether it's over.
+                if answer == .Done && p.done && !control.mind.more_rounds(e.words) { over = control.mind.ending_of(app) }
                 if answer == .Protected || answer == .Unsupported || answer == .Stopped || answer == .NoWindow { trouble = control.state.failed(.Wish { words: "" }, answer, app) }
             }
             e.play = .Some(move p)
@@ -268,6 +271,7 @@ fn State.played(mut s: control.state.State, answer: control.platform.Answer, app
         s.errand = .Some(move e)
     }
     if !trouble.is_empty() { s.end(number, false, trouble) }
+    if !over.is_empty() { s.end(number, true, over) }
 }
 
 /// They said yes to what it asked.
