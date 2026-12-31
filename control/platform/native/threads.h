@@ -18,7 +18,8 @@ static inline void cond_wait(Cond *c, Lock *l) { SleepConditionVariableCS(c, l, 
 static inline void cond_signal(Cond *c) { WakeAllConditionVariable(c); }
 static inline void pause_ms(uint32_t ms) { Sleep(ms); }
 #define THREAD_FN(name) static DWORD WINAPI name(void *arg)
-#define THREAD_START(t, fn) ((t = CreateThread(NULL, 0, fn, NULL, 0, NULL)) != NULL)
+#define THREAD_START_WITH(t, fn, what) ((t = CreateThread(NULL, 0, fn, what, 0, NULL)) != NULL)
+#define THREAD_START(t, fn) THREAD_START_WITH(t, fn, NULL)
 #define THREAD_JOIN(t) (WaitForSingleObject(t, 5000), CloseHandle(t))
 static inline void locks_init(Lock *a, Cond *b) { InitializeCriticalSection(a); InitializeConditionVariable(b); }
 static inline double now(void) {
@@ -44,7 +45,8 @@ static inline void cond_wait(Cond *c, Lock *l) { pthread_cond_wait(c, l); }
 static inline void cond_signal(Cond *c) { pthread_cond_broadcast(c); }
 static inline void pause_ms(uint32_t ms) { nanosleep(&(struct timespec){ .tv_nsec = (long)ms * 1000000 }, NULL); }
 #define THREAD_FN(name) static void *name(void *arg)
-#define THREAD_START(t, fn) (pthread_create(&t, NULL, fn, NULL) == 0)
+#define THREAD_START_WITH(t, fn, what) (pthread_create(&t, NULL, fn, what) == 0)
+#define THREAD_START(t, fn) THREAD_START_WITH(t, fn, NULL)
 #define THREAD_JOIN(t) pthread_join(t, NULL)
 static inline void locks_init(Lock *a, Cond *b) { pthread_mutex_init(a, NULL); pthread_cond_init(b, NULL); }
 static inline double now(void) {

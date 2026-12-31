@@ -1,0 +1,101 @@
+/// Who is on the other side of a game. This program plays against computers and never against other people, so what a page is counts
+/// more than what anybody says about it.
+namespace control.mind
+
+@derive(Eq, Show)
+pub enum Rival { Person, Computer, Unknown }
+
+/// Sites where people meet to play each other, and the parts of them where nobody does. All else there counts as a person.
+const MEETS: [(str, str); 16] = [
+    ("chess.com", "/play/computer|/game/computer|/play/coach|/analysis|/puzzles|/practice|/drills|/lessons"),
+    ("lichess.org", "/analysis|/training|/practice|/learn|/editor"),
+    ("playchess.com", ""), ("chess24.com", ""), ("gameknot.com", ""), ("redhotpawn.com", ""), ("chesstempo.com", "/chess-tactics"), ("freechess.org", ""), ("chessclub.com", ""),
+    ("playok.com", ""), ("papergames.io", ""), ("boardgamearena.com", ""), ("flyordie.com", ""), ("itsyourturn.com", ""), ("ludoteka.com", ""), ("vint.ee", ""),
+]
+
+/// What a page says while it looks for a person, or has one.
+const PEOPLE: [str; 16] = ["waiting for opponent", "waiting for an opponent", "waiting for your opponent", "searching for opponent", "searching for an opponent", "looking for opponent", "looking for an opponent", "finding opponent", "finding an opponent", "opponent found", "opponent left", "opponent disconnected", "report opponent", "report player", "offer draw", "offer a draw"]
+/// How they name the computer where the address doesn't tell.
+const ENGINES: [str; 4] = ["stockfish level", "a.i. level", "ai level", "fairy stockfish level"]
+
+/// The site and what follows it, without what browsers put before it or leave out.
+fn site_and_path(address: str) -> (str, str) {
+    let at = address.trim().lower()
+    for start in ["https://", "http://", "www."] { if at.starts_with(start) { at = at[start.len()..at.len()].clone() } }
+    let whole = at.split("/")[0u64].split("?")[0u64].split("#")[0u64].clone()
+    let path = at[whole.len()..at.len()].clone()
+    let host = whole.split(":")[0u64].clone()
+    (host, path)
+}
+
+fn at_site(host: str, site: str) -> bool { host == site || host.ends_with(".$site") }
+
+/// "1832" or "(1832)": how strong a player is.
+fn is_rating(name: str) -> bool {
+    let words = name.split(" ")
+    let word = words[words.len() - 1u64].clone()
+    let bare = word.replace("(", "").replace(")", "").replace("?", "")
+    if word.len() != bare.len() + 2u64 && word != name.trim() { return false }
+    let n = std.num.parse_i64(bare) ?? 0i64
+    bare.len() >= 3u64 && n >= 400i64 && n <= 3400i64
+}
+
+/// Who this game is played against, as far as the page tells.
+pub fn Sight.rival(s: control.mind.Sight) -> control.mind.Rival {
+    let ratings = 0u64
+    let resigns = false
+    let engine = false
+    for t in s.things {
+        let name = t.name.trim().lower()
+        for one in control.mind.ENGINES { if name.contains(one) { engine = true } }
+        if name == "resign" { resigns = true }
+        if control.mind.is_rating(name) { ratings += 1u64 }
+    }
+    let (host, path) = control.mind.site_and_path(s.address())
+    let title = s.title.lower()
+    for (site, fine) in control.mind.MEETS {
+        // Their own programs, and a browser that shows no address, still have a title.
+        if !control.mind.at_site(host, site) && !(host.is_empty() && title.contains(site.split(".")[0u64]) && title.contains(site)) { continue }
+        for one in fine.split("|") { if !one.is_empty() && (path == one || path.starts_with("$one/") || path.starts_with("$one?") || path.starts_with("$one#")) { return .Computer } }
+        return if engine { .Computer } else { .Person }
+    }
+    for t in s.things { let name = t.name.trim().lower(); if name.len() < 60u64 { for one in control.mind.PEOPLE { if name.contains(one) { return .Person } } } }
+    if resigns && ratings > 1u64 && !engine { return .Person }
+    .Unknown
+}
+
+/// Where the computer can be played instead: its name, what to open, and whether that is one of the pages that were tried.
+pub fn Sight.bots(s: control.mind.Sight, game: str) -> (str, str, bool) {
+    let (host, _) = control.mind.site_and_path(s.address())
+    if game == "chess" && (control.mind.at_site(host, "chess.com") || s.title.lower().contains("chess.com")) { return ("a bot on chess.com", "https://www.chess.com/play/computer", false) }
+    for (is, address, name) in control.mind.TABLES { if is == game { return (name.clone(), address.clone(), true) } }
+    ("", "", false)
+}
+
+const NOT_PLAYS: [str; 14] = ["how ", "what ", "who ", "why ", "when ", "where ", "which ", "should ", "is ", "video", "youtube", "song", "music", "ازاي"]
+
+/// Whether they want this program to play a game itself: "play a new chess game", "go and win this game of chess".
+pub fn wants_match(text: str) -> bool {
+    if control.mind.wants_play(text) { return true }
+    let said = " ${control.words.plain(control.words.urged(text))} "
+    for one in control.mind.NOT_PLAYS { if said.starts_with(" $one") || (one.len() > 4u64 && !one.ends_with(" ") && said.contains(one)) { return false } }
+    let plays = false
+    for one in [" play ", " win ", " beat ", " start ", " finish ", " العب", " اكسب", " كمل"] { if said.contains(one) { plays = true } }
+    plays && (!control.mind.game_of(text).is_empty() || said.contains(" game ") || said.contains(" match ") || said.contains(" round ") || said.contains("دور"))
+}
+
+/// Whether time matters more to them than how it looks.
+pub fn in_a_hurry(text: str) -> bool {
+    let s = " ${control.words.plain(text)} "
+    for one in [" fast", " quick", " speed", " as soon as", " بسرعه", " بسرعة", " سريع"] { if s.contains(one) { return true } }
+    false
+}
+
+/// The line that starts a game which this computer plays by itself, so that it takes its time over the moves.
+pub fn calmly(line: str) -> str {
+    for game in ["chess", "three", "four"] {
+        if line == game || line == "$game comes" { return "$line calm" }
+        if control.words.after(line, game) is .Some(rest) { return "$game calm $rest" }
+    }
+    line.clone()
+}

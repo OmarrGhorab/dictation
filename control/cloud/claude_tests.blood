@@ -1,0 +1,194 @@
+/// The lines here are what Claude Code 2.1 really says, without the parts nobody reads.
+namespace control.cloud
+
+const HAS: str = "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"1\",\"response\":{\"models\":[{\"value\":\"default\",\"resolvedModel\":\"claude-opus-5-6\",\"displayName\":\"Default (recommended)\",\"description\":\"Use the default model\"},{\"value\":\"opus\",\"resolvedModel\":\"claude-opus-5-6\",\"displayName\":\"Opus\",\"description\":\"Opus 5.6 · For complex work · $4/$20 per Mtok\"},{\"value\":\"haiku\",\"resolvedModel\":\"claude-haiku-5-5\",\"displayName\":\"Haiku\",\"description\":\"Haiku 5.5 · Fastest\"}],\"account\":{\"tokenSource\":\"none\"}}}}"
+const GREETED: str = "{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"1\",\"response\":{}}}"
+
+/// Claude Code was found, and there is a key or none.
+fn found(key: bool) -> control.cloud.Cloud {
+    let c = control.cloud.claude()
+    c.wanted = true
+    c.ms = 100000u64
+    assert c.should_start()
+    c.has_key = key
+    c.started()
+    c.look()
+    c.hear_way(1u32, control.cloud.HAS)
+    let _ = c.take_acts()
+    c
+}
+
+fn does(mut c: control.cloud.Cloud) -> str {
+    let all: Vec<str> = []
+    for act in c.take_acts() { all.push(match act { .Begin { way, model } => "begin $way $model", .Say { way, line } => "say $way $line", .End { way } => "end $way" }) }
+    std.text.join(all, "\n")
+}
+
+fn wrote(text: str) -> str { "{\"type\":\"stream_event\",\"event\":{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":${std.json.encode(text)}}}}" }
+
+fn ends(text: str) -> str { "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":${std.json.encode(text)}}" }
+
+/// A question that a program has got, in way 2.
+fn questioned() -> control.cloud.Cloud {
+    let c = control.cloud.found(true)
+    c.ask(.Request, "open \"it\"", false, false, false)
+    let first = control.cloud.does(mut c)
+    assert first.starts_with("begin 2 claude-haiku-5-5\nsay 2 ") && first.contains("systemPrompt")
+    c.hear_way(2u32, control.cloud.GREETED)
+    c
+}
+
+test "Claude is ready as soon as Claude Code and a key are there" {
+    let c = control.cloud.found(true)
+    assert c.stage == .Ready && c.models.len() == 2u64
+    assert c.model == "claude-haiku-5-5" && c.chosen().name == "Haiku 5.5" && c.models[0u64].name == "Opus 5.6"
+    let d = control.cloud.found(false)
+    assert d.stage == .SignedOut && !d.should_start()
+    d.key_is(true)
+    assert d.stage == .Ready
+    d.key_is(false)
+    assert d.stage == .SignedOut
+}
+
+test "the plan Claude Code is signed in to counts only once it is chosen, and a sign-in is noticed when it comes" {
+    let signed = control.cloud.HAS.replace("\"tokenSource\":\"none\"", "\"subscriptionType\":\"Claude Max\"")
+    let c = control.cloud.claude()
+    c.wanted = true
+    c.looked_at = true
+    c.ms = 100000u64
+    c.started()
+    c.look()
+    c.hear_way(c.open_ways()[0u64], signed)
+    assert c.stage == .SignedOut && !c.should_start()
+    c.use_plan(true)
+    assert c.stage == .Off && c.should_start()
+    c.started()
+    c.look()
+    c.hear_way(c.open_ways()[0u64], control.cloud.HAS)
+    assert c.stage == .SignedOut
+    // A key doesn't come before the plan.
+    c.key_is(true)
+    assert c.stage == .SignedOut
+    c.ms += 10000u64
+    assert c.should_start()
+    c.started()
+    c.look()
+    c.hear_way(c.open_ways()[0u64], signed)
+    assert c.stage == .Ready
+    // Too many requests mean that the plan is used up.
+    c.ask(.Request, "open it", false, false, false)
+    let way = c.open_ways()[0u64]
+    c.hear_way(way, control.cloud.GREETED)
+    c.hear_way(way, "{\"type\":\"assistant\",\"error\":\"rate_limit\"}")
+    assert c.trouble == .Limit && c.stage == .Ready
+    // The sign-in ran out. It is looked at again.
+    c.ask(.Request, "open it", false, false, false)
+    way = c.open_ways()[0u64]
+    c.hear_way(way, control.cloud.GREETED)
+    c.hear_way(way, "{\"type\":\"assistant\",\"error\":\"authentication_failed\"}")
+    c.ms += 10000u64
+    assert c.stage == .SignedOut && c.trouble == .SignIn && c.should_start()
+    c.use_plan(false)
+    assert !c.plan_on && c.stage == .Off && c.has_key
+}
+
+test "a key that comes while Claude Code is still being looked for counts" {
+    let c = control.cloud.claude()
+    c.wanted = true
+    c.started()
+    c.look()
+    c.key_is(true)
+    c.hear_way(1u32, control.cloud.HAS)
+    assert c.stage == .Ready
+}
+
+test "without Claude Code it says so, and looks again later" {
+    let c = control.cloud.claude()
+    c.wanted = true
+    c.looked_at = true
+    c.started()
+    c.look()
+    c.gone(true)
+    assert c.stage == .Missing && !c.should_start()
+    c.tick(20000u64)
+    assert c.should_start()
+}
+
+test "a question is asked, read while it is written, and gone on with in the same program" {
+    let c = control.cloud.questioned()
+    let asked = control.cloud.does(mut c)
+    assert asked.starts_with("say 2 {\"type\":\"user\"") && asked.contains("open \\\"it\\\"")
+    c.hear_way(2u32, control.cloud.wrote("goal \"x\"\n"))
+    assert c.take_start() == .Some("goal \"x\"\n")
+    c.hear_way(2u32, control.cloud.wrote("done"))
+    c.hear_way(2u32, control.cloud.ends("goal \"x\"\ndone"))
+    assert control.cloud.told(mut c) == "Request goal \"x\"\ndone" && control.cloud.does(mut c) == ""
+    c.ask(.Request, "and now", true, false, true)
+    let next = control.cloud.does(mut c)
+    assert next.starts_with("say 2 ") && next.contains("\"data\":\"(the picture)\"") && !next.contains("begin")
+    // Another request knows nothing of this one.
+    c.call_off(.Request)
+    c.ask(.Request, "something else", false, false, false)
+    let other = control.cloud.does(mut c)
+    assert other.contains("end 2") && other.contains("begin 3")
+}
+
+test "a late answer is asked for twice, and the first to write counts" {
+    let c = control.cloud.questioned()
+    c.prepare()
+    c.hear_way(3u32, control.cloud.GREETED)
+    let _ = c.take_acts()
+    c.tick(c.ms + 2100u64)
+    assert control.cloud.does(mut c).contains("say 3 {\"type\":\"user\"")
+    c.hear_way(3u32, control.cloud.wrote("done"))
+    assert control.cloud.does(mut c) == "end 2"
+    c.hear_way(3u32, control.cloud.ends("done"))
+    assert control.cloud.told(mut c) == "Request done"
+}
+
+test "a key that Anthropic refuses is asked for again" {
+    let c = control.cloud.questioned()
+    let _ = c.take_acts()
+    c.hear_way(2u32, "{\"type\":\"system\",\"subtype\":\"api_retry\",\"attempt\":1,\"error_status\":401,\"error\":\"authentication_failed\"}")
+    assert control.cloud.told(mut c) == "Request failed" && c.stage == .SignedOut && c.trouble == .SignIn && control.cloud.does(mut c).contains("end 2")
+    c.key_is(true)
+    assert c.stage == .Ready && c.trouble == .None
+}
+
+test "what may pass is waited for a little, and what won't is told" {
+    let c = control.cloud.questioned()
+    c.hear_way(2u32, "{\"type\":\"system\",\"subtype\":\"api_retry\",\"error\":\"overloaded\"}")
+    assert control.cloud.told(mut c) == "nothing"
+    c.hear_way(2u32, "{\"type\":\"assistant\",\"error\":\"billing_error\",\"message\":{\"content\":[]}}")
+    assert control.cloud.told(mut c) == "Request failed" && c.trouble == .Limit && c.tired()
+}
+
+test "a program that ends by itself takes nobody with it" {
+    let c = control.cloud.questioned()
+    c.way_ended(2u32)
+    assert control.cloud.told(mut c) == "Request failed" && c.stage == .Ready
+    c.ask(.Request, "again", false, false, false)
+    assert control.cloud.does(mut c).contains("begin 3")
+    c.way_ended(3u32)
+    assert control.cloud.told(mut c) == "Request failed"
+}
+
+test "none of its programs is left when nobody wants it" {
+    let c = control.cloud.questioned()
+    c.prepare()
+    let _ = c.take_acts()
+    c.ended()
+    assert c.open_ways().is_empty() && control.cloud.does(mut c).contains("end 2")
+}
+
+test "another model gets programs of its own" {
+    let c = control.cloud.found(true)
+    c.prepare()
+    c.hear_way(2u32, control.cloud.GREETED)
+    c.hear_way(3u32, control.cloud.GREETED)
+    let _ = c.take_acts()
+    c.choose("claude-opus-5-6")
+    assert control.cloud.does(mut c) == "end 2\nend 3"
+    c.ask(.Request, "x", false, false, false)
+    assert control.cloud.does(mut c).contains("claude-opus-5-6")
+}

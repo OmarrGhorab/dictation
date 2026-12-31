@@ -13,6 +13,8 @@ Speech is turned into text on the computer itself. Nothing you dictate is sent a
 - The words go into the text box where you began to talk, even if you switch to another tab or window meanwhile. If that box is closed or shows something else by then, they go to the clipboard, and the bar says so.
 - 81 languages, about 35 MB each.
 - Names it should know, and snippets: say a little, and it writes a lot.
+- On Windows, trigger words for voice control: write down what is to be done when you say them, and it works through all of it by itself. It still asks before it sends, buys or deletes anything, and “stop” or Esc ends it.
+- On Windows, the mouse and the keys by voice: “scroll”, “click”, “right click”, “move the mouse left”, “press enter” or “copy” are done the moment you say them, without a model. Give each of them words of your own, switch it off, choose how far a scroll goes, and make shortcuts of your own.
 - On Linux there is no tray icon: right-click the bar for the menu. Wayland doesn't let apps see keys or type into other apps, so dictating into them needs an X11 session.
 - X11 also doesn't tell what is inside a window. Words for a browser tab that isn't open any more go to the clipboard there, instead of into the tab.
 - On Windows it can't type into programs that run as administrator, unless it runs as administrator too.

@@ -18,6 +18,7 @@ fn said(r: control.words.Reading) -> str {
             .Result { n } => "result $n"
             .Refused { .. } => "refused"
             .Wish { words } => "wish: $words"
+            .Hand { does, name, times } => "$does x$times"
         })
     }
     if !r.lost.is_empty() { out.push("lost") }

@@ -46,6 +46,11 @@ pub struct Settings {
     pub chatgpt_model: str = ""
     /// It answers faster, and uses more of the plan.
     pub chatgpt_fast: bool = false
+    /// One of Claude's models does the thinking instead, through Claude Code. Never both.
+    pub claude: bool = false
+    pub claude_model: str = ""
+    /// Claude Code uses the plan it is signed in to, and no key.
+    pub claude_plan: bool = false
     /// The keys to talk and the bar are for voice control now, and not for dictation. Voice control's own keys always are.
     pub to_control: bool = false
     /// Where the bar is: how far to the right and down on its screen, from 0 to 1, and that screen's upper left corner.
@@ -59,6 +64,13 @@ pub struct Settings {
     pub shortcuts: Vec<dictation.store.Shortcut> = []
     pub names: Vec<dictation.store.Name> = []
     pub snippets: Vec<dictation.store.Snippet> = []
+    /// The person's own words that put voice control on autopilot, and what it does then.
+    pub triggers: Vec<control.mind.Trigger> = []
+    /// What the person changed about the words for mouse and keys, and their own shortcuts. How far one scroll goes, in percent, and how
+    /// far the mouse moves at once, in pixels.
+    pub hands: Vec<control.mind.Own> = []
+    pub scroll_by: i32 = 100i32
+    pub mouse_by: i32 = 120i32
 }
 
 @derive(std.Json, Eq, Show)

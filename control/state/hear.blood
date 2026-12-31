@@ -5,7 +5,13 @@ namespace control.state
 const HALVES_MS: u64 = 1100u64
 
 /// Short words that mean something now, for the microphone to listen for.
-pub fn State.few(s: control.state.State, language: str) -> str { control.words.few(language, !s.numbered.is_empty(), s.plays()) }
+pub fn State.few(s: control.state.State, language: str) -> str {
+    let few = control.words.few(language, !s.numbered.is_empty(), s.plays())
+    // A trigger that is one word is as short as those.
+    if !few.is_empty() { for say in control.mind.short_hands(language == "ar", s.own_hands) { if !few.split("\n").contains(say) { few.push("\n$say") } } }
+    if !few.is_empty() { for t in s.triggers { let say = control.words.letters(t.say); if !say.contains(" ") && say.is_ascii() == (language != "ar") { few.push("\n$say") } } }
+    few
+}
 
 /// How the words so far stand. The microphone waits longer for the next word when some are missing, and no longer when none are.
 @derive(Copy, Eq, Show)
@@ -19,6 +25,9 @@ pub fn State.whole(s: control.state.State, said: str) -> control.state.Whole {
     if s.busy() && (control.words.halts(text) || control.words.holds(text)) { return .Yes }
     if s.held() && control.words.goes_on(text) { return .Yes }
     if s.about_numbers(text) { return .Yes }
+    // More may come after the trigger words, but nobody has to say more.
+    if s.triggered(text) is .Some((_, whole)) { return if whole { .Yes } else { .Unknown } }
+    if s.hands(text) is .Some(h) { return if h.off || h.more { .Unknown } else { .Yes } }
     if control.words.undone(text) { return .No }
     let read = s.book.read(text, true)
     if s.certain(read, text) {
@@ -60,7 +69,7 @@ fn State.notes_down(mut s: control.state.State, said: str) -> bool {
     // A noise without words, such as a click of the keys, doesn't end the wait.
     if text.is_empty() { return false }
     let at = s.noting.take() ?? return false
-    if s.asking() || s.ms - at > control.state.NOTING_MS || (s.noted && !s.follows) || s.about_numbers(text) || s.certain(s.book.read(text, true), text) || s.known(text) is .Some(_) { return false }
+    if s.asking() || s.ms - at > control.state.NOTING_MS || (s.noted && !s.follows) || s.about_numbers(text) || s.certain(s.book.read(text, true), text) || s.known(text) is .Some(_) || s.hands(text) is .Some(_) { return false }
     let step: control.mind.Step = .Write { text: if s.noted { " ${control.mind.sentence(text)}" } else { control.mind.sentence(text) } }
     if s.errand.take() is .Some(e) {
         // Notepad is still opening.
@@ -81,7 +90,7 @@ fn State.notes_down(mut s: control.state.State, said: str) -> bool {
 
 /// Keeps what was said without a key, in case the rest of it is still to come. What was clear needs no rest.
 fn State.keep_half(mut s: control.state.State, text: str) {
-    let whole = !s.open || s.certain(s.book.read(text, true), text) || s.clear(text) || s.about_numbers(text) || s.again(text) is .Some(_) || (s.sight_known() && s.by_name(text) is .Some(_))
+    let whole = !s.open || s.triggered(text) is .Some(_) || s.certain(s.book.read(text, true), text) || s.clear(text) || s.about_numbers(text) || s.again(text) is .Some(_) || (s.sight_known() && s.by_name(text) is .Some(_))
     s.half = if whole { "" } else { text.clone() }
     s.half_at = s.spoke_at ?? s.ms
 }
@@ -91,7 +100,7 @@ fn State.joined(s: control.state.State, text: str) -> str {
     if !s.open || !s.follows || s.half.is_empty() || text.trim().is_empty() || control.mind.wrong(text) || s.about_numbers(text) { return "" }
     // "Scroll down" is a request, whatever came before it. "For cats" isn't.
     if s.about_numbers(text) { return "" } // a number on the screen is said alone
-    if !control.words.undone(s.half) && s.certain(s.book.read(text, true), text) { return "" }
+    if !control.words.undone(s.half) && (s.hands(text) is .Some(_) || s.certain(s.book.read(text, true), text)) { return "" }
     let first = s.half.trim().clone()
     for end in [".", ",", "،", "؟", "?"] { if first.ends_with(end) { first = first[0u64..first.len() - end.len()].clone() } }
     "$first ${text.trim()}"
@@ -119,6 +128,7 @@ fn State.puts_off(mut s: control.state.State, text: str) -> bool {
 /// A request that takes more than a known command. While another is being worked on it changes that one, unless it says that it is
 /// for afterwards, or can be done at once.
 fn State.request(mut s: control.state.State, text: str, did: Vec<str>) {
+    if s.triggered(text) is .Some(_) { s.wish(text, did); return }
     // Something else than an answer lets go of what was asked.
     if s.errand is .Some(_) && !s.asking() {
         if s.puts_off(text) { return }
@@ -140,7 +150,7 @@ const BEGIN_MS: u64 = 240u64
 /// "Open Notepad and …": what is to be opened is opened while the rest is still being said. YouTube and Google aren't, because a
 /// search there opens its own page.
 pub fn State.begin(mut s: control.state.State, words: str) {
-    if !s.talking || s.busy() || s.asking() || !s.early.is_empty() { return }
+    if !s.talking || s.busy() || s.asking() || !s.early.is_empty() || s.may_trigger(words) { return }
     let first: Option<control.words.Goal> = .None
     if control.words.first_part(words) is .Some(part) {
         let read = s.book.read(part, true)

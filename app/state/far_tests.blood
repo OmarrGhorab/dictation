@@ -1,0 +1,121 @@
+namespace dictation.state
+
+/// Voice control is on, and its page is open.
+fn on_its_page() -> dictation.state.State {
+    let s = dictation.state.with_control()
+    s.has_mind = true
+    dictation.state.send(mut s, .Go { page: .Control })
+    s.open = true
+    s.follow_far()
+    s
+}
+
+test "the page finds out whether Codex is signed in, and nothing is sent before the person chooses" {
+    let s = dictation.state.on_its_page()
+    assert s.control.cloud.wanted && s.control.cloud.looked_at && !s.control.far
+    s.control.cloud.stage = .Ready
+    assert s.thinker_note().contains("Codex is signed in")
+    // Nobody looks any more, and nobody uses it.
+    dictation.state.send(mut s, .Go { page: .Home })
+    s.follow_far()
+    assert !s.control.cloud.wanted
+}
+
+test "choosing ChatGPT says what goes to OpenAI, and is remembered" {
+    let s = dictation.state.on_its_page()
+    dictation.state.send(mut s, .Awake)
+    s.jobs = []
+    dictation.state.send(mut s, .ThinkWith { who: .ChatGPT })
+    assert s.settings.chatgpt && s.control.far && s.jobs.contains(.SaveSettings) && s.jobs.contains(.Control)
+    // The model here still tells whom words are meant for.
+    assert s.needs_mind()
+    s.control.mind = .Ready
+    assert s.thinker_note().starts_with("Your request")
+    s.control.mind = .Missing
+    assert s.thinker_note().starts_with("While voice control is on, what I hear")
+    // Turned off there is nothing to tell apart, and its memory is given back.
+    dictation.state.send(mut s, .Awake)
+    assert !s.needs_mind()
+    dictation.state.send(mut s, .Go { page: .Home })
+    s.follow_far()
+    assert s.control.cloud.wanted
+    dictation.state.send(mut s, .ThinkWith { who: .Here })
+    assert s.needs_mind() && !s.control.far
+}
+
+test "another model can be chosen, and what is wrong is said" {
+    let s = dictation.state.on_its_page()
+    dictation.state.send(mut s, .ThinkWith { who: .ChatGPT })
+    s.control.cloud.stage = .Ready
+    s.control.cloud.plan = "plus"
+    s.control.cloud.models = [control.cloud.Model { id: "a", name: "A" }, control.cloud.Model { id: "b", name: "B" }]
+    s.control.cloud.model = "a"
+    dictation.state.send(mut s, .ChooseModel)
+    assert s.choosing_model
+    dictation.state.send(mut s, .UseModel { ix: 1u64 })
+    assert !s.choosing_model && s.settings.chatgpt_model == "b" && s.account_note(.OpenAI) == ("B", "Using your ChatGPT Plus plan", false)
+    s.control.cloud.models[1].fast = "priority"
+    let (_, before, _) = s.account_note(.OpenAI)
+    assert before == "Using your ChatGPT Plus plan. Fast uses at least twice as much of it."
+    dictation.state.send(mut s, .Hurry { fast: true })
+    assert s.settings.chatgpt_fast && s.control.cloud.fast && s.jobs.contains(.SaveSettings)
+    let (_, after, _) = s.account_note(.OpenAI)
+    assert after == "Fast uses at least twice as much of your ChatGPT Plus plan"
+    s.control.cloud.models[1].fast = ""
+    dictation.state.send(mut s, .UseModel { ix: 9u64 })
+    s.control.cloud.trouble = .Limit
+    assert s.account_note(.OpenAI) == ("B", "Your plan is used up for now", true)
+    s.control.cloud.stage = .SignedOut
+    s.control.cloud.trouble = .None
+    dictation.state.send(mut s, .SignIn)
+    assert s.control.cloud.stage == .SigningIn
+    dictation.state.send(mut s, .StopSignIn)
+    assert s.control.cloud.stage == .SignedOut
+}
+
+test "Claude can think instead of ChatGPT, with a key, and each keeps its model" {
+    let s = dictation.state.on_its_page()
+    assert s.control.other.wanted && s.control.other.looked_at
+    dictation.state.send(mut s, .ThinkWith { who: .ChatGPT })
+    dictation.state.send(mut s, .ThinkWith { who: .Claude })
+    assert s.settings.claude && !s.settings.chatgpt && s.control.far && s.control.cloud.maker == .Anthropic
+    assert s.thinker_note().contains("Anthropic")
+    s.control.cloud.stage = .SignedOut
+    let (what, _, bad) = s.account_note(.Anthropic)
+    assert what == "Claude Code needs your API key" && !bad
+    s.control.cloud.key_note = .OfAPlan
+    let (_, why, wrong) = s.account_note(.Anthropic)
+    assert why.contains("Claude plan") && wrong
+    s.jobs = []
+    dictation.state.send(mut s, .PasteKey)
+    assert s.jobs.contains(.TakeKey)
+    s.control.cloud.stage = .Ready
+    s.control.cloud.models = [control.cloud.Model { id: "h", name: "Haiku" }, control.cloud.Model { id: "o", name: "Opus" }]
+    s.control.cloud.model = "h"
+    dictation.state.send(mut s, .UseModel { ix: 1u64 })
+    assert s.settings.claude_model == "o" && s.settings.chatgpt_model == ""
+    let (name, say, _) = s.account_note(.Anthropic)
+    assert name == "Opus" && say.contains("by use")
+    dictation.state.send(mut s, .ThinkWith { who: .Here })
+    assert !s.settings.claude && !s.control.far
+}
+
+test "a Claude plan is only used after its warning was shown and accepted" {
+    let s = dictation.state.on_its_page()
+    dictation.state.send(mut s, .ThinkWith { who: .Claude })
+    s.control.cloud.stage = .SignedOut
+    dictation.state.send(mut s, .UsePlan { on: true })
+    assert !s.settings.claude_plan && !s.control.cloud.plan_on
+    dictation.state.send(mut s, .OfferPlan { on: true })
+    let (what, why, bad) = s.account_note(.Anthropic)
+    assert what == "Use your Claude plan?" && why.contains("limit your Claude account") && bad
+    dictation.state.send(mut s, .OfferPlan { on: false })
+    assert !s.settings.claude_plan && s.account_note(.Anthropic).0 == "Claude Code needs your API key"
+    dictation.state.send(mut s, .OfferPlan { on: true })
+    dictation.state.send(mut s, .UsePlan { on: true })
+    assert s.settings.claude_plan && s.control.cloud.plan_on && s.control.cloud.stage == .Off && s.jobs.contains(.SaveSettings)
+    s.control.cloud.stage = .SignedOut
+    assert s.account_note(.Anthropic).0 == "Sign in to Claude Code"
+    dictation.state.send(mut s, .UsePlan { on: false })
+    assert !s.settings.claude_plan && !s.control.cloud.plan_on
+}

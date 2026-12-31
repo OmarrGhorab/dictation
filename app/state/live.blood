@@ -142,16 +142,19 @@ pub fn State.shows_live(mut s: dictation.state.State, move now: control.state.Li
 /// Whether the bar shows something of voice control that it should still say while it goes.
 fn State.for_face(s: dictation.state.State) -> bool { s.control.busy() || s.notice == .Did || s.notice == .DidNot || (s.commanding && s.phase == .Finishing) }
 
+/// What the bar says under each step after their own trigger words.
+const BY_ITSELF: str = "On autopilot. Esc stops it"
+
 fn State.does_now(s: dictation.state.State) -> dictation.kit.Does {
     if s.commanding && s.phase == .Finishing { return dictation.kit.Does { title: dictation.state.without_stop("${s.settled} ${s.unsettled}".trim()), under: "Got it" } }
     if s.control.asking() { return dictation.kit.Does { title: "${s.control.question()}?", yes: dictation.state.yes_to(s.control.question()) } }
     if s.control.busy() {
         let (done, left) = (s.live.count(.Done), s.live.count(.Next))
         if s.live.now.mode == .Yours { return dictation.kit.Does { title: "You’ve got the mouse", under: "I’ll go on when you stop", done, now: true, left } }
-        for one in s.live.now.steps { if one.stand == .Now { return dictation.kit.Does { title: one.words.clone(), under: s.live.request.clone(), done, now: true, left } } }
+        for one in s.live.now.steps { if one.stand == .Now { return dictation.kit.Does { title: one.words.clone(), under: if s.live.now.auto { dictation.state.BY_ITSELF.clone() } else { s.live.request.clone() }, done, now: true, left } } }
         if s.control.plays() { return dictation.kit.Does { title: if s.live.request.is_empty() { "Playing" } else { s.live.request.clone() }, under: "Take the mouse any time" } }
         let wish = if s.control.errand is .None && !s.live.heard.is_empty() { s.live.heard.clone() } else if s.live.request.is_empty() { s.control.doing() } else { s.live.request.clone() }
-        let under = if s.live.now.mode != .Thinking { "One moment" } else if s.live.now.shows { "Looking at your screen" } else { "Thinking" }
+        let under = if s.live.now.auto { dictation.state.BY_ITSELF.clone() } else if s.live.now.mode != .Thinking { "One moment" } else if s.live.now.shows { "Looking at your screen" } else { "Thinking" }
         return dictation.kit.Does { title: if wish.is_empty() { "Working it out" } else { move wish }, under, done, now: done + left > 0u64, left }
     }
     let took = ""
@@ -341,6 +344,7 @@ fn again_words(goal: control.words.Goal) -> str {
     match goal {
         .Search { site, words, tab } => "search ${match site { .YouTube => "YouTube ", .Google => "Google ", .Here => "" }}for $words${if tab { " in a new tab" } else { "" }}"
         .Type { words } => "type $words"
+        .Hand { does, name, times } => "${control.mind.said_for(does, name)}${if times > 1u64 { " $times times" } else { "" }}"
         _ => dictation.state.asked_words(goal)
     }
 }
