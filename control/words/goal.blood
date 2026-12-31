@@ -286,7 +286,7 @@ const THINGS: [control.words.Thing; 138] = [
     Thing { say: "google photos", name: "Google Photos", url: "https://photos.google.com/" }
     Thing { say: "google translate", name: "Google Translate", url: "https://translate.google.com/" }
     Thing { say: "google meet", name: "Google Meet", url: "https://meet.google.com/" }
-    Thing { say: "gemini", name: "Gemini", url: "https://gemini.google.com/" }
+    Thing { say: "gemini", name: "Gemini", url: "https://gemini.google.com/", plain: true }
     Thing { say: "notion", name: "Notion", url: "https://www.notion.so/" }
     Thing { say: "figma", name: "Figma", url: "https://www.figma.com/" }
     Thing { say: "canva", name: "Canva", url: "https://www.canva.com/" }

@@ -307,6 +307,8 @@ fn State.certain(s: control.state.State, read: control.words.Reading, text: str)
     for step in read.steps { if step.goal is .Change { .. } { if s.known(text) is .Some(_) || (s.searched is .None && s.can_try(text)) { return false } } }
     // "Type cats in the search bar": where it goes isn't to be typed either.
     for step in read.steps { if step.goal is .Type { .. } | .Search { .. } { if control.mind.about_field(text) { return false } } }
+    // "Search for this picture": which one that is stands on the screen.
+    for step in read.steps { if step.goal is .Search { words, .. } { if s.can_try(text) && control.mind.among(control.words.plain(words), ["this", "that", "it", "this image", "this picture", "this photo", "that picture", "this word", "this page", "this product", "this song", "this video", "ده", "دي", "الصوره دي", "الكلمه دي", "المنتج ده"]) { return false } } }
     // "Type hello and press enter": the key isn't to be typed.
     for step in read.steps { if step.goal is .Type { words } { if words.contains(" and ") || words.contains(" then ") || words.contains(" و") { if s.several(text) is .Some(_) { return false } } } }
     for step in read.steps { if step.goal is .Search { words, .. } { if words.contains(" and ") || words.contains(" then ") || words.contains(" و") { if s.several(text) is .Some(_) { return false } } } }

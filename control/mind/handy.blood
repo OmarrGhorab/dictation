@@ -53,7 +53,8 @@ const ALWAYS: [(str, str); 437] = [
     ("open the snipping tool", "win+shift+s"), ("snip the screen", "win+shift+s"), ("take a screenshot of part of the screen", "win+shift+s"), ("take a screenshot of an area", "win+shift+s"),
 ]
 /// Only where pages are.
-const IN_BROWSER: [(str, str); 171] = [
+const IN_BROWSER: [(str, str); 177] = [
+    ("find in page", "ctrl+f"), ("find on page", "ctrl+f"), ("search in page", "ctrl+f"), ("find in the page", "ctrl+f"), ("find on this page", "ctrl+f"), ("find something on this page", "ctrl+f"),
     ("حط ده في المفضله", "ctrl+d"), ("حط الصفحه في المفضله", "ctrl+d"), ("حط الصفحه دي في المفضله", "ctrl+d"), ("احفظ الصفحه في المفضله", "ctrl+d"), ("ضيف ده للمفضله", "ctrl+d"), 
     ("افتح شباك جديد", "ctrl+n"), ("شباك جديد", "ctrl+n"), ("افتح نافذه جديده", "ctrl+n"),
     ("search this page", "ctrl+f"), ("search the page", "ctrl+f"), ("search in this page", "ctrl+f"), ("search on this page", "ctrl+f"), ("search in the page", "ctrl+f"), ("ابحث في الصفحه", "ctrl+f"), ("ابحث في الصفحه دي", "ctrl+f"), ("دور في الصفحه", "ctrl+f"), ("دور في الصفحه دي", "ctrl+f"),
@@ -232,6 +233,8 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if !s.browses() { return .None }
     for (say, keys) in control.mind.IN_BROWSER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
     if control.mind.on_tab(said, s) is .Some(t) { return .Some(t) }
+    // Brave and Edge open their own page at Chrome's address too.
+    if !s.title.contains("Firefox") { for (says, address) in control.mind.OF_BROWSER { if control.mind.one_of(said, says) { return .Some(control.mind.Thought { goal, steps: [.Keys { keys: "ctrl+l" }, .Write { text: address.clone() }, .Keys { keys: "enter" }, .Done] }) } } }
     // "Zoom to 150 percent": the steps a browser has between its sizes.
     if control.mind.past(said, ["zoom to", "zoom in to", "zoom out to", "set the zoom to", "make the zoom", "خلي الزوم", "كبر الصفحه ل", "الزوم"]) is .Some(size) {
         let much = control.words.before(size, "percent") ?? size
@@ -308,13 +311,17 @@ fn shorter(name: str) -> str {
     out
 }
 
+const OF_BROWSER: [(str, str); 2] = [
+    ("open chrome settings|open the chrome settings|open brave settings|open the brave settings|open edge settings|open the edge settings|open browser settings|open the browser settings|open the settings of the browser|افتح اعدادات المتصفح|افتح اعدادات كروم|افتح اعدادات برايف", "chrome://settings"),
+    ("open my extensions|open extensions|open the extensions|show my extensions|manage my extensions|manage extensions|open chrome extensions|افتح الاضافات", "chrome://extensions"),
+]
 const ZOOMS: [(str, i32); 12] = [("110", 1), ("125", 2), ("150", 3), ("175", 4), ("200", 5), ("250", 6), ("300", 7), ("90", -1), ("80", -2), ("75", -3), ("67", -4), ("50", -5)]
 
 /// What only the menu of a tab has: how people ask for it, and what it's called there.
 const TAB_MENU: [(str, str); 6] = [
     ("close all tabs except this one|close all the tabs except this one|close all other tabs|close all the other tabs|close the other tabs|close other tabs|close every other tab|close all tabs but this one|close all tabs except this|close everything except this tab|اقفل كل التابات الا دي|اقفل كل التابات الا ده|اقفل التابات التانيه|اقفل كل التابات التانيه|اقفل باقي التابات", "Close other tabs"),
     ("close the tabs to the right|close tabs to the right|close all tabs to the right|close all the tabs to the right|اقفل التابات اللي علي اليمين", "Close tabs to the right"),
-    ("pin this tab|pin the tab|pin tab|pin it|ثبت التاب|ثبت التاب ده|ثبت التاب دي", "Pin"),
+    ("pin this tab|pin the tab|pin tab|ثبت التاب|ثبت التاب ده|ثبت التاب دي", "Pin"),
     ("unpin this tab|unpin the tab|unpin tab|الغي تثبيت التاب", "Unpin"),
     ("mute this tab|mute the tab|mute this site|اكتم التاب ده|اكتم التاب دي|اكتم التاب", "Mute site"),
     ("unmute this tab|unmute the tab|unmute this site", "Unmute site"),

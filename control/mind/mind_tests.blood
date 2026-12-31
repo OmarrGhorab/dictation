@@ -353,3 +353,8 @@ test "a live stream counts as a video, and anything else without a running time 
     assert advert.video(1u64) is .None
     assert (advert.first_video() is .Some(n)) && (advert.thing(n) is .Some(t)) && t.name == "lofi hip hop radio"
 }
+
+test "a Short is a video of the list too" {
+    let list = control.mind.sight("cats - YouTube\ncats - YouTube\nlink\tCats loafing, 29 thousand views - play Short\t\t\nbutton\tAction menu\t\t\nlink\tCats getting better, 9.9 million views - play Short\t\t\nbutton\tAction menu\t\t\nlink\tAll about cats 4 minutes, 12 seconds\t\t\nlink\tCat channel\t\t\nbutton\tAction menu\t\t")
+    for (place, name) in [(1u64, "Cats loafing, 29 thousand views - play Short"), (3u64, "All about cats 4 minutes, 12 seconds")] { assert (list.video(place) is .Some(n)) && (list.thing(n) is .Some(t)) && t.name == name }
+}

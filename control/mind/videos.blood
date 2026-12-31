@@ -34,7 +34,8 @@ pub fn Sight.video(s: control.mind.Sight, place: u64) -> Option<i32> {
         // Its channel stands before that button or after it.
         if name == "action menu" { if !in_row { return .None }; in_row = false; continue }
         // The picture and the title are two links to the same.
-        if t.kind != "link" || !control.mind.runs_for(name) || name == before { continue }
+        // Shorts stand among them without a running time.
+        if t.kind != "link" || !(control.mind.runs_for(name) || name.ends_with(" play short")) || name == before { continue }
         if t.how == "greyed out" || name.starts_with("sponsored ") { return .None }
         before = name
         in_row = true
