@@ -96,7 +96,7 @@ fn until(s: str, today: i64) -> Option<str> {
 }
 
 /// Whether somebody wants to know it: "what is seven times eight".
-pub fn asks_sum(text: str) -> bool { let s = control.words.letters(text); for start in control.mind.WANTS_SUM { if control.words.after(s, start) is .Some(_) { return true } }; false }
+pub fn asks_sum(text: str) -> bool { let s = control.words.letters(text); for start in control.mind.WANTS_SUM { if control.words.after(s, start) is .Some(_) { return true } }; for end in control.mind.SUM_ENDS { if end != "please" && end != "for me" && control.words.before(s, end) is .Some(_) { return true } }; false }
 
 fn count_or_zero(said: str) -> Option<i32> { let s = said.trim(); if s == "zero" || s == "0" || s == "صفر" { .Some(0i32) } else { control.mind.count_of(s) } }
 

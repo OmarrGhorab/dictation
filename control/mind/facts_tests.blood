@@ -43,3 +43,8 @@ test "hundreds in Egyptian Arabic are numbers" {
     assert control.mind.sum("ميتين زائد تلتمية") == .Some("200 + 300 = 500")
     assert control.mind.sum("خمسمية وعشرين في اتنين") == .Some("520 × 2 = 1,040") || control.mind.sum("خمسمية وعشرين في اتنين") == .Some("520 × 2 = 1040")
 }
+
+test "a sum is asked about with the question at either end" {
+    assert control.mind.asks_sum("5 في 7 بكام؟") && control.mind.asks_sum("What is five times seven?")
+    assert !control.mind.asks_sum("five times seven") && !control.mind.asks_sum("five times seven please")
+}
