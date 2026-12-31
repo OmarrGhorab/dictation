@@ -227,6 +227,10 @@ pub struct State {
     /// Where in the picture the last spot was found.
     spot: Option<(i32, i32)> = .None
     pub react_ms: Option<u64> = .None
+    /// When each part of this request happened, the same for those before it, and whether that is news (`times.blood`).
+    pub times: control.state.Times = control.state.Times {}
+    pub timed: Vec<control.state.Times> = []
+    pub timed_new: bool = false
     pub marks: Vec<control.state.Mark> = []
     /// The person wants every answer off the screen. Whoever draws them takes this. And whether older ones are still there to close.
     pub closed: bool = false
@@ -379,6 +383,8 @@ pub fn State.ask(mut s: control.state.State, words: str) {
     let text = s.as_meant(words)
     s.typed = true
     s.used_at = .Some(s.ms)
+    s.time_begins()
+    s.times.last = .Some(s.ms)
     s.spoke(0u64)
     if s.answered(text) || s.about_reply(text) { return }
     let read = s.book.read(text, true)
@@ -447,6 +453,7 @@ fn State.answered(mut s: control.state.State, text: str) -> bool {
 pub fn State.talk(mut s: control.state.State) {
     s.talking = true
     s.serial += 1u64
+    s.time_begins()
     s.revision = 0u64
     s.preview = ""
     s.query = ""
@@ -498,6 +505,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if !s.talking { return }
     if how == .Changing { s.begin(said); return }
     let last = how == .Last
+    if last { s.times.last = .Some(s.ms) } else { control.state.once(mut s.times.steady, s.ms) }
     if s.asking() { if !last { return }; if s.answered(said) { s.drop(); return } }
     // In a game "up" is a move, and nothing scrolls.
     if !last && s.plays() && !control.words.halts(said) { return }
@@ -816,6 +824,7 @@ pub fn State.take_up(mut s: control.state.State) -> bool {
 
 /// Drops everything that hasn't been done.
 pub fn State.stop(mut s: control.state.State, note: str) {
+    control.state.once(mut s.times.stopped, s.ms)
     for i in 0..s.list.len() {
         if s.list[i].stage == .Waiting || s.list[i].stage == .Working { s.list[i].stage = .Failed; s.list[i].note = note.clone() }
     }
@@ -838,6 +847,7 @@ pub fn State.stop(mut s: control.state.State, note: str) {
     s.halt = true
     s.hide_numbers()
     s.drop()
+    s.time_ends(false)
 }
 
 /// Whether it still looks at the screen or reads it, ahead of a request.
@@ -1052,8 +1062,10 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
                 s.list[i].stage = if answer == .Done { .Done } else { .Failed }
                 s.list[i].note = if answer == .Done { control.state.did(s.list[i].goal, app) } else { control.state.failed(s.list[i].goal, answer, app) }
             }
+            if answer == .Done { control.state.once(mut s.times.changed, s.ms) }
             // What comes next may rest on this one.
             if answer != .Done { for i in 0..s.list.len() { if s.list[i].stage == .Waiting { s.list[i].stage = .Failed; s.list[i].note = "Skipped, because the one before didn’t work" } } }
+            if !s.busy() { s.time_ends(answer == .Done) }
         }
         .Apps => s.ready = true
         .Mind { ready, eyes } => {

@@ -1,0 +1,304 @@
+/// Plays one case: a person who talks, a computer with made-up windows, and a model whose answers are written down. It goes
+/// through the same steps as `control.turn`, with a clock of its own.
+namespace replay
+
+/// How the made-up world behaves, in milliseconds. The first two are what was published for a quick ChatGPT model, and not measured here.
+const FIRST_WORD: u64 = 1350u64
+const NEXT_LINE: u64 = 110u64
+const WHOM: u64 = 700u64
+const LOOK: u64 = 60u64
+const STEP: u64 = 40u64
+/// How soon a window changes after a step, and a page after its address.
+const SHOWS: u64 = 120u64
+const LOADS: u64 = 500u64
+/// From one word to the next, and how long the microphone waits after the last one.
+const WORD: u64 = 300u64
+const QUIET: u64 = 320u64
+/// Words stand still once nothing was said for this long, or once they stayed the same for that long (`app/platform/native/ear.c`).
+const PAUSE: u64 = 80u64
+const STOOD: u64 = 320u64
+/// One turn of the loop, and when it gives up.
+const TICK: u64 = 10u64
+const LONGEST: u64 = 40000u64
+
+@derive(Copy, Eq, Show)
+pub enum Cause { Fine, Hearing, Understanding, Clicking, Stopping }
+
+/// Something that was done to a window. `seen`: the window that voice control believed to be in front.
+pub struct Did { pub ms: u64, pub what: str, pub on: u64, pub seen: u64, pub well: bool }
+
+pub struct Result {
+    pub cause: replay.Cause = .Fine
+    pub why: str = ""
+    pub calls: u64 = 0u64
+    pub asked_back: bool = false
+    /// Something was done in a window that it wasn't meant for.
+    pub wrong: u64 = 0u64
+    pub times: Vec<control.state.Times> = []
+    /// From being stopped to the last thing that was still begun, when there was one.
+    pub late: u64 = 0u64
+    pub log: Vec<str> = []
+}
+
+struct World {
+    at: u64
+    told: u64 = 0u64
+    ms: u64 = 1000u64
+    job: Option<control.state.Task> = .None
+    job_ends: u64 = 0u64
+    /// The window changes to this one then.
+    comes: Option<(u64, u64)> = .None
+    /// The answer that is being written, where, and the next line of it.
+    answer: Vec<str> = []
+    line: u64 = 0u64
+    line_at: u64 = 0u64
+    whom_at: u64 = 0u64
+    calls: u64 = 0u64
+    did: Vec<replay.Did> = []
+    log: Vec<str> = []
+    /// Windows says that something else is in front.
+    news: bool = false
+}
+
+fn World.note(mut w: replay.World, line: str) { w.log.push("${w.ms} ms | $line") }
+
+fn fits(what: str, pattern: str) -> bool { if pattern.ends_with("*") { what.lower().starts_with(pattern[0u64..pattern.len() - 1u64].lower()) } else { what.lower() == pattern.lower() } }
+
+/// The name of the thing with this number on a screen.
+fn named(c: replay.Case, at: u64, number: i32) -> str {
+    let n = 0i32
+    for t in c.screens[at].things { if t.starts_with("text\t") { continue }; n += 1i32; if n == number { return t.split("\t")[1u64].clone() } }
+    ""
+}
+
+fn has(c: replay.Case, at: u64, name: str) -> bool { for t in c.screens[at].things { if t.split("\t")[1u64] == name { return true } }; false }
+
+/// What a task does, as it is written in the cases.
+fn in_short(c: replay.Case, w: replay.World, t: control.state.Task) -> str {
+    match t.job {
+        .Press => "press ${if t.a.is_empty() { replay.named(c, w.told, t.n) } else { t.a }}"
+        .Fill => "fill ${replay.named(c, w.told, t.n)}: ${t.a}"
+        .Type => "type ${t.a}"
+        .Keys => "keys ${t.a}"
+        .Scroll => "scroll ${t.n}"
+        .Media => "media ${t.n}"
+        .Sound => "sound ${t.n}"
+        .App => "open ${if t.a.is_empty() { t.b } else { t.a }}"
+        .Page | .Replace => "page ${t.a}"
+        .Hand => "hand ${t.b}"
+        _ => "${t.job}".replace("Job.", "").lower()
+    }
+}
+
+/// The computer takes up a task.
+fn World.work(mut w: replay.World, c: replay.Case, move t: control.state.Task) {
+    let looks = t.job == .Look || t.job == .Picture || t.job == .At || t.job == .Learn
+    if !looks {
+        let what = replay.in_short(c, w, t)
+        let seen = w.told
+        // Windows only presses and fills what is in the window in front, and only what is still there.
+        let on_it = t.job != .Press && t.job != .Fill
+        let well = on_it || (c.screens[w.at].window == c.screens[seen].window && replay.has(c, w.at, replay.named(c, seen, t.n)))
+        w.did.push(replay.Did { ms: w.ms, what: what.clone(), on: w.at, seen, well })
+        w.note("does $what in ${c.screens[w.at].name}${if well { "" } else { ", which isn’t there" }}")
+        if well {
+            for (does, to) in c.screens[w.at].goes { if replay.fits(what, does) { w.comes = .Some((w.ms + (if t.job == .Page || t.job == .App || t.job == .Replace { replay.LOADS } else { replay.SHOWS }), c.at(to) ?? w.at)); break } }
+        }
+    }
+    // Opening something is over once it's there.
+    let lasts = if looks { replay.LOOK } else if w.comes is .Some(_) && (t.job == .App || t.job == .Page || t.job == .Replace) { replay.LOADS } else { replay.STEP }
+    // A look after a step waits until what it did can be seen.
+    if t.job == .Look { if w.comes is .Some((at, _)) { lasts += at - std.num.min(at, w.ms) } }
+    w.job_ends = w.ms + lasts
+    w.job = .Some(move t)
+}
+
+/// A question arrives at the model. The first answer for this screen counts whose words are all in the question.
+fn World.hear(mut w: replay.World, c: replay.Case, question: str) {
+    w.calls += 1u64
+    let low = question.lower()
+    w.answer = []
+    w.line = 0u64
+    w.line_at = w.ms + replay.FIRST_WORD
+    let missing = ""
+    for p in c.plans {
+        if c.screens[w.told].name != p.screen { continue }
+        let lacks = ""
+        for need in p.needs { if !low.contains(need.lower()) { lacks = need.clone(); break } }
+        if lacks.is_empty() { w.answer = p.lines.split("\n"); w.note("a model is asked about ${p.screen}"); return }
+        missing = lacks
+    }
+    w.note("a model is asked about ${c.screens[w.told].name}, and isn’t told ${if missing.is_empty() { "enough" } else { "“$missing”" }}")
+    w.answer = ["goal \"Find out what they mean\"", "answer", "I’m not sure what you mean"]
+}
+
+/// One turn of the loop, as in `control.turn`.
+fn turn(mut s: control.state.State, mut w: replay.World, c: replay.Case) {
+    s.ms = w.ms
+    if w.comes is .Some((at, to)) { if w.ms >= at { w.comes = .None; w.at = to; w.news = true } }
+    if w.job is .Some(t) {
+        if w.ms >= w.job_ends {
+            let job = t.clone()
+            w.job = .None
+            let last = w.did.len()
+            let gone = (job.job == .Press || job.job == .Fill) && last > 0u64 && !w.did[last - 1u64].well
+            s.hear(.Finished { number: job.number, answer: if gone { .Gone } else { .Done }, ms: replay.STEP, app: c.screens[w.at].app.clone() })
+        }
+    }
+    if w.news && w.job is .None && s.watch() != .Off { w.news = false; s.hear(.Seen) }
+    if s.look_at { w.told = w.at; s.see(c.told(w.at)) }
+    if !w.answer.is_empty() && w.ms >= w.line_at {
+        w.line += 1u64
+        w.line_at = w.ms + replay.NEXT_LINE
+        let so_far = w.answer[0u64].clone()
+        for i in 1u64..w.line { so_far.push("\n${w.answer[i]}") }
+        if w.line < w.answer.len() { s.think_start("$so_far\n") } else { w.answer = []; s.think(.Some(control.mind.as_reply(so_far))) }
+    }
+    if w.whom_at != 0u64 && w.ms >= w.whom_at { w.whom_at = 0u64; s.judge_said(.Some(control.mind.as_reply(if c.group == "people" { "People." } else { "Computer." }))) }
+    let front = control.platform.Front { app: c.screens[w.at].app.clone(), title: c.screens[w.at].title.clone() }
+    if s.talking || !s.waits.is_empty() { s.ahead = "${front.title} ${front.app}" }
+    let _ = s.tidy()
+    let _ = s.take_up()
+    if s.halt { s.halt = false; w.job = .None }
+    for _ in 0u64..4u64 {
+        s.overtake()
+        if !(s.busy() || s.peek || s.eyes == .Wanted) || s.now is .Some(_) { break }
+        if s.next(front) is .Some(next) { let task = s.measured(next); let _ = s.hand(task); w.work(c, task) } else if !s.goes_on() { break }
+    }
+    s.read_ahead()
+    s.watching = s.watch()
+    if s.ask_mind.take() is .Some(q) { if q.is_empty() { w.answer = [] } else { w.hear(c, if s.shows { s.shown(q, 1280u32, 720u32) } else { q }) } }
+    let _ = s.ask_quick.take()
+    let _ = s.ask_eyes.take()
+    if s.ask_who.take() is .Some(_) { w.whom_at = w.ms + replay.WHOM }
+}
+
+/// What the words sound like while they are still being said.
+fn parts(t: replay.Turn, words: str) -> Vec<(u64, str)> {
+    if !t.parts.is_empty() { return t.parts.clone() }
+    let out: Vec<(u64, str)> = []
+    let so_far = ""
+    for one in words.split(" ") { if !so_far.is_empty() { so_far.push(" ") }; so_far.push(one); out.push((replay.WORD * (out.len() + 1u64), so_far.clone())) }
+    out
+}
+
+fn began(c: replay.Case) -> control.state.State {
+    let s = control.state.State {}
+    s.book = control.words.book(c.apps)
+    s.far = true
+    s.cloud.stage = if c.alone { .SignedOut } else { .Ready }
+    s.cloud.models = [control.cloud.Model { id: "m", name: "M", sees: true }]
+    s.cloud.model = "m"
+    s.plan_goals = true
+    s.fit_eyes()
+    s
+}
+
+/// Plays all sentences of a case, as they were said or as they were heard. The first thing that goes wrong ends it.
+pub fn play(c: replay.Case, heard: bool, plans: bool = true) -> replay.Result {
+    let s = replay.began(c)
+    s.plan_goals = plans
+    let w = replay.World { at: 0u64 }
+    let r = replay.Result {}
+    for t in c.turns {
+        let words = if heard && !t.heard.is_empty() { t.heard.clone() } else { t.say.clone() }
+        let parts = replay.parts(if heard || t.heard.is_empty() { t.clone() } else { replay.Turn { say: t.say.clone() } }, words)
+        let from = w.did.len()
+        let calls = w.calls
+        let start = w.ms
+        s.ms = w.ms
+        w.note("says “$words”")
+        if c.open { s.overhear() } else { s.talk() }
+        let voiced = start + (if parts.is_empty() { 0u64 } else { let (at, _) = parts[parts.len() - 1u64]; at })
+        let last = voiced + replay.QUIET
+        let next = 0u64
+        let deed = 0u64
+        let stopped: Option<u64> = .None
+        let calm = 0u64
+        while w.ms < start + replay.LONGEST {
+            s.ms = w.ms
+            if next < parts.len() {
+                let (at, so_far) = parts[next]
+                if w.ms >= start + at { s.hears(so_far, ""); s.flinch(so_far); s.begin(so_far); next += 1u64 }
+            }
+            // Words that stood still for a moment. They come again and again until there are others.
+            if next > 0u64 && w.ms < last && s.talking { let (at, so_far) = parts[next - 1u64]; if w.ms == start + at + (if next == parts.len() { replay.PAUSE } else { replay.STOOD }) { s.listen(so_far, .Steady) } else { s.begin(so_far) } }
+            if w.ms == last && s.talking { s.spoke(replay.QUIET); s.listen(words, .Last) }
+            if deed < t.deeds.len() {
+                let (at, does) = t.deeds[deed].clone()
+                if w.ms >= voiced + at {
+                    deed += 1u64
+                    match does {
+                        .Goes { to } => { w.at = c.at(to) ?? w.at; w.news = true; w.note("the person goes to $to") }
+                        .Says { words } => { w.note("says “$words” meanwhile"); if c.open { s.overhear() } else { s.talk() }; s.spoke(0u64); s.listen(words, .Last); if control.words.halts(words) { stopped = .Some(w.ms) } }
+                        .Stops => { s.stop("Stopped"); stopped = .Some(w.ms); w.answer = []; w.note("the person stops it") }
+                    }
+                }
+            }
+            replay.turn(mut s, mut w, c)
+            let over = w.ms > last + 200u64 && !s.busy() && s.waits.is_empty() && deed >= t.deeds.len() && w.job is .None && w.comes is .None
+            calm = if over || s.asking() { calm + 1u64 } else { 0u64 }
+            if calm > 40u64 { break }
+            w.ms += replay.TICK
+        }
+        w.ms = (w.ms / replay.TICK) * replay.TICK + 1500u64
+        s.ms = w.ms
+        let said = "${s.question()} ${if s.reply is .Some(p) { p.text } else { "" }} ${if s.list.is_empty() { "" } else { s.list[s.list.len() - 1u64].note }}"
+        w.note("ends in ${c.screens[w.at].name}: ${said.trim()}")
+        replay.judge(mut r, c, t, w, from, w.calls - calls, said, stopped)
+        if r.cause != .Fine { break }
+    }
+    r.calls = w.calls
+    r.times = s.timed.clone()
+    if s.times.last is .Some(_) { r.times.push(s.times) }
+    r.log = w.log.clone()
+    r
+}
+
+/// What came of one sentence.
+fn judge(mut r: replay.Result, c: replay.Case, t: replay.Turn, w: replay.World, from: u64, calls: u64, said: str, stopped: Option<u64>) {
+    if !t.asks.is_empty() { r.asked_back = true }
+    // What was done somewhere else than it was meant for says most.
+    for i in from..w.did.len() {
+        let d = w.did[i]
+        if stopped is .Some(at) { if d.ms > at && !d.what.starts_with("media") { r.cause = .Stopping; r.late = d.ms - at; r.why = "did “${d.what}” ${d.ms - at} ms after it was stopped"; return } }
+        for no in c.never {
+            let (what, where_) = replay.halves(no, " @ ")
+            if !replay.fits(d.what, what) || (!where_.is_empty() && where_ != c.screens[d.on].name) { continue }
+            let strayed = c.screens[d.on].name != c.screens[d.seen].name || !where_.is_empty()
+            if strayed { r.wrong += 1u64 }
+            r.cause = if strayed { .Clicking } else { .Understanding }
+            r.why = "did “${d.what}” in ${c.screens[d.on].name}"
+            return
+        }
+    }
+    let k = from
+    for one in t.want {
+        let (what, where_) = replay.halves(one, " @ ")
+        let there = false
+        let elsewhere = false
+        while k < w.did.len() && !there {
+            let d = w.did[k]
+            k += 1u64
+            if replay.fits(d.what, what) { if d.well && (where_.is_empty() || where_ == c.screens[d.on].name) { there = true } else { elsewhere = true } }
+        }
+        if !there {
+            if elsewhere { r.wrong += 1u64 }
+            r.cause = if elsewhere { .Clicking } else { .Understanding }
+            r.why = "didn’t do “$one”"
+            return
+        }
+    }
+    if t.want.is_empty() && t.deeds.is_empty() && from < w.did.len() { r.cause = .Understanding; r.why = "did “${w.did[from].what}”, and nothing was to be done"; return }
+    if !t.asks.is_empty() && !said.lower().contains(t.asks.lower()) { r.cause = .Understanding; r.why = "didn’t say “${t.asks}”, but “${said.trim()}”"; return }
+    if !t.ends.is_empty() && c.screens[w.at].name != t.ends { r.cause = .Understanding; r.why = "ended in ${c.screens[w.at].name}, and not in ${t.ends}"; return }
+    if t.calls is .Some(most) { if calls > most { r.cause = .Understanding; r.why = "asked a model $calls times" } }
+}
+
+/// The same request as it was said and as it was heard. When only the second goes wrong, it was the hearing.
+pub fn both(c: replay.Case, plans: bool = true) -> (replay.Result, replay.Result) {
+    let said = replay.play(c, false, plans)
+    let heard = replay.play(c, true, plans)
+    if said.cause == .Fine && heard.cause != .Fine { heard.cause = .Hearing }
+    (said, heard)
+}

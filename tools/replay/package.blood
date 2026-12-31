@@ -1,0 +1,7 @@
+/// `replay`: plays written-down requests on made-up windows, and says whether hearing, understanding or clicking went wrong.
+Package {
+    name: "replay"
+    version: "0.1.0"
+    entry: "replay.main"
+    deps: [Dep { name: "control", allow_ffi: true }]
+}

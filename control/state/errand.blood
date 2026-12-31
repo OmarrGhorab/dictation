@@ -286,6 +286,7 @@ fn State.end(mut s: control.state.State, number: u32, well: bool, note: str) {
     s.now = .None
     s.used_at = .Some(s.ms)
     s.ended_at = .Some(s.ms)
+    s.time_ends(well)
 }
 
 /// Whether it waits for a yes or a no.
@@ -325,6 +326,7 @@ pub fn State.see(mut s: control.state.State, text: str) {
         if s.sight.title != s.read_sight.title || s.plans() { s.guess = ""; s.guessed = .None }
     } else if text.len() != s.saw.len() { s.sight = control.mind.sight(text) } // only the window moved
     s.move_marks(before)
+    if s.times.acted is .Some(_) { if news { control.state.once(mut s.times.changed, s.ms) } } else if s.times.talked is .Some(_) { control.state.once(mut s.times.context, s.ms) }
     if s.errand is .Some(e) { s.trail.push("${s.ms - e.began} ms | saw ${s.sight.things.len()} things in “${s.sight.title}”${s.sight.drawn()}") }
     s.seen_at = s.ms
     s.look_at = false
@@ -571,6 +573,8 @@ fn Errand.made_of(e: control.state.Errand, move steps: Vec<control.mind.Step>, s
 /// Asks for the next steps of a request, on this computer or in the person's ChatGPT account.
 pub fn State.put(mut s: control.state.State, words: str, done: [str]) {
     s.went_far = s.asks_far()
+    control.state.once(mut s.times.asked, s.ms)
+    s.times.calls += 1u64
     s.start = ""
     s.shows = s.went_far && s.worth_showing(words) && s.picture_new()
     s.ask_mind = .Some(if s.went_far { control.mind.asked(s.sight, words, done, s.recent_context(), s.manner()) } else { control.mind.question(s.sight, s.going_on(words), done, s.eyes != .None, s.manner()) })
@@ -610,6 +614,7 @@ pub fn State.think(mut s: control.state.State, body: Option<str>) {
     s.reading = false
     s.has_read(body)
     // It read along, or it answers what was heard so far.
+    if body is .Some(b) { if !control.mind.only_watched(b) { control.state.once(mut s.times.usable, s.ms) } }
     if s.errand is .None {
         // No answer will come to what was heard so far, so nothing may wait for it.
         if body is .Some(b) { if !s.guess.is_empty() && !control.mind.only_watched(b) { s.guessed = body.clone() } } else { s.guess = "" }
