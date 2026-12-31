@@ -2,7 +2,8 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 374] = [
+const ALWAYS: [(str, str); 389] = [
+    ("make the window smaller", "win+down"), ("make this window smaller", "win+down"), ("make the window small", "win+down"), ("add this page to my favorites", "ctrl+d"), ("add this to my favorites", "ctrl+d"), ("add this to my bookmarks", "ctrl+d"), ("add this page to my bookmarks", "ctrl+d"), ("add to favorites", "ctrl+d"), ("add it to my favorites", "ctrl+d"), ("go back to the first tab", "ctrl+1"), ("take me back to the first tab", "ctrl+1"), ("back to the first tab", "ctrl+1"), ("go back to the last tab", "ctrl+9"), ("امسح الكلمه دي", "ctrl+backspace"), ("شيل الكلمه دي", "ctrl+backspace"), 
     ("maximize this", "win+up"), ("maximise this", "win+up"), ("alt tab", "alt+tab"), ("press alt tab", "alt+tab"), ("make it full size", "win+up"),
     ("قص ده", "ctrl+x"), ("قص دي", "ctrl+x"), 
     ("بدل للشباك التاني", "alt+tab"), ("روح للشباك التاني", "alt+tab"), ("هات الشباك التاني", "alt+tab"),
@@ -67,7 +68,7 @@ const IN_BROWSER: [(str, str); 166] = [
     ("go to the end of the page", "ctrl+end"), ("scroll to the end", "ctrl+end"), ("scroll to the end of the page", "ctrl+end"), ("go to the bottom of the page", "ctrl+end"), ("scroll to the bottom of the page", "ctrl+end"), ("go to the top of the page", "ctrl+home"), ("scroll to the top of the page", "ctrl+home"), ("go to the beginning of the page", "ctrl+home"), ("scroll all the way down", "ctrl+end"), ("scroll all the way up", "ctrl+home"),
     ("view the source of this page", "ctrl+u"), ("open the developer tools", "ctrl+shift+i"), ("open developer tools", "ctrl+shift+i"), ("open dev tools", "ctrl+shift+i"), ("hard refresh", "ctrl+shift+r"), ("open the downloads of the browser", "ctrl+j"),
 ]
-const PRIVATE: [str; 20] = ["افتح تاب متخفي", "افتح شباك متخفي", "افتح نافذه متخفيه", "افتح التصفح المتخفي", "افتح انكوجنيتو", "open a private window", "new private window", "open private window", "open incognito", "open an incognito window", "open incognito window", "open a new incognito window", "open incognito mode", "go incognito", "open an incognito tab", "open incognito tab", "new incognito tab", "open a new incognito tab", "open a private tab", "new private tab"]
+const PRIVATE: [str; 25] = ["افتح نافذه خفيه", "افتح تاب خفي", "افتح شباك خفي", "open a new private window", "open a new incognito", "افتح تاب متخفي", "افتح شباك متخفي", "افتح نافذه متخفيه", "افتح التصفح المتخفي", "افتح انكوجنيتو", "open a private window", "new private window", "open private window", "open incognito", "open an incognito window", "open incognito window", "open a new incognito window", "open incognito mode", "go incognito", "open an incognito tab", "open incognito tab", "new incognito tab", "open a new incognito tab", "open a private tab", "new private tab"]
 /// What closes a program, for the one in front.
 const CLOSES: [str; 11] = ["kill", "قفل", "قفلي", "سكر", "اغلق", "close down", "close", "quit", "exit", "اقفل", "اقفلي"]
 const TO_LEFT: [str; 9] = ["on the left", "to the left", "on the left side", "to the left side", "on the left half", "to the left half", "left", "علي الشمال", "شمال"]

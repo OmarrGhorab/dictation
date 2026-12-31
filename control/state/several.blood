@@ -181,6 +181,10 @@ fn State.easy(s: control.state.State, part: str, away: bool, before: Option<cont
     if before is .Some(one) { if one is .Open { name } { if control.mind.is_folder(name) { sight.title = "$name - File Explorer" } } }
     // The video that was just chosen plays by then, and has a key for this.
     if before is .Some(one) { if one is .Then { line } { if control.mind.row_of(line) is .Some(_) { let said = control.mind.asked_plainly(part); for (say, keys) in control.state.WATCHING { if said == say { return [.Keys { keys: keys.clone() }] } } } } }
+    // What is to be looked for on the page that was just opened is no question for another one.
+    if before is .Some(one) { if one is .Web { address } { if address.contains("youtube.com") {
+        if control.mind.past(control.mind.asked_plainly(part), ["search for", "look for", "find", "دور علي", "ابحث عن"]) is .Some(words) { if !words.contains("youtube") && !words.contains("google") && !words.contains("يوتيوب") && !words.contains("جوجل") { return [.Search { site: "youtube", words }] } }
+    } } }
     let easy = control.state.at_once(part, sight) ?? control.mind.Thought {}
     if easy.steps.is_empty() && s.thinks() { easy = control.mind.on_youtube(part) ?? control.mind.Thought {} }
     if easy.steps.is_empty() { easy = s.closes(part, sight) ?? control.mind.Thought {} }
@@ -240,7 +244,7 @@ fn State.closes(s: control.state.State, text: str, sight: control.mind.Sight) ->
     if app is .Some(.App { name: app, .. }) { .Some(control.mind.Thought { goal: "Close $app", steps: [.Open { name: "${control.state.CLOSE}$app" }, .Done] }) } else { .None }
 }
 
-const PLACES: [str; 9] = ["put", "place", "show", "show me", "open", "move", "snap", "arrange", "حط"]
+const PLACES: [str; 12] = ["put", "place", "show", "show me", "open", "move", "snap", "arrange", "حط", "خلي", "افتح", "هات"]
 const ON_LEFT: [str; 7] = ["on the left", "on the left side", "to the left", "on my left", "left", "علي الشمال", "شمال"]
 const ON_RIGHT: [str; 7] = ["on the right", "on the right side", "to the right", "on my right", "right", "علي اليمين", "يمين"]
 
@@ -269,7 +273,31 @@ fn State.beside(s: control.state.State, text: str) -> Option<control.mind.Though
         if turned { let kept = left.clone(); left = right; right = kept }
         return .Some(control.mind.Thought { goal: control.mind.sentence(said), steps: [left, .Keys { keys: "win+left" }, right, .Keys { keys: "win+right" }, .Done] })
     }
+    // "Put Notepad on the left"
+    if both { return .None }
+    for (sides, keys) in [(control.state.ON_LEFT, "win+left"), (control.state.ON_RIGHT, "win+right")] { for side in sides {
+        if control.words.before(what, side) is .Some(name) {
+            // "Open the second one on the left" is about something on the screen.
+            if control.mind.among(name, ["it", "this", "that", "ده", "دي", "ه"]) { return .None }
+            let step = control.state.step_of(s.program(control.mind.past(name, ["the", "my"]) ?? name)?)?
+            if !(step is .Open { .. } || step is .Web { .. }) { return .None }
+            return .Some(control.mind.Thought { goal: control.mind.sentence(said), steps: [step, .Keys { keys: keys.clone() }, .Done] })
+        }
+    } }
     .None
+}
+
+/// "افتح واتساب وجيميل": the names of what is to be opened, when each one is certain.
+fn State.opens_both(s: control.state.State, said: str) -> Option<Vec<str>> {
+    if said.is_ascii() { return .None }
+    let what = control.mind.past(control.mind.asked_plainly(said), ["افتح", "افتحلي", "افتحي"])?
+    let at = what.find(" و") ?? return .None
+    let out: Vec<str> = []
+    for name in [what[0u64..at].trim().clone(), what[at + " و".len()..what.len()].trim().clone()] {
+        if name.is_empty() || s.program(name) is .None { return .None }
+        out.push("افتح $name")
+    }
+    .Some(out)
 }
 
 const TURNS: [str; 14] = ["switch back to", "switch to", "go back to", "go to", "jump to", "turn to", "back to", "take me back to", "return to", "show me", "ارجع ل", "روح علي", "ارجع علي", "روح ل"]
@@ -319,6 +347,7 @@ fn State.several(s: control.state.State, text: str) -> Option<control.mind.Thoug
     let plays = said.starts_with("play ") || said.starts_with("Play ")
     for (short, long) in control.state.WATCHED { if plays || said.contains(" and play ") { let whole = said.trim().replace(".", ""); if whole.ends_with(short) { said = "${whole[0u64..whole.len() - short.len()]}$long" } } }
     let parts = said.split(" and ")
+    if parts.len() == 1u64 { if s.opens_both(said) is .Some(names) { parts = names } }
     // "Play Despacito in full screen" is about YouTube, too.
     if plays && parts.len() > 1u64 && !said.lower().contains("youtube") && s.thinks() { if s.song_now(parts[0]) is .Some(_) { let on = "${parts[0].trim()} on YouTube"; parts[0] = on } }
     if parts.len() > control.state.PARTS || (parts.len() == 1u64 && control.mind.times(text) is .None) { return .None }

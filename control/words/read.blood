@@ -2,9 +2,9 @@
 namespace control.words
 
 /// Two spellings of one thing. The left one is what a speech model may write.
-const SAME: [(str, str); 55] = [
+const SAME: [(str, str); 56] = [
     ("a bit louder", "louder"), ("a little louder", "louder"), ("a bit quieter", "quieter"), ("a little quieter", "quieter"),
-    ("mute everything", "mute the sound"),
+    ("mute everything", "mute the sound"), ("go full screen", "full screen"),
     // As they are written in Britain.
     ("minimise", "minimize"), ("maximise", "maximize"), ("colour", "color"), ("favourite", "favorite"), ("favourites", "favorites"), ("centre", "center"),
     // What the speech model writes for them.
@@ -423,6 +423,10 @@ fn place(raw: str) -> Option<control.words.Goal> {
 
 /// A goal with words of its own: a search, a change or text to type. `raw` is what was heard, `s` the same made plain.
 fn free(raw: str, s: str) -> Option<control.words.Goal> {
+    // Nobody has to make up what begins like this. "Write a poem" is for a model.
+    // "Write hello to Sara" says where it goes, too.
+    let sent = s.contains(" to ") || s.contains(" on ") || s.contains(" in ") || s.contains(" for ")
+    if control.words.after(s, "write") is .Some(rest) { if !sent || rest.starts_with("i ") || rest.starts_with("i'") { for start in control.words.WRITTEN_SO { if rest == start || rest.starts_with("$start ") { return .Some(.Type { words: control.words.typed(raw) }) } } } }
     if control.words.after(s, "type") is .Some(rest) { if !rest.is_empty() { return .Some(.Type { words: control.words.typed(raw) }) } }
     for c in control.words.CHANGE { if control.words.after(s, c) is .Some(rest) { if !rest.is_empty() { return .Some(.Change { words: rest }) } } }
     for c in control.words.SEARCH_YOUTUBE { if control.words.after(s, c) is .Some(rest) { if !rest.is_empty() && rest != "for" { return .Some(.Search { site: .YouTube, words: rest, tab: false }) } } }
@@ -478,6 +482,9 @@ pub fn unquoted(text: str, end: bool) -> str {
     if end && !bare.is_empty() { bare } else { s }
 }
 
+/// What people begin with when they say the words that are to be written.
+const WRITTEN_SO: [str; 21] = ["hello", "hi", "hey", "dear", "good morning", "good evening", "good night", "good afternoon", "my name is", "thank you", "thanks", "i am", "i'm", "im", "i will", "i'll", "i have", "i want", "happy birthday", "happy new year", "see you"]
+
 /// The words to type, as they were heard: everything after "type", or after what "type" was taken for.
 fn typed(raw: str) -> str {
     let at = 0u64
@@ -486,7 +493,7 @@ fn typed(raw: str) -> str {
         let from = at
         while at < raw.len() && control.words.keeps(std.text.ascii_lower(raw.byte(at))) { at += 1u64 }
         let word = std.text.ascii_lower_str(raw[from..at].clone())
-        let found = word == "type"
+        let found = word == "type" || word == "write"
         for (heard, said) in control.words.MISHEARD { if said == "type" && word == heard { found = true } }
         if found { break }
     }

@@ -610,3 +610,43 @@ test "what is said about a song that is still being looked for is done when it p
     s.stop("Stopped")
     assert s.later.is_empty()
 }
+
+test "what is looked for after YouTube was opened is looked for there, in Arabic as well" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    s.ask("افتح يوتيوب ودور على ماتش الاهلي")
+    assert s.does().starts_with("Page 0 https://www.youtube.com/results?search_query=")
+}
+
+test "two programs can be opened with one word in Arabic, and one put on a side" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    s.ask("افتح الالة الحاسبة وجيميل")
+    assert s.does().starts_with("App 0 ")
+    s.finish(.Done)
+    assert s.does().starts_with("Page 0 https://mail.google.com")
+    s.finish(.Done)
+    s.finish(.Done)
+    let t = s.known("put notepad on the left") ?? control.mind.Thought {}
+    assert t.steps.len() == 3u64
+    assert s.known("put it on the left on top") is .None
+}
+
+test "what comes after an and in Arabic isn't searched for" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    let text = "دور على سماعات في امازون وافتح اول واحدة"
+    assert !s.certain(s.book.read(text, true), text)
+    let plain = "دور على سماعات"
+    assert s.certain(s.book.read(plain, true), plain)
+}
+
+test "words that nobody has to make up are written down" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    s.ask("write good morning everyone")
+    assert s.does().starts_with("Type 0 good morning everyone")
+    let read = s.book.read("write hello to sara", true)
+    assert !s.certain(read, "write hello to sara")
+    assert !s.certain(s.book.read("write a poem about cats", true), "write a poem about cats")
+}
