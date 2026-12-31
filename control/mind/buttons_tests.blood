@@ -7,7 +7,9 @@ const COOKIES: str = "News - Brave\nNews - Brave\nedit\tAddress and search bar\t
 fn pressed(words: str, screen: str) -> str {
     let s = control.mind.sight(screen)
     let out: Vec<str> = []
-    if control.mind.handy(words, s) is .Some(t) { for step in t.steps { if !(step is .Done) { out.push(control.mind.told(step, s)) } } }
+    let known = control.mind.in_program(words, s)
+    if known is .None { known = control.mind.handy(words, s) }
+    if known is .Some(t) { for step in t.steps { if !(step is .Done) { out.push(control.mind.told(step, s)) } } }
     std.text.join(out, " ; ")
 }
 

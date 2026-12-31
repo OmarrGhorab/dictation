@@ -25,10 +25,10 @@ const VOLUME: [str; 22] = [
     "set the volume to", "set volume to", "set the volume at", "set volume at", "set the volume", "set my volume to", "set the sound to", "turn the volume up to", "turn the volume down to", "turn up the volume to", "turn down the volume to", "turn the volume to",
     "change the volume to", "put the volume at", "put the volume to", "put the volume on", "make the volume", "volume to", "volume at", "volume", "خلي الصوت علي", "خلي الصوت",
 ]
-const ON: [str; 9] = ["turn on", "switch on", "enable", "activate", "use", "switch to", "go to", "go", "شغل"]
-const OFF: [str; 5] = ["turn off", "switch off", "disable", "deactivate", "اقفل"]
-const DARK: [str; 7] = ["dark mode", "the dark mode", "dark theme", "the dark theme", "dark", "الوضع الداكن", "الوضع المظلم"]
-const LIGHT: [str; 6] = ["light mode", "the light mode", "light theme", "the light theme", "light", "الوضع الفاتح"]
+const ON: [str; 12] = ["فعل", "خلي الشاشه", "خلي الجهاز", "turn on", "switch on", "enable", "activate", "use", "switch to", "go to", "go", "شغل"]
+const OFF: [str; 8] = ["الغي", "طفي", "عطل", "turn off", "switch off", "disable", "deactivate", "اقفل"]
+const DARK: [str; 10] = ["ضلمه", "الدارك مود", "دارك مود", "dark mode", "the dark mode", "dark theme", "the dark theme", "dark", "الوضع الداكن", "الوضع المظلم"]
+const LIGHT: [str; 9] = ["اللايت مود", "لايت مود", "منوره", "light mode", "the light mode", "light theme", "the light theme", "light", "الوضع الفاتح"]
 const LOCKS: [str; 12] = ["lock the computer", "lock my computer", "lock this computer", "lock the pc", "lock my pc", "lock this pc", "lock the screen", "lock my screen", "lock windows", "lock it down", "اقفل الشاشه", "اقفل الكمبيوتر"]
 const MACHINE: [str; 9] = ["the computer", "my computer", "this computer", "the pc", "my pc", "this pc", "windows", "the machine", "الكمبيوتر"]
 
@@ -59,6 +59,7 @@ fn switches(said: str) -> Option<control.mind.Thought> {
     if control.mind.past(asked, control.mind.ON) is .Some(what) { if control.mind.mode(what) is .Some(dark) { return control.mind.shaded(dark) } }
     if control.mind.past(asked, control.mind.OFF) is .Some(what) { if control.mind.mode(what) is .Some(dark) { return control.mind.shaded(!dark) } }
     for what in control.mind.MACHINE {
+        if said == "اعمل ريستارت" || said == "اعمل ريستارت للجهاز" || said == "اعاده تشغيل الجهاز" { return control.mind.switched("Restart the computer", "restart windows") }
         if said == "restart $what" || said == "reboot $what" { return control.mind.switched("Restart the computer", "restart windows") }
         if said == "shut down $what" || said == "shutdown $what" || said == "turn off $what" || said == "switch off $what" || said == "power off $what" || said == "shut $what down" || said == "turn $what off" { return control.mind.switched("Shut the computer down", "shut down windows") }
         if said == "put $what to sleep" || said == "send $what to sleep" { return control.mind.switched("Put the computer to sleep", "sleep windows") }

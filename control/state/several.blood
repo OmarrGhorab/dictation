@@ -5,8 +5,12 @@ namespace control.state
 fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought> {
     let text = control.words.urged(said)
     if s.last_again(text) is .Some(t) { return .Some(t) }
+    if control.mind.in_program(text, s.sight) is .Some(t) { return .Some(t) }
     if control.mind.direct(text) is .Some(t) { return .Some(t) }
     if control.mind.handy(text, s.sight) is .Some(t) { return .Some(t) }
+    // A folder that is asked for in Arabic.
+    let english = control.words.english(text)
+    if english != text { if control.mind.direct(english) is .Some(t) { if t.steps[0u64] is .Open { .. } { return .Some(t) } } }
     // In front of a calculator a sum that nobody asks about is meant for its buttons.
     if !s.at_calculator() || control.mind.asks_sum(text) || control.mind.converted(control.mind.asked_plainly(text)) is .Some(_) { if control.mind.fact(text, s.clock) is .Some(t) { return .Some(t) } }
     // When the videos can't be told apart, somebody has to look at them.
@@ -131,7 +135,7 @@ fn State.easy(s: control.state.State, part: str, away: bool, before: Option<cont
     }
     // In the folder that was just opened.
     if before is .Some(one) { if one is .Open { name } { if control.mind.is_folder(name) { sight.title = "$name - File Explorer" } } }
-    let easy = control.mind.direct(part) ?? control.mind.handy(part, sight) ?? control.mind.Thought {}
+    let easy = control.mind.in_program(part, sight) ?? control.mind.direct(part) ?? control.mind.handy(part, sight) ?? control.mind.Thought {}
     if easy.steps.is_empty() && s.thinks() { easy = control.mind.on_youtube(part) ?? control.mind.Thought {} }
     if easy.steps.is_empty() { easy = s.closes(part, sight) ?? control.mind.Thought {} }
     if !easy.steps.is_empty() {

@@ -1,7 +1,8 @@
 /// What is asked of a video that plays on YouTube, which has a key for each of these: "go back 10 seconds", "turn on subtitles".
 namespace control.mind
 
-const PLAYER: [(str, str); 45] = [
+const PLAYER: [(str, str); 48] = [
+    ("صغر الفيديو", "escape"), ("شغل الترجمه", "c"), ("اقفل الترجمه", "c"),
     ("open the video in full screen", "f"), ("play it in full screen", "f"),
     ("turn on subtitles", "c"), ("turn on the subtitles", "c"), ("turn on captions", "c"), ("turn off subtitles", "c"), ("turn off the subtitles", "c"), ("turn off captions", "c"), ("subtitles", "c"), ("show subtitles", "c"), ("hide the subtitles", "c"),
     ("make the video full screen", "f"), ("make this video full screen", "f"), ("full screen video", "f"), ("watch in full screen", "f"), ("put the video in full screen", "f"), ("كبر الفيديو", "f"),
@@ -16,7 +17,8 @@ const BEHIND: [str; 9] = ["go back", "rewind", "skip back", "back", "jump back",
 const MOST_KEYS: i32 = 18i32
 
 /// Buttons under a video whose names say more than people do: "like this video along with 1,234 other people".
-const BUTTONS: [(str, str); 16] = [
+const BUTTONS: [(str, str); 22] = [
+    ("اشترك", "subscribe"), ("اعمل سبسكرايب", "subscribe"), ("اعمل اشتراك", "subscribe"), ("سبسكرايب", "subscribe"), ("لايك", "like this video"), ("شير الفيديو", "share"),
     ("like this video", "like this video"), ("like the video", "like this video"), ("like it", "like this video"), ("give it a like", "like this video"), ("اعمل لايك", "like this video"), ("dislike this video", "dislike this video"), ("dislike the video", "dislike this video"),
     ("subscribe", "subscribe"), ("subscribe to this channel", "subscribe"), ("subscribe to the channel", "subscribe"), ("subscribe to him", "subscribe"), ("subscribe to her", "subscribe"), ("subscribe to them", "subscribe"), ("اشترك في القناه", "subscribe"),
     ("save this video", "save to playlist"), ("share this video", "share"),

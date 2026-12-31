@@ -2,7 +2,8 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 156] = [
+const ALWAYS: [(str, str); 169] = [
+    ("اقفل البرنامج", "alt+f4"), ("اقفل البرنامج ده", "alt+f4"), ("قص", "ctrl+x"), ("قصه", "ctrl+x"), ("قصها", "ctrl+x"), ("اعمل كوبي", "ctrl+c"), ("اعمل بيست", "ctrl+v"), ("بيست", "ctrl+v"), ("كوبي", "ctrl+c"), ("سيف", "ctrl+s"), ("اعمل سيف", "ctrl+s"), ("بدل النافذه", "alt+tab"), ("النافذه اللي بعدها", "alt+tab"),
     ("save this file", "ctrl+s"), ("save the file", "ctrl+s"), ("save my work", "ctrl+s"), ("save this document", "ctrl+s"), ("save the document", "ctrl+s"), ("go to the end of the document", "ctrl+end"), ("go to the end of the file", "ctrl+end"), ("go to the beginning of the document", "ctrl+home"), ("go to the start of the document", "ctrl+home"), ("go to the beginning of the file", "ctrl+home"), ("go to the end of the line", "end"), ("go to the beginning of the line", "home"),
     ("let me see my desktop", "win+d"), ("let me see the desktop", "win+d"),
     ("go to the next window", "alt+tab"), ("next window", "alt+tab"),
@@ -28,7 +29,8 @@ const ALWAYS: [(str, str); 156] = [
     ("open the snipping tool", "win+shift+s"), ("snip the screen", "win+shift+s"), ("take a screenshot of part of the screen", "win+shift+s"), ("take a screenshot of an area", "win+shift+s"),
 ]
 /// Only where pages are.
-const IN_BROWSER: [(str, str); 70] = [
+const IN_BROWSER: [(str, str); 77] = [
+    ("كبر الصفحه", "ctrl+plus"), ("صغر الصفحه", "ctrl+minus"), ("كبر الكلام", "ctrl+plus"), ("كبر الخط", "ctrl+plus"), ("صغر الخط", "ctrl+minus"), ("اعمل زووم", "ctrl+plus"), ("زووم", "ctrl+plus"),
     ("open two tabs", "ctrl+t ctrl+t"), ("open two new tabs", "ctrl+t ctrl+t"), ("open three tabs", "ctrl+t ctrl+t ctrl+t"), ("open three new tabs", "ctrl+t ctrl+t ctrl+t"), ("close these two tabs", "ctrl+w ctrl+w"), ("close two tabs", "ctrl+w ctrl+w"),
     ("make the text bigger", "ctrl+plus"), ("make the page bigger", "ctrl+plus"), ("make the text smaller", "ctrl+minus"), ("make the page smaller", "ctrl+minus"), ("reset the zoom", "ctrl+0"), ("normal size", "ctrl+0"),
     ("last tab", "ctrl+9"), ("go to the last tab", "ctrl+9"), ("open the last tab", "ctrl+9"), ("switch to the last tab", "ctrl+9"),
@@ -42,7 +44,7 @@ const IN_BROWSER: [(str, str); 70] = [
 ]
 const PRIVATE: [str; 15] = ["open a private window", "new private window", "open private window", "open incognito", "open an incognito window", "open incognito window", "open a new incognito window", "open incognito mode", "go incognito", "open an incognito tab", "open incognito tab", "new incognito tab", "open a new incognito tab", "open a private tab", "new private tab"]
 /// What closes a program, for the one in front.
-const CLOSES: [str; 6] = ["close down", "close", "quit", "exit", "اقفل", "اقفلي"]
+const CLOSES: [str; 10] = ["قفل", "قفلي", "سكر", "اغلق", "close down", "close", "quit", "exit", "اقفل", "اقفلي"]
 const TO_LEFT: [str; 9] = ["on the left", "to the left", "on the left side", "to the left side", "on the left half", "to the left half", "left", "علي الشمال", "شمال"]
 const TO_RIGHT: [str; 9] = ["on the right", "to the right", "on the right side", "to the right side", "on the right half", "to the right half", "right", "علي اليمين", "يمين"]
 const TO_TAB: [str; 9] = ["go to", "switch to", "open", "show me", "show", "jump to", "take me to", "افتح", "روح علي"]

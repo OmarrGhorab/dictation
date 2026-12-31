@@ -53,10 +53,16 @@ fn Sight.button(s: control.mind.Sight, name: str) -> i32 {
     if sames == 1u64 { same } else if sames == 0u64 && start == 1u64 { starts } else { 0i32 }
 }
 
-/// The steps for such a request on this screen, or none.
-fn buttons(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+/// The keys for what somebody asks for in this program, or none.
+pub fn in_program(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    let said = control.mind.asked_plainly(text)
     let app = control.words.letters(control.mind.app_of(s.title))
     for (programs, says, keys) in control.mind.IN_PROGRAM { if control.mind.one_of(said, says) && control.mind.one_of(app, programs) { return .Some(control.mind.typed_keys(control.mind.sentence(said), keys)) } }
+    .None
+}
+
+/// The button for such a request on this screen, or none.
+fn buttons(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     for (says, names) in control.mind.INTENTS {
         if !control.mind.one_of(said, says) { continue }
         for name in names.split("|") {
