@@ -14,7 +14,7 @@ const UNITS: [(str, str, i64, bool); 40] = [
 ]
 const CONVERTS: [str; 8] = ["convert", "whats", "what is", "what s", "how much is", "how much are", "حول", "كام"]
 
-fn unit(name: str) -> Option<(str, i64, bool)> { for (say, short, much, long) in control.mind.UNITS { if name == say { return .Some((short.clone(), much.clone(), long.clone())) } }; .None }
+fn unit(name: str) -> Option<(str, i64, bool)> { for (say, short, much, long) in control.mind.UNITS { if name == say { return .Some((short.clone(), much, long)) } }; .None }
 
 /// "10 miles" as its number and its unit.
 fn amount(said: str) -> Option<(i64, str)> {
