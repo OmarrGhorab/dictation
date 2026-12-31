@@ -1106,13 +1106,20 @@ static uint32_t to_address_bar(void) {
 }
 
 // "Show my windows again" after the desktop was shown: the key that showed it brings them back, and the other one only some.
+// The desktop itself stays in front then, so the window that was there comes to the front.
 static bool g_desktop;
+static HWND g_before_desktop;
 static uint32_t press_desk(const wchar_t *keys) {
     wchar_t kind[64] = L"";
     GetClassNameW(GetForegroundWindow(), kind, 64);
     bool shown = g_desktop && (!wcscmp(kind, L"Progman") || !wcscmp(kind, L"WorkerW"));
+    bool back = shown && (!_wcsicmp(keys, L"win+shift+m") || !_wcsicmp(keys, L"win+d"));
+    if (!_wcsicmp(keys, L"win+d") && !shown) g_before_desktop = place();
     g_desktop = !_wcsicmp(keys, L"win+d") && !shown;
-    return press_named(shown && !_wcsicmp(keys, L"win+shift+m") ? L"win+d" : keys);
+    uint32_t went = press_named(back ? L"win+d" : keys);
+    for (int i = 0; back && went == CTL_OK && i < 40 && IsWindow(g_before_desktop) && IsIconic(g_before_desktop); i++) if (!rest(20)) return CTL_STOPPED;
+    if (back && went == CTL_OK && IsWindow(g_before_desktop) && !IsIconic(g_before_desktop)) bring_front(g_before_desktop);
+    return went;
 }
 
 // A page that was asked for a moment ago has to come before it can be scrolled. Its name shows when it does.
@@ -1133,6 +1140,19 @@ static bool page_came(HWND w, DWORD more) {
     return true;
 }
 
+// The key for the full screen does nothing while the player of a video that was just chosen is still coming.
+static uint32_t press_full(HWND w) {
+    bool was = fills_screen(w);
+    for (int turn = 0; turn < 3; turn++) {
+        if (press_named(L"f") != CTL_OK) return stopped() ? CTL_STOPPED : CTL_FAILED;
+        for (int i = 0; i < 36; i++) {
+            if (fills_screen(w) != was) return CTL_OK;
+            if (!rest(25)) return CTL_STOPPED;
+        }
+    }
+    return CTL_OK;
+}
+
 static uint32_t work_window(const Job *j, HWND w) {
     bool tabs = j->job >= CTL_NEXT_TAB && j->job <= CTL_CLOSE_TAB, pages = j->job >= CTL_BACK && j->job <= CTL_REFRESH;
     // Windows' own keys need no window: "close this desktop" is asked for in front of an empty one.
@@ -1142,6 +1162,7 @@ static uint32_t work_window(const Job *j, HWND w) {
     if (is_protected(w)) return CTL_PROTECTED;
     if (j->job == CTL_SCROLL && !page_came(w, 250)) return CTL_STOPPED;
     // A key of the video that was just chosen, such as the one for the full screen, does nothing before that one is there.
+    bool new_video = j->job == CTL_KEYS && !_wcsicmp(j->a, L"f") && GetTickCount64() - g_page_at < 3000 && title_has(w, L"YouTube");
     if (j->job == CTL_KEYS && !j->a[1] && !page_came(w, 700)) return CTL_STOPPED;
     if (j->job == CTL_SCROLL) window_spot(w, false);
     if (j->job == CTL_SCROLL) return turn_wheel(w, j->n == 1 ? -6 : j->n == -1 ? 6 : j->n == 2 ? -240 : 240, abs(j->n) == 1) ? CTL_OK : CTL_FAILED;
@@ -1161,7 +1182,7 @@ static uint32_t work_window(const Job *j, HWND w) {
         case CTL_CLOSE_TAB: ok = press(VK_CONTROL, 'W', 0); break;
         case CTL_FULL_SCREEN: ok = press(VK_F11, 0, 0); break;
         case CTL_TYPE: ok = write_text(j->a); break;
-        case CTL_KEYS: return !_wcsnicmp(j->a, L"win", 3) ? press_desk(j->a) : is_browser(w) && !_wcsicmp(j->a, L"ctrl+l") ? to_address_bar() : press_copies(j->a);
+        case CTL_KEYS: return new_video ? press_full(w) : !_wcsnicmp(j->a, L"win", 3) ? press_desk(j->a) : is_browser(w) && !_wcsicmp(j->a, L"ctrl+l") ? to_address_bar() : press_copies(j->a);
     }
     return ok ? CTL_OK : stopped() ? CTL_STOPPED : CTL_FAILED;
 }

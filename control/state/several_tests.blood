@@ -387,3 +387,11 @@ test "Arabic parts are told apart by more verbs, and a browser that was named is
     assert control.words.english("افتح كروم وابحث عن مطاعم") == "open chrome and search for مطاعم"
     assert control.words.english("افتح برايف واعمل سيرش على مطاعم") == "open brave and search for مطاعم"
 }
+
+test "a search may have a place in it, and one that says where to look is thought about" {
+    let s = control.state.thinking()
+    let wrong: Vec<str> = []
+    for said in ["Search for the tallest building in the world.", "search for restaurants in Cairo", "search for how to boil eggs in the oven", "search for life on Mars", "google the best places to visit in Egypt"] { if !s.certain(s.book.read(said, true), said) { wrong.push(said.clone()) } }
+    for said in ["search for invoices in Outlook", "search for John in my contacts", "search for cats in this folder", "search for tree houses on this site", "search for the file I was working on yesterday", "search for notes in calculator", "search for headphones on Amazon"] { if s.certain(s.book.read(said, true), said) { wrong.push(said.clone()) } }
+    assert std.text.join(wrong, " | ") == ""
+}

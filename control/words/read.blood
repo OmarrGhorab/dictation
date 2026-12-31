@@ -556,7 +556,7 @@ pub fn Reading.sure(r: control.words.Reading, text: str) -> bool {
         match step.goal {
             .Refused { .. } | .Result { .. } => return false
             // "Find and replace" is no search.
-            .Search { site, words, .. } => if words.split(" ").len() > 6u64 || words.starts_with("and ") || (site == .Here && control.words.elsewhere(words)) || control.words.stands_for(words) { return false }
+            .Search { site, words, .. } => if control.words.too_long(words) || words.starts_with("and ") || (site == .Here && control.words.elsewhere(words)) || control.words.stands_for(words) { return false }
             _ => {}
         }
         // A short command that was misheard is still a command. In a longer sentence a likeness is chance.
@@ -570,9 +570,36 @@ pub const THAT: [str; 10] = ["it", "this", "that", "them", "these", "those", "hi
 
 fn stands_for(words: str) -> bool { for that in control.words.THAT { if words == that { return true } }; false }
 
+/// What a search may be in that isn't a part of it, as in "invoices in Outlook". "Restaurants in Cairo" is one search.
+const SEARCHED_IN: [str; 58] = [
+    "contacts", "settings", "files", "folder", "folders", "inbox", "mail", "email", "emails", "gmail", "outlook", "teams", "slack", "discord", "whatsapp", "telegram", "messenger", "notepad", "word", "excel", "powerpoint", "code", "vs code", "visual studio code", "chat", "chats",
+    "messages", "downloads", "documents", "pictures", "history", "bookmarks", "favorites", "spotify", "drive", "google drive", "onedrive", "notion", "store", "microsoft store", "document", "page", "text", "list", "table", "sheet", "spreadsheet", "video", "comments", "playlist",
+    "project", "repo", "terminal", "calendar", "photos", "maps", "google maps", "new tab",
+]
+const SEARCHED_ON: [str; 10] = ["earth", "mars", "moon", "tv", "sale", "weekends", "sundays", "fridays", "fire", "foot"]
+const OWN_WORDS: [str; 9] = ["i", "my", "we", "our", "me", "you", "file", "folder", "email"]
+
+/// More than somebody looks for with words alone. "How to boil an egg without breaking it" is still a search.
+fn too_long(words: str) -> bool {
+    let all = words.split(" ")
+    if all.len() <= 6u64 { return false }
+    for one in all { for own in control.words.OWN_WORDS { if one == own { return true } } }
+    all.len() > 10u64
+}
+
 /// Whether the words of a search say where to look, which only the model can sort out: "tree houses on this site".
 fn elsewhere(words: str) -> bool {
-    if words.contains(" on ") || words.contains(" in ") { return true }
+    for way in [" on ", " in "] {
+        let at = words.rfind(way) ?? words.len()
+        if at < words.len() {
+            let tail = words[at + way.len()..words.len()].trim().clone()
+            for one in ["this", "that", "my", "here", "your", "our"] { if tail == one || tail.starts_with("$one ") { return true } }
+            for article in ["the", "a"] { if control.words.after(tail, article) is .Some(rest) { tail = rest } }
+            let known = false
+            for place in if way == " in " { control.words.SEARCHED_IN[..] } else { control.words.SEARCHED_ON[..] } { if tail == place { known = true } }
+            if way == " in " { if known { return true } } else if !known && tail.split(" ").len() <= 2u64 { return true }
+        }
+    }
     for place in ["my", "this computer", "this pc", "this page", "the page", "this site", "this channel", "this chat", "this folder"] { if control.words.after(words, place) is .Some(rest) { if rest.contains("for ") { return true } } }
     control.words.before(words, "here") is .Some(_)
 }

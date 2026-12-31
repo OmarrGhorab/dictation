@@ -296,6 +296,8 @@ fn State.certain(s: control.state.State, read: control.words.Reading, text: str)
     // "Type hello and press enter": the key isn't to be typed.
     for step in read.steps { if step.goal is .Type { words } { if words.contains(" and ") || words.contains(" then ") || words.contains(" و") { if s.several(text) is .Some(_) { return false } } } }
     for step in read.steps { if step.goal is .Search { words, .. } { if words.contains(" and ") || words.contains(" then ") || words.contains(" و") { if s.several(text) is .Some(_) { return false } } } }
+    // "Notes in Obsidian", which is a program here.
+    for step in read.steps { if step.goal is .Search { site, words, .. } { if site == .Here { let at = words.rfind(" in ") ?? words.len(); if at < words.len() { if s.program(words[at + 4u64..words.len()].trim()) is .Some(_) { return false } } } } }
     // "And click buy now" isn't to be searched for.
     for step in read.steps { if step.goal is .Search { words, .. } { if s.can_try(text) && control.mind.goes_on(words) { return false } } }
     // Who says "play" doesn't only want to see what there is.
