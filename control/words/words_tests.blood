@@ -208,3 +208,16 @@ test "the marks around what somebody says aren't typed" {
         assert "$heard: ${control.words.typed(heard)}" == "$heard: $typed"
     }
 }
+
+test "what is on this screen or this computer isn't looked for on the web" {
+    let b = control.words.book(["Notepad"])
+    let searches = 0u64
+    for said in ["find my report", "find the settings button", "find the cheapest one", "find out how old he is", "look for my keys", "find the email from ahmed"] {
+        for step in b.read(said, true).steps { if step.goal is .Search { .. } { searches += 1u64 } }
+    }
+    assert searches == 0u64
+    for said in ["find the cheapest flight", "find me a good restaurant", "search for my chemical romance", "look for headphones"] {
+        for step in b.read(said, true).steps { if step.goal is .Search { .. } { searches += 1u64 } }
+    }
+    assert searches == 4u64
+}

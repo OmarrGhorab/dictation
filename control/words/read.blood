@@ -427,6 +427,7 @@ fn free(raw: str, s: str) -> Option<control.words.Goal> {
     for c in control.words.SEARCH_HERE {
         if control.words.after(s, c) is .Some(rest) {
             if rest.is_empty() || rest == "for" { continue }
+            if (c.starts_with("find") || c == "look for") && control.words.at_hand(rest) { return .None }
             for on in control.words.ON_YOUTUBE { if control.words.before(rest, on) is .Some(what) { return .Some(.Search { site: .YouTube, words: what, tab: false }) } }
             for on in control.words.ON_GOOGLE { if control.words.before(rest, on) is .Some(what) { return .Some(.Search { site: .Google, words: what, tab: false }) } }
             return .Some(.Search { site: .Here, words: rest, tab: false })
@@ -438,6 +439,18 @@ fn free(raw: str, s: str) -> Option<control.words.Goal> {
         }
     }
     .None
+}
+
+/// "Find the settings button", "find my report", "find the cheapest one": that is on this screen or on this computer, and no search of the web finds it.
+fn at_hand(what: str) -> bool {
+    let all = what.split(" ")
+    let first = all[0u64].clone()
+    let last = all[all.len() - 1u64].clone()
+    for own in ["my", "your", "his", "her", "our", "their", "out", "where", "who", "what", "how", "which", "this", "that", "these", "those", "whatever"] { if first == own { return true } }
+    if last == "one" || last == "ones" || what.starts_with("a way ") { return true }
+    if first != "the" { return false }
+    for w in all { for thing in ["button", "buttons", "link", "icon", "menu", "setting", "settings", "option", "tab", "window", "file", "folder", "document", "email", "mail", "message", "word", "words", "line", "section", "page"] { if w == thing { return true } } }
+    false
 }
 
 /// Whether this is "type" with something to type after it.
