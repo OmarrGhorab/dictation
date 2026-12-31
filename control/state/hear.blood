@@ -55,9 +55,11 @@ const NOTING_MS: u64 = 15000u64
 /// "Take a note." … "Buy milk." The second sentence is the note, and so is what follows it without a pause. True when it was
 /// written down. What is a command by itself stays one.
 fn State.notes_down(mut s: control.state.State, said: str) -> bool {
-    let at = s.noting.take() ?? return false
     let text = said.trim().clone()
-    if text.is_empty() || s.asking() || s.ms - at > control.state.NOTING_MS || (s.noted && !s.follows) || s.about_numbers(text) || s.certain(s.book.read(text, true), text) || s.known(text) is .Some(_) { return false }
+    // A noise without words, such as a click of the keys, doesn't end the wait.
+    if text.is_empty() { return false }
+    let at = s.noting.take() ?? return false
+    if s.asking() || s.ms - at > control.state.NOTING_MS || (s.noted && !s.follows) || s.about_numbers(text) || s.certain(s.book.read(text, true), text) || s.known(text) is .Some(_) { return false }
     let step: control.mind.Step = .Write { text: if s.noted { " ${control.mind.sentence(text)}" } else { control.mind.sentence(text) } }
     if s.errand.take() is .Some(e) {
         // Notepad is still opening.
