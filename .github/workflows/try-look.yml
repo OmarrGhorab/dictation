@@ -16,7 +16,7 @@ jobs:
       - uses: ./.github/actions/setup
       - shell: bash
         run: |
-          sed -i 's|&& SetWindowDisplayAffinity(w, h->how)|&& false|' control/platform/native/picture.c
+          sed -i 's|&& SetWindowDisplayAffinity(w, h->how)|\&\& false|' control/platform/native/picture.c
           blood build --target windows-x64 dictation.main -o app.exe
           cp app/platform/native/*.dll . 2>/dev/null || true
           pip install -q imageio-ffmpeg
