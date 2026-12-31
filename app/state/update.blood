@@ -177,6 +177,7 @@ fn State.press_bar(mut s: dictation.state.State, act: dictation.kit.BarAct) {
             s.show_answer(move a)
         }
         .TypeAnswer => s.control.type_reply()
+        .Off => s.rest()
     }
 }
 
@@ -223,7 +224,8 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .FixDone => s.fix_done()
         .FixClose => { s.fix = dictation.state.Fix {} }
 
-        .Control => s.switch_control()
+        .Control => if s.settings.control { s.how_it_works = false; s.switch_control() } else { s.wake() }
+        .Awake => { s.menu = false; if s.is_on() { s.rest() } else { s.wake() } }
         .SwitchTo { control } => {
             // The first time, the page says what voice control needs.
             if control && !s.settings.control && !s.has_mind { s.go(.Control); s.show() }
@@ -351,7 +353,6 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .Sounds => { s.settings.sounds = !s.settings.sounds; s.setting() }
         .Dark => { s.settings.dark = !s.settings.dark; s.setting() }
         .Talk { press } => s.talk(press)
-        .Always { on } => s.always(on)
         .Shortcut { what } => s.record(what)
         .ShortcutStop => ()
         .ShortcutBack { what } => s.give_back(what)
@@ -375,7 +376,6 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .Pause => {
             s.paused = if s.now < s.paused { 0i64 } else { s.now + 3600i64 }
             s.menu = false
-            s.hushed = false
             s.job(.KeysOff { off: s.paused != 0i64 })
         }
 

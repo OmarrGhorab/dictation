@@ -39,10 +39,8 @@ pub struct Settings {
     pub dark: bool = false
     /// Talking starts and stops with one press each, instead of while the keys are held.
     pub press: bool = false
-    /// Voice control is on.
+    /// Voice control is set up: its keys work, and its model is loaded. Whether it listens is never kept.
     pub control: bool = false
-    /// Voice control only listens while its keys are held or pressed. Otherwise it always does while it is on.
-    pub by_key: bool = false
     /// A model in the person's ChatGPT account does the thinking for voice control, and which one. Empty: whichever suits best.
     pub chatgpt: bool = false
     pub chatgpt_model: str = ""

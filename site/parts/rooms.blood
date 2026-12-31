@@ -227,7 +227,7 @@ priv fn draw_home(s: Rooms, mut v: web.View<RoomsMsg>) {
 priv fn draw_voice_control(mut v: web.View<RoomsMsg>) {
     headline("voice", "Ask, and", "it’s done.", mut v)
     v.div(key: "voice-hint", class: "ctl") { v =>
-        v.span(class: "tag") { v => v.text("Always listening") }
+        v.span(class: "tag") { v => v.text("On only when you say so") }
         v.span(class: "tag") { v => v.text("On this computer") }
     }
     v.div(key: "voice-spot", class: "spot") { _v => }
@@ -314,7 +314,8 @@ priv fn draw_settings(s: Rooms, mut v: web.View<RoomsMsg>) {
     v.div(key: "settings-panel", class: "panel") { v =>
         v.header { v => v.text("Keys") }
         keys_row("Hold to talk", ["Ctrl", "Win"], mut v)
-        keys_row("Talk hands-free", ["Ctrl", "Win", "Space"], mut v)
+        keys_row("Dictation on or off", ["Ctrl", "Win", "Space"], mut v)
+        keys_row("Voice control on or off", ["Alt", "Shift", "V"], mut v)
         keys_row("Paste the last one", ["Alt", "Shift", "Z"], mut v)
         keys_row("Switch language", ["Alt", "Shift", "L"], mut v)
         for i in 0..s.toggles.len() {

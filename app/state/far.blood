@@ -45,8 +45,8 @@ fn State.think_with(mut s: dictation.state.State, who: dictation.state.Thinker) 
     s.job(.SaveSettings)
 }
 
-/// Whether the model on this computer has something to do: the thinking, or telling whom words are meant for when it always listens.
-pub fn State.needs_mind(s: dictation.state.State) -> bool { s.settings.control && (!s.thinks_far() || !s.settings.by_key) }
+/// Whether the model on this computer has something to do: the thinking, or telling whom words are meant for while it listens without a key.
+pub fn State.needs_mind(s: dictation.state.State) -> bool { s.settings.control && (!s.thinks_far() || s.awake) }
 
 /// Lets Claude Code use the plan it is signed in to, or a key again. Anthropic hasn't said that apps like this one may use a plan, so
 /// it is off until the person chose it and was told so.
@@ -78,7 +78,7 @@ pub fn State.thinker_note(s: dictation.state.State) -> str {
         return "Nothing you say or see leaves this ${s.computer()}.$ready"
     }
     let to = if s.settings.claude { "Anthropic" } else { "OpenAI" }
-    if s.settings.control && !s.settings.by_key && s.control.shares_talk() { return "What I hear and what’s on your screen go to $to, sometimes as a picture of all of it." }
+    if s.settings.control && s.control.shares_talk() { return "While voice control is on, what I hear and what’s on your screen go to $to, sometimes as a picture of all of it." }
     "Your request and what’s on your screen go to $to, sometimes as a picture of all of it."
 }
 

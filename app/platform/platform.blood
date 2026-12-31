@@ -89,14 +89,14 @@ pub enum Typed { Done, NoBox, BoxGone }
 /// The app's shortcuts, numbered as in `dict.h`.
 @derive(Copy, Eq, Show)
 @repr(u32)
-pub enum Key { Hold, HandsFree, PasteLast, Language, Cancel, Open, Command }
+pub enum Key { Hold, HandsFree, PasteLast, Language, Cancel, Open, Command, Awake }
 
 pub fn Key.number(k: dictation.platform.Key) -> u32 {
-    match k { .Hold => 0u32, .HandsFree => 1u32, .PasteLast => 2u32, .Language => 3u32, .Cancel => 4u32, .Open => 5u32, .Command => 6u32 }
+    match k { .Hold => 0u32, .HandsFree => 1u32, .PasteLast => 2u32, .Language => 3u32, .Cancel => 4u32, .Open => 5u32, .Command => 6u32, .Awake => 7u32 }
 }
 
 fn key_of(n: i32) -> Option<dictation.platform.Key> {
-    let all: [dictation.platform.Key; 7] = [.Hold, .HandsFree, .PasteLast, .Language, .Cancel, .Open, .Command]
+    let all: [dictation.platform.Key; 8] = [.Hold, .HandsFree, .PasteLast, .Language, .Cancel, .Open, .Command, .Awake]
     for k in all { if k.number().to_i32() == n { return .Some(k) } }
     .None
 }

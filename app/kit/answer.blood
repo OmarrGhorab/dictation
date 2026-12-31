@@ -26,7 +26,7 @@ struct TextLine { mark: str = "", far: f32 = 0.0, runs: Vec<dictation.kit.Run> =
 
 const CARD_W: f32 = 580.0
 const CARD_SIDE: f32 = 22.0
-const CARD_TOP: f32 = 68.0
+const CARD_TOP: f32 = 56.0
 const CARD_FOOT: f32 = 62.0
 const CARD_LINE: f32 = 24.0
 /// Between two paragraphs.
@@ -100,7 +100,7 @@ fn lines_h(lines: Vec<dictation.kit.TextLine>) -> f32 {
 fn card_shape<Msg>(mut v: ui.View<Msg>, a: dictation.kit.Answer) -> (f32, f32) {
     if dictation.kit.glance(mut v, a) is .Some(size) {
         let says = v.measure_text(dictation.kit.seen(a.text.trim()), dictation.kit.Type.Display { size }.font()) + 2.0 * dictation.kit.CARD_SIDE + 4.0
-        let asks = v.measure_text(dictation.kit.seen(a.asked), dictation.kit.Type.Line.font()) + dictation.kit.FACE_ROOM + dictation.kit.ROUND + dictation.kit.GAP + 20.0
+        let asks = v.measure_text(dictation.kit.seen(a.asked), dictation.kit.Type.Line.font()) + dictation.kit.CARD_SIDE + dictation.kit.ROUND + dictation.kit.GAP + 20.0
         // What it says about the buttons stands beside them.
         let copy = if a.copied { "Copied" } else { "Copy" }
         let button = 11.0 + 15.0 + 7.0 + 14.0
@@ -133,15 +133,15 @@ fn card_button<Msg>(mut v: ui.View<Msg>, key: str, icon: dictation.kit.Icon, wor
     }
 }
 
-/// The card's content. The face is drawn by the bar.
+/// The card's content. The drop is drawn by the bar.
 /// Figma: Answer
 fn answer_card<Msg>(mut v: ui.View<Msg>, a: dictation.kit.Answer, beat: f32, act: |dictation.kit.BarAct| -> Msg) {
     let most = dictation.kit.CARD_W - 2.0 * dictation.kit.CARD_SIDE
     let lines = dictation.kit.answer_lines(mut v, a.text, most)
     let large = dictation.kit.glance(mut v, a) ?? 0.0
-    let asked = dictation.kit.fitted(mut v, a.asked, dictation.kit.Type.Line.font(), dictation.kit.CARD_W - dictation.kit.FACE_ROOM - dictation.kit.ROUND - 2.0 * dictation.kit.CARD_SIDE)
+    let asked = dictation.kit.fitted(mut v, a.asked, dictation.kit.Type.Line.font(), dictation.kit.CARD_W - dictation.kit.CARD_SIDE - dictation.kit.ROUND - 2.0 * dictation.kit.CARD_SIDE)
     v.col("card", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-        v.row("top", ui.Box { w: .Fill, h: dictation.kit.pt(dictation.kit.CARD_TOP), align: .Center, gap: dictation.kit.GAP, pad: ui.Insets { left: dictation.kit.FACE_ROOM, right: 16.0 } }) { mut v =>
+        v.row("top", ui.Box { w: .Fill, h: dictation.kit.pt(dictation.kit.CARD_TOP), align: .Center, gap: dictation.kit.GAP, pad: ui.Insets { left: dictation.kit.CARD_SIDE, right: 16.0 } }) { mut v =>
             dictation.kit.caption(mut v, "asked", asked, .Line, dictation.kit.bar_text())
             v.spacer("gap", .Fill, dictation.kit.pt(1.0))
             dictation.kit.round_button(mut v, "close", "Close", .X, dictation.kit.bar_raised(), dictation.kit.white(), act(.CloseAnswer))

@@ -23,7 +23,7 @@ test "the page finds out whether Codex is signed in, and nothing is sent before 
 
 test "choosing ChatGPT says what goes to OpenAI, and is remembered" {
     let s = dictation.state.on_its_page()
-    dictation.state.send(mut s, .Always { on: true })
+    dictation.state.send(mut s, .Awake)
     s.jobs = []
     dictation.state.send(mut s, .ThinkWith { who: .ChatGPT })
     assert s.settings.chatgpt && s.control.far && s.jobs.contains(.SaveSettings) && s.jobs.contains(.Control)
@@ -32,10 +32,10 @@ test "choosing ChatGPT says what goes to OpenAI, and is remembered" {
     s.control.mind = .Ready
     assert s.thinker_note().starts_with("Your request")
     s.control.mind = .Missing
-    assert s.thinker_note().starts_with("What I hear")
-    // With a key there is nothing to tell apart, and its memory is given back.
-    dictation.state.send(mut s, .Always { on: false })
-    assert !s.needs_mind() && s.thinker_note().starts_with("Your request")
+    assert s.thinker_note().starts_with("While voice control is on, what I hear")
+    // Turned off there is nothing to tell apart, and its memory is given back.
+    dictation.state.send(mut s, .Awake)
+    assert !s.needs_mind()
     dictation.state.send(mut s, .Go { page: .Home })
     s.follow_far()
     assert s.control.cloud.wanted

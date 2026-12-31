@@ -17,11 +17,7 @@ fn State.tell(mut s: dictation.state.State, what: dictation.kit.BarState) {
 /// `command`: what is said is for voice control, and not for a text box.
 fn State.begin(mut s: dictation.state.State, phase: dictation.state.Phase, command: bool) {
     if s.step != .Done && (command || (s.step != .Try && s.step != .Ready)) { return }
-    if s.now < s.paused {
-        if !s.hushed { return }
-        s.paused = 0i64
-        s.hushed = false
-    }
+    if s.now < s.paused { return }
     // Keys go before what is heard without them.
     if s.by_ear { s.stop() }
     if s.phase != .Resting { return }
@@ -110,11 +106,16 @@ pub fn State.hear(mut s: dictation.state.State, event: dictation.platform.Event)
                 s.keys_down(s.for_control())
             }
             .Command => if s.can_command() { s.keys_down(true) }
-            .HandsFree => match if s.by_ear { dictation.state.Phase.Resting } else { s.phase } {
-                .Held => { s.phase = .HandsFree }
-                .HandsFree => s.finish()
-                .Resting => s.begin(.HandsFree, s.for_control())
-                .Finishing => ()
+            .Awake => s.turn()
+            // This one is always for dictation, whatever the keys to talk are for.
+            .HandsFree => {
+                if s.commanding && !s.by_ear && s.phase != .Finishing { s.stop() }
+                match if s.by_ear { dictation.state.Phase.Resting } else { s.phase } {
+                    .Held => { s.phase = .HandsFree }
+                    .HandsFree => s.finish()
+                    .Resting => s.begin(.HandsFree, false)
+                    .Finishing => ()
+                }
             }
             .PasteLast => s.paste_last()
             .Language => s.next_language()
@@ -177,13 +178,10 @@ pub fn State.show(mut s: dictation.state.State) {
     s.job(.Window { action: 2u32 })
 }
 
-/// Listens no more without a key, for an hour or until they press one.
-fn State.hush(mut s: dictation.state.State) {
-    s.paused = s.now + 3600i64
-    s.hushed = true
-    s.control.close_reply()
-    s.news = "I’ve stopped listening. ${s.spoken(.Command)} wakes me"
-    s.tell(.Did)
+/// Voice control's own shortcut: off when it is on, and on when it is off.
+fn State.turn(mut s: dictation.state.State) {
+    if !s.controls || s.step != .Done { return }
+    if s.is_on() { s.rest() } else { s.wake() }
 }
 
 /// The words are final. They get the person's names and snippets, then go where the cursor is.
@@ -197,9 +195,9 @@ pub fn State.heard(mut s: dictation.state.State, words: str) {
     s.by_ear = false
     if s.commanding {
         s.commanding = false
-        if control.mind.stops_ear(text) && !s.settings.by_key { s.control.drop(); s.hush(); return }
+        if control.mind.stops_ear(text) && s.awake { s.control.drop(); s.rest(); return }
         if control.mind.to_app(text) { s.control.drop(); s.control.close_reply(); s.show(); return }
-        if control.mind.to_dictation(text) { s.control.drop(); s.control.close_reply(); s.switch_to(false); s.news = "Your keys dictate again"; s.tell(.Did); return }
+        if control.mind.to_dictation(text) { s.control.drop(); s.control.close_reply(); s.switch_to(false); s.say("Your keys dictate again"); return }
         if by_ear { if text.is_empty() { s.control.drop() } else { s.control.listen(text, .Last) }; return }
         if text.is_empty() { s.control.drop(); s.tell(.NothingHeard) } else { s.control.listen(text, .Last) }
         return
@@ -292,7 +290,7 @@ fn State.pressed(mut s: dictation.state.State, c: dictation.keys.Chord) {
     let no = if !erased { dictation.keys.refusal(what, new, s.os) } else if what == .Hold { "Talking needs a key" } else { "" }
     if no.is_empty() && !erased {
         for other in dictation.keys.ALL {
-            if other != what && s.in_use(other) && s.chord(other) == new { no = "“${dictation.keys.label(other, s.settings.press)}” has those" }
+            if other != what && s.in_use(other) && s.chord(other) == new { no = "“${s.label(other)}” has those" }
         }
     }
     if !no.is_empty() {
@@ -324,12 +322,17 @@ fn State.give_back(mut s: dictation.state.State, what: dictation.platform.Key) {
 fn State.talk(mut s: dictation.state.State, press: bool) {
     if s.settings.press == press { return }
     s.settings.press = press
-    // Hands-free was put away, and something else may have taken its keys meanwhile.
-    if !press {
+    s.bring_back()
+    s.job(.SaveSettings)
+}
+
+/// The shortcut for dictation alone comes and goes with how the person talks and what for. Something else may have taken its
+/// keys meanwhile.
+fn State.bring_back(mut s: dictation.state.State) {
+    if s.in_use(.HandsFree) {
         for other in dictation.keys.ALL { if other != .HandsFree && s.chord(other) == s.chord(.HandsFree) { s.give_keys(.HandsFree, dictation.keys.Chord {}) } }
     }
     s.job(.Shortcuts)
-    s.job(.SaveSettings)
 }
 
 /// The words were typed into another app, or put on the clipboard because there was no box to type them in.

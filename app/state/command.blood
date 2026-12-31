@@ -60,7 +60,7 @@ pub fn State.for_control(s: dictation.state.State) -> bool { s.settings.to_contr
 fn State.switch_to(mut s: dictation.state.State, control: bool) {
     if !s.controls || s.phase == .Finishing { return }
     if control && !s.settings.control { s.switch_control() }
-    if s.settings.to_control != control { s.settings.to_control = control; s.job(.SaveSettings) }
+    if s.settings.to_control != control { s.settings.to_control = control; s.bring_back(); s.job(.SaveSettings) }
     if s.by_ear { s.stop() }
     if s.phase == .Resting || s.commanding == control { return }
     s.commanding = control
@@ -86,7 +86,7 @@ const EAR_AGAIN_MS: u64 = 10000u64
 
 /// Whether voice control should listen without a key now. While the person dictates, the microphone is for that.
 fn State.wants_ear(s: dictation.state.State) -> bool {
-    !s.settings.by_key && s.can_command() && s.step == .Done && s.speech == .Ready && s.now >= s.paused && !s.mic_blocked && s.recording.is_none() && s.ms >= s.ear_at
+    s.awake && s.can_command() && s.step == .Done && s.speech == .Ready && s.now >= s.paused && !s.mic_blocked && s.recording.is_none() && s.ms >= s.ear_at
 }
 
 /// Lets the microphone wait for a voice whenever nothing else needs it.
@@ -122,23 +122,51 @@ fn State.voice(mut s: dictation.state.State, on: bool) {
     s.control.overhear()
 }
 
-/// Whether voice control listens all the time, or only while its keys are held.
-fn State.always(mut s: dictation.state.State, on: bool) {
-    if !s.controls || s.settings.by_key != on { return }
-    s.settings.by_key = !on
+/// Whether voice control is on and nothing keeps it from listening. While the person dictates it only waits.
+pub fn State.is_on(s: dictation.state.State) -> bool { s.awake && s.can_command() && s.step == .Done && s.now >= s.paused && !s.mic_blocked }
+
+/// Turns voice control on, and says so. From then on it listens without a key.
+fn State.wake(mut s: dictation.state.State) {
+    if !s.controls || s.step != .Done { return }
+    // The first time, the page says what voice control needs.
+    if !s.settings.control { s.switch_control(); if !s.has_mind { s.go(.Control); s.show() } }
+    if s.speech != .Ready { s.tell(.NotReady); return }
+    if s.paused != 0i64 { s.paused = 0i64; s.job(.KeysOff { off: false }) }
+    s.awake = true
     s.ear_at = 0u64
-    if on { s.mic_blocked = false }
-    if on && !s.settings.control { s.switch_control() }
+    s.ear_lost = false
+    s.mic_blocked = false
+    s.job(.Control)
+    s.say("Voice control is on. Just talk")
+    if s.settings.sounds { s.job(.Chime { done: false }) }
+}
+
+const IS_OFF: str = "Voice control is off"
+
+/// Turns voice control off, and says so. It ends what it is doing, and hears nothing any more except while its keys are held.
+fn State.rest(mut s: dictation.state.State) {
+    if !s.awake { return }
+    s.awake = false
     if s.by_ear { s.stop() }
-    if s.thinks_far() { s.job(.Control) }
-    s.job(.SaveSettings)
+    if s.control.busy() { s.control.stop(dictation.state.IS_OFF) }
+    s.job(.Control)
+    s.control.close_reply()
+    s.say(dictation.state.IS_OFF)
+    if s.settings.sounds { s.job(.Chime { done: true }) }
+}
+
+/// Something the bar says that has to do with no request.
+fn State.say(mut s: dictation.state.State, words: str) {
+    s.news = words.clone()
+    s.about_request = false
+    s.tell(.Did)
 }
 
 /// Switches voice control on or off.
 fn State.switch_control(mut s: dictation.state.State) {
     if !s.controls { return }
     s.settings.control = !s.settings.control
-    if !s.settings.control { if s.by_ear { s.stop() }; s.control.stop("Voice control was switched off") }
+    if !s.settings.control { s.awake = false; if s.by_ear { s.stop() }; s.control.stop("Voice control was switched off") }
     s.job(.Control)
     s.job(.Shortcuts)
     s.job(.SaveSettings)
@@ -191,9 +219,12 @@ pub fn State.follow_control(mut s: dictation.state.State) -> bool {
     if s.phase == .Resting { s.cancel_key(s.control.busy()) }
     if s.control.got.take() is .Some(how) { s.got_mind(how); return true }
     if s.control.news() is .Some((well, words)) {
+        // What was going on ended because voice control was turned off, and that was said already.
+        if words == dictation.state.IS_OFF { return false }
         // An answer that stands on the screen isn't said again by the bar.
         if well && s.is_on_screen(words) { return true }
         s.news = words.clone()
+        s.about_request = true
         s.tell(if well { .Did } else { .DidNot })
         if well && s.gave_up() { s.notice_end += 2000u64 }
         return true

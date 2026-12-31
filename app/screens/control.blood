@@ -58,8 +58,8 @@ fn how(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, on: bool) 
     // The character stands beside them, so there are two in a line.
     v.col("ways", ui.Box { w: .Hug, h: .Hug, gap: 8.0 }) { mut v =>
         v.row("on", ui.Box { w: .Hug, h: .Hug, gap: 8.0 }) { mut v =>
-            let when = if s.settings.by_key { "${if s.settings.press { "Press" } else { "Hold" }} ${s.spoken(.Command)}" } else if s.now < s.paused { "Paused" } else { "Always listening" }
-            dictation.kit.room_choice(mut v, dictation.screens.theme(s), "when", if s.settings.by_key { .Some(.Mic) } else { .None }, !s.settings.by_key, when, if s.ear || s.commanding { beat } else { 1.0 }, .HowItWorks { on: true })
+            let says = if !s.awake { "Off" } else if s.is_on() { "Listening" } else { "Paused" }
+            dictation.kit.room_switch(mut v, dictation.screens.theme(s), "awake", "Voice control", says, s.spoken(.Awake), s.is_on(), beat, .Awake)
             dictation.kit.room_choice(mut v, dictation.screens.theme(s), "who", .Some(if s.asks_out() { .Bolt } else { .Lock }), false, dictation.screens.thinks(s), 0.0, .HowItWorks { on: true })
         }
         v.row("more", ui.Box { w: .Hug, h: .Hug, gap: 8.0 }) { mut v =>
@@ -123,29 +123,38 @@ fn reply(s: dictation.state.State) -> str {
     if s.commanding { return "Mhm…" }
     if s.live.now.mode == .Yours { return "After you." }
     if s.control.busy() { return "On it." }
-    if s.notice == .Did { return if s.gave_up() { "Hm, sorry." } else { "Done!" } }
-    if s.notice == .DidNot { return "Hm, sorry." }
+    if s.notice == .Did && s.about_request { return if s.gave_up() { "Hm, sorry." } else { "Done!" } }
+    if s.notice == .DidNot && s.about_request { return "Hm, sorry." }
     if s.mind == .Fetching || s.mind == .Unpacking { return "Learning… ${s.mind_percent()}" }
     if s.asks_out() && (s.control.cloud.stage == .SignedOut || s.control.cloud.stage == .SigningIn) { return if s.settings.claude && !s.control.cloud.plan_on { "Your key first." } else { "Sign in first." } }
-    if s.settings.control { "I’m all ears." } else { "Switch me on." }
+    if s.is_on() { "I’m all ears." } else if s.settings.control { "Wake me any time." } else { "Switch me on." }
 }
 
 /// The panel that says how voice control works, and where all of it can be changed.
 fn how_it_works(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
     let t = dictation.screens.theme(s)
     dictation.kit.side_panel(mut v, t, "works", "How it works", s.w, s.h, s.page == .Control && s.how_it_works, .HowItWorks { on: false }, .None) { mut v =>
-        dictation.kit.setting(mut v, t, "on", "Voice control", "", 44.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", "Voice control", s.settings.control, .Control) }
+        dictation.kit.setting(mut v, t, "on", "Voice control", "", 44.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", "Voice control", s.is_on(), .Awake) }
         dictation.kit.panel_title(mut v, t, "who", "Who does the thinking")
         dictation.screens.far_option(mut v, s, t, .OpenAI)
         dictation.screens.far_option(mut v, s, t, .Anthropic)
         let here = if s.mind != .Idle || (!s.has_mind && s.mind_bytes > 0u64) { dictation.screens.mind_note(s) } else if s.has_mind { "Private and free, but slower to understand." } else { "Private and free, but slower to understand. ${dictation.state.tenths(dictation.state.MIND_BYTES)} GB to download once." }
         dictation.kit.option(mut v, t, "here", "This ${s.computer()}", here, s.mind == .Failed, !s.thinks_far(), 0.0, .ThinkWith { who: .Here }) { mut _v => () }
         dictation.kit.panel_title(mut v, t, "when", "When I listen")
-        dictation.kit.option(mut v, t, "always", "Always", "Just talk. I act when you stop.", false, !s.settings.by_key, 0.0, .Always { on: true }) { mut _v => () }
-        dictation.kit.option(mut v, t, "key", "With a key", "${if s.settings.press { "Press" } else { "Hold" }} ${s.spoken(.Command)} ${if s.settings.press { "and talk, then press it again." } else { "while you talk." }}", false, s.settings.by_key, 0.0, .Always { on: false }) { mut _v => () }
+        dictation.screens.shortcut(mut v, s, t, .Awake, 44.0)
+        if s.in_use(.Command) { dictation.screens.shortcut(mut v, s, t, .Command, 44.0) }
+        v.col("when-note", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 2.0 } }) { mut v => dictation.kit.paragraph(mut v, t, "note", dictation.screens.when_note(s), .Body, .Secondary, dictation.kit.PANEL_W - 52.0) }
         dictation.kit.panel_title(mut v, t, "leaves", "What leaves this ${s.computer()}")
         v.col("leaves-note", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 2.0 } }) { mut v => dictation.kit.paragraph(mut v, t, "note", s.thinker_note(), .Body, .Secondary, dictation.kit.PANEL_W - 52.0) }
+        // Its keys go back to other apps then.
+        if s.settings.control { v.col("never", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 2.0, top: 14.0, bottom: 4.0 } }) { mut v => dictation.kit.link(mut v, t, "link", "I don’t want voice control at all", .Label, .Secondary, false, .Control) } }
     }
+}
+
+/// When the microphone is open for voice control, and when it isn't.
+fn when_note(s: dictation.state.State) -> str {
+    let once = if s.keys_of(.Command).is_empty() { "." } else if s.settings.press { ", except when you press ${s.spoken(.Command)} to ask once." } else { ", except while you hold ${s.spoken(.Command)}." }
+    "I start switched off. Once I’m on, I listen until you turn me off, and the bar says so. While I’m off I hear nothing$once"
 }
 
 /// ChatGPT or Claude, to do the thinking, and what there is to do or to choose for it once it's chosen.
