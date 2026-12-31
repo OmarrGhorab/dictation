@@ -28,20 +28,3 @@ put('control/platform/native/windows.c',
     ('static ULONGLONG g_job_end; // when the last job was done\n', SAYS + 'static ULONGLONG g_job_end; // when the last job was done\n'),
     ('    if (step) see_step();\n', '    if (step) see_step();\n    if (step) try_time("begins", j->job);\n'),
     ('    g_job_end = GetTickCount64();\n', '    g_job_end = GetTickCount64();\n    if (step) try_time("ends", j->job);\n'))
-
-# What is remembered of a note, to find out why it isn't written in the app.
-put('control/state/state.blood',
-    ('    pub look_at: bool = false\n', '    pub look_at: bool = false\n    pub says: str = ""\n'),
-    ('    s.noting = .None\n    s.paused = false\n', '    s.noting = .None\n    s.says.push(" [stop]")\n    s.paused = false\n'),
-    ('    if !s.talking || how == .Changing { return }\n    let last = how == .Last\n', '    if !s.talking || how == .Changing { return }\n    let last = how == .Last\n    if last { s.says.push(" [last $said noting ${s.noting is .Some(_)}]") }\n'))
-put('control/state/hear.blood',
-    ('    let text = said.trim().clone()\n    if text.is_empty() || s.asking() ||', '    let text = said.trim().clone()\n    s.says.push(" [note $text asking ${s.asking()} ago ${s.ms - at} noted ${s.noted} follows ${s.follows} numbers ${s.about_numbers(text)} certain ${s.certain(s.book.read(text, true), text)} known ${s.known(text) is .Some(_)} errand ${s.errand is .Some(_)}]")\n    if text.is_empty() || s.asking() ||'))
-put('control/state/errand.blood',
-    ('            if control.mind.empty_note(t) {', '            s.says.push(" [wish $words goal ${t.goal} steps ${t.steps.len()}]")\n            if control.mind.empty_note(t) {'))
-put('control/control.blood',
-    ('    if s.halt { s.halt = false;', '    if !s.says.is_empty() { control.platform.Computer.work(0u32, 999u32, 0i32, std.bytes.of_str(s.says), []); s.says = "" }\n    if s.halt { s.halt = false;'))
-p = pathlib.Path('control/platform/native/windows.c'); s = p.read_text(encoding='utf-8')
-a = '    hold();\n    bool beside = false;\n'
-assert s.count(a) == 1
-s = s.replace(a, '    if (job == 999) { const char *to = getenv("TRY_TIMES"); char name[512]; snprintf(name, sizeof name, "%s.says", to ? to : "says"); FILE *f = fopen(name, "ab"); if (f) { fwrite(a, 1, a_len, f); fputc(10, f); fclose(f); } return; }\n' + a)
-p.write_text(s, encoding='utf-8', newline='\n')
