@@ -5,9 +5,28 @@ sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 app, out = os.path.abspath(sys.argv[1]), pathlib.Path(sys.argv[2]); out.mkdir(exist_ok=True)
 here = pathlib.Path(__file__).resolve().parent
 SAY = [(8, 'Play chess.'), (40, 'Stop.'), (6, 'Take a note.'), (3, 'Buy milk and call Ahmed.'), (7, 'Open my downloads.'), (6, 'Minimize everything.'), (5, 'Show my windows again.'), (6, 'Open Wikipedia.'), (6, 'Scroll down.'), (5, 'Scroll down.'), (5, 'Go to the top.'), (5, 'Open a new tab.'), (5, 'Close this tab.'), (5, 'Go back.'), (6, 'I am looking for a cheap hotel in Dubai.'), (8, 'Search YouTube for red pandas.'), (8, 'Play the first video.'), (8, 'What is fifteen percent of eighty?'), (6, 'Play tic tac toe.'), (20, 'Where is the nearest pharmacy?'), (7, 'Turn the volume up.'), (5, 'Stop listening.')]
-ssml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US">' + ''.join(f'<break time="{n}s"/>{t}' for n, t in SAY) + '<break time="10s"/></speak>'
 wav = str(out / 'said.wav')
-subprocess.run(['powershell', '-NoProfile', '-Command', "Add-Type -AssemblyName System.Speech; $f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('" + wav + "', $f); $s.SpeakSsml('" + ssml.replace("'", "''") + "'); $s.Dispose()"], check=True)
+arabic = bool(os.environ.get('TRY_ARABIC'))
+if arabic:
+    SAY = [(8, 'افتح يوتيوب.'), (7, 'شغل اغنية عمرو دياب.'), (9, 'وقف الفيديو.'), (5, 'انزل تحت.'), (5, 'ارجع.'), (5, 'افتح تاب جديد.'), (5, 'اقفل التاب.'), (5, 'اكتب ملاحظة.'), (3, 'اشتري لبن وعيش.'), (6, 'صغر كل الشبابيك.'), (5, 'رجع الشبابيك.'), (6, 'الساعة كام؟'), (5, 'كام خمسين في المية من تمانين؟'), (5, 'فين اقرب صيدلية؟'), (7, 'علي الصوت.'), (5, 'افتح الحاسبة.'), (6, 'العب شطرنج.'), (30, 'وقف.'), (5, 'بطل تسمع.')]
+    import numpy as np, io
+    from piper import PiperVoice
+    base = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/ar/ar_JO/kareem/medium/ar_JO-kareem-medium.onnx'
+    voice = pathlib.Path(tempfile.gettempdir()) / 'ar.onnx'
+    for end in ('', '.json'): pathlib.Path(str(voice) + end).write_bytes(urllib.request.urlopen(base + end).read())
+    v = PiperVoice.load(str(voice)); parts = []; rng = np.random.default_rng(3)
+    for n, t in SAY:
+        b = io.BytesIO()
+        with wave.open(b, 'wb') as w1: v.synthesize_wav(t, w1)
+        b.seek(0)
+        with wave.open(b) as w1: sr = w1.getframerate(); x = np.frombuffer(w1.readframes(w1.getnframes()), np.int16).astype(np.float32) / 32768
+        k = int(len(x) * 16000 / sr); y = np.interp(np.arange(k) * sr / 16000, np.arange(len(x)), x).astype(np.float32)
+        parts += [np.zeros(n * 16000, np.float32), y * 0.5]
+    z = np.concatenate(parts + [np.zeros(160000, np.float32)]); z += rng.normal(0, 0.0012, len(z)).astype(np.float32)
+    with wave.open(wav, 'wb') as w1: w1.setnchannels(1); w1.setsampwidth(2); w1.setframerate(16000); w1.writeframes((z * 32767).clip(-32767, 32767).astype(np.int16).tobytes())
+else:
+    ssml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US">' + ''.join(f'<break time="{n}s"/>{t}' for n, t in SAY) + '<break time="10s"/></speak>'
+    subprocess.run(['powershell', '-NoProfile', '-Command', "Add-Type -AssemblyName System.Speech; $f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('" + wav + "', $f); $s.SpeakSsml('" + ssml.replace("'", "''") + "'); $s.Dispose()"], check=True)
 f = wave.open(wav); a = array.array('h', f.readframes(f.getnframes())); block = 320
 loud = [max(map(abs, a[i:i + block]), default=0) > 500 for i in range(0, len(a), block)]
 ends, last = [], None
@@ -16,9 +35,9 @@ for i, l in enumerate(loud):
     elif last is not None and i - last > 100: ends.append((last + 1) * block / 16000); last = None
 print('the recording is', len(a) / 16000, 's long, sentences end at', ends, flush=True)
 home = pathlib.Path(tempfile.mkdtemp()); data = home / 'Dictation'; (data / 'languages').mkdir(parents=True)
-u = 'https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models/en-ru-uk.tzf.gz'
-(data / 'languages' / 'en-ru-uk.tzf').write_bytes(gzip.decompress(urllib.request.urlopen(u).read()))
-(data / 'settings.json').write_text(json.dumps(dict(welcomed=True, autostart=False, language='en', languages=['en'], control=True, chatgpt=True, to_control=True)))
+u = 'https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models/%s.tzf.gz' % ('ar' if arabic else 'en-ru-uk')
+(data / 'languages' / ('ar.tzf' if arabic else 'en-ru-uk.tzf')).write_bytes(gzip.decompress(urllib.request.urlopen(u).read()))
+(data / 'settings.json').write_text(json.dumps(dict(welcomed=True, autostart=False, language='ar' if arabic else 'en', languages=['ar'] if arabic else ['en'], control=True, chatgpt=True, to_control=True)))
 mind = home / 'mind'; mind.mkdir()
 subprocess.run(['gcc', str(here / 'try-once-llama.c'), '-o', str(mind / 'llama-server.exe')], check=True)
 for n in ('model.gguf', 'eyes.gguf'): (mind / n).write_text('x')

@@ -2,7 +2,9 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 321] = [
+const ALWAYS: [(str, str); 334] = [
+    ("بدل الشباك", "alt+tab"), ("الشباك اللي قبله", "alt+tab"), ("الشباك التاني", "alt+tab"), ("ارجع للشباك اللي قبله", "alt+tab"), ("بدل البرنامج", "alt+tab"),
+    ("صغر كل الشبابيك", "win+d"), ("صغر الشبابيك", "win+d"), ("صغر كل البرامج", "win+d"), ("نزل كل الشبابيك", "win+d"), ("اخفي كل الشبابيك", "win+d"), ("اخفي كل حاجه", "win+d"), ("رجع كل حاجه", "win+shift+m"), ("رجعلي الشبابيك", "win+shift+m"),
     ("get rid of this window", "alt+f4"), ("shut this window", "alt+f4"), ("shut the window", "alt+f4"), ("switch back", "alt+tab"), ("select all the text", "ctrl+a"), ("select all of the text", "ctrl+a"), ("cut everything", "ctrl+a ctrl+x"), ("cut all of it", "ctrl+a ctrl+x"),
     ("undo the last thing", "ctrl+z"), ("undo the last change", "ctrl+z"), ("undo what i just did", "ctrl+z"), ("undo my last change", "ctrl+z"),
     ("وريني الديسكتوب", "win+d"), ("اعرض الديسكتوب", "win+d"),
@@ -141,10 +143,12 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
         }
     }
     // "Where is the nearest pharmacy"
-    let near = control.mind.past(said, ["where is the", "wheres the", "find the", "find me the", "show me the", "take me to the", "what is the", "whats the", "فين", "فين اقرب", "وريني"]) ?? said
+    let near = control.mind.past(said, ["where is the", "wheres the", "find the", "find me the", "show me the", "take me to the", "what is the", "whats the", "فين", "في", "عايز", "عاوز", "محتاج", "وديني", "وريني"]) ?? said
     if near.starts_with("nearest ") || near.starts_with("closest ") || near.starts_with("اقرب ") { if near.split(" ").len() <= 5u64 && !control.mind.among(near.split(" ")[1u64], ["button", "tab", "window", "link", "one"]) { return .Some(control.mind.Thought { goal: control.mind.sentence(near), steps: [.Search { site: "google maps", words: near.clone() }, .Done] }) } }
     // "Show me Cairo on the map"
     for end in ["on the map", "on a map", "on maps", "علي الخريطه"] { if control.words.before(said, end) is .Some(ask) { if control.mind.past(ask, ["show me", "show", "find", "where is", "whereis", "look up", "وريني", "فين"]) is .Some(where) { if where != "me" && where != "this" && where != "it" { return .Some(control.mind.Thought { goal: "$where on the map", steps: [.Search { site: "google maps", words: where }, .Done] }) } } } }
+    if control.mind.past(said, ["map of", "a map of", "the map of", "show me a map of", "show me the map of", "show me map of", "open a map of", "open the map of", "خريطه", "وريني خريطه", "افتح خريطه"]) is .Some(where) { return .Some(control.mind.Thought { goal: "$where on the map", steps: [.Search { site: "google maps", words: where }, .Done] }) }
+    if control.words.after(said, "الطريق") is .Some(to) { if to.starts_with("لل") { let where = "ال${to["لل".len()..to.len()]}"; return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) } }
     if control.mind.past(said, control.mind.WAYS) is .Some(to) { let where = control.mind.past(to, ["علي", "الي"]) ?? to; return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) }
     if control.mind.past(said, control.mind.IN_PC) is .Some(what) { return .Some(control.mind.Thought { goal: "Look for “$what” on this computer", steps: [.Keys { keys: "win+s" }, .Write { text: what }, .Done] }) }
     for say in control.mind.SKIPS {
@@ -186,6 +190,7 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if control.words.before(tab, "tab") is .Some(which) { if control.mind.place_named(which) is .Some(place) { n = place.to_i32() } }
     if control.words.after(tab, "التاب") is .Some(which) { if control.mind.place_named(which) is .Some(place) { n = place.to_i32() } }
     if n >= 1i32 && n <= 8i32 { return .Some(control.mind.typed_keys(goal, "ctrl+$n")) }
+    if control.mind.past(said, ["ابحث في الصفحه عن", "ابحث في الصفحه دي عن", "دور في الصفحه عن", "دور في الصفحه علي", "دور في الصفحه دي علي"]) is .Some(words) { if words.split(" ").len() <= 3u64 { return .Some(control.mind.Thought { goal, steps: [.Keys { keys: "ctrl+f" }, .Write { text: words }, .Keys { keys: "enter" }, .Done] }) } }
     // "Find the word panda on this page"
     for end in control.mind.ON_PAGE {
         if control.words.before(said, end) is .Some(ask) {
@@ -241,6 +246,25 @@ fn spelled(text: str) -> str {
 /// What has a price that everybody asks for.
 const PRICED: [str; 28] = ["gold", "silver", "oil", "dollar", "us dollar", "euro", "pound", "bitcoin", "ethereum", "ounce of gold", "gram of gold", "saudi riyal", "الدولار", "اليورو", "الدهب", "الذهب", "الفضه", "الريال", "الريال السعودي", "الدرهم", "الاسترليني", "الجنيه", "البيتكوين", "بيتكوين", "دهب", "الدهب عيار 21", "الدينار", "البترول"]
 
+/// Who begins like this wants to see what there is of it, and says no more than what.
+const TO_FIND: [str; 46] = [
+    "cheap flights to", "cheap flights from", "flights to", "flights from", "a flight to", "flight to", "hotels in", "hotels near", "a hotel in", "hotel in", "restaurants in", "restaurants near", "cafes in", "cafes near", "coffee shops in", "coffee shops near", "jobs in", "score of", "lyrics of", "lyrics to",
+    "a recipe for", "recipe for", "recipes for", "reviews of", "تذاكر طيران", "تذاكر سفر", "طيران", "رحلات", "فنادق في", "فندق في", "مطاعم في", "كافيهات في", "وظايف في", "شقق في", "نتيجه ماتش", "نتيجه مباراه", "ماتشات", "ماتش", "مباريات", "مباراه", "وصفه", "طريقه عمل", "طريقه", "كلمات اغنيه", "مواعيد", "اسعار",
+]
+const LEADS: [str; 20] = ["show me", "find me", "find", "get me", "look up", "look for", "i need", "check", "whats", "what is", "what are", "وريني", "هاتلي", "هات", "دورلي علي", "دور علي", "عايز اعرف", "عايز", "عاوز", "محتاج"]
+const SCORES: [str; 7] = ["score", "score today", "match score", "match today", "game today", "لعب كام", "كسب كام"]
+
+/// "Flights to Dubai", "وريني ماتشات النهارده", "what's the Liverpool score".
+fn finds(said: str) -> Option<str> {
+    let ask = control.mind.past(said, control.mind.LEADS) ?? said
+    ask = control.words.after(ask, "the") ?? ask
+    if ask.split(" ").len() > 8u64 { return .None }
+    for word in ask.split(" ") { if control.mind.among(word, ["my", "this", "that", "here", "it", "and", "ده", "دي", "هنا"]) { return .None } }
+    if control.mind.past(ask, control.mind.TO_FIND) is .Some(what) { if !what.is_empty() { return .Some(ask) } }
+    for end in control.mind.SCORES { if control.words.before(ask, end) is .Some(who) { if !who.is_empty() && who != "a" { return .Some(ask) } } }
+    .None
+}
+
 /// What changes from day to day, and stands in the first line of a search: "how much is 200 dollars in euros", "is it going to rain".
 fn looked_up(said: str) -> Option<str> {
     // "I'm looking for a cheap hotel in Dubai", and not for something of their own or on this computer.
@@ -249,6 +273,7 @@ fn looked_up(said: str) -> Option<str> {
         for one in what.split(" ") { if control.mind.among(one, ["my", "the", "this", "that", "you", "file", "folder", "someone", "somebody", "something", "it", "him", "her", "them"]) { own = true } }
         return if own || what.split(" ").len() < 2u64 || what.split(" ").len() > 8u64 { .None } else { .Some(what) }
     }
+    if control.mind.finds(said) is .Some(what) { return .Some(what) }
     for start in control.mind.RAINS {
         if control.words.after(said, start) is .Some(when) {
             let fits = when.is_empty()
@@ -276,7 +301,9 @@ fn looked_up(said: str) -> Option<str> {
         if at == 0u64 { continue }
         let (left, right) = (sum[0u64..at].clone(), sum[at + middle.len()..sum.len()].trim().clone())
         // "One hundred dollars" has two words before the money.
-        for (few, digits) in [("a hundred ", "100 "), ("one hundred ", "100 "), ("two hundred ", "200 "), ("five hundred ", "500 "), ("a thousand ", "1000 "), ("one thousand ", "1000 "), ("two thousand ", "2000 "), ("five thousand ", "5000 "), ("ten thousand ", "10000 ")] { if left.starts_with(few) { left = "$digits${left[few.len()..left.len()]}"; break } }
+        for (few, digits) in [("a hundred ", "100 "), ("one hundred ", "100 "), ("two hundred ", "200 "), ("five hundred ", "500 "), ("a thousand ", "1000 "), ("one thousand ", "1000 "), ("two thousand ", "2000 "), ("five thousand ", "5000 "), ("ten thousand ", "10000 "), ("الف ", "1000 "), ("ميت ", "100 "), ("ميه ", "100 "), ("خمسميه ", "500 ")] { if left.starts_with(few) { left = "$digits${left[few.len()..left.len()]}"; break } }
+        if middle == " بال" && right == "مصري" { right = "جنيه" }
+        if middle == " بال" && control.mind.among(left, control.mind.MONEY) { left = "1 $left" }
         let space = left.find(" ") ?? 0u64
         if space == 0u64 || control.mind.count_of(left[0u64..space]) is .None { continue }
         if control.mind.among(left[space + 1u64..left.len()], control.mind.MONEY) && control.mind.among(right, control.mind.MONEY) { return .Some("$left in $right") }

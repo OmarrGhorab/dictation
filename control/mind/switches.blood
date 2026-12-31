@@ -21,9 +21,9 @@ fn among(what: str, all: [str]) -> bool { for one in all { if one == what { retu
 /// Whether opening this ends every program, which is always asked first.
 fn ends_all(name: str) -> bool { if control.mind.switch_named(name) is .Some(run) { control.mind.among(run, control.mind.ENDS_ALL) } else { false } }
 
-const VOLUME: [str; 25] = [
+const VOLUME: [str; 26] = [
     "set the volume to", "set volume to", "set the volume at", "set volume at", "set the volume", "set my volume to", "set the sound to", "turn the volume up to", "turn the volume down to", "turn up the volume to", "turn down the volume to", "turn the volume to",
-    "change the volume to", "put the volume at", "put the volume to", "put the volume on", "make the volume", "volume to", "volume at", "volume", "خلي الصوت علي", "خلي الصوت", "turn the volume", "turn the sound", "turn it",
+    "change the volume to", "put the volume at", "put the volume to", "put the volume on", "make the volume", "volume to", "volume at", "volume", "خلي الصوت علي", "خلي الصوت", "الصوت علي", "turn the volume", "turn the sound", "turn it",
 ]
 const ON: [str; 12] = ["فعل", "خلي الشاشه", "خلي الجهاز", "turn on", "switch on", "enable", "activate", "use", "switch to", "go to", "go", "شغل"]
 const OFF: [str; 8] = ["الغي", "طفي", "عطل", "turn off", "switch off", "disable", "deactivate", "اقفل"]

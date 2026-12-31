@@ -398,7 +398,7 @@ test "a search may have a place in it, and one that says where to look is though
 
 test "a song that is named is played without a word about where" {
     let wrong: Vec<str> = []
-    for (said, words) in [("Play Despacito.", "despacito"), ("play some lofi", "lofi"), ("listen to Adele", "adele"), ("play Bohemian Rhapsody by Queen", "bohemian+rhapsody+by+queen"), ("play the Beatles", "the+beatles")] {
+    for (said, words) in [("Play Despacito.", "despacito"), ("play some lofi", "lofi"), ("listen to Adele", "adele"), ("play Bohemian Rhapsody by Queen", "bohemian+rhapsody+by+queen"), ("play the Beatles", "the+beatles"), ("شغل قرآن", "%D9%82%D8%B1%D8%A7%D9%86")] {
         let s = control.state.thinking()
         s.ask(said)
         let first = s.does()

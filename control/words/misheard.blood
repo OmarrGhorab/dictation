@@ -66,6 +66,11 @@ fn nearest(said: str, all: [(str, str)], names: bool) -> Option<u64> {
     if best <= far && next - best >= control.words.LEAD_BONES { which } else { .None }
 }
 
+/// What may follow a "شغل" that isn't about switching something on. "شغل قران" sounds like other requests and is none of them.
+pub const SUNG: [str; 13] = ["اغنيه", "اغاني", "سوره", "مزيكا", "انشوده", "بودكاست", "فيديو", "غاني", "فيلم", "مسلسل", "حلقه", "غنوه", "موسيقي"]
+const WHICH_ONE: [str; 11] = ["اول", "الاول", "الاولاني", "تاني", "التاني", "ثاني", "الثاني", "تالت", "التالت", "رابع", "الرابع"]
+const HEARD_AS_SAID: [str; 7] = ["قران", "القران", "قرءان", "تلاوه", "اذان", "الاذان", "سوره"]
+
 /// The Arabic request that was probably said, or the same words. Whoever calls this tries the words as they are first.
 pub fn as_meant(text: str) -> str {
     if !control.words.is_arabic(text) { return text.clone() }
@@ -75,12 +80,15 @@ pub fn as_meant(text: str) -> str {
         else if control.words.after(s, heard) is .Some(rest) { s = "$said $rest".trim().clone(); break }
     }
     if s.starts_with("كان ") && s.len() > 9u64 { let b = s.byte("كان ".len()); if b >= '0' && b <= '9' { s = "كام ${s["كان ".len()..s.len()]}" } }
+    if control.words.after(s, "شغل") is .Some(rest) { for one in control.words.HEARD_AS_SAID { if control.words.after(rest, one) is .Some(_) { return s } } }
     // One of the requests that are known as a whole.
     let all: Vec<(str, str)> = []
     for one in control.words.SAID { all.push(one.clone()) }
     for one in control.words.WHOLE { all.push((one.clone(), one.clone())) }
     if control.words.nearest(s, all[..], false) is .Some(i) {
         let (say, means) = all[i]
+        // "Play the first video" isn't "play the video".
+        for one in control.words.WHICH_ONE { if " $s ".contains(" $one ") && !" $say ".contains(" $one ") { return s } }
         let closing = means.starts_with("close") || say.starts_with("اقفل") || say.starts_with("اغلق")
         if !closing || control.words.apart(control.words.bones(s), control.words.bones(say)) <= control.words.FAR_CLOSING { return say.clone() }
     }

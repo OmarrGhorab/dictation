@@ -5,14 +5,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { FIND_MS = 4000, STILL_MS = 45, STRANGE_MS = 250, AGAIN_MS = 1100, PICK_MS = 280, GUESS_MS = 2500, LOST_MS = 6000, COVERED_MS = 1200, LONELY_MS = 120000, DOUBT_MS = 3000, SECOND_MS = 700, TRIES = 5, THINK_MS = 150, TILES_MS = 12, TAKEN_MS = 1300, ALONE_MS = 5000 };
+enum { FIND_MS = 4000, STILL_MS = 45, STRANGE_MS = 250, AGAIN_MS = 1100, TOOK_MOST = 2500, PICK_MS = 280, GUESS_MS = 2500, LOST_MS = 6000, COVERED_MS = 1200, LONELY_MS = 120000, DOUBT_MS = 3000, SECOND_MS = 700, TRIES = 5, THINK_MS = 150, TILES_MS = 12, TAKEN_MS = 1300, ALONE_MS = 5000 };
 
 bool table_begin(Table *t, const char *what, uint32_t now) {
     static const struct { const char *name; int game; } GAMES[] = { { "chess", 0 }, { "three", GRID_THREE }, { "four", GRID_FOUR }, { "2048", GRID_TILES } };
     int i = 0;
     while (i < 4 && (strncmp(what, GAMES[i].name, strlen(GAMES[i].name)) || (what[strlen(GAMES[i].name)] > ' '))) i++;
     if (i == 4) return false;
-    *t = (Table){ .on = true, .began = now, .sure_at = now, .done_at = now, .think_ms = i == 3 ? TILES_MS : THINK_MS, .game = GAMES[i].game, .pressed = -1, .mine_kind = -1, .their_kind = -1 };
+    *t = (Table){ .on = true, .began = now, .sure_at = now, .done_at = now, .think_ms = i == 3 ? TILES_MS : THINK_MS, .took = 500, .game = GAMES[i].game, .pressed = -1, .mine_kind = -1, .their_kind = -1 };
     what += strlen(GAMES[i].name);
     while (*what == ' ') what++;
     if (t->game == GRID_TILES) {
@@ -314,6 +314,10 @@ bool table_step(Table *t, const uint8_t *pixels, int wide, int high, uint32_t (*
             if ((m == 1 || (m == 2 && own)) && (n < 0 || less / 4 < left / 4)) { n = m; memcpy(went, other, sizeof went); t->now = t->prior; t->past.count = t->prior_count; t->tries = 0; }
             t->covered = n >= 0;
         }
+        if (n > 0 && t->tries) {
+            if (t->tries == 1 && now - t->moved_at > t->took && now - t->moved_at < TOOK_MOST) t->took = now - t->moved_at;
+            if (!t->mine.into && t->tries % 2 == 0) t->drags = !t->drags;
+        }
         for (int i = 0; i < n; i++) {
             t->prior = t->now;
             t->prior_count = t->past.count;
@@ -363,13 +367,14 @@ bool table_step(Table *t, const uint8_t *pixels, int wide, int high, uint32_t (*
     // When all stands as at the beginning, the colours of the pieces may have been taken for each other.
     if (!mine && t->past.count == 1 && now - t->done_at > ALONE_MS && !t->moves) { t->black = !t->black; t->look = (ChessLook){ 0 }; chess_learn(pixels, wide, high, &t->board, &t->now, t->black, &t->look); t->done_at = now; return false; }
     if (!mine) return now - t->done_at > LONELY_MS ? ends(t, "The other side doesn't move any more") : false;
-    if (t->tries && now - t->moved_at < AGAIN_MS) return false;
+    // A move that is only late must not be made again: the piece would go back.
+    if (t->tries && now - t->moved_at < AGAIN_MS + t->took * 2) return false;
     if (t->tries >= TRIES) { char says[96]; snprintf(says, sizeof says, "The board doesn't take my move %s", named(t->mine)); return ends(t, says); }
     // It takes a while to find a move. Only when the board looks the same after that is it done.
     if (!t->tries && !t->thought) { t->thought = chess_think(&t->now, &t->past, t->think_ms, clock, &t->mine); return false; }
     if (!t->tries) t->moves++;
     // Most boards take two clicks, and some only dragging.
-    *m = (TableMove){ .drag = t->tries++ & 1 };
+    *m = (TableMove){ .drag = (t->tries++ & 1) != t->drags };
     middle(t, t->mine.from, &m->x, &m->y);
     middle(t, t->mine.to, &m->to_x, &m->to_y);
     t->moved_at = clock();

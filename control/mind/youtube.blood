@@ -84,9 +84,9 @@ pub fn on_youtube(text: str) -> Option<control.mind.Thought> {
     .None
 }
 
-const PLAYS_IT: [str; 10] = ["play me", "play", "listen to", "put on some", "اسمع", "تسمعني", "سمعني", "شغل لي", "شغلي", "شغل"]
-/// What may follow a "شغل" that isn't about switching something on.
-const SUNG: [str; 10] = ["اغنيه", "اغاني", "سوره", "قران", "القران", "مزيكا", "انشوده", "بودكاست", "فيديو", "غاني"]
+const PLAYS_IT: [str; 13] = ["play me", "play", "listen to", "put on some", "اسمع", "تسمعني", "سمعني", "شغل لي", "شغلي", "شغل", "هاتلي", "هات لي", "هات"]
+/// These are found by that word alone.
+const RECITED: [str; 6] = ["قران", "القران", "قرءان", "تلاوه", "اذان", "الاذان"]
 /// Where else something may play that has a name.
 const PLAY_THERE: [str; 16] = ["spotify", "netflix", "soundcloud", "deezer", "anghami", "apple music", "music", "media player", "vlc", "prime video", "disney", "plex", "tiktok", "podcasts", "steam", "twitch"]
 /// Nothing that has a name of its own begins like this.
@@ -103,12 +103,12 @@ pub fn plays_named(words_said: str, s: control.mind.Sight) -> Option<control.min
     let what = control.mind.past(said, control.mind.PLAYS_IT)?
     if !control.mind.game_of(text).is_empty() || what.split(" ").len() > 7u64 { return .None }
     for word in ["on", "in", "at", "from", "with", "against", "again", "next", "and", "then", "علي", "في", "من"] { if " $what ".contains(" $word ") { return .None } }
-    if said.starts_with("شغل") { let first = what.split(" ")[0u64].clone(); if !control.mind.among(first, control.mind.SUNG) { return .None } }
+    if said.starts_with("شغل") || said.starts_with("هات") { let first = what.split(" ")[0u64].clone(); if !control.mind.among(first, control.words.SUNG) && !control.mind.among(first, control.mind.RECITED) { return .None } }
     let words = control.mind.past(what, control.mind.SOME) ?? what
     let bare = control.mind.past(words, ["the", "a", "an"]) ?? words
     if bare.len() < 3u64 || control.mind.place_named(bare) is .Some(_) { return .None }
     for word in bare.split(" ") { if control.mind.among(word, control.mind.WHICH) { return .None } }
-    if control.mind.among(bare.split(" ")[0u64], control.mind.NOT_NAMED) || control.mind.among(bare, control.mind.SUNG) { return .None }
+    if control.mind.among(bare.split(" ")[0u64], control.mind.NOT_NAMED) || control.mind.among(bare, control.words.SUNG) { return .None }
     let title = " ${control.words.letters(s.title)} "
     for there in control.mind.PLAY_THERE { if title.contains(" $there ") { return .None } }
     for t in s.things { if (t.kind == "tab" || t.kind == control.mind.ON_BAR) && (control.words.letters(t.name).contains("spotify") || control.words.letters(t.name).contains("anghami")) { return .None } }

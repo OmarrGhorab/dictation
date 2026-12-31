@@ -170,10 +170,20 @@ test "a note is written into a new page of Notepad, wherever they are" {
 
 test "the nearest place is found on the map, and what changes from day to day is looked up" {
     let away = control.mind.sight("Inbox - Gmail - Brave\nInbox - Gmail - Brave\nlink\tHome\t\t")
-    for (said, words) in [("Where is the nearest pharmacy?", "nearest pharmacy"), ("closest petrol station", "closest petrol station"), ("What is the dollar to Egyptian pound rate?", "dollar to egyptian pound rate"), ("one hundred dollars in Egyptian pounds", "100 dollars in egyptian pounds")] {
+    for (said, words) in [("Where is the nearest pharmacy?", "nearest pharmacy"), ("في أقرب صيدلية", "اقرب صيدليه"), ("closest petrol station", "closest petrol station"), ("What is the dollar to Egyptian pound rate?", "dollar to egyptian pound rate"), ("one hundred dollars in Egyptian pounds", "100 dollars in egyptian pounds")] {
         let t = control.mind.handy(said, away) ?? control.mind.Thought {}
         let got = if t.steps.is_empty() { "" } else if t.steps[0u64] is .Search { words: w, .. } { w } else { "something else" }
         assert "$said: $got" == "$said: $words"
     }
     for said in ["press the nearest button", "closest tab", "what is my heart rate"] { assert control.mind.handy(said, away) is .None }
+}
+
+test "what is looked up by its first words needs no model" {
+    let away = "Inbox - Gmail - Brave\nInbox - Gmail - Brave\nlink\tHome\t\t"
+    let wrong: Vec<str> = []
+    for (said, words) in [("Flights to Dubai.", "flights to dubai"), ("find me hotels in Hurghada", "hotels in hurghada"), ("What's the Liverpool score?", "liverpool score"), ("show me a recipe for koshari", "a recipe for koshari"), ("وريني ماتشات النهاردة", "ماتشات النهارده"), ("نتيجة ماتش الاهلي", "نتيجه ماتش الاهلي"), ("الزمالك لعب كام؟", "الزمالك لعب كام"), ("تذاكر طيران لدبي", "تذاكر طيران لدبي"),
+        ("الف دولار بالمصري", "1000 دولار in جنيه"), ("كام يورو بالجنيه؟", "1 يورو in جنيه")] { let got = control.mind.does_here(said, away); if got != "search google $words" { wrong.push("$said: $got") } }
+    for (said, does) in [("Map of Cairo", "search google maps cairo"), ("خريطة القاهرة", "search google maps القاهره"), ("الصوت على خمسين", "open volume 50"), ("بدل الشباك", "alt+tab"), ("صغر كل الشبابيك", "win+d")] { let got = control.mind.does_here(said, away); if got != does { wrong.push("$said: $got") } }
+    for said in ["what is the score", "find my flight to dubai", "احجز تذكرة لدبي", "book a flight to dubai", "what do you think of the hotel in this picture"] { let got = control.mind.does_here(said, away); if got != "" { wrong.push("$said: $got") } }
+    assert std.text.join(wrong, " | ") == ""
 }

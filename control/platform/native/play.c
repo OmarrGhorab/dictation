@@ -5,6 +5,7 @@
 #define UNICODE
 #endif
 #include "desk.h"
+#include <dwmapi.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -191,7 +192,10 @@ static uint32_t play_table(const char *what, char *told, size_t cap) {
     uint32_t ok = pixels ? CTL_OK : CTL_FAILED;
     if (!table_begin(&t, what, milliseconds())) ok = CTL_FAILED;
     uint32_t began = milliseconds();
-    int lower = 0;
+    int lower = 0, edge = 0;
+    // Around a window is a frame that can't be seen, and through which what lies below it shows. A board that reaches into it is cut off.
+    RECT seen;
+    if (SUCCEEDED(DwmGetWindowAttribute(g_window, DWMWA_EXTENDED_FRAME_BOUNDS, &seen, sizeof seen)) && seen.bottom < g_room.bottom && g_room.bottom - seen.bottom < 40) edge = g_room.bottom - seen.bottom + 1;
     while (ok == CTL_OK && !t.over) {
         if (!desk_rest(10)) { ok = CTL_STOPPED; break; }
         RECT now;
@@ -208,7 +212,7 @@ static uint32_t play_table(const char *what, char *told, size_t cap) {
         }
         TableMove m;
         if (!live_copy(g_room, pixels, 10, NULL) && !copy_slowly(g_room, pixels)) { ok = CTL_FAILED; break; }
-        if (!table_step(&t, pixels, g_room.right - g_room.left, g_room.bottom - g_room.top, milliseconds, &m)) continue;
+        if (!table_step(&t, pixels, g_room.right - g_room.left, g_room.bottom - g_room.top - edge, milliseconds, &m)) continue;
         bool done = m.key ? key_there(m.key) : m.away ? click_there(m.x, m.y) && (HANDS.move(NULL, m.to_x, m.to_y), true) : m.drag ? drag_there(&m) : click_there(m.x, m.y) && (m.x == m.to_x && m.y == m.to_y ? true : click_there(m.to_x, m.to_y));
         if (!done) ok = CTL_STOPPED;
     }

@@ -24,7 +24,8 @@ typedef struct {
     uint32_t last_at, began, find_at, sure_at, moved_at, done_at;
     int tries, picks;     // `picks`: how often a queen was chosen without the pawn getting there
     ChessMove mine;
-    uint32_t think_ms;
+    uint32_t think_ms, took;  // `took`: how long the board needed at most to show a move
+    bool drags;           // it took the last move by dragging
     int game;             // 0 chess, or a GRID_... number
     Grid grid;
     GridKinds kinds;
