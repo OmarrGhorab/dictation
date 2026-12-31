@@ -1,7 +1,12 @@
 /// The models in somebody's ChatGPT account, through Codex, OpenAI's own program on this computer. This is what is said to it
-/// and what its answers mean. Codex has the sign-in; nothing here sees a password or a token. Nothing here touches the
+/// and what its answers mean. Codex has the sign-in; nothing here sees a password or a token. What is different with Claude is in
+/// `claude.blood`: "Codex" in this file means Claude Code there, and a thread is a program of its own. Nothing here touches the
 /// computer either: lines to send are put in `out`, and lines that came are handed to `hear`.
 namespace control.cloud
+
+/// Whose models these are.
+@derive(Copy, Eq, Show)
+pub enum Maker { OpenAI, Anthropic }
 
 /// How far it is.
 @derive(Copy, Eq, Show)
@@ -11,6 +16,7 @@ pub enum Stage {
     Starting
     /// There is no Codex on this computer.
     Missing
+    /// Nobody is signed in to Codex, or there is no key for Claude.
     SignedOut
     /// The person signs in, in the browser.
     SigningIn
@@ -74,6 +80,17 @@ struct Talk {
 }
 
 pub struct Cloud {
+    pub maker: control.cloud.Maker = .OpenAI
+    /// Only for Claude: whether there is an API key, whether Anthropic refused it, what came of the last try to take one, what to do
+    /// with the programs that run, and which thread each of them is.
+    pub has_key: bool = false
+    /// It is one this program keeps, and not one that was set outside.
+    pub kept_key: bool = false
+    refused_key: bool = false
+    pub key_note: control.platform.Taken = .Yes
+    pub acts: Vec<control.cloud.Act> = []
+    ways: Vec<str> = []
+    next_way: u64 = 0u64
     /// Somebody wants to use it, or looks at the page that shows it.
     pub wanted: bool = false
     pub looked_at: bool = false
@@ -136,6 +153,8 @@ const TIRED_MS: u64 = 600000u64
 
 /// Codex ends after this long without a word. A program that runs can't be updated. Starting it again costs a second or two.
 const SLEEP_MS: u64 = 1800000u64
+/// Claude Code is a program for every talk and is there again in no time, so it ends sooner.
+const NAP_MS: u64 = 300000u64
 
 fn Line.at(l: control.cloud.Line) -> u64 { match l { .Request => 0u64, .Whom => 1u64, .Picture => 2u64 } }
 
@@ -156,6 +175,8 @@ fn inside(j: std.json.Value, keys: [str]) -> Option<std.json.Value> {
 pub fn Cloud.should_start(c: control.cloud.Cloud) -> bool {
     if !c.wanted { return false }
     if c.asleep { return c.wakes || c.looked_at }
+    // A key only comes from this program's own page.
+    if c.maker == .Anthropic && c.stage == .SignedOut { return false }
     if !c.runs && c.stage == .Off { return true }
     let gone = c.stage == .Missing || c.stage == .Lost || (c.stage == .SignedOut && c.known)
     gone && c.ms - c.ran_at >= (if c.looked_at { control.cloud.AGAIN_MS } else { control.cloud.SELDOM_MS })
@@ -180,7 +201,7 @@ pub fn Cloud.started(mut c: control.cloud.Cloud) {
 
 /// Whether Codex can end until somebody talks again.
 pub fn Cloud.can_sleep(c: control.cloud.Cloud) -> bool {
-    if c.asleep || !c.runs || !c.known || c.stage != .Ready || c.looked_at || c.ms - c.used_at < control.cloud.SLEEP_MS { return false }
+    if c.asleep || !c.runs || !c.known || c.stage != .Ready || c.looked_at || c.ms - c.used_at < (if c.maker == .Anthropic { control.cloud.NAP_MS } else { control.cloud.SLEEP_MS }) { return false }
     for t in c.talks { if t.busy || t.starting > 0u64 { return false } }
     true
 }
@@ -219,12 +240,20 @@ pub fn Cloud.gone(mut c: control.cloud.Cloud, missing: bool) {
     c.let_go()
 }
 
+/// Calls off everything that was asked, and says what that was.
+pub fn Cloud.give_up(mut c: control.cloud.Cloud) -> Vec<control.cloud.Line> {
+    let asked: Vec<control.cloud.Line> = []
+    for line in control.cloud.LINES { if c.talks[line.at()].busy { asked.push(line); c.call_off(line) } }
+    asked
+}
+
 /// Whoever waits for an answer gets to know that there won't be one.
 fn Cloud.let_go(mut c: control.cloud.Cloud) {
     for line in control.cloud.LINES {
         if c.talks[line.at()].busy { c.answers.push((line, .None)) }
         c.talks[line.at()] = control.cloud.Talk { number: c.talks[line.at()].number + 1u32 }
     }
+    c.end_ways()
 }
 
 /// Codex takes lines now.
@@ -368,6 +397,7 @@ fn Cloud.catch_up(mut c: control.cloud.Cloud) {
 /// The person chose a model.
 pub fn Cloud.choose(mut c: control.cloud.Cloud, id: str) {
     c.choice = id.clone()
+    if c.maker == .Anthropic && c.model != id { for line in control.cloud.LINES { c.drop_kept(line); for one in c.talks[line.at()].spare.clone() { let (thread, _) = one; c.forget(thread) } } }
     for m in c.models { if m.id == id && c.model != id { c.model = m.id.clone(); for line in control.cloud.LINES { c.talks[line.at()].spare = []; c.talks[line.at()].kept = "" } } }
 }
 
@@ -432,11 +462,12 @@ pub fn Cloud.call_off(mut c: control.cloud.Cloud, line: control.cloud.Line) {
 }
 
 fn Cloud.interrupt(mut c: control.cloud.Cloud, thread: str, turn: str) {
+    if c.maker == .Anthropic { return } // it ends with its thread
     c.request(.Nothing, "turn/interrupt", "{\"threadId\":${control.cloud.quote(thread)},\"turnId\":${control.cloud.quote(turn)}}")
 }
 
 /// Lets Codex forget a thread.
-fn Cloud.forget(mut c: control.cloud.Cloud, thread: str) { if !thread.is_empty() { c.request(.Nothing, "thread/unsubscribe", "{\"threadId\":${control.cloud.quote(thread)}}") } }
+fn Cloud.forget(mut c: control.cloud.Cloud, thread: str) { if c.maker == .Anthropic { c.end_way(thread) } else if !thread.is_empty() { c.request(.Nothing, "thread/unsubscribe", "{\"threadId\":${control.cloud.quote(thread)}}") } }
 
 fn Cloud.leave(mut c: control.cloud.Cloud, line: control.cloud.Line) {
     let i = line.at()
@@ -466,6 +497,7 @@ pub fn Cloud.prepare(mut c: control.cloud.Cloud) {
 
 fn Cloud.begin_thread(mut c: control.cloud.Cloud, line: control.cloud.Line) {
     c.talks[line.at()].starting += 1u64
+    if c.maker == .Anthropic { c.begin_way(line); return }
     let (who, rules) = control.mind.told_first(line)
     // It gets these rules and nothing else: none of Codex's own, no tools, none of the person's settings, and no record is kept of it.
     c.request(.Thread { line }, "thread/start", "{\"model\":${control.cloud.quote(c.model)},\"ephemeral\":true,\"isolatedDynamicTools\":true,\"dynamicTools\":[],\"environments\":[],\"baseInstructions\":${control.cloud.quote(who)},\"developerInstructions\":${control.cloud.quote(rules)},\"approvalPolicy\":\"never\",\"sandbox\":\"read-only\"}")
@@ -489,6 +521,7 @@ fn Cloud.begin_turn(mut c: control.cloud.Cloud, line: control.cloud.Line, thread
 }
 
 fn Cloud.put_turn(mut c: control.cloud.Cloud, line: control.cloud.Line, thread: str, effort: str) {
+    if c.maker == .Anthropic { c.ask_way(line, thread); return }
     let i = line.at()
     let m = c.chosen()
     let picture = if c.talks[i].picture { "{\"type\":\"image\",\"url\":\"${control.mind.PICTURE}\"}," } else { "" }
@@ -595,6 +628,7 @@ fn Cloud.fail(mut c: control.cloud.Cloud, line: control.cloud.Line, why: control
     c.trouble = why
     c.trouble_at = c.ms
     c.finish(line, .None)
+    if why == .SignIn && c.maker == .Anthropic { c.refused_key = true; c.stage = .SignedOut; c.end_ways(); return }
     // Somebody signed out elsewhere. Codex only finds out when it starts again.
     if why == .SignIn { c.stage = .SignedOut; c.known = true; c.ran_at = 0u64 }
 }

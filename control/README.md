@@ -68,7 +68,7 @@ The person is. When they move the mouse during a request, voice control lets go 
 
 The person can choose "ChatGPT" on the page. Then the third and fourth step go to a model in their own account, and the page says so before they choose.
 
-- **Codex has the sign-in.** Voice control starts [Codex](https://learn.chatgpt.com/docs/codex/cli), OpenAI's own program, as `codex app-server` and talks with it over its input and output. Somebody who is signed in to Codex has nothing to do. "Continue with ChatGPT" lets Codex open OpenAI's page in the browser. Voice control never sees a password or a token, and doesn't read Codex's files.
+- **Codex has the sign-in.** Voice control starts [Codex](https://learn.chatgpt.com/docs/far.cli), OpenAI's own program, as `codex app-server` and talks with it over its input and output. Somebody who is signed in to Codex has nothing to do. "Continue with ChatGPT" lets Codex open OpenAI's page in the browser. Voice control never sees a password or a token, and doesn't read Codex's files.
 - **What OpenAI gets:** the request in words, the list of what is in the window in front and on the taskbar, what was asked in the last two minutes, and sometimes a picture of the whole screen the window is on. Never the sound of a voice.
 - **When it gets a picture:** the list says little, the words are about what can be seen ("the red one", "in the taskbar"), the request before went wrong or is said once more, or the model asks for it with `see`. A question about the world ("how do you say good morning in Spanish") goes without, whatever is on the screen. "I can't find that" is never passed on before it has seen the screen. Every other request goes without, because a picture takes longer to answer.
 - **What it doesn't get:** without a key, the model on this computer still decides whom words were meant for, if it was downloaded. Without it, every sentence that is heard goes to OpenAI as text, and the page says that too.
@@ -87,6 +87,16 @@ The person can choose "ChatGPT" on the page. Then the third and fourth step go t
 - When the plan is used up or OpenAI can't be reached, the model on this computer takes over if it runs. Otherwise the list says why nothing was done.
 - What needs a yes is still decided in code here, whatever model it was.
 
+## With Claude
+
+The person can choose "Claude" instead. Almost everything above holds for it too, and the page says that it goes to Anthropic. What is different (`cloud/claude.blood`):
+
+- **An API key, not a plan.** Voice control starts [Claude Code](https://code.claude.com/docs/en/setup), Anthropic's own program, as `claude --bare -p`, which takes nothing but an API key. Anthropic [doesn't permit other programs](https://code.claude.com/docs/en/legal-and-compliance) to offer the sign-in of a Claude plan or to send requests through it, so that sign-in is neither used nor read. A token of a plan on the clipboard is refused.
+- **Where the key is:** "Paste my key" takes it from the clipboard to Windows' Credential Manager, and from there it goes to Claude Code when that is started (`native/key.c`). The rest of the app never sees it. Without one, `ANTHROPIC_API_KEY` counts.
+- **What Claude Code gets to do:** nothing. It runs without tools, without the person's settings, hooks and commands, and without a record.
+- **A program for every talk:** what is a thread with Codex is a program of its own here, about 120 MB each. Two are kept ready while somebody talks, and all end five minutes after the last request.
+- **Models:** Claude Code names them. The quickest, Haiku, is asked unless the person chooses another, always with low effort.
+
 ## Try it without the app
 
 ```shell
@@ -94,7 +104,7 @@ blood build trycontrol.main --target windows-x64 -o dist/trycontrol.exe
 dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scroll down"
 ```
 
-`DICTATION_MIND` names the folder with the language model; `trycontrol.exe --get <folder>` fetches it (3.4 GB). `DICTATION_QUESTIONS` names a folder in which everything asked of the model is kept, to ask it again elsewhere. `trycontrol.exe --chatgpt` asks a model in the ChatGPT account ten things about made-up screens, and says what it would do and how long it took. `DICTATION_CODEX` names another program to take for Codex.
+`DICTATION_MIND` names the folder with the language model; `trycontrol.exe --get <folder>` fetches it (3.4 GB). `DICTATION_QUESTIONS` names a folder in which everything asked of the model is kept, to ask it again elsewhere. `trycontrol.exe --chatgpt` asks a model in the ChatGPT account ten things about made-up screens, and says what it would do and how long it took. `trycontrol.exe --claude` does the same with Claude. `DICTATION_CODEX` and `DICTATION_CLAUDE` name other programs to take for Codex and Claude Code.
 
 ## How it's built
 
@@ -102,7 +112,7 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 |---|---|
 | `words/` | From words to commands. While somebody still talks, only commands that are exact and complete count. Once they are done, the closest one wins if it is close enough and clearly ahead of the next. |
 | `mind/` | What the model is told, the only shape its answers can have, and what is made of them. |
-| `cloud/` | What is said to Codex and what its answers mean. Touches nothing either. |
+| `cloud/` | What is said to Codex and to Claude Code, and what their answers mean. Touches nothing either. |
 | `state/` | What was asked, what waits and what came of it. Touches nothing, so tests can follow every step. |
 | `platform/` | The computer, in C behind one interface, `native/control.h`. Only Windows can be worked today; on macOS and Linux every command answers that it can't. |
 
@@ -119,7 +129,8 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 | `chess.c` | The rules of chess, the best move in a moment, and which piece stands where in a picture, on boards of wood too |
 | `grid.c` | The same for tic tac toe, four in a row and 2048 |
 | `mind.c` | Starts llama.cpp's server on this computer and talks to it. The same on every system. |
-| `codex.c` | Finds Codex on this computer, starts it, and carries lines to it and back. The same on every system. |
+| `far.c` | Finds Codex and Claude Code on this computer, starts them, and carries lines to them and back. The same on every system. |
+| `key.c` | Keeps the person's Claude API key where Windows keeps passwords. |
 | `person.c` | When the person last moved the mouse themselves. Input that voice control sends is marked, so it doesn't count. |
 | `small.c` | The last picture as a JPEG file, for ChatGPT |
 | `get.c` | Fetches the model, goes on where it stopped, and checks it |
