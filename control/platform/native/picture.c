@@ -54,18 +54,22 @@ static bool is_layer(HWND w) {
     return (GetWindowLongPtrW(w, GWL_EXSTYLE) & THROUGH) == THROUGH;
 }
 
+typedef struct { DWORD how; bool some; } Hiding;
+
 static BOOL CALLBACK hide_layer(HWND w, LPARAM arg) {
+    Hiding *h = (Hiding *)arg;
     DWORD pid = 0, now = 0;
     GetWindowThreadProcessId(w, &pid);
-    if (pid == GetCurrentProcessId() && IsWindowVisible(w) && is_layer(w) && GetWindowDisplayAffinity(w, &now) && !now && SetWindowDisplayAffinity(w, WDA_EXCLUDEFROMCAPTURE)) *(bool *)arg = true;
+    if (pid == GetCurrentProcessId() && IsWindowVisible(w) && is_layer(w) && GetWindowDisplayAffinity(w, &now) && now != h->how && SetWindowDisplayAffinity(w, h->how)) h->some = true;
     return TRUE;
 }
 
-// Windows leaves the layer out of every picture of the screen once it is told to, which shows with the next one it draws.
-void picture_hide_ours(void) {
-    bool some = false;
-    EnumWindows(hide_layer, (LPARAM)&some);
-    if (some) { DwmFlush(); DwmFlush(); }
+// Windows leaves the layer out of every picture of the screen once it is told to, which shows with the next one it draws. That is
+// only worth it in a game: everywhere else people want to see it in their own recordings.
+void picture_hide_ours(bool hide) {
+    Hiding h = { .how = hide ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE };
+    EnumWindows(hide_layer, (LPARAM)&h);
+    if (h.some && hide) { DwmFlush(); DwmFlush(); }
 }
 
 typedef struct { HWND of; RECT room, of_room; HDC to, screen; Sheet own; bool tried, got; } Clean;
@@ -96,7 +100,6 @@ static bool alike(const uint8_t *a, const uint8_t *b, size_t bytes) {
 
 static bool copy(HWND w, RECT r, HDC screen, Sheet *all) {
     int wide = r.right - r.left, high = r.bottom - r.top;
-    picture_hide_ours();
     if (!screen || !begin(all, screen, wide, high)) return false;
     if (!live_copy(r, all->pixels, 0, NULL) && !BitBlt(all->dc, 0, 0, wide, high, screen, r.left, r.top, SRCCOPY)) return false;
     Clean c = { .of = w, .room = r, .to = all->dc, .screen = screen };
