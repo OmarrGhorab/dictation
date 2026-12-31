@@ -587,3 +587,14 @@ test "searching while a shop or an encyclopedia is in front searches there" {
     s.ask("no, make that earphones")
     if s.next(control.state.page()) is .Some(t) { assert t.a == "https://www.amazon.com/s?k=earphones" } else { assert false }
 }
+
+test "close it closes the tab that was gone to, and never the window with the others" {
+    for (said, last) in [("next tab and close it", "ctrl+w"), ("go to the first tab and close it", "ctrl+w"), ("open a new tab and close it", "ctrl+w"), ("go to gmail and close it", "ctrl+w"), ("close this and open notepad", "ctrl+w")] {
+        let s = control.state.thinking()
+        s.see("Red pandas - YouTube - Brave\nRed pandas - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com/watch\t\ntab\tInbox - Gmail\t\t\nlink\tHome\t\t")
+        s.ask(said)
+        let keys = ""
+        for _ in 0u64..4u64 { let does = s.does(); if does.starts_with("Keys") || does.starts_with("CloseTab") { keys = if does.starts_with("CloseTab") { "ctrl+w" } else { does.replace("Keys 0 ", "") }; if keys == last { break } }; s.finish(.Done) }
+        assert "$said: $keys" == "$said: $last"
+    }
+}

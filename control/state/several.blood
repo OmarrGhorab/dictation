@@ -133,20 +133,27 @@ const PASTES: [str; 12] = ["paste it into", "paste it in", "paste it on", "paste
 /// Before the name of a program that is to be closed.
 const CLOSE: str = "close "
 
+/// Whether these keys bring another tab of the same window to the front.
+fn to_tab(keys: str) -> bool { control.mind.among(keys, ["ctrl+tab", "ctrl+shift+tab", "ctrl+t", "ctrl+shift+t"]) || (keys.len() == 6u64 && keys.starts_with("ctrl+") && keys.byte(5u64) >= '1' && keys.byte(5u64) <= '9') }
+
 /// What "it" is after something was opened, or on a page.
 fn State.meant(s: control.state.State, heard: str, away: bool, before: Option<control.mind.Step>) -> str {
     // "Close it." is heard with its full stop.
     let part = heard.clone()
     while !part.is_empty() && (part.ends_with(".") || part.ends_with("!") || part.ends_with("?") || part.ends_with(",")) { part = part[0u64..part.len() - 1u64].clone() }
     // Only that one, whatever is in front by then.
-    if part == "close it" { if before is .Some(one) { if one is .Open { name } { return "close $name" } } }
+    if control.mind.among(control.words.letters(part), ["close it", "close that", "اقفله", "اقفلها"]) { if before is .Some(one) { if one is .Open { name } { return "close $name" } } }
     // "Open settings and go to bluetooth": the settings can open right there.
     if before is .Some(one) { if one is .Open { name } { if name.lower() == "settings" {
         if control.mind.past(part.lower(), ["go to", "open", "click on", "click", "show me", "روح علي", "روح ل", "ادخل علي", "افتح"]) is .Some(what) { if control.mind.known("$what settings") is .Some(_) { return "open $what settings" } }
     } } }
     let window = away || !s.sight.browses()
     for verb in ["put", "move", "snap", "maximize", "minimize"] { if control.words.after(part, verb) is .Some(rest) { if rest == "it" || rest.starts_with("it ") { return "$verb this window${rest[2u64..rest.len()]}" } } }
-    if part == "close it" { return if window { "close this window" } else { "close this tab" } }
+    if control.mind.among(control.words.letters(part), ["close it", "close this", "close that", "اقفله", "اقفلها", "اقفل ده", "اقفل دي"]) {
+        // "Next tab and close it": it's a tab that came to the front, and the window with all the others stays.
+        let tab = if before is .Some(one) { match one { .Web { .. } | .Search { .. } => true, .Keys { keys } => control.state.to_tab(keys), _ => false } } else { false }
+        return if window && !tab { "close this window" } else { "close this tab" }
+    }
     if part == "refresh it" || part == "reload it" { return "refresh the page" }
     heard.clone()
 }
