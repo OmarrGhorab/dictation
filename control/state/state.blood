@@ -24,6 +24,8 @@ pub struct Entry {
     /// It was typed. Otherwise how long after the last word all of it was understood, once that is known.
     pub typed: bool = false
     pub heard_ms: Option<u64> = .None
+    /// ChatGPT wrote down the words, and not the small model on this computer.
+    pub heard_there: bool = false
     /// What was done for it, for the next request to be understood by.
     did: str = ""
     /// What was chosen from a list for it, and what stood beside that.
@@ -150,6 +152,8 @@ pub struct State {
     pub plan_goals: bool = false
     /// What came back about dictated words, for the dictation that asked. Empty when nothing did. Nothing here reads it.
     pub mended: Option<str> = .None
+    /// ChatGPT wrote down what is being asked now.
+    pub heard_there: bool = false
     /// What ChatGPT says about a recording, or that it failed.
     pub wrote_down: Option<Option<str>> = .None
     pub cloud: control.cloud.Cloud = control.cloud.Cloud {}
@@ -356,7 +360,7 @@ fn State.entry(s: control.state.State, number: u32) -> Option<u64> {
 
 fn State.add(mut s: control.state.State, move goal: control.words.Goal, stage: control.state.Stage, note: str) {
     s.last_number += 1u32
-    s.list.push(control.state.Entry { number: s.last_number, goal: move goal, stage, note: note.clone(), utterance: s.serial, revision: s.revision, typed: s.typed, heard_ms: s.took_to_hear() })
+    s.list.push(control.state.Entry { number: s.last_number, goal: move goal, stage, note: note.clone(), utterance: s.serial, revision: s.revision, typed: s.typed, heard_ms: s.took_to_hear(), heard_there: s.heard_there && !s.typed })
     // The list is for looking back a little, not a record.
     if s.list.len() > 60u64 && s.list[0].stage != .Waiting && s.list[0].stage != .Working { let _ = try s.list.remove(0u64) }
 }

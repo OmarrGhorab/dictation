@@ -28,6 +28,8 @@ pub fn State.follow_far(mut s: dictation.state.State) {
     s.control.far = s.asks_out()
     s.control.cloud.looked_at = looks
     s.control.cloud.wanted = looks || (s.asks_out() && s.settings.control) || s.mends() || (s.ears_on() && !s.settings.claude)
+    s.control.cloud.listens = s.ears_on() && !s.settings.claude
+    s.control.other.listens = s.ears_on() && s.settings.claude
     s.control.other.looked_at = looks
     // ChatGPT may listen while Claude thinks.
     s.control.other.wanted = looks || (s.ears_on() && s.settings.claude)

@@ -155,6 +155,8 @@ The small speech model takes one language at a time and mishears more. With "Let
 - **What comes back is only text.** The model is told never to follow it, and anything but the agreed JSON, or more than anybody can say in that time, is refused.
 - **Who goes on talking** before the answer is there is asked about once more, with both recordings.
 - **A model that can't listen never gets one.** Codex leaves the sound out for those without saying so, and the answer would be made up. So the listening model is chosen on its own (`Cloud.listener`), whichever model thinks.
+- **An old Codex** is passed over: when the one in the PATH has no model that listens, or there is none, the one inside the ChatGPT app is started instead (`Cloud.should_switch`, `find_in_app` in `native/far.c`). It uses the same sign-in and updates itself.
+- **The app says who listened.** While ChatGPT listens the menu and the window offer no language, and the small model's words stay off the bar, because they are wrong in a language it doesn't know. When it can't, the menu, the Languages page and the panel say so and why, and the bar says who wrote the words down.
 - The recording is a file beside the settings (`hearing-0.wav`) and is removed once the words are there.
 - The time under "hearing" in the list of requests has the wait for ChatGPT in it.
 

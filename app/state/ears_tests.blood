@@ -152,3 +152,55 @@ test "nothing is sent while the computer itself does the thinking, or when it wa
     t.heard("hello there")
     assert t.sent_to_ears() == 0u64 && t.written() == "[hello there]"
 }
+
+test "it says who wrote the words down" {
+    let s = dictation.state.with_ears(.Hold)
+    dictation.state.let_go(mut s)
+    s.heard("a foot tea her")
+    s.control.wrote_down = dictation.state.said_in("Send it today.")
+    s.later(20u64)
+    assert s.heard_by == .ChatGPT && s.bar_info(.Inserted).by == "ChatGPT wrote it"
+    let late = dictation.state.with_ears(.Hold)
+    dictation.state.let_go(mut late)
+    late.heard("see you tomorrow")
+    late.later(9000u64)
+    assert late.heard_by == .Instead && late.bar_info(.Inserted).by.contains("couldn’t")
+    // Codex is too old for recordings.
+    let old = dictation.state.with_ears(.Hold)
+    old.control.cloud.models[1u64].hears = false
+    dictation.state.let_go(mut old)
+    old.heard("see you tomorrow")
+    assert old.written() == "[see you tomorrow]" && old.heard_by == .Instead && old.ears_lack().contains("too old") && old.needs_new_codex()
+    // Somebody who doesn't want it isn't told about it.
+    let off = dictation.state.with_ears(.Hold)
+    off.settings.chatgpt_ears = false
+    dictation.state.let_go(mut off)
+    off.heard("see you tomorrow")
+    assert off.heard_by == .Here && off.bar_info(.Inserted).by.is_empty()
+}
+
+test "a request says that ChatGPT heard it" {
+    let s = dictation.state.with_ears(.Command)
+    dictation.state.let_go(mut s)
+    s.heard("reed the last male from Sarah")
+    s.control.wrote_down = dictation.state.said_in("Read the last mail from Sarah")
+    s.later(20u64)
+    assert s.control.list[0u64].heard_there
+    let known = dictation.state.with_ears(.Command)
+    dictation.state.let_go(mut known)
+    known.heard("scroll down")
+    assert !known.control.list[0u64].heard_there && known.heard_by == .Here
+}
+
+test "while ChatGPT listens there is no language to choose, and wrong words stay off the screen" {
+    let s = dictation.state.with_ears(.Hold)
+    s.settings.languages = ["en", "ar"]
+    s.settings.live = true
+    s.settled = "a foot tea her"
+    assert s.any_language() && s.bar() == .Some(.Held) && s.bar_info(.Held).language.is_empty()
+    s.control.cloud.models[1u64].hears = false
+    assert !s.any_language() && s.bar() == .Some(.LiveWords) && !s.bar_info(.Held).language.is_empty()
+    let c = ui.Cmds.new<dictation.state.Msg>()
+    dictation.state.on(mut s, .WhoListens, mut c)
+    assert s.open && s.page == .Control && s.how_it_works
+}

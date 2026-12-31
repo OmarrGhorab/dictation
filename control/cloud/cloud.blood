@@ -101,6 +101,15 @@ pub struct Cloud {
     /// Somebody wants to use it, or looks at the page that shows it.
     pub wanted: bool = false
     pub looked_at: bool = false
+    /// Recordings are to be written down, which an old Codex can't do.
+    pub listens: bool = false
+    /// The Codex inside the ChatGPT app is used instead of the one in the PATH. `no_app`: that was tried and didn't work.
+    pub in_app: bool = false
+    no_app: bool = false
+    /// The one in the PATH works, so there is a way back to it.
+    has_own: bool = false
+    /// No model takes recordings, by what this Codex says of them. One that refused a recording later isn't a sign of an old Codex.
+    too_old: bool = false
     pub stage: control.cloud.Stage = .Off
     pub trouble: control.cloud.Trouble = .None
     trouble_at: u64 = 0u64
@@ -245,10 +254,40 @@ pub fn Cloud.ended(mut c: control.cloud.Cloud) {
     c.out = []
 }
 
+/// Whether the Codex inside the ChatGPT app should take over, because this one is too old to listen. Not in the middle of something.
+pub fn Cloud.should_switch(c: control.cloud.Cloud) -> bool {
+    if c.maker != .OpenAI || !c.wanted || !c.listens || c.in_app || c.no_app || c.asleep || !c.runs || !c.known || c.stage != .Ready || !c.too_old { return false }
+    for t in c.talks { if t.busy { return false } }
+    true
+}
+
+/// Whether the one in the PATH should come back, because nobody is signed in to the one in the app, or it says nothing.
+pub fn Cloud.should_return(c: control.cloud.Cloud) -> bool { c.wanted && c.in_app && c.has_own && ((c.stage == .SignedOut && c.known) || c.stage == .Lost) }
+
+/// Takes the other Codex from now on.
+pub fn Cloud.switch(mut c: control.cloud.Cloud, in_app: bool) { c.in_app = in_app; if !in_app { c.no_app = true } }
+
+/// The Codex that was started isn't there or doesn't work. True when the other one is to be started now: the one in the ChatGPT app
+/// when there is none in the PATH, and the one in the PATH when that in the app is no use.
+pub fn Cloud.other_codex(mut c: control.cloud.Cloud, missing: bool) -> bool {
+    if c.maker != .OpenAI || !c.runs { return false }
+    if c.in_app {
+        if c.known { return false }
+        c.in_app = false
+        c.no_app = true
+        return c.has_own
+    }
+    if !missing || c.no_app { return false }
+    c.in_app = true
+    true
+}
+
 /// Codex isn't there, or it stopped by itself.
 pub fn Cloud.gone(mut c: control.cloud.Cloud, missing: bool) {
     if !c.runs { return }
     c.runs = false
+    // Either may be there the next time.
+    if missing { c.no_app = false; c.in_app = false; c.has_own = false }
     c.signs_in = false
     c.stage = if missing { .Missing } else { .Lost }
     c.let_go()
@@ -394,6 +433,9 @@ fn Cloud.take_models(mut c: control.cloud.Cloud, result: std.json.Value) {
     if models.is_empty() { c.stage = .Lost; return }
     for m in mut models { for old in c.models { if old.id == m.id { m.quick = old.quick; m.slow = old.slow } } }
     c.models = models
+    if !c.in_app { c.has_own = true }
+    c.too_old = true
+    for m in c.models { if m.hears { c.too_old = false } }
     // Terra is what OpenAI makes for working a computer, and it is quick. Without it the account's usual model does it.
     c.model = first
     for m in c.models { if m.id.contains("terra") { c.model = m.id.clone(); break } }
@@ -559,7 +601,8 @@ fn Cloud.begin_turn(mut c: control.cloud.Cloud, line: control.cloud.Line, thread
     if line == .Request { c.start = .None }
     // Thinking is most of what somebody waits for, before every single step. The next thing to press rarely needs it.
     let m = c.model_for(line)
-    c.talks[i].quick = m.quick && !c.talks[i].deep
+    // The models that listen refuse not to think at all.
+    c.talks[i].quick = m.quick && !c.talks[i].deep && line != .Hearing
     let effort = if c.talks[i].quick { control.cloud.AT_ONCE.clone() } else { m.effort.clone() }
     // Some models are fast by default and use more of the plan that way, so the normal speed is asked for by name too.
     c.talks[i].fast = c.fast && !m.fast.is_empty() && !m.slow

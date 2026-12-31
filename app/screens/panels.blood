@@ -36,7 +36,8 @@ pub fn tray_menu(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, 
             dictation.kit.menu_item(mut v, t, "paste", .Clipboard, "Paste last dictation", s.spoken(.PasteLast), .PasteLast)
             dictation.kit.divider(mut v, t, "a")
             dictation.kit.menu_item(mut v, t, "microphone", .Mic, "Microphone", dictation.words.beginning(mic, 20u64), .NextMicrophone)
-            dictation.kit.menu_item(mut v, t, "language", .Languages, "Language", dictation.speech.LANGUAGES[s.language()].name, .NextLanguage)
+            if s.ears_on() { dictation.kit.menu_item(mut v, t, "language", .Languages, "Language", if s.any_language() { "Any, ChatGPT listens" } else { "${dictation.speech.LANGUAGES[s.language()].name}, not ChatGPT" }, .WhoListens) } else
+            { dictation.kit.menu_item(mut v, t, "language", .Languages, "Language", dictation.speech.LANGUAGES[s.language()].name, .NextLanguage) }
             dictation.kit.menu_item(mut v, t, "hide", .Eye, if s.menu_hidden { "Show the bar" } else { "Hide the bar" }, "", .HideBar)
             if !s.menu_hidden { dictation.kit.menu_item(mut v, t, "turn", if s.menu_stands { .More } else { .ArrowUp }, if s.menu_stands { "Lay the bar down" } else { "Stand the bar up" }, "", .TurnBar) }
             dictation.kit.divider(mut v, t, "b")

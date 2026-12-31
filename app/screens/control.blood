@@ -152,6 +152,9 @@ fn how_it_works(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
             let lack = if s.ears_on() { s.ears_lack() } else { "" }
             let about = if !lack.is_empty() { lack } else if s.settings.claude { "Claude can’t. ChatGPT can, and OpenAI gets the recordings." } else { "More languages, also mixed. OpenAI gets the recordings." }
             dictation.kit.setting(mut v, t, "ears", "Let ChatGPT listen", about, 64.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", "Let ChatGPT listen", s.ears_on(), .Ears) }
+            dictation.kit.room(mut v, "codex-room", if s.needs_new_codex() { 30.0 } else { 0.0 }) { mut v =>
+                if s.needs_new_codex() { dictation.kit.unfold(mut v, "is", 0.0, 0.0) { mut v => dictation.kit.link(mut v, t, "update", "How to update Codex", .Label, .Primary, true, .GetCodex) } }
+            }
             dictation.kit.panel_title(mut v, t, "dictated", "When you dictate")
             dictation.kit.setting(mut v, t, "mend", "Fix what I misheard", "Your words, your names and the app’s name go to ${s.control.far_name()}.", 64.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", "Fix what I misheard", s.settings.mend, .Mend) }
             dictation.kit.room(mut v, "mend-room", if s.settings.mend { 44.0 } else { 0.0 }) { mut v =>

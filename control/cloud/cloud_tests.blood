@@ -461,7 +461,7 @@ test "a recording goes to a model that can listen, also when another one thinks"
     let c = control.cloud.hearing()
     assert c.model == "gpt-6.1-terra" && !c.chosen().hears && c.can_hear()
     let turn = control.cloud.sent(mut c)
-    assert turn.contains("\"model\":\"gpt-6.3-astra\",\"input\":[{\"type\":\"localAudio\",\"path\":\"/a/1.wav\"},{\"type\":\"localAudio\",\"path\":\"/a/2.wav\"},{\"type\":\"text\"") && turn.contains("\"effort\":\"none\"")
+    assert turn.contains("\"model\":\"gpt-6.3-astra\",\"input\":[{\"type\":\"localAudio\",\"path\":\"/a/1.wav\"},{\"type\":\"localAudio\",\"path\":\"/a/2.wav\"},{\"type\":\"text\"") && turn.contains("\"effort\":\"low\"")
     c.hear(control.cloud.said("h", "{\"text\":\"hello\"}"))
     assert control.cloud.told(mut c) == "Hearing {\"text\":\"hello\"}"
 }
@@ -481,15 +481,77 @@ test "no recording goes to a model that can't listen" {
 
 test "a plan without the listening model goes on thinking, and after a few failures nobody waits for it" {
     let c = control.cloud.hearing()
-    // First without thinking, then as the model itself wants it.
-    c.hear(control.cloud.failed("h", "\"other\""))
-    c.reply("{\"thread\":{\"id\":\"i\"}}")
-    assert control.cloud.sent(mut c).contains("\"effort\":\"low\"")
-    c.hear("{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"i\",\"turn\":{\"id\":\"u\",\"status\":\"failed\",\"error\":{\"message\":\"The model is not supported\"}}}}")
+    c.hear("{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"h\",\"turn\":{\"id\":\"u\",\"status\":\"failed\",\"error\":{\"message\":\"The model is not supported\"}}}}")
     assert control.cloud.told(mut c) == "Hearing failed" && c.trouble == .None && !c.can_hear() && c.stage == .Ready
     let d = control.cloud.signed_in()
     for _ in 0u64..3u64 { assert d.can_hear(); d.heard_well(false) }
     assert !d.can_hear()
     d.ms += control.cloud.DEAF_MS
     assert d.can_hear()
+}
+
+/// Codex as somebody has it who never updated it: no model takes recordings.
+fn dated() -> control.cloud.Cloud {
+    let c = control.cloud.begun()
+    c.listens = true
+    c.hear(control.cloud.ME)
+    c.hear("{\"id\":3,${control.cloud.MODELS.replace(",\"audio\"", "")}}")
+    let _ = c.take_out()
+    c
+}
+
+test "the Codex in the ChatGPT app takes over from one that is too old to listen" {
+    let c = control.cloud.dated()
+    assert c.stage == .Ready && !c.can_hear() && c.should_switch()
+    // Not for somebody who doesn't want that, and not in the middle of a request.
+    c.listens = false
+    assert !c.should_switch()
+    c.listens = true
+    c.ask(.Request, "open it", false, false, false)
+    assert !c.should_switch()
+    c.call_off(.Request)
+    c.switch(true)
+    c.started()
+    c.greet()
+    c.reply("{}")
+    c.hear("{\"id\":${c.last},${control.cloud.ME[8u64..control.cloud.ME.len()]}")
+    c.hear("{\"id\":${c.last},${control.cloud.MODELS}}")
+    assert c.stage == .Ready && c.can_hear() && !c.should_switch() && !c.should_return()
+    // A model that refuses a recording says nothing about its age.
+    let d = control.cloud.signed_in()
+    d.listens = true
+    for m in mut d.models { m.hears = false }
+    assert !d.should_switch()
+}
+
+test "without a newer Codex the old one goes on" {
+    for how in ["missing", "broken", "signed out"] {
+        let c = control.cloud.dated()
+        c.switch(true)
+        c.started()
+        if how == "signed out" {
+            c.greet()
+            c.reply("{}")
+            c.hear("{\"id\":${c.last},${control.cloud.NOBODY[8u64..control.cloud.NOBODY.len()]}")
+            assert c.should_return()
+            c.switch(false)
+        } else { assert c.other_codex(how == "missing") }
+        assert !c.in_app
+        c.started()
+        c.known = true
+        assert c.stage != .Missing && !c.should_switch()
+    }
+}
+
+test "the ChatGPT app is enough for somebody without Codex, and without either it is missing" {
+    let c = control.cloud.Cloud { wanted: true, ms: 100000u64 }
+    c.started()
+    assert c.other_codex(true) && c.in_app
+    c.started()
+    assert !c.other_codex(true)
+    c.gone(true)
+    assert c.stage == .Missing && !c.in_app
+    // Both are looked for again the next time.
+    c.started()
+    assert c.other_codex(true) && c.in_app
 }

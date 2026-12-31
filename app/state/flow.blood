@@ -194,12 +194,14 @@ fn State.turn(mut s: dictation.state.State) {
 pub fn State.heard(mut s: dictation.state.State, words: str) {
     if s.phase != .Finishing || s.typing || s.mend.waits is .Some(_) { return }
     if s.asks_ears(words) { return }
+    s.heard_by = if s.ears_on() && s.step == .Done && !(s.commanding && s.sure_here(words)) { .Instead } else { .Here }
     s.take_words(words, "")
 }
 
 /// `heard`: what the small model here made of it, when ChatGPT wrote down these words.
 fn State.take_words(mut s: dictation.state.State, words: str, heard: str) {
     s.phase = .Resting
+    s.control.heard_there = s.heard_by == .ChatGPT
     s.settled = ""
     s.unsettled = ""
     // A snippet is something to write, and not a part of what voice control is asked.
