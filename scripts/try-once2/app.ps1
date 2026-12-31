@@ -10,6 +10,7 @@ Start-Process python -ArgumentList "-m","http.server","8123" -WindowStyle Hidden
 mkdir chess-tactics | Out-Null; Copy-Item *.html chess-tactics; Copy-Item -Recurse node_modules chess-tactics
 $mouse = Join-Path (Split-Path $Exe) mouse.exe; $n = 0
 $c = "http://chesstempo.com:8123/chess-tactics"
+# again
 foreach ($t in @("http://playok.com:8123/chess.html?wait=100", "NONE", "play this chess game against the computer for me", 15), @("http://playok.com:8123/chess.html?wait=100", "NONE", "play a new chess game", 15), @("$c/chess.html?wait=100", "Chess", "play this chess game for me", 80), @("$c/g.html?g=four&wait=100", "Play four", "play this connect four game for me", 50), @("http://127.0.0.1:8123/chess.html?wait=100", "Chess", "play this chess game against the computer for me", 40)) {
   Set-Content $log ""; Write-Host "== $($t[2]) at $($t[0])"; $n++
   Start-Process msedge -ArgumentList "--new-window", "--user-data-dir=$env:TEMP\edge", "--no-first-run", "--start-maximized", "`"--host-resolver-rules=MAP chesstempo.com 127.0.0.1, MAP playok.com 127.0.0.1`"", $t[0]; Start-Sleep 6

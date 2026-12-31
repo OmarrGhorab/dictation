@@ -268,8 +268,10 @@ fn State.play_next(mut s: control.state.State) -> Option<control.state.Task> {
         if e.play.take() is .Some(p) {
             // Everything before a game that is played to its end here is done first. It may have led to another page.
             let until = p.play.lines.len()
-            if p.checks.is_empty() { for i in p.given..p.play.lines.len() { let line = p.play.lines[i].clone(); if control.mind.is_game(line) && !line.starts_with("2048") && !e.alone { if i > p.given { until = i } else if !p.clear { p.unsure = true }; break } } }
-            if p.unsure {
+            let first = false
+            if p.checks.is_empty() { for i in p.given..p.play.lines.len() { let line = p.play.lines[i].clone(); if control.mind.is_game(line) && !line.starts_with("2048") && !e.alone { if i > p.given { until = i } else if !p.clear { first = true }; break } } }
+            // Not while the model still writes: what it writes would find nobody.
+            if p.whole && (first || (p.unsure && p.done)) {
                 p.unsure = false
                 e.phase = .Looking
                 e.play = .Some(move p)
@@ -316,7 +318,10 @@ fn State.played(mut s: control.state.State, answer: control.platform.Answer, app
     if s.errand.take() is .Some(e) {
         number = e.number
         if e.play.take() is .Some(p) {
-            if p.checking {
+            if e.phase == .Looking {
+                // It only looked at who the game is against, and what the last moves brought still counts.
+                if answer == .Done { s.look_at = true } else { trouble = control.state.failed(.Wish { words: "" }, answer, app) }
+            } else if p.checking {
                 p.checking = false
                 let _ = try p.checks.remove(0u64)
                 if answer == .Done && control.mind.touchy(app) {

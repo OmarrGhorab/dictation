@@ -11,7 +11,7 @@ fn State.sees_game(mut s: control.state.State) -> str {
 
 /// Who the game is against is looked at before anything is done in it.
 const TABLE: str = "A game - Brave\nA game - Brave\nedit\tAddress and search bar\tgames.example/one\t\nbutton\tNew game\t\t"
-fn State.looks_at(mut s: control.state.State, screen: str) { assert s.does().starts_with("Look"); s.finish(.Done); s.see(screen) }
+fn State.looks_at(mut s: control.state.State, screen: str) { assert s.does().starts_with("Look"); s.finish(.Done); assert s.look_at; s.see(screen) }
 
 fn State.plays_so(mut s: control.state.State, answer: str) { s.think(.Some(control.mind.as_reply(answer))) }
 fn State.came(mut s: control.state.State, app: str) { s.hear(.Finished { number: s.now ?? 0u32, answer: .Done, ms: 5u64, app: app.clone() }) }
@@ -47,6 +47,7 @@ test "a model may ask for it itself, and rules get time" {
     s.ask("could you beat the dinosaur for me")
     let _ = s.asks(control.state.CHAT)
     s.plays_so("goal \"Beat the dinosaur\"\nplay \"the dinosaur game\"")
+    s.looks_at(control.state.TABLE)
     let q = s.sees_game()
     assert q.contains("sixty times a second") && q.contains("(Beat the dinosaur)")
     s.plays_so("when something in 1 2 30 40 then key space\nlook 4000")
@@ -124,6 +125,8 @@ test "moves are made while the answer is still being written" {
     s.plays_so("plan \"Go left\"\nkey left\nclick 500 250\nwhen change in 1 2 3 4 then key up\nlook 900")
     assert s.does() == "Play 900 picture 1000 500\nwhen change in 1 2 3 4 then key up"
     s.came("rule 1 acted 2 times")
+    // It pressed something on a page, so that may be another one now.
+    s.looks_at(control.state.TABLE)
     assert s.sees_game().ends_with("rule 1 acted 2 times.")
     // Words in the middle of an answer call it off.
     s.think_start("key left\n")
