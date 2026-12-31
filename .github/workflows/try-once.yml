@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arabic: ['', '1']
+        arabic: ['', '1', 'cost']
     runs-on: windows-2025
     timeout-minutes: 15
     env:
@@ -35,13 +35,14 @@ jobs:
         timeout-minutes: 9
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
-          python scripts/try-once-app.py dist\dictation.exe seen
+          if ($env:TRY_ARABIC -eq 'cost') { mkdir seen; python scripts/try-once-cost.py dist\dictation.exe | Tee-Object seen\cost.txt } else { python scripts/try-once-app.py dist\dictation.exe seen }
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: seen${{ matrix.arabic }}
           path: seen
           retention-days: 1
+# again
 # again
 # again
 # again

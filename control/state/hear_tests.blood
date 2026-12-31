@@ -196,6 +196,24 @@ test "a plain order needs nobody to say whom it was meant for" {
     assert std.text.join(wrong, " | ") == ""
 }
 
+test "the next of several requests needs nobody to say whom it was meant for either" {
+    let wrong: Vec<str> = []
+    for (said, later, at_once) in [("show me pictures of red pandas", 3000u64, true), ("close this window", 3000u64, true), ("what is 15% of 80", 3000u64, true), ("close this window", 20000u64, false), ("so what did you do yesterday", 3000u64, false), ("find my phone", 3000u64, false)] {
+        let s = control.state.with_chatgpt(true)
+        s.see(control.mind.NOTE)
+        s.overhear()
+        s.listen("Scroll down.", .Last)
+        assert s.does().starts_with("Scroll")
+        s.finish(.Done)
+        s.ms += later
+        s.overhear()
+        s.listen(said, .Last)
+        let asked = s.ask_who.take() is .Some(_)
+        if asked == at_once { wrong.push("$said asked: $asked") }
+    }
+    assert std.text.join(wrong, " | ") == ""
+}
+
 test "what is said after \"take a note\" is the note" {
     for pause in [600u64, 6000u64] {
         let s = control.state.thinking()

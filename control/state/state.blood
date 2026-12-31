@@ -512,6 +512,23 @@ fn State.plain_order(s: control.state.State, text: str) -> bool {
     false
 }
 
+/// So soon after one thing was done for them, the next one that is known is meant for the computer as well.
+const ROW_MS: u64 = 12000u64
+
+/// Whether this is the next of several requests in a row. The model that says whom words are meant for may just be reading the
+/// screen that the last one brought, and what is known here needn't wait for that.
+fn State.in_a_row(s: control.state.State, text: str) -> bool {
+    let read = s.book.read(text, true)
+    if s.known(text) is .None || (s.certain(read, text) && s.doubtful(read, text)) { return false }
+    let i = s.list.len()
+    while i > 0u64 {
+        i -= 1u64
+        if s.list[i].stage == .Waiting || s.list[i].stage == .Working { continue }
+        return s.list[i].stage == .Done && s.list[i].ended_at != 0u64 && s.ms - s.list[i].ended_at < control.state.ROW_MS
+    }
+    false
+}
+
 /// Whether a plain order can begin while the last word is still being listened to, because nothing is lost when more comes after it:
 /// a window that moves, a folder that opens, the volume. Not what locks the computer or opens a page.
 fn State.begins_plain(mut s: control.state.State, text: str) -> bool {
@@ -556,7 +573,7 @@ fn State.judge(mut s: control.state.State, text: str) {
     s.judged = words
     s.heard = text.clone()
     // It was for the computer the last time, too.
-    if s.about_numbers(text) || s.again(text) is .Some(_) || s.plain_order(text) { s.meant = .Some(true); return }
+    if s.about_numbers(text) || s.again(text) is .Some(_) || s.plain_order(text) || s.in_a_row(text) { s.meant = .Some(true); return }
     // Without a model only what is certain gets here.
     s.meant = if s.tells_whom() { .None } else { .Some(true) }
     // The model on this computer is asked when it is there, so that talk that isn't meant for the computer stays here.
