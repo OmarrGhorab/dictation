@@ -32,7 +32,8 @@ const FAR_CLOSING: f32 = 0.05
 const FEW_BONES: u64 = 4u64
 
 /// How a request may begin when its first words were misheard.
-const FIRST_HEARD: [(str, str); 101] = [
+const FIRST_HEARD: [(str, str); 106] = [
+    ("اغفلت تابات التانيه", "اقفل التابات التانيه"), ("اغفلت التابات التانيه", "اقفل التابات التانيه"), ("اغفل تابات التانيه", "اقفل التابات التانيه"), ("اقفلت تابات التانيه", "اقفل التابات التانيه"), ("اقفل تابات التانيه", "اقفل التابات التانيه"),
     ("العب وتساو", "العب اكس او"), ("العب واكساو", "العب اكس او"), ("العصو عمتا", "العصر امتي"), ("العصر عمتا", "العصر امتي"), ("المغرب عمتا", "المغرب امتي"), ("الفجر عمتا", "الفجر امتي"), ("العشا عمتا", "العشا امتي"), ("وريني الكومنتاتو", "وريني الكومنتات"), ("كان تاب مفتوحا", "كام تاب مفتوح"), ("العبد تاني", "العب تاني"),
     ("العصر امتع", "العصر امتي"), ("المغرب امتع", "المغرب امتي"), ("الفجر امتع", "الفجر امتي"), ("الظهر امتع", "الظهر امتي"), ("العشا امتع", "العشا امتي"),
     ("كان تاب", "كام تاب"), ("كان شباك", "كام شباك"), ("العب والشوق", "العب اكس او"),
@@ -85,6 +86,10 @@ const HEARD_AS_SAID: [str; 7] = ["قران", "القران", "قرءان", "تل
 pub fn as_meant(text: str) -> str {
     if !control.words.is_arabic(text) { return text.clone() }
     let s = control.words.bare_request(text)
+    // "Again" is heard in the book's Arabic, and then looks like "the second".
+    if control.words.before(s, "ثاني") is .Some(rest) { s = "$rest تاني" }
+    // "X and O" comes out as one word that begins with "and": "العب وفشون", "العب وكساو".
+    if control.words.after(s, "العب") is .Some(what) { if !what.contains(" ") && what.starts_with("و") && what.len() >= "وفشو".len() { s = "العب اكس او" } }
     for (heard, said) in control.words.FIRST_HEARD {
         if heard.ends_with(" ال") { if s.starts_with(heard) { s = "$said${s[heard.len()..s.len()]}" } }
         else if control.words.after(s, heard) is .Some(rest) { s = "$said $rest".trim().clone(); break }
