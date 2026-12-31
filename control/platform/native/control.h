@@ -126,6 +126,15 @@ uint32_t ctl_picture_size(void);                      // of the last picture: it
 // The part of the screen that the last picture shows, when it shows a whole one: left, top, width and height. 0 when it doesn't.
 uint32_t ctl_picture_place(int32_t place[4]);
 
+// Where on a screen there is room for a few words. ctl_room_ask takes a picture of the screen that has this place, or with `at` 0 of
+// the one with the person's pointer. ctl_room gives which part of the desktop that was, in pixels, and how much is drawn in each of
+// CTL_ROOM_COLS times CTL_ROOM_ROWS parts of it, from 0 to 255: 0 while it isn't known yet, 1 once, 2 when there won't be any.
+enum { CTL_ROOM_COLS = 96, CTL_ROOM_ROWS = 54 };
+void ctl_room_ask(uint32_t at, int32_t x, int32_t y);
+uint32_t ctl_room(int32_t place[4], uint8_t *cells, size_t cap);
+// Words of ours lie over the screen. They are left out of the pictures that a model gets while this is 1.
+void ctl_words_over(uint32_t some);
+
 // Fetches the language model and its server into a folder, or goes on with what is there of them.
 void ctl_get(const uint8_t *folder, size_t len);
 void ctl_get_stop(void);

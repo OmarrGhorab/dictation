@@ -120,7 +120,7 @@ fn State.wish(mut s: control.state.State, words: str, done: Vec<str>) {
     s.paused = false
     // What was shown was about something else, but a question may go on from the last answer.
     s.before = s.said_before()
-    s.close_reply()
+    s.drop_reply()
     s.add(.Wish { words: words.clone() }, .Waiting, "Thinking")
     let e = control.state.Errand { number: s.last_number, words: words.clone(), done: done.clone(), began: s.ms }
     // Numbers are for one press. What comes after it may be somewhere else.
@@ -705,14 +705,14 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
                 return .None
             }
             .Say { text } => {
-                if !control.mind.gives_up(text) { s.answer(e.words, text, .Card) }
+                if !control.mind.gives_up(text) { s.answer(number, e.words, text, .Card) }
                 e.done.push("you answered")
                 s.errand = .Some(move e)
                 s.end(number, true, text)
                 return .None
             }
             .Answer { text } => {
-                s.answer(e.words, text, .Card)
+                s.answer(number, e.words, text, .Card)
                 e.done.push("you answered: ${control.mind.cut_to(text, control.state.TOLD_LONG)}")
                 s.errand = .Some(move e)
                 s.end(number, true, control.state.short(text.split("\n")[0u64]))
@@ -725,7 +725,7 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
             }
             .Insert { text } => {
                 if control.mind.wants_advice(e.words) { e.at = e.at - 1u64; e.steps[e.at] = .Answer { text }; s.errand = .Some(move e); return s.errand_next() }
-                s.answer(e.words, text, .Typing)
+                s.answer(number, e.words, text, .Typing)
                 // Without an app that knows the person's box it goes where the cursor is, as any other words.
                 if !s.can_put { e.steps = [.Write { text }, .Done]; e.at = 0u64; e.streams = false; s.errand = .Some(move e); return s.errand_next() }
                 // What was opened or clicked for this is where it belongs. Otherwise that is where they began to talk.

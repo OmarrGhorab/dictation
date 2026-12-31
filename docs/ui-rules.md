@@ -43,7 +43,8 @@ The bar wears a face for voice control (`app/kit/assistant.blood`, `face.blood`)
 
 - **The face** looks at the pointer while it works, at the person's own pointer when that is near, and blinks. `look` decides its mood. Give a new state a mood instead of an icon.
 - **The layer** (`app/kit/layer.blood`) is a window over the whole screen that lets every press through. It shows the glow, the frame around what is used next, the working pointer and the notes. It is one point lower than the screen, or Windows takes it for a game, and voice control never sees it in its own pictures. The bar always lies in front of it (`raise_bar`).
-- **The card** (`app/kit/answer.blood`) stays until it is closed or something else is asked. No button on it may take the keyboard from the box the person is in.
+- **Answers on the screen** (`answer_note` in `app/kit/layer.blood`, `app/state/said.blood`): up to six short lines in a dark box that hugs its words. It lies beside what was asked about, or else beside the person's pointer, where nothing is drawn, and never on the bar, the pointer or something that is pointed out. A new one goes below the one before. It lets presses through, so nothing on it can be pressed: it goes after a while, when somebody says "close that", or when what is under it is used, and can be seen through while the pointer is on it. The bar doesn't repeat it.
+- **The card** (`app/kit/answer.blood`) is for longer answers, and for text that was copied or typed for the person. It stays until it is closed or something else is asked. No button on it may take the keyboard from the box the person is in.
 - **The pictures** on the idea cards (`app/kit/sketch.blood`) appear from a certain height on. Look at the page at both sizes.
 
 ## Mouse pointer

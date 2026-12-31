@@ -191,6 +191,8 @@ pub fn State.follow_control(mut s: dictation.state.State) -> bool {
     if s.phase == .Resting { s.cancel_key(s.control.busy()) }
     if s.control.got.take() is .Some(how) { s.got_mind(how); return true }
     if s.control.news() is .Some((well, words)) {
+        // An answer that stands on the screen isn't said again by the bar.
+        if well && s.is_on_screen(words) { return true }
         s.news = words.clone()
         s.tell(if well { .Did } else { .DidNot })
         if well && s.gave_up() { s.notice_end += 2000u64 }

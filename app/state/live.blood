@@ -35,6 +35,9 @@ pub struct Live {
     /// What the answer was made from, and whether something else was asked since. Then it no longer covers the bar.
     reply: Option<control.state.Reply> = .None
     past: bool = false
+    /// The short answers on the screen (`said.blood`), the oldest first, and how many there have been.
+    pub said: Vec<dictation.state.Said> = []
+    said_key: u64 = 0u64
     /// The answer that was seen last, for the moment in which the card goes.
     last_answer: dictation.kit.Answer = dictation.kit.Answer {}
     /// Where the person's own pointer is, and whether it is close enough for the face to look at it.
@@ -96,10 +99,28 @@ pub fn State.follow_live(mut s: dictation.state.State) -> bool {
 
 /// Takes in the answer that voice control gave, or what it wrote for the person. `asked`: something new was asked just now.
 fn State.follow_reply(mut s: dictation.state.State, asked: bool) -> bool {
-    let new = s.control.reply != s.live.reply
+    if s.control.closed {
+        s.control.closed = false
+        s.live.unsay(true, s.ms)
+        s.live.reply = .None
+        s.live.answer = .None
+        if s.control.reply is .None { return true }
+    }
+    let before = s.live.reply.clone()
+    let new = s.control.reply != before
     if new { s.live.reply = s.control.reply.clone(); s.live.past = false } else if asked && !s.live.past { s.live.past = true } else { return false }
-    if s.live.past || s.live.reply is .None { let was = s.live.answer is .Some(_); s.live.answer = .None; return was }
+    if s.live.past { let was = s.live.answer is .Some(_); s.live.answer = .None; return was }
+    if s.live.reply is .None {
+        // Half of an answer isn't one. A finished one stays beside the next.
+        if before is .Some(b) { if b.writing { s.live.unsay(false, s.ms) } }
+        s.live.answer = .None
+        return true
+    }
     if s.live.reply.clone() is .Some(r) {
+        let same = if before is .Some(b) { b.number == r.number && b.words == r.words } else { false }
+        if dictation.state.is_said(r) { s.live.answer = .None; s.live.say(r, !same, s.ms); return true }
+        // It grew too long for the screen, or it goes into a text box now. The card would lie on the others.
+        s.live.unsay(true, s.ms)
         let says = match r.goes { .Card => "", .Typing => "Typing it in for you", .Typed => "It’s in your text box", .Copied => "Paste it where it belongs" }
         s.show_answer(dictation.kit.Answer { asked: r.words.clone(), text: r.text.clone(), writing: r.writing || r.goes == .Typing, types: r.goes != .Typed, copied: r.goes == .Copied, says })
     }
@@ -261,7 +282,7 @@ fn is_tight(places: Vec<dictation.state.Area>, i: u64) -> bool {
 }
 
 /// Whether there is anything to see over the screen.
-pub fn State.has_layer(s: dictation.state.State) -> bool { s.pointer.there || s.control.busy() || !s.live.notes.is_empty() }
+pub fn State.has_layer(s: dictation.state.State) -> bool { s.pointer.there || s.control.busy() || !s.live.notes.is_empty() || !s.live.said.is_empty() }
 
 /// What lies over the screen now. `there` is false in its first moment and its last.
 pub fn State.layer(s: dictation.state.State, there: bool) -> dictation.kit.Layer {
@@ -279,6 +300,7 @@ pub fn State.layer(s: dictation.state.State, there: bool) -> dictation.kit.Layer
         to_x: s.live.to_x
         to_y: s.live.to_y
         notes: s.live.notes.clone()
+        answers: s.live.shown_said()
         points: s.pointer.there
         x: x - s.live.area.x
         y: y - s.live.area.y

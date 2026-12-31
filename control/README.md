@@ -22,7 +22,7 @@ Something asked for by its colour ("press the red button", "the green one on the
 
 A request can also be a question, or ask for something to be written (`mind/answer.blood`, `state/answer.blood`):
 
-- **A question** gets an answer to read, `State.reply`. It grows while the model writes, and stays until somebody closes it or asks for something else. The next question knows it.
+- **A question** gets an answer to read, `State.reply`, in one or two short lines where that is enough. The app writes those on the screen beside what they are about: `spoken_of` knows what was named, and `ctl_room` which parts of the screen are empty. It grows while the model writes, and stays until somebody closes it or asks for something else. The next question knows it.
 - **Text for the person** ("write her that I'm coming") goes into the box where they began to talk, or into the one that was opened for it. The app writes it (`State.aims`, `State.puts`), as it does with dictated words. When that box is gone, or isn't certain, the text is copied and the list says so.
 - **Selected text** is what “this” means (`Sight.chosen`). A changed version takes its place, an explanation is shown beside it. A text of several lines is never typed into a terminal, which would run it: it is copied.
 - **"Where is …" and "how do I …"** put frames with a few words around things, `State.marks`, and press nothing. A frame follows its thing and goes when that goes.

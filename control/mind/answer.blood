@@ -48,7 +48,7 @@ fn before_steps(text: str, types: bool) -> (str, bool) {
             }
             let key = if one.starts_with("key ") { one[4u64..one.len()].clone() } else { " " }
             let step = !key.contains(" ") && (key.contains("+") || control.mind.keys_named(key) is .Some(_))
-            for word in ["click \"", "fill \"", "say \"", "show \"", "then click \""] { if one.starts_with(word) { step = true } }
+            for word in ["click \"", "fill \"", "say \"", "show \"", "then click \"", "goal \"", "Said: "] { if one.starts_with(word) { step = true } }
             if step { break }
         }
         out.push(line.clone())
@@ -129,7 +129,7 @@ pub fn wants_advice(words: str) -> bool {
 const ANSWERS: [str; 17] = [
     "There are two more last lines, for text. The text starts on the line after it and goes on to the end, without quotation marks or Markdown:",
     "answer",
-    "The text. They read it beside what they are looking at. Use it for every question that needs more than a few words, about the screen or about anything you know. Begin with the answer itself. One to four short sentences, or a short list with \"- \". Never speak of controls by their number.",
+    "The text. It is written on their screen, beside what they are looking at, to be read at one glance. Use it for every question, about the screen or about anything you know. Begin with the answer itself. One or two lines of at most eight words each, without a full stop. Only when they want something explained, steps, a list or a text of its own, as much as that takes, in short lines. Never speak of controls by their number.",
     "insert",
     "The text, typed where their cursor is or into the edit control you clicked last. Use it when they want something written for them: a reply, a caption, a summary in their document, code, the answer to a question in a form. Write it as they would, ready to use, with nothing around it.",
     "It is for one place only. For several fields use fill for each of them, with the finished text.",
@@ -145,18 +145,19 @@ const ANSWERS: [str; 17] = [
     "",
     "Examples:",
 ]
-const ANSWER_EXAMPLES: [str; 33] = [
+const ANSWER_EXAMPLES: [str; 35] = [
     "Said: what does this error mean (- Error 0x80070070: There is not enough space on the disk)",
     "goal \"Explain the error\"",
     "note \"The disk is full\"",
     "answer",
-    "The disk is full, so Windows couldn't finish. Free some space, for example in Storage settings, and try again.",
+    "The disk is full, so Windows couldn't finish",
+    "Free some space in Storage settings",
     "Said: how do I turn the sound off here (6 button Settings, 9 button Mute)",
     "goal \"Show how to turn the sound off\"",
     "note \"Mute is there\"",
     "show \"Mute\" 9 \"Press this\"",
     "answer",
-    "Press Mute, below the video.",
+    "Press Mute, below the video",
     "Said: write a short thank you note to Mia here (3 edit Text editor (cursor here))",
     "goal \"Write a thank you note to Mia\"",
     "note \"The cursor is in the text\"",
@@ -173,7 +174,8 @@ const ANSWER_EXAMPLES: [str; 33] = [
     "goal \"Tell when the Titanic sank\"",
     "note \"I know that\"",
     "answer",
-    "On 15 April 1912, after it had hit an iceberg.",
+    "On 15 April 1912",
+    "It had hit an iceberg",
     "Said: translate this message to French (- See you at six, Tom)",
     "goal \"Translate the message to French\"",
     "note \"I translate it myself\"",

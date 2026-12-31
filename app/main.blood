@@ -55,6 +55,9 @@ struct Stage {
     layer: dictation.Visit = dictation.Visit {}
     /// When the layer was drawn last.
     layer_at: u64 = 0u64
+    /// A new answer waits for its place, and the pictures for a model leave out our words.
+    seeks: bool = false
+    words_over: bool = false
     /// No mouse button is down since a shortcut began to wait for its new keys.
     let_go: bool = false
     /// What the bar shows, or showed last.
@@ -150,11 +153,41 @@ fn in_points(p: control.mind.Place) -> dictation.state.Area needs { dictation.pl
     dictation.state.Area { x: x.to_f32(), y: y.to_f32(), w: (right - x).to_f32(), h: (bottom - y).to_f32() }
 }
 
+/// Finds a place for a new answer on the screen: close to what it is about, where nothing is drawn. True when there is something new to draw.
+fn lay_answers(mut g: dictation.Stage) -> bool needs { dictation.platform.System, control.platform.Computer } {
+    let ms = g.state.ms
+    let (px, py) = (0i32, 0i32)
+    dictation.platform.System.pointer(mut px, mut py)
+    let (x, y) = (px.to_f32(), py.to_f32())
+    let changed = g.state.mind_said(x, y)
+    let some = !g.state.live.said.is_empty() || !g.state.live.now.marks.is_empty()
+    g.state.control.words_up = !g.state.live.said.is_empty()
+    if some != g.words_over { g.words_over = some; control.platform.Computer.words_over(if some { 1u32 } else { 0u32 }) }
+    let i = if g.state.live.lays() is .Some(i) { i } else { g.seeks = false; return changed }
+    // What it points out is what it is about. Otherwise that may have a name that somebody said.
+    let of = if !g.state.control.marks.is_empty() { g.state.control.marks[g.state.control.marks.len() - 1u64].place } else if g.state.control.reply is .Some(r) { g.state.control.spoken_of(r) } else { control.mind.Place {} }
+    let known = of.w > 0i32
+    if !g.seeks { g.seeks = true; control.platform.Computer.room_ask(if known { 1u32 } else { 0u32 }, of.x + of.w / 2i32, of.y + of.h / 2i32); return changed }
+    let room = control.platform.Room {}
+    if control.platform.room() is .Some(found) { room = move found } else if !g.state.live.waited(i, ms) { return changed }
+    g.seeks = false
+    let about: Option<dictation.state.Area> = if known { .Some(dictation.in_points(of)) } else { .None }
+    let (near_x, near_y) = if about is .Some(a) { (a.x + a.w / 2.0, a.y + a.h / 2.0) } else { (x, y) }
+    let area = dictation.screen_at(near_x, near_y)
+    let screen = if room.parts.is_empty() { area } else { dictation.in_points(room.place) }
+    // The bar needs room to open, and so do the labels of what is pointed out.
+    let keep: Vec<dictation.state.Area> = [dictation.state.Area { x: g.state.bar_x - 230.0, y: g.state.bar_y - 44.0, w: 460.0, h: 88.0 }]
+    for one in g.state.live.now.marks { let a = dictation.in_points(one.place); keep.push(dictation.state.Area { x: a.x - 6.0, y: a.y - 38.0, w: std.num.max(a.w + 12.0, 300.0), h: a.h + 44.0 }) }
+    g.state.live.lay_said(i, room.parts, screen, area, about, x, y, move keep)
+    if !g.state.control.busy() || !g.layer.there(ms) { g.state.live.area = dictation.monitor_at(near_x, near_y) }
+    true
+}
+
 /// Shows on the screen what voice control is doing there: the pointer goes ahead to what is used next, with a frame around it.
 /// `news`: what it does isn't what it did a moment ago. True while there is something new to draw.
 fn lead_layer(mut g: dictation.Stage, news: bool) -> bool needs { dictation.platform.System } {
     let ms = g.state.ms
-    if g.state.live.area.w < 1.0 || !g.layer.there(ms) { g.state.live.area = dictation.monitor_at(g.state.bar_x, g.state.bar_y) }
+    if g.state.live.area.w < 1.0 || (!g.layer.there(ms) && g.state.live.said.is_empty()) { g.state.live.area = dictation.monitor_at(g.state.bar_x, g.state.bar_y) }
     if news {
         if g.state.live.now.target.clone() is .Some(to) {
             let at = dictation.in_points(to.place)
@@ -163,6 +196,7 @@ fn lead_layer(mut g: dictation.Stage, news: bool) -> bool needs { dictation.plat
             let end = dictation.in_points(control.mind.Place { x: to.to_x, y: to.to_y })
             // Nobody is sure of it yet, so the pointer only waits there and thinks.
             let leans = to.deed == .Lean
+            if !leans { g.state.live.make_way(at, ms) }
             if !leans { g.state.live.show_frame(at, to.deed == .Drag, end.x, end.y, ms) }
             g.state.pointer.go(x, y, .Window, if leans { "" } else { to.name }, g.state.live.area, g.state.bar_x, g.state.bar_y, ms)
         }
@@ -399,7 +433,8 @@ fn pause(g: dictation.Stage) -> u64 {
     if g.bar_close { return 16u64 }
     if s.menu || s.phase == .Held || s.phase == .HandsFree || s.measuring || s.step == .Keys { return 40u64 }
     if s.pointer.there { return s.pointer.pause(s.ms) }
-    if s.control.busy() || s.face_moves() { return 15u64 }
+    if s.control.busy() || s.face_moves() || g.seeks { return 15u64 }
+    if !s.live.said.is_empty() { return 50u64 }
     if g.looks { return 25u64 }
     if s.open { return 33u64 }
     if s.shows_face() && s.bar() is .Some(_) { return std.num.max(std.num.min(s.to_blink(), 50u64), 5u64) }
@@ -439,6 +474,7 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
         if work.control(mut g.state) { changed = true }
         let news = g.state.follow_live()
         if news { changed = true }
+        if dictation.lay_answers(mut g) { changed = true }
         let leads = dictation.lead_layer(mut g, news)
         if g.state.get != .Idle && work.follow_download(mut g.state) { changed = true }
         if dictation.follow_pointer(mut g, dictation.kit.bar_place(mut r, .Bar), passed) { changed = true }

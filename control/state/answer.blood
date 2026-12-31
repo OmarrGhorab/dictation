@@ -17,6 +17,8 @@ pub enum Goes {
 /// The answer to the last question. It stays until somebody closes it or asks for something else.
 @derive(Eq, Show)
 pub struct Reply {
+    /// The number of the request it answers, in the list.
+    pub number: u32 = 0u32
     /// What was asked.
     pub words: str
     /// It grows while the model writes. Plain text with line breaks and "- " lists.
@@ -37,22 +39,25 @@ const TOLD_LONG: u64 = 600u64
 
 /// The answer so far, while the model still writes it. `all` is everything it has written.
 pub fn State.answer_grows(mut s: control.state.State, all: str) {
-    let words = if s.errand is .Some(e) { if e.phase != .Thinking && !e.streams { return }; e.words.clone() } else { return }
+    let (words, number) = if s.errand is .Some(e) { if e.phase != .Thinking && !e.streams { return }; (e.words.clone(), e.number) } else { return }
     if control.mind.tail(all) is .Some(end) {
         if end.text.is_empty() { return }
-        s.reply = .Some(control.state.Reply { words, text: end.text.clone(), writing: true, goes: if end.types { .Typing } else { .Card } })
+        s.reply = .Some(control.state.Reply { number, words, text: end.text.clone(), writing: true, goes: if end.types { .Typing } else { .Card } })
     }
 }
 
 /// An answer that was cut off isn't one.
 fn State.answer_breaks(mut s: control.state.State) { if s.reply is .Some(r) { if r.writing || r.goes == .Typing { s.reply = .None } } }
 
-fn State.answer(mut s: control.state.State, words: str, text: str, goes: control.state.Goes) {
-    s.reply = .Some(control.state.Reply { words: words.clone(), text: text.clone(), goes })
+fn State.answer(mut s: control.state.State, number: u32, words: str, text: str, goes: control.state.Goes) {
+    s.reply = .Some(control.state.Reply { number, words: words.clone(), text: text.clone(), goes })
 }
 
-/// Takes the answer and every frame off the screen.
-pub fn State.close_reply(mut s: control.state.State) { s.reply = .None; s.clear_marks() }
+/// Something else was asked, so the last answer and its frames are over.
+fn State.drop_reply(mut s: control.state.State) { s.reply = .None; s.clear_marks() }
+
+/// Takes the answer and every frame off the screen, because the person wants them gone.
+pub fn State.close_reply(mut s: control.state.State) { s.drop_reply(); s.closed = true }
 
 /// Types the answer where the cursor is now.
 pub fn State.type_reply(mut s: control.state.State) {
@@ -137,7 +142,7 @@ fn State.answer_breaks_quietly(mut s: control.state.State) { if s.putting == 0u3
 
 /// Something said about the answer that is on the screen: "type it here", "close that". True when it was.
 fn State.about_reply(mut s: control.state.State, text: str) -> bool {
-    if s.reply is .None && s.marks.is_empty() { return false }
+    if s.reply is .None && s.marks.is_empty() && !s.words_up { return false }
     let what = if control.mind.about_answer(text) is .Some(what) { what } else { return false }
     let has = if s.reply is .Some(r) { !r.writing && !r.text.is_empty() } else { false }
     match what {
@@ -161,6 +166,35 @@ fn State.going_on(s: control.state.State, words: str) -> str {
 }
 
 // ---- Frames ----
+
+/// Where the thing is that an answer is about, when its name was said in the question or in the answer. It has no size when nothing
+/// was named, and what fills most of a screen doesn't count.
+pub fn State.spoken_of(s: control.state.State, r: control.state.Reply) -> control.mind.Place {
+    let said = control.state.only_words("${r.words} ${r.text}")
+    let best = control.mind.Place {}
+    let long = 3u64
+    for t in s.sight.things {
+        if t.place.w <= 0i32 || t.place.h <= 0i32 || t.place.h > 400i32 || t.name.len() <= long || t.name.len() > 60u64 { continue }
+        let name = control.state.only_words(t.name)
+        if name.trim().len() > long && said.contains(name) { best = t.place; long = name.trim().len() }
+    }
+    best
+}
+
+/// The words in small letters, with one space around each of them and nothing else.
+fn only_words(text: str) -> str {
+    let out = " "
+    let low = text.lower()
+    for sign in ["“", "”", "‘", "’", "…", "–", "—", "؟", "،"] { low = low.replace(sign, " ") }
+    let from = 0u64
+    for i in 0u64..low.len() + 1u64 {
+        let b = if i < low.len() { low.byte(i) } else { 32u8 }
+        if b >= 128u8 || (b >= 48u8 && b <= 57u8) || (b >= 97u8 && b <= 122u8) { continue }
+        if i > from { out.push(low[from..i]); out.push(" ") }
+        from = i + 1u64
+    }
+    out
+}
 
 /// Puts a frame around something. False when it has no place on the screen.
 fn State.show_mark(mut s: control.state.State, n: i32, spot: i32, words: str) -> bool {

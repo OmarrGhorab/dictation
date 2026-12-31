@@ -30,6 +30,9 @@ pub extern service Computer {
     fn cloud_said(mut out: [u8]) -> u64 = "ctl_cloud_said"
     fn picture_size() -> u32 = "ctl_picture_size"
     fn picture_place(@ptr mut place: [i32]) -> u32 = "ctl_picture_place"
+    fn room_ask(at: u32, x: i32, y: i32) = "ctl_room_ask"
+    fn room(@ptr mut place: [i32], mut cells: [u8]) -> u32 = "ctl_room"
+    fn words_over(some: u32) = "ctl_words_over"
     fn get(folder: [u8]) = "ctl_get"
     fn get_stop() = "ctl_get_stop"
     fn got(folder: [u8]) -> u64 = "ctl_got"
@@ -170,6 +173,24 @@ pub fn picture_place() -> control.mind.Place needs { control.platform.Computer }
     let p: [i32; 4] = [0i32; 4]
     if control.platform.Computer.picture_place(mut p) == 0u32 { return control.mind.Place {} }
     control.mind.Place { x: p[0], y: p[1], w: p[2], h: p[3] }
+}
+
+/// Which part of the desktop was looked at for room, in pixels, and how much is drawn in each of its `COLS` times `ROWS` parts, from
+/// 0 to 255. Without parts nobody could say.
+pub struct Room { pub place: control.mind.Place = control.mind.Place {}, pub parts: Vec<u8> = [] }
+
+pub const COLS: u64 = 96u64
+pub const ROWS: u64 = 54u64
+
+/// What came of `room_ask`, once that is known.
+pub fn room() -> Option<control.platform.Room> needs { control.platform.Computer } {
+    let p: [i32; 4] = [0i32; 4]
+    let parts = Vec.filled<u8>(control.platform.COLS * control.platform.ROWS, 0u8)
+    match control.platform.Computer.room(mut p, mut parts) {
+        0u32 => .None
+        1u32 => .Some(control.platform.Room { place: control.mind.Place { x: p[0], y: p[1], w: p[2], h: p[3] }, parts })
+        _ => .Some(control.platform.Room {})
+    }
 }
 
 /// The names of the programs on this computer.

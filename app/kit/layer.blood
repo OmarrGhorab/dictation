@@ -10,6 +10,9 @@ pub struct Frame { pub x: f32 = 0.0, pub y: f32 = 0.0, pub w: f32 = 0.0, pub h: 
 /// the number has no room there.
 pub struct Note { pub at: dictation.kit.Frame = dictation.kit.Frame {}, pub number: u64 = 0u64, pub words: str = "", pub tight: bool = false }
 
+/// A short answer on the screen. `there` is false while it goes, and `under` true while the person's pointer is on it.
+pub struct AnswerNote { pub key: u64 = 0u64, pub lines: Vec<str> = [], pub x: f32 = 0.0, pub y: f32 = 0.0, pub writing: bool = false, pub there: bool = true, pub under: bool = false }
+
 /// Everything on the layer.
 pub struct Layer {
     /// It is there. False in the first moment and while it goes.
@@ -27,6 +30,7 @@ pub struct Layer {
     pub to_x: f32 = 0.0
     pub to_y: f32 = 0.0
     pub notes: Vec<dictation.kit.Note> = []
+    pub answers: Vec<dictation.kit.AnswerNote> = []
     /// The pointer: whether there is one, its tip, what it does, and on which side its label has room.
     pub points: bool = false
     pub x: f32 = 0.0
@@ -154,6 +158,66 @@ pub fn note<Msg>(mut v: ui.View<Msg>, key: str, one: dictation.kit.Note, wide: f
     }
 }
 
+/// Beside the words of an answer, above and below them, and how tall one of its lines is.
+const NOTE_SIDE: f32 = 18.0
+const NOTE_TOP: f32 = 13.0
+const NOTE_LINE: f32 = 28.0
+/// The mark behind the last word while more is coming, and the room before it.
+const CARET_W: f32 = 3.0
+const CARET_GAP: f32 = 5.0
+
+/// The color of an answer, at its top and at its foot.
+fn note_head() -> ui.Color { ui.Color.from_rgb(0x30343eu32, 0.98) }
+fn note_foot() -> ui.Color { ui.Color.from_rgb(0x20232bu32, 0.98) }
+
+/// How tall an answer with so many lines is.
+fn note_h(lines: u64) -> f32 { lines.to_f32() * dictation.kit.NOTE_LINE + 2.0 * dictation.kit.NOTE_TOP }
+
+/// A short answer, written on the screen. It hugs its words and grows with them. `wide` and `high`: the size of the layer.
+/// Figma: Answer on the screen
+pub fn answer_note<Msg>(mut v: ui.View<Msg>, key: str, one: dictation.kit.AnswerNote, wide: f32, high: f32) {
+    let seen = v.spring("$key-seen", if one.there { 1.0 } else { 0.0 }, motion.SNAP)
+    let through = v.spring("$key-through", if one.under { 0.1 } else { 1.0 }, motion.SNAP)
+    let turned = if one.lines.is_empty() { false } else { dictation.kit.script.right_to_left(one.lines[0u64]) }
+    let font = dictation.kit.Type.Said.font()
+    let most: f32 = 0.0
+    for i in 0..one.lines.len() {
+        let caret = if one.writing && i + 1u64 == one.lines.len() { dictation.kit.CARET_GAP + dictation.kit.CARET_W } else { 0.0 }
+        most = std.num.max(most, v.measure_text(dictation.kit.seen(one.lines[i]), font) + caret)
+    }
+    // The words are as wide as they are from the start. The box opens up over them, and on the other side for those that read from right to left.
+    let full = std.f32.ceil(most) + 2.0 * dictation.kit.NOTE_SIDE
+    let opened = v.spring("$key-w", full, motion.SNAP)
+    let w = if turned { full } else { opened }
+    let h = v.spring("$key-h", dictation.kit.note_h(one.lines.len()), motion.SNAP)
+    if seen <= 0.01 { return }
+    let skin = v.style(ui.Style {
+        bg: .Some(dictation.kit.note_foot()), gradient: .Some(ui.Gradient { from: dictation.kit.note_head(), to: dictation.kit.note_foot(), vertical: true, rim_alpha: 0.0 })
+        border_w: 1.0, border: .Some(dictation.kit.white().with_alpha(0.12)), radius: 16.0, shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.34
+        opacity: std.num.min(seen, 1.0) * through, group_opacity: true, scale: 0.96 + 0.04 * seen, clip_children: true
+    })
+    let come = v.style(ui.Style { fade_enter: true, enter_dy: 8.0, transition: .Curve(motion.Spring { duration: 0.24, bounce: 0.0 }) })
+    let x = v.spring("$key-x", std.num.max(std.num.min(one.x, wide - w - 8.0), 8.0), motion.MORPH)
+    let y = v.spring("$key-y", std.num.max(std.num.min(one.y, high - h - 8.0), 8.0), motion.MORPH)
+    v.stack(key, ui.Box { style: come, w: .Fill, h: .Fill }) { mut v =>
+        v.row("at", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: x, top: y } }) { mut v => v.stack("box", ui.Box { style: skin, w: dictation.kit.pt(w), h: dictation.kit.pt(h) }) { mut v =>
+            v.col("lines", ui.Box { w: dictation.kit.pt(full + 1.0), h: .Fill, align: if turned { .End } else { .Start }, pad: ui.Insets { left: dictation.kit.NOTE_SIDE, right: dictation.kit.NOTE_SIDE - 1.0, top: dictation.kit.NOTE_TOP } }) { mut v =>
+                v.describe_live_polite()
+                for i in 0..one.lines.len() {
+                    let new = v.style(ui.Style { fade_enter: true, transition: .Curve(dictation.kit.SMALL) })
+                    let writes = one.writing && i + 1u64 == one.lines.len()
+                    v.row_ix(i, ui.Box { style: new, w: .Hug, h: dictation.kit.pt(dictation.kit.NOTE_LINE), gap: dictation.kit.CARET_GAP, align: .Center }) { mut v =>
+                        let caret = v.style(ui.Style { bg: .Some(dictation.kit.sky()), radius: 1.5 })
+                        if writes && turned { v.row("caret", ui.Box { style: caret, w: dictation.kit.pt(dictation.kit.CARET_W), h: dictation.kit.pt(19.0) }) { mut _v => () } }
+                        dictation.kit.caption(mut v, "is", one.lines[i], .Said, dictation.kit.bar_text())
+                        if writes && !turned { v.row("caret", ui.Box { style: caret, w: dictation.kit.pt(dictation.kit.CARET_W), h: dictation.kit.pt(19.0) }) { mut _v => () } }
+                    }
+                }
+            }
+        } }
+    }
+}
+
 /// The number on something that can be pressed, small enough for a window full of them.
 /// Figma: Number
 pub fn number<Msg>(mut v: ui.View<Msg>, key: str, one: dictation.kit.Note, wide: f32) {
@@ -204,6 +268,7 @@ pub fn layer<Msg>(mut v: ui.View<Msg>, l: dictation.kit.Layer, w: f32, h: f32) {
         if shine > 0.005 { dictation.kit.glow(mut v, "glow", w, h, shine, l.beat) }
         let numbered = l.is_numbered()
         for i in 0..l.notes.len() { if numbered { dictation.kit.number(mut v, "number-$i", l.notes[i], w) } else { dictation.kit.note(mut v, "note-$i", l.notes[i], w) } }
+        for one in l.answers { dictation.kit.answer_note(mut v, "answer-${one.key}", one, w, h) }
         if l.drags && l.framed { dictation.kit.trail(mut v, l, w, h) }
         dictation.kit.highlight(mut v, "frame", l.frame, l.framed && l.there)
         dictation.kit.working_pointer(mut v, l.state, l.words, l.x, l.y, l.left, l.above, l.turn, l.points && l.there)

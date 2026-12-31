@@ -197,6 +197,9 @@ pub struct State {
     spot: Option<(i32, i32)> = .None
     pub react_ms: Option<u64> = .None
     pub marks: Vec<control.state.Mark> = []
+    /// The person wants every answer off the screen. Whoever draws them takes this. And whether older ones are still there to close.
+    pub closed: bool = false
+    pub words_up: bool = false
     /// What the numbers on the screen stand for, and since when they are there (`numbers.blood`).
     numbered: Vec<control.mind.Numbered> = []
     numbered_at: u64 = 0u64
