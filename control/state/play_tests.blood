@@ -184,7 +184,7 @@ test "a game is opened when none is in front, and played there against the compu
     let s = control.state.thinking()
     s.eyes = .Open
     s.ask("Play chess.")
-    assert s.does() == "Page 0 https://www.247chess.com/"
+    assert s.does() == "Page 0 https://cardgames.io/chess/"
     s.finish(.Done)
     assert s.does() == "Picture 0"
     s.finish(.Done)

@@ -1117,8 +1117,13 @@ static uint32_t press_desk(const wchar_t *keys) {
     if (!_wcsicmp(keys, L"win+d") && !shown) g_before_desktop = place();
     g_desktop = !_wcsicmp(keys, L"win+d") && !shown;
     uint32_t went = press_named(back ? L"win+d" : keys);
-    for (int i = 0; back && went == CTL_OK && i < 40 && IsWindow(g_before_desktop) && IsIconic(g_before_desktop); i++) if (!rest(20)) return CTL_STOPPED;
-    if (back && went == CTL_OK && IsWindow(g_before_desktop) && !IsIconic(g_before_desktop)) bring_front(g_before_desktop);
+    if (!back || went != CTL_OK) return went;
+    // The desktop may take the front again while the windows are still on their way.
+    for (int i = 0, stays = 0; i < 50 && stays < 10 && IsWindow(g_before_desktop); i++) {
+        if (GetForegroundWindow() == g_before_desktop) stays++;
+        else if (stays = 0, !IsIconic(g_before_desktop)) bring_front(g_before_desktop);
+        if (!rest(20)) return CTL_STOPPED;
+    }
     return went;
 }
 
@@ -1156,7 +1161,9 @@ static uint32_t press_full(HWND w) {
 static uint32_t work_window(const Job *j, HWND w) {
     bool tabs = j->job >= CTL_NEXT_TAB && j->job <= CTL_CLOSE_TAB, pages = j->job >= CTL_BACK && j->job <= CTL_REFRESH;
     // Windows' own keys need no window: "close this desktop" is asked for in front of an empty one.
-    if (!w && j->job == CTL_KEYS && !_wcsnicmp(j->a, L"win", 3)) return hands_off() ? press_desk(j->a) : CTL_FAILED;
+    // Those that hide all windows or bring them back need none in front either, and one put there would change what they do.
+    bool all_of_them = !_wcsicmp(j->a, L"win+d") || !_wcsicmp(j->a, L"win+m") || !_wcsicmp(j->a, L"win+shift+m");
+    if (j->job == CTL_KEYS && (all_of_them || (!w && !_wcsnicmp(j->a, L"win", 3)))) return hands_off() ? press_desk(j->a) : CTL_FAILED;
     if (!w) return CTL_NO_WINDOW;
     if ((tabs && !has_tabs(w)) || (pages && !has_pages(w))) return CTL_NOT_THERE;
     if (is_protected(w)) return CTL_PROTECTED;

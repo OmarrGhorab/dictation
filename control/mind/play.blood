@@ -182,7 +182,7 @@ pub fn game_of(text: str) -> str {
 
 /// Where each of them is played against the computer, for when none is in front. It was tried on all four.
 const TABLES: [(str, str, str); 4] = [
-    ("chess", "https://www.247chess.com/", "chess against the computer"), ("three", "https://playtictactoe.org/", "tic tac toe against the computer"),
+    ("chess", "https://cardgames.io/chess/", "chess against the computer"), ("three", "https://playtictactoe.org/", "tic tac toe against the computer"),
     ("four", "https://www.mathsisfun.com/games/connect4.html", "four in a row against the computer"), ("2048", "https://play2048.co/", "2048"),
 ]
 

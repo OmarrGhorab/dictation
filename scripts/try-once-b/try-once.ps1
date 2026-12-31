@@ -26,15 +26,13 @@ Write-Host "== ChatGPT and the model here"; Go $all
 Remove-Item env:DICTATION_CHATGPT
 Write-Host "== the model here alone"; Go $all
 $env:DICTATION_CHATGPT = "1"
-$plain = "open youtube and search for red pandas", "search red pandas on youtube and play the first video", "go forward 30 seconds", "pause the video", "play some lofi on youtube", "turn on subtitles", "go to youtube and play the second video", "open wikipedia", "copy the link of this page", "go to the previous tab", "go to tab 2", "find the word panda on this page", "put this window on the left", "open notepad", "open notepad", "select all and copy", "make it bold", "open the calculator and notepad", "minimize this window", "what is seven times eight", "what is 15% of 80", "how many kilometers in 10 miles", "close the calculator", "what's the weather in Cairo", "show me pictures of cats", "search amazon for headphones", "go to reddit and search for dictation apps", "open the start menu", "click settings", "open the start menu", "press escape", "search my computer for notepad", "close the search", "show all windows", "press escape", "open my downloads", "create a new folder", "press escape", "turn on dark mode", "turn on light mode", "open notepad"
+$plain = "open youtube and search for red pandas", "search red pandas on youtube and play the first video", "open wikipedia", "copy the link of this page", "go to the previous tab", "open notepad", "select all and copy", "what is 15% of 80", "open the calculator", "close the calculator", "open my downloads"
 Write-Host "== nothing to think about"; Go $plain
 $shot = "$env:TEMP\panels.exe"
-Go "search for the tallest building in the world"; Start-Sleep 1; & $shot "seen\a-tallest.bmp"
-Go "show me the latest news"; Start-Sleep 2; & $shot "seen\b-news.bmp"
-Go "show me cairo on the map"; Start-Sleep 2; & $shot "seen\c-map.bmp"
-Go "minimize everything"; Start-Sleep 1; Go "show my windows again"; Start-Sleep 1; & $shot "seen\d-again.bmp"
-Go "search for restaurants in alexandria and open the first result"; Start-Sleep 1; & $shot "seen\e-first.bmp"
-Go "play lofi on youtube in full screen"; Start-Sleep 1; & $shot "seen\f-full.bmp"
-Go "exit full screen", "go to the first tab"; Start-Sleep 1; & $shot "seen\g-tab.bmp"
-Go "play chess"; Start-Sleep 1; & $shot "seen\h-chess.bmp"
+Go "minimize everything"; Start-Sleep 1; Go "show my windows again"; Start-Sleep 1; & $shot "seen\a-again.bmp"
+Go "make this window full screen", "play chess"; Start-Sleep 1; & $shot "seen\b-chess.bmp"
+Go "play despacito"; Start-Sleep 1; & $shot "seen\c-song.bmp"
+Go "show me videos about space"; Start-Sleep 1; & $shot "seen\d-videos.bmp"
+Go "i'm looking for a cheap hotel in dubai"; Start-Sleep 1; & $shot "seen\e-hotel.bmp"
+Go "play tic tac toe"; Start-Sleep 1; & $shot "seen\g-three.bmp"
 exit 0
