@@ -25,6 +25,9 @@ fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought
     if control.mind.on_results(text, s.sight) is .Some(t) { return .Some(t) }
     // The list they mean is still on its way. It is watched for, as the next step of the search would be.
     if s.lists_at != 0u64 && s.ms - s.lists_at < control.state.LIST_MS && !s.sight.title.contains("YouTube") { if control.mind.picked(text) is .Some(place) { return .Some(control.mind.Thought { goal: "Open that page", steps: [.Then { line: "${control.mind.RESULT}$place" }, .Done] }) } }
+    if s.videos_at != 0u64 && s.ms - s.videos_at < control.state.LIST_MS && !s.sight.any(control.mind.ROW_HAS) && s.sight.first_video() is .None {
+        if control.mind.past(control.mind.asked_plainly(text), control.mind.PICKS) is .Some(what) { if control.mind.place_named(what) is .Some(place) { return .Some(control.mind.Thought { goal: "Play that video", steps: [.Then { line: "${control.mind.ROW}$place" }, .Done] }) } }
+    }
     // In front of a calculator a sum that nobody asks about is meant for its buttons.
     if !s.at_calculator() || control.mind.asks_sum(text) || control.mind.converted(control.mind.asked_plainly(text)) is .Some(_) { if control.mind.fact(text, s.clock) is .Some(t) { return .Some(t) } }
     // When the videos can't be told apart, somebody has to look at them.

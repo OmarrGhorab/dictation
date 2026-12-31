@@ -341,6 +341,29 @@ test "a page of a search that is already there is looked for farther down, too" 
     assert s.does() == "Press 2 Red panda - Wikipedia https://en.wikipedia.org › wiki"
 }
 
+test "a video of a list that is still on its way is waited for" {
+    for ask in ["play the first video", "open the second one", "شغل اول فيديو"] {
+        let s = control.state.with_chatgpt(false)
+        s.see(control.mind.NOTE)
+        s.ask("search YouTube for lofi")
+        assert s.does().contains("youtube.com/results?search_query=lofi")
+        s.finish(.Done)
+        let _ = s.does()
+        s.ms += 2000u64
+        s.see("Untitled - Brave\nUntitled - Brave\nedit\tAddress and search bar\t\t")
+        s.untouched = true
+        s.ask(ask)
+        let look = s.does()
+        if look == "nothing" { look = s.does() }
+        assert "$ask ${look.starts_with("Look")} ${look.contains("Action menu")}" == "$ask true true"
+        s.finish(.Done)
+        s.see(control.state.FOUND)
+        let press = s.does()
+        if press.starts_with("Look") { s.finish(.Done); s.see(control.state.FOUND); press = s.does() }
+        assert "$ask ${press.starts_with("Press")}" == "$ask true"
+    }
+}
+
 test "a page of a search that is still on its way is waited for" {
     for search in ["Search Google for red pandas.", "find flights to Rome"] {
         let s = control.state.with_chatgpt(false)

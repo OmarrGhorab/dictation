@@ -782,6 +782,7 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
                 s.site = to
                 s.site_at = s.ms
                 s.lists_at = if to == .Google { s.ms } else { 0u64 }
+                s.videos_at = if to == .YouTube { s.ms } else { 0u64 }
                 if empty { control.state.Task { number, job: .Replace, a: control.state.address(to, words), b: "*" } } else { control.state.Task { number, job: if tab { .Page } else { .Replace }, n: if same && !tab { fresh } else { 0i32 }, a: control.state.address(to, words), b: if tab { "" } else { control.state.mark_of(to, front, same && fresh == 1i32) } } }
             }
             .Change { words } => {
@@ -790,6 +791,7 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
                 s.site = to
                 s.site_at = s.ms
                 s.lists_at = if to == .Google { s.ms } else { 0u64 }
+                s.videos_at = if to == .YouTube { s.ms } else { 0u64 }
                 control.state.Task { number, job: .Replace, n: fresh, a: control.state.address(to, words), b: control.state.mark_of(to, front, fresh == 1i32) }
             }
             .Type { words } => control.state.Task { number, job: .Type, a: words }
