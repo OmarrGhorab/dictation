@@ -5,7 +5,7 @@ namespace control.mind
 const POLITE: [str; 44] = ["please", "can you", "could you", "i want to", "i would like to", "id like to", "now", "okay", "just", "id like you to", "i would like you to", "i want you to", "i need you to", "would you", "will you", "lets", "go ahead and", "hurry up and", "alright", "all right", "ok", "hey", "yo", "um", "uh", "so", "then", "and", "actually", "help me", "thanks", "thank you", "من فضلك", "لو سمحت", "لو سمحتي", "ممكن", "يلا", "طيب", "بص", "عايزك", "عاوزك", "عايز", "عاوز", "دلوقتي"]
 const FINDS: [str; 8] = ["search for", "search", "find me", "find", "look for", "look up", "look", "google"]
 const GOES: [str; 9] = ["open up", "open", "show me", "show", "go to", "take me to", "bring up", "let me see", "see"]
-const SITES: [str; 32] = ["youtube", "wikipedia", "amazon", "github", "reddit", "google maps", "maps", "google images", "images", "google news", "google scholar", "google drive", "google", "ebay", "etsy", "imdb", "netflix", "spotify", "twitter", "linkedin", "pinterest", "stack overflow", "tiktok", "noon", "jumia", "hugging face", "npm", "steam", "the play store", "play store", "gmail", "facebook"]
+const SITES: [str; 40] = ["x", "youtube", "wikipedia", "amazon egypt", "amazon", "github", "reddit", "google maps", "maps", "google images", "images", "google news", "google scholar", "google drive", "google", "ebay", "etsy", "imdb", "netflix", "spotify", "twitter", "linkedin", "pinterest", "stack overflow", "tiktok", "noon", "jumia", "hugging face", "npm", "duckduckgo", "coursera", "udemy", "aliexpress", "quora", "soundcloud", "steam", "the play store", "play store", "gmail", "facebook"]
 
 /// What is left of the words after the first of these they start with.
 fn past(s: str, starts: [str]) -> Option<str> {
@@ -55,6 +55,11 @@ pub fn direct(text: str) -> Option<control.mind.Thought> {
     for (say, keys) in control.mind.SHORTCUTS { if s == say || control.words.letters(text) == say { return .Some(control.mind.Thought { goal: "Press $keys", steps: [.Keys { keys: keys.clone() }, .Done] }) } }
     // The way to the next page of a list is at its end, where nobody sees it before going there.
     if control.words.plain(control.mind.past(s, control.mind.GOES) ?? s).replace("the ", "") == "next page" { return .Some(control.mind.Thought { goal: "Go to the next page", steps: [.Scroll { n: 2i32 }, .Look] }) }
+    // A page always comes in a tab of its own, so "in a new tab" says nothing more, and isn't part of what is searched for.
+    for tab in control.words.IN_TAB {
+        if s.ends_with(" $tab") { s = s[0u64..s.len() - tab.len() - 1u64].trim().clone() }
+        if control.words.after(s, tab) is .Some(rest) { s = rest }
+    }
     if control.mind.past(s, control.mind.FINDS) is .Some(what) {
         for site in control.mind.SITES {
             // "Search youtube for cats"

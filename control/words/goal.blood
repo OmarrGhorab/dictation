@@ -226,7 +226,7 @@ const PHRASES: [control.words.Phrase; 148] = [
 /// `plain` names are only taken for what they are when every letter is right, so that "open Cursor" isn't taken for Vercel.
 struct Thing { say: str, name: str, url: str = "", run: str = "", plain: bool = false }
 
-const THINGS: [control.words.Thing; 107] = [
+const THINGS: [control.words.Thing; 137] = [
     Thing { say: "x", name: "X", url: "https://x.com/" }
     Thing { say: "youtube music", name: "YouTube Music", url: "https://music.youtube.com/" }
     Thing { say: "google news", name: "Google News", url: "https://news.google.com/" }
@@ -315,6 +315,36 @@ const THINGS: [control.words.Thing; 107] = [
     Thing { say: "product hunt", name: "Product Hunt", url: "https://www.producthunt.com/", plain: true }
     Thing { say: "behance", name: "Behance", url: "https://www.behance.net/", plain: true }
     Thing { say: "dribbble", name: "Dribbble", url: "https://dribbble.com/", plain: true }
+    Thing { say: "snapchat", name: "Snapchat", url: "https://www.snapchat.com/web/", plain: true }
+    Thing { say: "coursera", name: "Coursera", url: "https://www.coursera.org/", plain: true }
+    Thing { say: "yahoo", name: "Yahoo", url: "https://www.yahoo.com/", plain: true }
+    Thing { say: "duckduckgo", name: "DuckDuckGo", url: "https://duckduckgo.com/", plain: true }
+    Thing { say: "duck duck go", name: "DuckDuckGo", url: "https://duckduckgo.com/", plain: true }
+    Thing { say: "bbc news", name: "BBC News", url: "https://www.bbc.com/news", plain: true }
+    Thing { say: "bbc", name: "BBC", url: "https://www.bbc.com/", plain: true }
+    Thing { say: "cnn", name: "CNN", url: "https://www.cnn.com/", plain: true }
+    Thing { say: "al jazeera", name: "Al Jazeera", url: "https://www.aljazeera.com/", plain: true }
+    Thing { say: "aljazeera", name: "Al Jazeera", url: "https://www.aljazeera.com/", plain: true }
+    Thing { say: "yallakora", name: "Yallakora", url: "https://www.yallakora.com/", plain: true }
+    Thing { say: "yalla kora", name: "Yallakora", url: "https://www.yallakora.com/", plain: true }
+    Thing { say: "filgoal", name: "FilGoal", url: "https://www.filgoal.com/", plain: true }
+    Thing { say: "shahid", name: "Shahid", url: "https://shahid.mbc.net/", plain: true }
+    Thing { say: "anghami", name: "Anghami", url: "https://play.anghami.com/", plain: true }
+    Thing { say: "paypal", name: "PayPal", url: "https://www.paypal.com/", plain: true }
+    Thing { say: "messenger", name: "Messenger", url: "https://www.facebook.com/messages/", plain: true }
+    Thing { say: "quora", name: "Quora", url: "https://www.quora.com/", plain: true }
+    Thing { say: "khan academy", name: "Khan Academy", url: "https://www.khanacademy.org/", plain: true }
+    Thing { say: "fiverr", name: "Fiverr", url: "https://www.fiverr.com/", plain: true }
+    Thing { say: "upwork", name: "Upwork", url: "https://www.upwork.com/", plain: true }
+    Thing { say: "talabat", name: "Talabat", url: "https://www.talabat.com/egypt", plain: true }
+    Thing { say: "leetcode", name: "LeetCode", url: "https://leetcode.com/", plain: true }
+    Thing { say: "w3schools", name: "W3Schools", url: "https://www.w3schools.com/", plain: true }
+    Thing { say: "monkeytype", name: "Monkeytype", url: "https://monkeytype.com/", plain: true }
+    Thing { say: "booking com", name: "Booking.com", url: "https://www.booking.com/", plain: true }
+    Thing { say: "jumia", name: "Jumia", url: "https://www.jumia.com.eg/", plain: true }
+    Thing { say: "amazon egypt", name: "Amazon Egypt", url: "https://www.amazon.eg/", plain: true }
+    Thing { say: "youm7", name: "Youm7", url: "https://www.youm7.com/", plain: true }
+    Thing { say: "noon", name: "noon", url: "https://www.noon.com/egypt-en/", plain: true }
     Thing { say: "disney plus", name: "Disney+", url: "https://www.disneyplus.com/", plain: true }
     Thing { say: "stack overflow", name: "Stack Overflow", url: "https://stackoverflow.com/" }
     Thing { say: "whatsapp web", name: "WhatsApp Web", url: "https://web.whatsapp.com/" }

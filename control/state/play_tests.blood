@@ -234,3 +234,17 @@ test "another request ends a game, but the sound is changed while it goes on" {
     assert !s.plays() && s.halt
     assert s.does() == "Page 0 https://mail.google.com/"
 }
+
+test "one more game is played on a fresh page" {
+    let table = "Chess | Play chess online, against the computer or online players. - Brave"
+    for said in ["Play again.", "Let's play another game", "العب تاني"] {
+        let s = control.state.with_chatgpt(true)
+        s.ms = 5000u64
+        s.untouched = true
+        s.see("$table\n$table\nlink\tHome\t\t")
+        s.look_at = false
+        s.ask(said)
+        assert s.does() == "Page 0 https://cardgames.io/chess/"
+    }
+    assert control.mind.once_more("play again", control.mind.sight("lofi - YouTube - Brave\nlofi - YouTube - Brave\nlink\tHome\t\t")) is .None
+}

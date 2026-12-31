@@ -1,7 +1,8 @@
 /// What is asked of a video that plays on YouTube, which has a key for each of these: "go back 10 seconds", "turn on subtitles".
 namespace control.mind
 
-const PLAYER: [(str, str); 87] = [
+const PLAYER: [(str, str); 93] = [
+    ("theater mode", "t"), ("theatre mode", "t"), ("cinema mode", "t"), ("turn on theater mode", "t"), ("turn off theater mode", "t"), ("make it wider", "t"),
     ("faster", "shift+dot"), ("slower", "shift+comma"), ("اسرع", "shift+dot"), ("ابطا", "shift+comma"),
     ("mute it", "m"), ("unmute it", "m"), ("mute this", "m"), 
     ("رجع الفيديو للاول", "0"), ("عيد الفيديو", "0"), ("عيد الفيديو من الاول", "0"), 
@@ -78,8 +79,28 @@ fn player(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     for t in s.things { if t.how == "cursor here" && control.mind.takes_text(t.kind) { return .None } }
     for (say, keys) in control.mind.PLAYER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
     if control.mind.paced(said) is .Some(keys) { return .Some(control.mind.typed_keys(goal, keys)) }
+    if control.mind.at_minute(said) is .Some(keys) { return .Some(control.mind.typed_keys(goal, keys)) }
+    if control.mind.among(said, ["open the comments", "show the comments", "show me the comments", "go to the comments", "scroll to the comments", "scroll down to the comments", "read the comments", "وريني الكومنتات", "افتح الكومنتات", "انزل للكومنتات", "وريني التعليقات", "انزل للتعليقات"]) { return .Some(control.mind.Thought { goal, steps: [.Scroll { n: 1i32 }, .Done] }) }
     let keys = control.mind.wound(said, control.mind.AHEAD, "l", "right") ?? control.mind.wound(said, control.mind.BEHIND, "j", "left")?
     .Some(control.mind.typed_keys(goal, keys))
+}
+
+/// "Go to minute three": from the beginning, ten seconds with each key.
+fn at_minute(said: str) -> Option<str> {
+    let there = control.mind.past(said, ["go to", "jump to", "skip to", "start at", "start from", "start it from", "play it from", "روح", "روح ل", "ابدا من"]) ?? said
+    let n = 0i32
+    if control.mind.past(there, ["the minute", "minute", "الدقيقه", "للدقيقه", "دقيقه"]) is .Some(which) { n = control.mind.count_of(which) ?? control.mind.nth_minute(which) }
+    if control.words.before(there, "minute") is .Some(which) { n = control.mind.nth_minute(control.mind.past(which, ["the"]) ?? which) }
+    if n < 1i32 || n > 10i32 || there == said { return .None }
+    let keys = "0"
+    for _ in 0i32..n * 6i32 { keys = "$keys l" }
+    .Some(keys)
+}
+
+/// A minute is a she in Arabic: "الدقيقه التالته".
+fn nth_minute(which: str) -> i32 {
+    let bare = if which.ends_with("ه") { which[0u64..which.len() - "ه".len()].clone() } else { which.clone() }
+    if control.mind.place_named(bare) is .Some(n) { n.to_i32() } else if control.mind.place_named(which) is .Some(n) { n.to_i32() } else { 0i32 }
 }
 
 /// "Go back 20 seconds": one key moves ten seconds, another one five.

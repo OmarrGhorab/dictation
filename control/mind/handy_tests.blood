@@ -254,3 +254,30 @@ test "days that move and who won a match are looked up at once" {
     for said in ["When is my birthday?", "When is the meeting?", "Who won the argument?", "What is Ramadan?", "العيد كان حلو"] { if control.mind.handy(said, s) is .Some(_) { wrong.push("not $said") } }
     assert std.text.join(wrong, " | ") == ""
 }
+
+const TABS: str = "Tea - Brave\nTea - Brave\tUntitled - Notepad\nedit\tAddress and search bar\ttea.shop\t\ntab\tTea\t\t\ntab\tInbox - Gmail\t\t\nlink\tGreen tea\t\t"
+
+test "the menu of a tab has what has no keys" {
+    let s = control.mind.sight(control.mind.TABS)
+    for (said, name) in [("Close all tabs except this one.", "Close other tabs"), ("اقفل كل التابات التانية", "Close other tabs"), ("Pin this tab", "Pin")] {
+        let t = control.mind.handy(said, s) ?? control.mind.Thought {}
+        assert t.steps == [.Grip { how: .Right, at: 2i32, to: 0i32, much: 0i32, what: "Tea", sure: true }, .Then { line: "click \"$name\"" }, .Done]
+    }
+    // Which of two with the same name it is can't be known.
+    assert control.mind.handy("Pin this tab", control.mind.sight(control.mind.TABS.replace("Inbox - Gmail", "Tea"))) is .None
+    assert control.mind.handy("Pin this tab", control.mind.sight(control.mind.NOTE)) is .None
+}
+
+test "which tabs and windows are open is on the screen already" {
+    let s = control.mind.sight(control.mind.TABS)
+    let t = control.mind.handy("How many tabs do I have open?", s) ?? control.mind.Thought {}
+    assert t.goal == "2 tabs are open: Tea, Inbox - Gmail."
+    let w = control.mind.handy("Which windows are open?", s) ?? control.mind.Thought {}
+    assert w.goal == "2 windows are open: Tea - Brave, Untitled - Notepad."
+    assert control.mind.handy("How many tabs do I have open?", control.mind.sight(control.mind.NOTE)) is .None
+}
+
+test "a page is made as large as they say" {
+    assert control.mind.does_here("Zoom to 150 percent", control.mind.PAGE) == "ctrl+0, ctrl+plus, ctrl+plus, ctrl+plus"
+    assert control.mind.does_here("Zoom to 80%", control.mind.PAGE) == "ctrl+0, ctrl+minus, ctrl+minus"
+}

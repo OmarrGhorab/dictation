@@ -51,7 +51,7 @@ const ALWAYS: [(str, str); 426] = [
     ("open the snipping tool", "win+shift+s"), ("snip the screen", "win+shift+s"), ("take a screenshot of part of the screen", "win+shift+s"), ("take a screenshot of an area", "win+shift+s"),
 ]
 /// Only where pages are.
-const IN_BROWSER: [(str, str); 166] = [
+const IN_BROWSER: [(str, str); 171] = [
     ("حط ده في المفضله", "ctrl+d"), ("حط الصفحه في المفضله", "ctrl+d"), ("حط الصفحه دي في المفضله", "ctrl+d"), ("احفظ الصفحه في المفضله", "ctrl+d"), ("ضيف ده للمفضله", "ctrl+d"), 
     ("افتح شباك جديد", "ctrl+n"), ("شباك جديد", "ctrl+n"), ("افتح نافذه جديده", "ctrl+n"),
     ("search this page", "ctrl+f"), ("search the page", "ctrl+f"), ("search in this page", "ctrl+f"), ("search on this page", "ctrl+f"), ("search in the page", "ctrl+f"), ("ابحث في الصفحه", "ctrl+f"), ("ابحث في الصفحه دي", "ctrl+f"), ("دور في الصفحه", "ctrl+f"), ("دور في الصفحه دي", "ctrl+f"),
@@ -71,7 +71,7 @@ const IN_BROWSER: [(str, str); 166] = [
     ("open my bookmarks", "ctrl+shift+o"), ("show my bookmarks", "ctrl+shift+o"), ("open bookmarks", "ctrl+shift+o"), ("show bookmarks", "ctrl+shift+o"), ("open the bookmarks", "ctrl+shift+o"), ("go to the address bar", "ctrl+l"), ("click the address bar", "ctrl+l"), ("open the last closed tab", "ctrl+shift+t"), ("open the closed tab", "ctrl+shift+t"),
     ("copy the link of this page", "ctrl+l ctrl+c escape"), ("copy the link to this page", "ctrl+l ctrl+c escape"), ("copy the page link", "ctrl+l ctrl+c escape"), ("copy the address of this page", "ctrl+l ctrl+c escape"), ("copy the url", "ctrl+l ctrl+c escape"), ("copy this url", "ctrl+l ctrl+c escape"), ("copy the address", "ctrl+l ctrl+c escape"), ("انسخ لينك الصفحه", "ctrl+l ctrl+c escape"), ("انسخ اللينك", "ctrl+l ctrl+c escape"),
     ("go to the end of the page", "ctrl+end"), ("scroll to the end", "ctrl+end"), ("scroll to the end of the page", "ctrl+end"), ("go to the bottom of the page", "ctrl+end"), ("scroll to the bottom of the page", "ctrl+end"), ("go to the top of the page", "ctrl+home"), ("scroll to the top of the page", "ctrl+home"), ("go to the beginning of the page", "ctrl+home"), ("scroll all the way down", "ctrl+end"), ("scroll all the way up", "ctrl+home"),
-    ("view the source of this page", "ctrl+u"), ("open the developer tools", "ctrl+shift+i"), ("open developer tools", "ctrl+shift+i"), ("open dev tools", "ctrl+shift+i"), ("hard refresh", "ctrl+shift+r"), ("open the downloads of the browser", "ctrl+j"),
+    ("view the source of this page", "ctrl+u"), ("open the console", "ctrl+shift+j"), ("open console", "ctrl+shift+j"), ("show the console", "ctrl+shift+j"), ("open the browser console", "ctrl+shift+j"), ("open the javascript console", "ctrl+shift+j"), ("open the developer tools", "ctrl+shift+i"), ("open developer tools", "ctrl+shift+i"), ("open dev tools", "ctrl+shift+i"), ("hard refresh", "ctrl+shift+r"), ("open the downloads of the browser", "ctrl+j"),
 ]
 const PRIVATE: [str; 25] = ["افتح نافذه خفيه", "افتح تاب خفي", "افتح شباك خفي", "open a new private window", "open a new incognito", "افتح تاب متخفي", "افتح شباك متخفي", "افتح نافذه متخفيه", "افتح التصفح المتخفي", "افتح انكوجنيتو", "open a private window", "new private window", "open private window", "open incognito", "open an incognito window", "open incognito window", "open a new incognito window", "open incognito mode", "go incognito", "open an incognito tab", "open incognito tab", "new incognito tab", "open a new incognito tab", "open a private tab", "new private tab"]
 /// What closes a program, for the one in front.
@@ -207,10 +207,17 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
         let app = control.words.letters(control.mind.app_of(s.title))
         if name.len() > 2u64 && (app == name || app.ends_with(" $name")) && !name.contains("tab") { return .Some(control.mind.typed_keys(goal, "alt+f4")) }
     }
+    if control.mind.what_is_open(said, s) is .Some(t) { return .Some(t) }
     if s.title.ends_with("File Explorer") { if control.mind.names_it(text, said) is .Some(t) { return .Some(t) } }
     if s.title.ends_with("File Explorer") { for (say, keys) in control.mind.IN_FOLDER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } } }
     if !s.browses() { return .None }
     for (say, keys) in control.mind.IN_BROWSER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
+    if control.mind.on_tab(said, s) is .Some(t) { return .Some(t) }
+    // "Zoom to 150 percent": the steps a browser has between its sizes.
+    if control.mind.past(said, ["zoom to", "zoom in to", "zoom out to", "set the zoom to", "make the zoom", "خلي الزوم", "كبر الصفحه ل", "الزوم"]) is .Some(size) {
+        let much = control.words.before(size, "percent") ?? size
+        for (say, steps) in control.mind.ZOOMS { if much == say { let keys = "ctrl+0"; for _ in 0i32..steps.abs() { keys = "$keys ${if steps > 0i32 { "ctrl+plus" } else { "ctrl+minus" }}" }; return .Some(control.mind.typed_keys(goal, keys)) } }
+    }
     // That of the page, when there isn't a button for another one.
     if (said == "copy the link" || said == "copy link" || said == "انسخ اللينك" || said == "انسخ الرابط") && !s.any("copy link") { return .Some(control.mind.typed_keys(goal, "ctrl+l ctrl+c escape")) }
     // Firefox has another key for it.
@@ -247,6 +254,59 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     .None
 }
 
+const ASK_WINDOWS: [str; 17] = ["which windows are open", "what windows are open", "how many windows are open", "how many windows do i have open", "what programs are open", "which programs are open", "which apps are open", "what apps are open", "what do i have open", "what is open", "whats open", "what is running", "ايه البرامج المفتوحه", "ايه اللي مفتوح", "كام برنامج مفتوح", "كام شباك مفتوح", "ايه الشبابيك المفتوحه"]
+const ASK_TABS: [str; 14] = ["how many tabs do i have open", "how many tabs are open", "how many tabs do i have", "how many tabs have i got open", "which tabs are open", "what tabs are open", "which tabs do i have open", "what tabs do i have open", "read my tabs", "list my tabs", "كام تاب مفتوح", "كام تاب مفتوحه", "عندي كام تاب مفتوح", "ايه التابات المفتوحه"]
+
+/// "How many tabs do I have open?" is on the screen already, so nobody has to be asked.
+fn what_is_open(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    let names: Vec<str> = []
+    let kind = ""
+    if control.mind.among(said, control.mind.ASK_TABS) { if !s.browses() { return .None }; kind = "tab"; for t in s.things { if t.kind == "tab" { names.push(t.name.clone()) } } }
+    if control.mind.among(said, control.mind.ASK_WINDOWS) { kind = "window"; if !s.title.is_empty() { names.push(s.title.clone()) }; for one in s.windows { if one != s.title && !one.is_empty() { names.push(one.clone()) } } }
+    if names.is_empty() { return .None }
+    let some: Vec<str> = []
+    for name in names { if some.len() < 6u64 { some.push(control.mind.shorter(name)) } }
+    let more = if names.len() > some.len() { ", and ${names.len() - some.len()} more" } else { "" }
+    let is = if names.len() == 1u64 { "One $kind is open" } else { "${names.len()} ${kind}s are open" }
+    let answer = "$is: ${std.text.join(some, ", ")}$more."
+    .Some(control.mind.Thought { goal: answer.clone(), steps: [.Answer { text: answer }] })
+}
+
+/// The first words of a long name.
+fn shorter(name: str) -> str {
+    let out = ""
+    for word in name.split(" ") { if out.len() + word.len() > 40u64 && !out.is_empty() { return "$out…" }; out = if out.is_empty() { word.clone() } else { "$out $word" } }
+    out
+}
+
+const ZOOMS: [(str, i32); 12] = [("110", 1), ("125", 2), ("150", 3), ("175", 4), ("200", 5), ("250", 6), ("300", 7), ("90", -1), ("80", -2), ("75", -3), ("67", -4), ("50", -5)]
+
+/// What only the menu of a tab has: how people ask for it, and what it's called there.
+const TAB_MENU: [(str, str); 6] = [
+    ("close all tabs except this one|close all the tabs except this one|close all other tabs|close all the other tabs|close the other tabs|close other tabs|close every other tab|close all tabs but this one|close all tabs except this|close everything except this tab|اقفل كل التابات الا دي|اقفل كل التابات الا ده|اقفل التابات التانيه|اقفل كل التابات التانيه|اقفل باقي التابات", "Close other tabs"),
+    ("close the tabs to the right|close tabs to the right|close all tabs to the right|close all the tabs to the right|اقفل التابات اللي علي اليمين", "Close tabs to the right"),
+    ("pin this tab|pin the tab|pin tab|pin it|ثبت التاب|ثبت التاب ده|ثبت التاب دي", "Pin"),
+    ("unpin this tab|unpin the tab|unpin tab|الغي تثبيت التاب", "Unpin"),
+    ("mute this tab|mute the tab|mute this site|اكتم التاب ده|اكتم التاب دي|اكتم التاب", "Mute site"),
+    ("unmute this tab|unmute the tab|unmute this site", "Unmute site"),
+]
+
+/// "Close the other tabs" has no keys of its own. The menu of the tab in front has it.
+fn on_tab(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    let title = control.words.letters(s.title)
+    for (says, name) in control.mind.TAB_MENU {
+        for say in says.split("|") {
+            if said != say { continue }
+            let (at, what, seen) = (0i32, "", 0u64)
+            for t in s.things { if t.kind == "tab" && t.number > 0i32 { let one = control.words.letters(t.name); if !one.is_empty() && title.starts_with(one) { at = t.number; what = t.name.clone(); seen += 1u64 } } }
+            // Two with the same name can't be told apart.
+            if seen != 1u64 { return .None }
+            return .Some(control.mind.Thought { goal: "$name", steps: [.Grip { how: .Right, at, to: 0i32, much: 0i32, what, sure: true }, .Then { line: "click \"$name\"" }, .Done] })
+        }
+    }
+    .None
+}
+
 const OF_VIDEOS: [str; 28] = [
     "show me videos about", "show me videos of", "show me some videos about", "show me some videos of", "show me a video about", "find videos about", "find videos of", "find me videos about", "find me videos of", "find me a video about", "find a video about", "search for videos about", "search for videos of",
     "look for videos about", "look for videos of", "watch videos about", "watch videos of", "watch some videos about", "watch a video about", "videos about", "وريني فيديوهات عن", "هات فيديوهات عن", "دور علي فيديوهات عن", "عايز اتفرج علي فيديوهات عن", "اتفرج علي فيديوهات عن",
@@ -263,7 +323,10 @@ fn videos_of(said: str) -> Option<str> {
 }
 
 /// Pages of their own that people have on a site.
-const OWN_PAGES: [(str, str); 8] = [
+const OWN_PAGES: [(str, str); 15] = [
+    ("youtube studio|my youtube studio|يوتيوب ستوديو|يوتيوب استوديو", "https://studio.youtube.com/"), ("youtube shorts|shorts on youtube|يوتيوب شورتس|شورتس", "https://www.youtube.com/shorts"),
+    ("my github notifications|github notifications|my notifications on github", "https://github.com/notifications"), ("my pull requests|my github pull requests|my pull requests on github", "https://github.com/pulls"),
+    ("my github issues|my issues on github", "https://github.com/issues"), ("linkedin jobs|jobs on linkedin", "https://www.linkedin.com/jobs/"), ("google ai studio|ai studio", "https://aistudio.google.com/"),
     ("whats the news|what is the news|whats the news today|whats in the news|what is in the news|whats on the news|whats happening in the world|show me the news|show me the latest news|open the news|read me the news|افتح الاخبار|وريني الاخبار|عايز اشوف الاخبار|اشوف الاخبار|وريني اخر الاخبار", "https://news.google.com/"),
     ("what is my ip|whats my ip|what is my ip address|whats my ip address", "https://www.google.com/search?q=what+is+my+ip+address"),
     ("my youtube history|youtube history|my watch history|my history on youtube", "https://www.youtube.com/feed/history"),
@@ -315,6 +378,8 @@ const PRAYERS: [str; 14] = ["fajr", "dhuhr", "duhr", "zuhr", "asr", "maghrib", "
 fn prays(said: str) -> bool {
     if said.split(" ").len() > 9u64 { return false }
     for one in ["prayer time", "prayer times", "مواعيد الصلاه", "مواقيت الصلاه", "ميعاد الصلاه", "معاد الصلاه"] { if " $said ".contains(" $one ") { return true } }
+    // "العصر امتى"
+    for end in ["امتي", "امتى", "الساعه كام"] { if control.words.before(said, end) is .Some(what) { let prayer = control.mind.past(what, ["اذان", "صلاه", "ادان"]) ?? what; if control.mind.among(prayer, control.mind.PRAYERS) { return true } } }
     let when = control.mind.past(said, ["when is", "whens", "when s", "what time is", "whats the time of", "how long until", "امتي", "امتى", "الساعه كام", "كام ساعه علي", "فاضل كام علي", "ميعاد", "معاد"]) ?? return false
     when = control.mind.past(when, ["the", "اذان", "صلاه", "ادان"]) ?? when
     control.mind.among(when.split(" ")[0u64], control.mind.PRAYERS)

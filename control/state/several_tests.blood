@@ -735,3 +735,18 @@ test "what the films heard a little wrong is understood" {
         ("افتح يوتيوب ودور علاماتش الأهل.", "افتح يوتيوب، دور علي ماتش الاهل"), ("وديني لآخر الصحة.", "وديني لاخر الصفحه"), ("وطي الصوتي.", "وطي الصوتي."),
     ] { let did = s.as_meant(said); assert "$did ${s.surely_known(did)}" == "$is true" }
 }
+
+test "a search in a new tab is not for a new tab" {
+    for (said, address) in [
+        ("Search Amazon for a blender in a new tab.", "https://www.amazon.com/s?k=a+blender"), ("Find a blender on Amazon in a new tab.", "https://www.amazon.com/s?k=a+blender"),
+        ("Search Amazon Egypt for a keyboard.", "https://www.amazon.eg/s?k=a+keyboard"), ("افتح جوميا ودور على blender.", "https://www.jumia.com.eg/catalog/?q=blender"),
+    ] {
+        let s = control.state.with_chatgpt(true)
+        s.ms = 5000u64
+        s.untouched = true
+        s.see(control.mind.NOTE)
+        s.look_at = false
+        s.ask(said)
+        assert s.does() == "Page 0 $address"
+    }
+}

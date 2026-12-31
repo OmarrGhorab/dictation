@@ -197,6 +197,7 @@ pub fn is_table(address: str) -> bool { for (_, at, _) in control.mind.TABLES { 
 
 /// "Play chess", when no game is in front: a page with one, and the game. Not "play chess with me", and not when there is more to it.
 fn sits_down(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    if control.mind.once_more(text, s) is .Some(t) { return .Some(t) }
     let game = control.mind.game_of(text)
     if game.is_empty() { return .None }
     let said = " ${control.words.letters(control.words.urged(text))} "
@@ -208,6 +209,11 @@ fn sits_down(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if !said.trim().is_empty() { return .None }
     let title = control.words.letters(s.title)
     for (name, is) in control.mind.GAMES { if is == game && title.contains(name) { return .None } }
+    control.mind.at_table(game)
+}
+
+/// A fresh page with this game, and the game.
+fn at_table(game: str) -> Option<control.mind.Thought> {
     for (is, address, name) in control.mind.TABLES { if is == game {
         let steps: Vec<control.mind.Step> = [.Web { address: address.clone() }]
         // That page asks first who plays, and who begins.
@@ -215,6 +221,21 @@ fn sits_down(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
         steps.push(.Play { what: name.clone() })
         return .Some(control.mind.Thought { goal: "Play $name", steps })
     } }
+    .None
+}
+
+/// What people say when a game is over.
+const ONCE_MORE: [str; 24] = ["play again", "play it again", "lets play again", "play another game", "play another one", "play one more", "play one more game", "another game", "another round", "one more game", "one more round", "new game", "start a new game", "start again", "start over", "rematch", "العب تاني", "العب كمان", "العب كمان مره", "العب مره تانيه", "العب دور تاني", "دور تاني", "كمان دور", "لعبه جديده"]
+/// How the pages of `TABLES` are called, in letters.
+const TITLES: [(str, str); 4] = [("play chess online against the computer", "chess"), ("play retro tic tac toe", "three"), ("connect four caleb evans", "four"), ("2048", "2048")]
+
+/// "Play again", with one of those pages in front.
+fn once_more(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    let said = control.words.letters(control.words.urged(text))
+    while control.mind.past(said, control.mind.POLITE) is .Some(rest) { said = rest }
+    if !control.mind.among(said, control.mind.ONCE_MORE) { return .None }
+    let title = control.words.letters(s.title)
+    for (name, game) in control.mind.TITLES { if title.contains(name) { return control.mind.at_table(game) } }
     .None
 }
 

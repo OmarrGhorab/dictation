@@ -617,7 +617,8 @@ const ELSEWHERE: [str; 6] = ["google", "web", "internet", "online", "bing", "web
 
 /// Sites that "search for …" means while they are in front, what they are called, and whether from any page of theirs. An article or
 /// a project isn't left for a search of the web only from the first page and from results.
-const OWN_FINDERS: [(str, str, bool); 18] = [
+const OWN_FINDERS: [(str, str, bool); 24] = [
+    ("amazon.eg", "Amazon Egypt", true), ("aliexpress.com", "AliExpress", true), ("udemy.com", "Udemy", true), ("coursera.org", "Coursera", true), ("duckduckgo.com", "DuckDuckGo", true), ("soundcloud.com", "SoundCloud", true),
     ("amazon.com", "Amazon", true), ("ebay.com", "eBay", true), ("etsy.com", "Etsy", true), ("noon.com", "noon", true), ("jumia.com.eg", "Jumia", true), ("imdb.com", "IMDb", true), ("netflix.com", "Netflix", true), ("open.spotify.com", "Spotify", true),
     ("tiktok.com", "TikTok", true), ("pinterest.com", "Pinterest", true), ("store.steampowered.com", "Steam", true), ("wikipedia.org", "Wikipedia", false), ("github.com", "GitHub", false), ("reddit.com", "Reddit", false), ("stackoverflow.com", "Stack Overflow", false),
     ("huggingface.co", "Hugging Face", false), ("npmjs.com", "npm", false), ("linkedin.com", "LinkedIn", false),
@@ -818,7 +819,8 @@ fn on_github(words: str) -> Option<str> {
 }
 
 /// Sites with a page of results of their own.
-const SEARCHED: [(str, str); 22] = [
+const SEARCHED: [(str, str); 29] = [
+    ("x", "https://x.com/search?q="),    ("duckduckgo", "https://duckduckgo.com/?q="), ("coursera", "https://www.coursera.org/search?query="), ("udemy", "https://www.udemy.com/courses/search/?q="), ("aliexpress", "https://www.aliexpress.com/wholesale?SearchText="), ("quora", "https://www.quora.com/search?q="), ("soundcloud", "https://soundcloud.com/search?q="),
     ("ebay", "https://www.ebay.com/sch/i.html?_nkw="), ("etsy", "https://www.etsy.com/search?q="), ("imdb", "https://www.imdb.com/find/?q="), ("netflix", "https://www.netflix.com/search?q="), ("spotify", "https://open.spotify.com/search/"),
     ("twitter", "https://x.com/search?q="), ("linkedin", "https://www.linkedin.com/search/results/all/?keywords="), ("pinterest", "https://www.pinterest.com/search/pins/?q="), ("stack overflow", "https://stackoverflow.com/search?q="),
     ("tiktok", "https://www.tiktok.com/search?q="), ("noon", "https://www.noon.com/egypt-en/search/?q="), ("jumia", "https://www.jumia.com.eg/catalog/?q="), ("google news", "https://news.google.com/search?q="), ("google scholar", "https://scholar.google.com/scholar?q="),
@@ -834,6 +836,7 @@ pub fn results(site: str, words: str) -> str {
     if s == "youtube videos" { return "https://www.youtube.com/results?search_query=$q&sp=EgIQAQ%253D%253D" }
     if s.contains("youtube") { return "https://www.youtube.com/results?search_query=$q" }
     if s.contains("maps") { return "https://www.google.com/maps/search/$q" }
+    if s == "amazon egypt" { return "https://www.amazon.eg/s?k=$q" }
     if s.contains("amazon") { return "https://www.amazon.com/s?k=$q" }
     if s.contains("wikipedia") { return "https://en.wikipedia.org/w/index.php?search=$q" }
     if s.contains("github") { return control.mind.on_github(words) ?? "https://github.com/search?q=$q" }

@@ -17,14 +17,16 @@ const POLITE: [str; 28] = [
 const POLITE_LAST: [str; 10] = ["بسرعه", "حالا", "بعد اذنك", "من فضلك", "لو سمحت", "لو سمحتي", "دلوقتي", "الان", "شويه", "قليلا"]
 
 /// A few are how a speech model writes them.
-const SAID: [(str, str); 259] = [
-    ("وطي الصوتي", "quieter"), ("علي الصوتي", "louder"), ("اكتم الصوتي", "mute"), ("روح للتاب اللون", "go to the first tab"), ("التاب اللون", "go to the first tab"), ("ارجع للتاب اللون", "go to the first tab"), 
-    ("طفي الموسيقي", "stop the music"), ("اطفي الموسيقي", "stop the music"), ("طفي الاغنيه", "stop the music"), ("كبر شويه", "zoom in"), ("صغر شويه", "zoom out"), 
-    ("وديني لاخر الصفحه", "scroll to the bottom"), ("وديني لاول الصفحه", "scroll to the top"), ("وديني اخر الصفحه", "scroll to the bottom"), ("وديني اول الصفحه", "scroll to the top"), ("حدث الصفحه تاني", "refresh the page"), ("خلي الفيديو فول سكرين", "full screen"), ("خلي الفيديو شاشه كامله", "full screen"), ("خلي الشاشه فول سكرين", "full screen"), ("خليها فول سكرين", "full screen"), 
-    ("اطلع من الشاشه الكامله", "exit full screen"), ("اطلع من الفول سكرين", "exit full screen"), 
-    ("انزل كتير", "scroll down a lot"), ("اطلع كتير", "scroll up a lot"), ("كمل نزول", "scroll down"), ("كمل طلوع", "scroll up"), ("اعلي", "volume up"), ("اوطي", "volume down"), ("اكتم كل حاجه", "mute"), ("اللي قبله", "previous song"), ("اللي قبلها", "previous song"), 
-    ("توطي الصوت", "volume down"), ("توطي الصوت شويه", "volume down"), ("تعلي الصوت", "volume up"), ("تعلي الصوت شويه", "volume up"), ("تكتم الصوت", "mute"), 
-    ("سكت الكمبيوتر", "mute"), ("سكت الجهاز", "mute"), 
+const SAID: [(str, str); 272] = [
+    ("رجع الويندوز تاني", "show my windows again"), ("رجع الويندوز", "show my windows again"), ("رجع الويندوز كلها", "show my windows again"), ("هات الويندوز تاني", "show my windows again"),
+    ("ارجع للاغنيه اللي فاتت", "previous song"), ("رجع الاغنيه اللي فاتت", "previous song"), ("هات الاغنيه اللي فاتت", "previous song"), ("شغل الاغنيه اللي فاتت", "previous song"), ("نزل الصفحه شويه", "scroll down a little"), ("طلع الصفحه شويه", "scroll up a little"), ("انزل بالصفحه شويه", "scroll down a little"), ("صغر الويندوز كلها", "minimize everything"), ("صغر كل الويندوز", "minimize everything"),
+    ("وطي الصوتي", "quieter"), ("علي الصوتي", "louder"), ("اكتم الصوتي", "mute"), ("روح للتاب اللون", "go to the first tab"), ("التاب اللون", "go to the first tab"), ("ارجع للتاب اللون", "go to the first tab"),
+    ("طفي الموسيقي", "stop the music"), ("اطفي الموسيقي", "stop the music"), ("طفي الاغنيه", "stop the music"), ("كبر شويه", "zoom in"), ("صغر شويه", "zoom out"),
+    ("وديني لاخر الصفحه", "scroll to the bottom"), ("وديني لاول الصفحه", "scroll to the top"), ("وديني اخر الصفحه", "scroll to the bottom"), ("وديني اول الصفحه", "scroll to the top"), ("حدث الصفحه تاني", "refresh the page"), ("خلي الفيديو فول سكرين", "full screen"), ("خلي الفيديو شاشه كامله", "full screen"), ("خلي الشاشه فول سكرين", "full screen"), ("خليها فول سكرين", "full screen"),
+    ("اطلع من الشاشه الكامله", "exit full screen"), ("اطلع من الفول سكرين", "exit full screen"),
+    ("انزل كتير", "scroll down a lot"), ("اطلع كتير", "scroll up a lot"), ("كمل نزول", "scroll down"), ("كمل طلوع", "scroll up"), ("اعلي", "volume up"), ("اوطي", "volume down"), ("اكتم كل حاجه", "mute"), ("اللي قبله", "previous song"), ("اللي قبلها", "previous song"),
+    ("توطي الصوت", "volume down"), ("توطي الصوت شويه", "volume down"), ("تعلي الصوت", "volume up"), ("تعلي الصوت شويه", "volume up"), ("تكتم الصوت", "mute"),
+    ("سكت الكمبيوتر", "mute"), ("سكت الجهاز", "mute"),
     ("اعمل سكرول", "scroll down"), ("سكرول", "scroll down"), ("اعمل سكرول تحت", "scroll down"), ("اعمل سكرول فوق", "scroll up"), ("اعمل سكرول لتحت", "scroll down"), ("اعمل سكرول لفوق", "scroll up"), ("سكت الصوت", "mute"), ("اسكت الصوت", "mute"), ("بطل", "stop"), ("بس بطل", "stop"),
     ("اقفل الصفحه دي", "close this tab"), ("اقفل الصفحه", "close this tab"), ("افتح لي تاب جديد", "new tab"), ("افتحلي تاب جديد", "new tab"), ("ارجع خطوه", "go back"), ("قدام", "go forward"), ("روح قدام", "go forward"), ("علي الصوت شويه كمان", "volume up"), ("علي الصوت كمان", "volume up"), ("وطي الصوت شويه كمان", "volume down"), ("وطي الصوت كمان", "volume down"), ("عدي الاغنيه دي", "next song"), ("عدي الاغنيه", "next song"), ("انسخ الكلام ده", "copy"), ("انسخ النص ده", "copy"), ("ارجع في اللي عملته", "undo"), ("خد صوره للشاشه", "take a screenshot"), ("خد صوره الشاشه", "take a screenshot"),
     ("اخرج من الفول سكرين", "exit full screen"), ("اعمل اسكيب", "press escape"), ("اعمل كوبي للينك", "copy the link of this page"), ("اعمل كوبي للرابط", "copy the link of this page"),
@@ -60,8 +62,10 @@ const SAID: [(str, str); 259] = [
 /// What opens something, with its name behind it.
 const OPEN: [str; 24] = ["خش علي", "هات", "وريني", "هاتلي", "هات لي", "افتحلي", "افتح لي", "افتح", "تفتحلي", "تفتح لي", "تفتح", "يفتح", "فتح", "روح علي", "روح الي", "روح", "اذهب الي", "ادخل علي", "ادخل الي", "ادخل", "وديني علي", "شغلي", "شغل", "انتقل الي"]
 
-const NAMES: [(str, str); 118] = [
-    ("حجوجل", "google"), ("الحجوجل", "google"), 
+const NAMES: [(str, str); 140] = [
+    ("كيرسر", "cursor"), ("كيرسور", "cursor"), ("كورسر", "cursor"), ("في اس كود", "vs code"), ("فيجوال ستوديو كود", "vs code"), ("فيجوال استوديو كود", "vs code"),
+    ("نون", "noon"), ("جوميا", "jumia"), ("يلا كوره", "yalla kora"), ("يلاكوره", "yalla kora"), ("قناه الجزيره", "al jazeera"), ("الجزيره نت", "al jazeera"), ("انغامي", "anghami"), ("امازون مصر", "amazon egypt"), ("سناب شات", "snapchat"), ("سناب", "snapchat"), ("اليوم السابع", "youm7"), ("في الجول", "filgoal"), ("كورسيرا", "coursera"), ("باي بال", "paypal"), ("موقع طلبات", "talabat"), ("موقع شاهد", "shahid"),
+    ("حجوجل", "google"), ("الحجوجل", "google"),
     ("ملفاتي", "file explorer"), ("القرص دي", "drive d"), ("القرص سي", "drive c"), ("درايف دي", "drive d"), ("درايف سي", "drive c"), ("البارتشن دي", "drive d"),
     ("اعدادات الشاشه", "display settings"), ("اعدادات الصوت", "sound settings"), ("اعدادات البلوتوث", "bluetooth settings"), ("اعدادات الواي فاي", "wifi settings"), ("اعدادات الشبكه", "network settings"), ("اعدادات الاشعارات", "notification settings"), ("اعدادات البطاريه", "battery settings"), ("اعدادات الماوس", "mouse settings"), ("اعدادات التحديثات", "update settings"),
     ("برايف", "brave"), ("بريف", "brave"), ("متصفح برايف", "brave"),
@@ -140,7 +144,7 @@ fn bare_request(text: str) -> str {
 const SEEK_AT: [(str, str); 12] = [("في يوتيوب", "youtube"), ("علي يوتيوب", "youtube"), ("في اليوتيوب", "youtube"), ("علي اليوتيوب", "youtube"), ("في جوجل", "google"), ("علي جوجل", "google"), ("في النت", "google"), ("علي النت", "google"), ("علي الانترنت", "google"), ("في الانترنت", "google"), ("في غوغل", "google"), ("علي غوغل", "google")]
 
 /// Sites with a search of their own, other than those that are commands anyway.
-fn searches_itself(site: str) -> bool { for one in ["amazon", "wikipedia", "github", "reddit", "netflix", "spotify", "twitter", "linkedin", "tiktok", "facebook", "google maps"] { if site == one { return true } }; false }
+fn searches_itself(site: str) -> bool { for one in ["amazon", "wikipedia", "github", "reddit", "netflix", "spotify", "twitter", "linkedin", "tiktok", "facebook", "google maps", "noon", "jumia", "amazon egypt", "aliexpress", "udemy", "coursera", "soundcloud"] { if site == one { return true } }; false }
 
 /// The site at the end of what is searched for, how many words stand before it, and how many name it.
 fn on_site(rest: str) -> Option<(str, u64, u64)> {

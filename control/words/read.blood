@@ -387,7 +387,7 @@ fn mended(s: str) -> Option<str> {
 
 /// The address in these words, when they are nothing but an address: "GitHub.com", "https://github.com/a/b", "github dot com".
 fn only_address(raw: str) -> Option<str> {
-    let s = std.text.ascii_lower_str(raw).trim().replace(" dot ", ".")
+    let s = std.text.ascii_lower_str(raw).trim().replace(" dot ", ".").replace(" slash ", "/")
     while s.ends_with(".") || s.ends_with(",") || s.ends_with("!") || s.ends_with("?") || s.ends_with("/") { s = s[0u64..s.len() - 1u64].trim().clone() }
     for start in ["https://", "http://", "www."] { if s.starts_with(start) { s = s[start.len()..s.len()].clone() } }
     // "Google com", when the dot got lost.
@@ -413,7 +413,7 @@ fn raw_after(raw: str, start: str) -> Option<str> {
 
 /// A site named by its address, or by nothing but its name: "open github.com", "search google.com", "search google", "YouTube".
 fn place(raw: str) -> Option<control.words.Goal> {
-    let s = std.text.ascii_lower_str(raw).trim().replace(" dot ", ".")
+    let s = std.text.ascii_lower_str(raw).trim().replace(" dot ", ".").replace(" slash ", "/")
     for i in 0..2u64 {
         let shorter: Option<str> = .None
         for f in control.words.FIRST { if control.words.raw_after(s, f) is .Some(rest) { shorter = .Some(rest) } }
@@ -430,6 +430,15 @@ fn place(raw: str) -> Option<control.words.Goal> {
         }
     }
     for end in ["website", "site", "page"] { if control.words.before(s, end) is .Some(rest) { s = rest } }
+    // "Blood lang dot org" is one word there.
+    let dot = s.find(".") ?? 0u64
+    let name = s[0u64..dot].clone()
+    if name.contains(" ") && name.split(" ").len() <= 3u64 && s != raw.trim() {
+        let small = false
+        for word in name.split(" ") { for one in ["the", "my", "a", "this", "that", "on", "in", "for", "and", "to", "up", "of"] { if word == one { small = true } } }
+        let whole = "${name.replace(" ", "")}${s[dot..s.len()]}"
+        if !small { if control.words.only_address(whole) is .Some(at) { return .Some(control.words.Goal.Page { name: at, url: "https://$at" }) } }
+    }
     if control.words.only_address(s) is .Some(at) { return .Some(control.words.site_of(at) ?? control.words.Goal.Page { name: at, url: "https://$at" }) }
     if s == raw.trim() || control.words.plain(s) == control.words.plain(raw) { return control.words.site_of(control.words.plain(s)) }
     .None
