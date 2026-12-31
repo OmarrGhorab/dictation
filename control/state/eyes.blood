@@ -86,6 +86,16 @@ fn State.last_ended(s: control.state.State) -> Option<control.state.Entry> {
     .None
 }
 
+/// Include the answer still on display, so a short reply can resolve a choice.
+fn State.recent_context(s: control.state.State) -> Vec<str> {
+    let recent = s.just_before()
+    if s.planning() {
+        let reply = if s.errand is .Some(_) { s.before.clone() } else { s.said_before() }
+        if !reply.is_empty() { recent.push(reply) }
+    }
+    recent
+}
+
 /// The last few things they asked for within the last two minutes and what came of them, oldest first.
 fn State.just_before(s: control.state.State) -> Vec<str> {
     let out: Vec<str> = []

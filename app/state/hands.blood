@@ -12,6 +12,7 @@ pub fn State.use_hands(mut s: dictation.state.State) {
     s.control.scroll_by = s.settings.scroll_by
     s.control.mouse_by = s.settings.mouse_by
     s.control.early_search = s.settings.early_search
+    s.control.plan_goals = s.settings.plan_goals
 }
 
 /// The keys that are being written, as they are handed over. Empty while they aren't keys.

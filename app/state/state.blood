@@ -160,6 +160,7 @@ pub enum Msg {
     HandClose
     ScrollBy { ix: u64 }
     EarlySearch
+    PlanGoals
     MouseBy { ix: u64 }
     // Dictionary
     NameDraft { text: str }

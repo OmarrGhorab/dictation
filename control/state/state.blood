@@ -125,6 +125,8 @@ pub struct State {
     /// The person wants ChatGPT or Claude to do the thinking, and how that one is getting on. `other` is the one of the two that
     /// isn't asked (`State.think_far`).
     pub far: bool = false
+    /// The desktop preference for leaving uncertain requests to the connected model.
+    pub plan_goals: bool = false
     pub cloud: control.cloud.Cloud = control.cloud.Cloud {}
     pub other: control.cloud.Cloud = control.cloud.claude()
     /// The last question of each kind went there.
@@ -330,6 +332,7 @@ fn State.add(mut s: control.state.State, move goal: control.words.Goal, stage: c
 
 /// Whether this is surely a known command. One that only sounds like it isn't, when the words are a key or a name on the screen.
 fn State.certain(s: control.state.State, read: control.words.Reading, text: str) -> bool {
+    if s.plans() && !control.state.literal(read, text) { return false }
     if !read.sure(text) || s.triggered(text) is .Some(_) || control.mind.video_chain(text) is .Some(_) { return false }
     // "Play some lofi" isn't "play some music".
     if s.thinks() && control.mind.plays_named(text, s.sight) is .Some(_) { return false }
@@ -520,7 +523,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if s.by_hand(text, last) { if last { s.half = ""; s.drop() }; return }
     if last { s.keep_last(text) }
     if last && s.was_begun(text) { s.drop(); return }
-    if last && s.hand_first(text) { s.drop(); return }
+    if last && !s.plans() && s.hand_first(text) { s.drop(); return }
     let read = s.book.read(text, last)
     let whole_read = s.book.read(text, true)
     if !last && s.open && s.worth(text) && (!s.certain(whole_read, text) || s.doubtful(whole_read, text)) {
@@ -530,7 +533,11 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     // Their own trigger words may begin like something else, and that isn't done then.
     if !last && s.may_trigger(text) { s.prepare_trigger(text, true); return }
     if !last && s.defers_home(text) { return }
-    if !last { s.think_ahead(text) }
+    if !last {
+        s.think_ahead(text)
+        // A stable fragment may still have a different meaning once the sentence ends.
+        if s.plans() && !s.certain(whole_read, text) && s.needs_context(text) { return }
+    }
     if !last && (!s.begun.is_empty() || (whole.is_empty() && s.begins_plain(text))) { return }
     // With nothing to stop, a "stop" may be how the start of something longer was heard: "اقفل الحاسبة" begins like "وقف".
     if !last && !s.busy() && control.words.halts(text) { return }

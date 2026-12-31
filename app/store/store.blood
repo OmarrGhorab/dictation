@@ -73,6 +73,8 @@ pub struct Settings {
     pub mouse_by: i32 = 120i32
     /// A stable, explicit YouTube query may leave this computer before the last word.
     pub early_search: bool = true
+    /// Let the connected model interpret requests that need context.
+    pub plan_goals: bool = true
 }
 
 @derive(std.Json, Eq, Show)

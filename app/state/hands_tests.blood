@@ -63,3 +63,16 @@ test "the early YouTube switch follows the saved voice control setting" {
     fresh.use_hands()
     assert !fresh.control.early_search
 }
+
+test "understanding goals defaults on and can be switched off independently" {
+    let s = dictation.state.with_control()
+    s.page = .Control
+    s.use_hands()
+    assert s.settings.plan_goals && s.control.plan_goals
+    dictation.state.send(mut s, .PlanGoals)
+    assert !s.settings.plan_goals && !s.control.plan_goals
+    let after = dictation.state.with_control()
+    after.settings = s.settings.clone()
+    after.use_hands()
+    assert !after.control.plan_goals && after.control.early_search
+}

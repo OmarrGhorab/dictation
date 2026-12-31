@@ -1,0 +1,167 @@
+namespace control.state
+
+fn for_goals() -> control.state.State {
+    let s = control.state.with_chatgpt(false)
+    s.plan_goals = true
+    // These tests supply only the accessibility tree.
+    s.eyes = .None
+    s
+}
+
+test "the connected model interprets incomplete references instead of media keys, searches or typing" {
+    for words in ["keep playing", "play it", "make it bigger", "close this", "type the same thing here", "search for the one we saw then put it here", "find the other one", "play the second one", "click the cheaper one"] {
+        let s = control.state.for_goals()
+        s.ask(words)
+        assert s.planning() && s.busy()
+        let q = s.at(control.state.FORM)
+        assert q.contains("The person said: $words") && q.contains(control.mind.GOALS)
+        assert q.contains("2 button Sort") && s.went_far && !s.on_autopilot()
+    }
+}
+
+test "a new goal in an unfamiliar app uses each new screen and checks the result" {
+    let s = control.state.for_goals()
+    s.think_far(.Anthropic)
+    s.cloud.stage = .Ready
+    s.ask("arrange these consignments with the oldest at the top")
+    let first = s.at(control.state.FORM)
+    assert first.contains("consignments") && first.contains("2 button Sort") && s.went_far
+    s.answers("goal \"Oldest first\"\nclick \"Sort\" 2\nlook")
+    assert s.does() == "Press 2 Sort"
+    s.finish(.Done)
+    let next = s.at("Dispatch\nDispatch\tNotepad\nbutton\tOldest first\t\t\nbutton\tNewest first\t\t")
+    assert next.contains("Done so far") && next.contains("1 button Oldest first")
+    s.answers("goal \"Oldest first\"\nclick \"Oldest first\" 1\ndone")
+    assert s.does() == "Press 1 Oldest first"
+    s.finish(.Done)
+    let verify = s.at("Dispatch\nDispatch\tNotepad\nbutton\tSorted by date ascending\t\t")
+    assert verify.contains("Sorted by date ascending") && verify.contains("Look whether all")
+    s.answers("goal \"Oldest first\"\ndone")
+    assert s.does() == "nothing" && !s.busy() && s.note() == "Done"
+}
+
+test "clear commands, exact visible names and personal triggers stay fast" {
+    let s = control.state.for_goals()
+    s.ask("open notepad")
+    assert s.does().starts_with("App") && s.ask_mind is .None
+    s.finish(.Done)
+    s.ask("scroll down")
+    assert s.does().starts_with("Scroll") && s.ask_mind is .None
+    let t = control.state.for_goals()
+    t.ask("click Sort")
+    assert !t.looks(control.state.FORM)
+    assert t.does() == "Press 2 Sort" && t.ask_mind is .None
+    let u = control.state.with_triggers()
+    u.plan_goals = true
+    u.ask("take over")
+    assert u.at(control.state.FORM).contains("You are on autopilot") && u.on_autopilot()
+}
+
+test "a partial label or a duplicate is a choice for the planner" {
+    for screen in ["Panel\nPanel\tNotepad\nbutton\tSort by date\t\t", "Panel\nPanel\tNotepad\nbutton\tSort\t\t\nbutton\tSort\t\t"] {
+        let s = control.state.for_goals()
+        s.ask("click Sort")
+        assert s.at(screen).contains(control.mind.GOALS)
+    }
+}
+
+test "no local guess can race a contextual request and stop still works" {
+    let s = control.state.with_chatgpt(true)
+    s.plan_goals = true
+    s.ask("show me what I'm about to buy, then the menu")
+    assert s.at(control.state.SHOP).contains(control.mind.GOALS)
+    assert s.quick_for.is_empty()
+    s.quick_said(control.state.sure("click \"Open basket\" 4", -0.05))
+    assert s.does() == "nothing" && s.busy()
+    s.ask("stop")
+    assert !s.busy()
+}
+
+test "the cloud shortcut policy applies to speech and waits for the addressee" {
+    let s = control.state.for_goals()
+    s.talk()
+    s.listen("keep playing", .Steady)
+    assert s.list.is_empty()
+    s.listen("keep playing", .Last)
+    assert s.at(control.state.FORM).contains("The person said: keep playing")
+    let t = control.state.for_goals()
+    t.overhear()
+    t.listen("make those a little easier to read", .Last)
+    assert !t.waits.is_empty() && t.ask_mind is .None
+    t.judge_said(.Some(control.mind.as_reply("no")))
+    let _ = t.take_up()
+    assert t.list.is_empty() && t.ask_mind is .None
+}
+
+test "the previous interpretation is available when the person corrects it" {
+    let s = control.state.for_goals()
+    s.ask("put these in the usual order")
+    let _ = s.at(control.state.FORM)
+    s.answers("goal \"Choose an order\"\nanswer\nShould the oldest or newest come first?")
+    let _ = s.does()
+    assert !s.busy()
+    s.untouched = false
+    s.ask("the oldest please")
+    let q = s.at(control.state.FORM)
+    assert q.contains("the oldest") && q.contains("usual order") && q.contains("oldest or newest")
+}
+
+test "a disconnected account leaves ordinary local controls alone" {
+    let s = control.state.for_goals()
+    s.cloud.stage = .SignedOut
+    s.ask("keep playing")
+    assert s.does().starts_with("Media") && s.ask_mind is .None
+}
+
+fn with_draft() -> control.state.State {
+    let s = control.state.for_goals()
+    s.talk()
+    assert s.does() == "Look 2"
+    s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" })
+    s.see(control.state.FORM)
+    s.listen("arrange those by date", .Steady)
+    assert (s.ask_mind.take() ?? "").contains(control.mind.GOALS)
+    s.answers("goal \"Arrange by date\"\nclick \"Sort\" 2\nlook")
+    assert s.does() == "nothing" && s.list.is_empty()
+    s
+}
+
+test "contextual speech reuses a matching draft without a second request" {
+    let s = control.state.with_draft()
+    s.listen("arrange those by date", .Last)
+    assert s.does() == "Press 2 Sort" && s.ask_mind is .None
+}
+
+test "a correction or a changed control under the same title invalidates the early answer" {
+    let s = control.state.with_draft()
+    s.listen("arrange those by date in the other window", .Last)
+    assert s.does() == "nothing" && (s.ask_mind.take() ?? "").contains("other window")
+    let t = control.state.with_draft()
+    t.see(control.state.FORM.replace("Sort", "Payment"))
+    t.listen("arrange those by date", .Last)
+    assert t.does() == "nothing" && (t.ask_mind.take() ?? "").contains("Payment")
+}
+
+test "a visual goal includes a picture when controls alone cannot identify the target" {
+    let s = control.state.with_chatgpt(false)
+    s.plan_goals = true
+    s.ask("press the purple button and mute me")
+    assert s.asks(control.state.CHAT).is_empty()
+    let q = s.shoots(.Done)
+    assert s.shows && q.contains("purple") && q.contains(control.mind.GOALS)
+}
+
+test "only the approved action can use a confirmation during an ordinary goal" {
+    let s = control.state.for_goals()
+    s.ask("finish this order")
+    let _ = s.at(control.state.FORM)
+    s.answers("goal \"Place order\"\nclick \"Place order\" 3\nclick \"Delete\" 4\nlook")
+    assert s.does() == "nothing" && s.asking()
+    s.agree(true)
+    assert s.does() == "Press 3 Place order"
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.busy()
+    let _ = s.at(control.state.FORM_2)
+    s.answers("goal \"Delete\"\nclick \"Delete\" 4\nlook")
+    assert s.does() == "nothing" && s.asking()
+}

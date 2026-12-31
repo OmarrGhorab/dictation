@@ -1,0 +1,61 @@
+/// Shortcuts work from the words alone. Everything else needs the screen and the conversation.
+namespace control.state
+
+fn State.plans(s: control.state.State) -> bool { s.plan_goals && s.asks_far() }
+
+/// An exact parse can still consume a whole sentence as a search or a string to type.
+fn literal(read: control.words.Reading, text: str) -> bool {
+    let said = control.mind.asked_plainly(text)
+    for step in read.steps {
+        if !step.exact { return false }
+        match step.goal {
+            .Act { act } => {
+                // An instruction to continue the task need not be about media.
+                if act == .Play && !control.mind.says(said, ["music", "video", "song", "track", "audio", "موسيقى", "الفيديو"]) { return false }
+                if (act == .NextTrack || act == .PreviousTrack) && !said.contains(" ") { return false }
+            }
+            .Change { .. } | .Result { .. } => return false
+            .Search { site, words, .. } => {
+                if site == .Here && !said.starts_with("search ") { return false }
+                if control.state.depends_on(words) { return false }
+            }
+            .Type { words } => if !said.starts_with("type ") || control.state.depends_on(words) { return false }
+            _ => {}
+        }
+    }
+    true
+}
+
+fn depends_on(words: str) -> bool {
+    let plain = control.words.plain(words)
+    for word in plain.split(" ") {
+        if control.mind.among(word, control.words.THAT) || control.mind.among(word, ["my", "same", "other", "then", "instead"]) { return true }
+    }
+    plain.contains(" and ") || plain.contains(" و")
+}
+
+/// Only consulted for requests left over after the shortcut parser. A saved trigger is a separate task.
+fn State.needs_context(s: control.state.State, text: str) -> bool {
+    if !s.plans() || s.triggered(text) is .Some(_) || s.about_numbers(text) || control.mind.video_chain(text) is .Some(_) { return false }
+    if control.mind.pressed_key(text) is .Some(_) { return false }
+    if control.state.depends_on(text) { return true }
+    // Explicit system shortcuts such as opening Downloads still work without a model round trip.
+    if control.mind.direct(text) is .Some(t) {
+        if t.steps.len() == 2u64 && t.steps[1u64] == .Done {
+            if t.steps[0u64] is .Keys { .. } | .Open { .. } | .Scroll { .. } { return false }
+        }
+    }
+    true
+}
+
+/// Only a unique, literal control name is a shortcut. Substrings and positions need interpretation.
+fn State.exact_press(s: control.state.State, text: str) -> Option<control.mind.Thought> {
+    let name = control.mind.named_press(text)?
+    let n = s.sight.only(name, "", false)
+    if n <= 0i32 { return .None }
+    .Some(control.mind.guard(control.mind.Thought { goal: "Press “$name”", steps: [.Press { n }, .Done] }, s.sight))
+}
+
+fn State.planning(s: control.state.State) -> bool {
+    if s.errand is .Some(e) { e.contextual } else { s.plans() && !s.draft_auto }
+}

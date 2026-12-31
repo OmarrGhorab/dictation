@@ -35,6 +35,7 @@ pub fn State.whole(s: control.state.State, said: str) -> control.state.Whole {
         for step in read.steps { match step.goal { .Search { .. } | .Change { .. } | .Type { .. } => return .Unknown, _ => {} } }
         return .Yes
     }
+    if s.needs_context(text) { return .Unknown }
     if s.known(text) is .Some(t) { for step in t.steps { match step { .Search { .. } | .Write { .. } | .Answer { .. } | .Play { .. } | .Look => return .Unknown, _ => {} } }; return .Yes }
     if s.sight_known() { if s.by_name(text) is .Some(_) { return .Yes } }
     if s.again(text) is .Some(_) { return .Yes }
@@ -49,7 +50,7 @@ fn State.flinching(s: control.state.State) -> bool { s.flinched && (s.talking ||
 /// Takes care of a sentence that is only about what is being done now: "stop", "wait", "go on". True when it was one.
 fn State.meanwhile(mut s: control.state.State, text: str) -> bool {
     // "Stop" itself is a command, which also stops the music. Not while a game or a page goes on by itself: then it's about that.
-    if s.busy() && control.words.halts(text) && (s.plays() || s.rolls() || !s.certain(s.book.read(text, true), text)) { s.stop("Stopped"); return true }
+    if s.busy() && control.words.halts(text) && (s.plans() || s.plays() || s.rolls() || !s.certain(s.book.read(text, true), text)) { s.stop("Stopped"); return true }
     if s.errand is .None { return false }
     if s.plays() && control.words.moves(text) { return s.redirect(text) }
     // "No, send it to Karim" is an answer, too.
@@ -134,7 +135,7 @@ fn State.request(mut s: control.state.State, text: str, did: Vec<str>) {
         if s.puts_off(text) { return }
         // "Play it faster" while the song is still being looked for is for when it plays.
         if s.errand is .Some(e) { if e.goal.starts_with("Play “") && e.goal.ends_with(" on YouTube") && control.mind.about_video(text) { s.later = text.clone(); return } }
-        let known = s.clear(text) || s.about_numbers(text) || (s.sight_known() && s.by_name(text) is .Some(_)) || !did.is_empty()
+        let known = !did.is_empty() || (!s.needs_context(text) && (s.clear(text) || s.about_numbers(text) || (s.sight_known() && s.by_name(text) is .Some(_))))
         if !known {
             if control.mind.wrong(text) { s.learn = .Some(.Wrong); s.unlearn(text) }
             let _ = s.redirect(text)
