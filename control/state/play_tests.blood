@@ -323,6 +323,15 @@ test "a click that finds another person ends the game" {
     assert s.does() == "nothing" && s.asking() && s.halt
 }
 
+test "it presses nothing for a game that only the model spoke of" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("take care of everything here")
+    let q = s.asks(control.state.LIVE)
+    assert !q.is_empty()
+    s.plays_so("goal \"Play a new chess game\"\nclick \"New Game\" 3\nlook")
+    assert s.does() == "nothing" && s.asking() && s.note().contains("against another person")
+}
+
 test "it takes its time only where it is known to play the computer" {
     let s = control.state.with_chatgpt(false)
     s.ask("play this chess game against the computer for me")

@@ -32,8 +32,11 @@ pub struct Playing {
 /// What it asks when it was against another person.
 const INSTEAD: str = "This is against another person, and I only play against the computer. Play the computer instead"
 
+/// Whether they want a game played, or the model took it for that.
+fn Errand.wants_match(e: control.state.Errand) -> bool { control.mind.wants_match(e.words) || control.mind.wants_match(e.goal) }
+
 /// Whether they want a game played, and what is in front is one against another person.
-fn State.against_person(s: control.state.State) -> bool { if s.errand is .Some(e) { !e.alone && (e.play is .Some(_) || control.mind.wants_match(e.words)) && s.sight.rival() == .Person } else { false } }
+fn State.against_person(s: control.state.State) -> bool { if s.errand is .Some(e) { !e.alone && (e.play is .Some(_) || e.wants_match()) && s.sight.rival() == .Person } else { false } }
 
 /// Leaves that game alone, says why, and asks whether to play the computer.
 fn State.offer_computer(mut s: control.state.State) {

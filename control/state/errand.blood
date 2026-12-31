@@ -646,7 +646,7 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
         let step = e.steps[e.at].clone()
         // Another person would be waiting for the moves.
         if match step { .Press { .. } | .Point { .. } | .Touch { .. } | .Grip { .. } | .Fill { .. } | .Keys { .. } => true, _ => false } {
-            if !e.alone && control.mind.wants_match(e.words) && s.sight.rival() == .Person { s.errand = .Some(move e); s.offer_computer(); return .None }
+            if !e.alone && e.wants_match() && s.sight.rival() == .Person { s.errand = .Some(move e); s.offer_computer(); return .None }
         }
         e.at += 1u64
         let fresh = e.fresh
