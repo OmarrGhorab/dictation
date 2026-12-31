@@ -87,8 +87,9 @@ const SEEK: [(str, str); 37] = [
 
 /// The same as `plain`, and Arabic words get one spelling each.
 pub fn letters(text: str) -> str {
+    if text.is_ascii() { return control.words.plain(text) }
     let s = text.clone()
-    for (from, to) in control.words.LETTERS { s = s.replace(from, to) }
+    for (from, to) in control.words.LETTERS { if s.contains(from) { s = s.replace(from, to) } }
     control.words.plain(s)
 }
 

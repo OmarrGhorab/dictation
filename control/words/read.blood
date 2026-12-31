@@ -31,7 +31,7 @@ pub fn plain(text: str) -> str {
     let s = std.text.from_utf8_lossy(out[..])
     // A curly apostrophe is three bytes that all count as letters.
     s = s.replace("’", "").trim().clone()
-    for (from, to) in control.words.SAME { s = control.words.swap_words(s, from, to) }
+    for (from, to) in control.words.SAME { if s.contains(from) { s = control.words.swap_words(s, from, to) } }
     s
 }
 
@@ -198,13 +198,16 @@ fn rest_apart(a: str, b: str) -> f32 {
     control.words.apart(control.words.sound(std.text.join(x[same..x.len()].to_vec(), " ")), control.words.sound(std.text.join(y[same..y.len()].to_vec(), " ")))
 }
 
+/// As far apart as this nothing counts any more, and neither does by how much: `FAR` and `LEAD_FAR` together are less.
+const NOTHING_LIKE: f32 = 0.5
+
 /// The known command these words sound most like. After a clear "open" only what follows it is compared,
 /// so that "open dis" isn't close to every short name.
 pub fn Book.closest(b: control.words.Book, text: str) -> control.words.Closest {
     let words = control.words.plain(text)
     let opened = control.words.after(words, "open") ?? ""
     let sound = control.words.sound(if opened.is_empty() { words } else { opened })
-    let best = 9u64.to_f32()
+    let best = control.words.NOTHING_LIKE
     let second = best
     let goal: Option<control.words.Goal> = .None
     if sound.is_empty() { return control.words.Closest { goal, far: best, lead: 0.0 } }
@@ -215,7 +218,7 @@ pub fn Book.closest(b: control.words.Book, text: str) -> control.words.Closest {
     for k in b.known {
         if own && k.verb != verb { continue }
         if (if opened.is_empty() { k.sound.is_empty() } else { k.opens.is_empty() }) { continue }
-        let d = control.words.apart(sound, if opened.is_empty() { k.sound } else { k.opens })
+        let d = control.words.apart_within(sound, if opened.is_empty() { k.sound } else { k.opens }, second)
         // "Go to sleep" begins like "go to the top", so the rest of it has to sound alike by itself.
         if opened.is_empty() && d < best { if control.words.rest_apart(words, k.say) > control.words.REST { continue } }
         let same = if goal is .Some(g) { g == k.goal } else { false }
