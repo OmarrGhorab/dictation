@@ -225,17 +225,23 @@ priv fn draw_questions(mut v: web.View<()>) {
             question("Which apps do you work in?", false, mut v) { v =>
                 v.text("Any app with a place to type: mail, chat, documents, your browser, your code editor. Put the cursor there, hold the keys and talk.")
             }
-            question("What does the assistant see?", false, mut v) { v =>
-                v.text("The window you’re using, so it knows which buttons there are. It thinks on your computer. If you choose ChatGPT for the thinking instead, your request in words and what’s on your screen go to OpenAI, but never the sound of your voice.")
+            question("What can I ask the assistant for?", false, mut v) { v =>
+                v.text("Open and arrange apps, find things on the web, play music, turn the volume, write and change text, do sums, press what’s on the screen. I also play chess, tic tac toe, four in a row and 2048 for you. In English, in Arabic, or in both at once.")
             }
             question("Will the assistant send or buy something by itself?", false, mut v) { v =>
-                v.text("It asks you before it sends, buys or deletes anything. You can stop it at any moment.")
+                v.text("No. I always ask before I send, buy or delete anything. Say “stop” and I stop. Move the mouse and I let go of it.")
+            }
+            question("What does the assistant see?", false, mut v) { v =>
+                v.text("The window in front and your taskbar, sometimes as a picture. That stays on your computer. Only if you choose ChatGPT for the thinking do they go to OpenAI, with your request and what you asked for in the last two minutes. The sound of your voice never does.")
+            }
+            question("What does the assistant need?", false, mut v) { v =>
+                v.text("Windows. Everyday requests work right away, and in our tests they began within half a second of the last word. For everything else I need a model that thinks: a 3.4 GB download that runs best on a graphics card, or your own ChatGPT plan with Codex.")
             }
             question("What if you get a name wrong?", false, mut v) { v =>
                 v.text("Fix it once and I’ll remember it. You can teach me up to 32 names and unusual words.")
             }
             question("Can I mix two languages in one sentence?", false, mut v) { v =>
-                v.text("Not yet. I listen for one language at a time, and you can switch whenever you like.")
+                v.text("When I type for you, not yet. I listen for one language at a time, and you can switch whenever you like.")
             }
             question("What does it cost?", false, mut v) { v =>
                 v.text("Nothing. The code is open on ")

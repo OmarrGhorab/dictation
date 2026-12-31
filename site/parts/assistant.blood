@@ -49,7 +49,7 @@ priv fn Program.name(p: Program) -> str {
         .Calculator => "Calculator",
         .Music => "Music",
         .Messages => "Messages",
-        .Game => "Noughts and crosses",
+        .Game => "Tic tac toe",
     }
 }
 
@@ -59,7 +59,7 @@ priv const WISHES: [parts.Wish; 4] = [
     Wish { say: "What’s 18 percent of 240?", program: .Calculator, done: "It’s 43.2" }
     Wish { say: "Play something calm", program: .Music, done: "Playing" }
     Wish { say: "Tell Maya I’m running late", program: .Messages, done: "Sent" }
-    Wish { say: "Win this game for me", program: .Game, done: "We won" }
+    Wish { say: "Play tic tac toe for me", program: .Game, done: "We won" }
 ]
 
 @derive(Copy, Eq, Show)
