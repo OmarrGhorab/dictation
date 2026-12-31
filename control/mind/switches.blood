@@ -27,7 +27,7 @@ const VOLUME: [str; 22] = [
 ]
 const ON: [str; 12] = ["فعل", "خلي الشاشه", "خلي الجهاز", "turn on", "switch on", "enable", "activate", "use", "switch to", "go to", "go", "شغل"]
 const OFF: [str; 8] = ["الغي", "طفي", "عطل", "turn off", "switch off", "disable", "deactivate", "اقفل"]
-const DARK: [str; 10] = ["ضلمه", "الدارك مود", "دارك مود", "dark mode", "the dark mode", "dark theme", "the dark theme", "dark", "الوضع الداكن", "الوضع المظلم"]
+const DARK: [str; 12] = ["الوضع الليلي", "الوضع الغامق", "ضلمه", "الدارك مود", "دارك مود", "dark mode", "the dark mode", "dark theme", "the dark theme", "dark", "الوضع الداكن", "الوضع المظلم"]
 const LIGHT: [str; 9] = ["اللايت مود", "لايت مود", "منوره", "light mode", "the light mode", "light theme", "the light theme", "light", "الوضع الفاتح"]
 const LOCKS: [str; 12] = ["lock the computer", "lock my computer", "lock this computer", "lock the pc", "lock my pc", "lock this pc", "lock the screen", "lock my screen", "lock windows", "lock it down", "اقفل الشاشه", "اقفل الكمبيوتر"]
 const MACHINE: [str; 9] = ["the computer", "my computer", "this computer", "the pc", "my pc", "this pc", "windows", "the machine", "الكمبيوتر"]
@@ -49,7 +49,7 @@ fn shaded(dark: bool) -> Option<control.mind.Thought> { if dark { control.mind.s
 fn switches(said: str) -> Option<control.mind.Thought> {
     for say in control.mind.LOCKS { if said == say { return control.mind.switched("Lock the computer", "lock screen") } }
     if control.mind.past(said, control.mind.VOLUME) is .Some(much) {
-        for (say, n) in [("max", 100i32), ("maximum", 100i32), ("the maximum", 100i32), ("full", 100i32), ("half", 50i32), ("zero", 0i32)] { if much == say { return control.mind.switched("Volume $n%", "volume $n") } }
+        for (say, n) in [("النص", 50i32), ("نص", 50i32), ("الاخر", 100i32), ("max", 100i32), ("maximum", 100i32), ("the maximum", 100i32), ("full", 100i32), ("half", 50i32), ("zero", 0i32)] { if much == say { return control.mind.switched("Volume $n%", "volume $n") } }
         let bare = control.words.before(much, "percent") ?? control.words.before(much, "per cent") ?? control.words.before(much, "في الميه") ?? much
         if control.mind.count_or_zero(bare) is .Some(n) { if n >= 0i32 && n <= 100i32 { return control.mind.switched("Volume $n%", "volume $n") } }
     }

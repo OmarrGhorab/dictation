@@ -6,8 +6,8 @@ const TO_FIELD: [str; 18] = ["click on", "click in", "click into", "click", "pre
 const WRITES: [str; 7] = ["اكتبلي", "اكتب", "type in", "type", "write", "enter", "put"]
 const INTO: [str; 7] = ["في", "into the", "in the", "on the", "into", "in", "to the"]
 const FIELDS: [str; 4] = ["field", "box", "bar", "input"]
-const THEN_ENTER: [str; 7] = ["and press enter", "and hit enter", "then press enter", "and then press enter", "and enter", "and search", "and go"]
-const SEARCHES_HERE: [str; 5] = ["search here for", "search this site for", "search this website for", "search on this site for", "search in here for"]
+const THEN_ENTER: [str; 12] = ["ودوس انتر", "واضغط انتر", "ودوس enter", "واضغط enter", "ودور", "and press enter", "and hit enter", "then press enter", "and then press enter", "and enter", "and search", "and go"]
+const SEARCHES_HERE: [str; 9] = ["ابحث هنا عن", "دور هنا علي", "ابحث في الموقع ده عن", "دور في الموقع ده علي", "search here for", "search this site for", "search this website for", "search on this site for", "search in here for"]
 
 /// Where this page or program searches, and not where the browser does. That one only when there is no other.
 fn Sight.search_field(s: control.mind.Sight, bar: bool) -> i32 {

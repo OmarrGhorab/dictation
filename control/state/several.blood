@@ -1,19 +1,27 @@
 /// Requests in which every part says by itself what to do, so that nobody has to think about them: "select all and copy".
 namespace control.state
 
+/// What needs neither a look nor a thought, in either language.
+fn at_once(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    let found = control.mind.in_program(text, s)
+    if found is .None { found = control.mind.direct(text) }
+    if found is .None { found = control.mind.handy(text, s) }
+    if found is .Some(_) { return found }
+    let english = control.words.english(text)
+    if english == text { return .None }
+    let t = control.mind.in_program(english, s) ?? control.mind.direct(english) ?? control.mind.handy(english, s)?
+    // A search says more than that, and is read as a command.
+    if t.steps[0u64] is .Open { .. } | .Keys { .. } | .Scroll { .. } | .Act { .. } { .Some(t) } else { .None }
+}
+
 /// The steps for a request that needs no model, or none.
 fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought> {
     let text = control.words.urged(said)
     if s.last_again(text) is .Some(t) { return .Some(t) }
     // Where it goes has to be on the screen first.
     if control.mind.about_field(text) { return if s.sight_known() { s.in_field(text) } else { .None } }
-    if control.mind.in_program(text, s.sight) is .Some(t) { return .Some(t) }
-    if control.mind.direct(text) is .Some(t) { return .Some(t) }
-    if control.mind.handy(text, s.sight) is .Some(t) { return .Some(t) }
+    if control.state.at_once(text, s.sight) is .Some(t) { return .Some(t) }
     if control.mind.on_results(text, s.sight) is .Some(t) { return .Some(t) }
-    // A folder that is asked for in Arabic.
-    let english = control.words.english(text)
-    if english != text { if control.mind.direct(english) is .Some(t) { if t.steps[0u64] is .Open { .. } { return .Some(t) } } }
     // In front of a calculator a sum that nobody asks about is meant for its buttons.
     if !s.at_calculator() || control.mind.asks_sum(text) || control.mind.converted(control.mind.asked_plainly(text)) is .Some(_) { if control.mind.fact(text, s.clock) is .Some(t) { return .Some(t) } }
     // When the videos can't be told apart, somebody has to look at them.
@@ -24,7 +32,7 @@ fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought
     s.softly(text)
 }
 
-const AGAINS: [str; 15] = ["again", "do that again", "do it again", "once more", "one more time", "one more", "repeat that", "repeat it", "same again", "do the same again", "do the same thing again", "تاني", "كمان", "كمان مره", "مره تانيه"]
+const AGAINS: [str; 22] = ["كرر", "كررها", "كررها تاني", "عيد", "عيدها", "اعملها تاني", "اعمل كده تاني", "again", "do that again", "do it again", "once more", "one more time", "one more", "repeat that", "repeat it", "same again", "do the same again", "do the same thing again", "تاني", "كمان", "كمان مره", "مره تانيه"]
 
 /// How often what they asked for last is to be done again. 0 when this isn't about that.
 fn more_of(text: str) -> u64 {
@@ -142,7 +150,7 @@ fn State.easy(s: control.state.State, part: str, away: bool, before: Option<cont
     }
     // In the folder that was just opened.
     if before is .Some(one) { if one is .Open { name } { if control.mind.is_folder(name) { sight.title = "$name - File Explorer" } } }
-    let easy = control.mind.in_program(part, sight) ?? control.mind.direct(part) ?? control.mind.handy(part, sight) ?? control.mind.Thought {}
+    let easy = control.state.at_once(part, sight) ?? control.mind.Thought {}
     if easy.steps.is_empty() && s.thinks() { easy = control.mind.on_youtube(part) ?? control.mind.Thought {} }
     if easy.steps.is_empty() { easy = s.closes(part, sight) ?? control.mind.Thought {} }
     if !easy.steps.is_empty() {
@@ -205,11 +213,14 @@ const TURNS: [str; 14] = ["switch back to", "switch to", "go back to", "go to", 
 fn State.turns(s: control.state.State, text: str, sight: control.mind.Sight) -> Option<control.mind.Thought> {
     if !sight.browses() { return .None }
     let said = control.mind.asked_plainly(text)
-    let what = control.mind.past(said, control.state.TURNS)?
+    // "ارجع لليوتيوب", with the article grown into the word before it.
+    let what = if control.words.after(said, "ارجع") is .Some(to) { if to.starts_with("لل") { "ال${to["لل".len()..to.len()]}" } else { control.mind.past(said, control.state.TURNS)? } } else { control.mind.past(said, control.state.TURNS)? }
     let name = control.mind.past(what, ["the", "my"]) ?? what
     let tab = control.words.before(name, "tab") ?? ""
     // "Go to YouTube" may as well mean another one.
-    if tab.is_empty() { if said.starts_with("go to ") || said.starts_with("show me ") || said.starts_with("روح") { return .None } } else { name = tab }
+    if tab.is_empty() { if said.starts_with("go to ") || said.starts_with("show me ") || (said.starts_with("روح") && !name.starts_with("تاب ")) { return .None } } else { name = tab }
+    if control.words.after(name, "تاب") is .Some(called) { name = called }
+    if !name.is_ascii() { let known = control.words.english("افتح $name"); if control.words.after(known, "open") is .Some(site) { name = site } }
     if name.len() < 3u64 || control.mind.place_named(name) is .Some(_) { return .None }
     let (n, count) = (0i32, 0u64)
     for t in sight.things { if t.kind == "tab" && t.number > 0i32 && " ${control.words.letters(t.name)} ".contains(" $name ") { n = t.number; count += 1u64 } }
@@ -220,10 +231,10 @@ fn State.turns(s: control.state.State, text: str, sight: control.mind.Sight) -> 
 const DOES: [str; 28] = ["الصقه", "الصقها", "افتح", "افتحي", "اقفل", "اقفلي", "دوس", "اضغط", "اكتب", "اكتبي", "انسخ", "الصق", "دور", "شغل", "انزل", "اطلع", "روح", "ارجع", "حط", "خلي", "وقف", "ابحث", "كبر", "صغر", "احفظ", "حدد", "علي الصوت", "وطي"]
 fn joined(text: str) -> str {
     if text.is_ascii() { return text.clone() }
-    let s = text.replace(" وبعد كده ", " and ").replace(" وبعدين ", " and ").replace(" بعدين ", " and ").replace(" ثم ", " and ").replace("، ", " and ")
+    let s = "$text ".replace(" وبعد كده ", " and ").replace(" وبعدين ", " and ").replace(" بعدين ", " and ").replace(" ثم ", " and ").replace("، ", " and ")
     for verb in control.state.DOES { s = s.replace(" و$verb ", " and $verb ").replace(" و $verb ", " and $verb ") }
     while s.contains(" and and ") { s = s.replace(" and and ", " and ") }
-    s
+    s.trim().clone()
 }
 
 fn State.several(s: control.state.State, text: str) -> Option<control.mind.Thought> {

@@ -27,6 +27,12 @@ fn amount(said: str) -> Option<(i64, str)> {
 fn converted(said: str) -> Option<str> {
     let from = ""
     let to = ""
+    // "كام كيلو في عشره ميل"
+    if control.words.after(said, "كام") is .Some(rest) { let parts = rest.split(" في "); if parts.len() == 2u64 && !parts[0u64].contains(" ") && control.mind.unit(parts[0u64]) is .Some(_) {
+        // "كيلو" is short for either of them.
+        let far = parts[1u64].ends_with("ميل") || parts[1u64].ends_with("متر")
+        return control.mind.converted("how many ${if far && parts[0u64] == "كيلو" { "كيلومتر" } else { parts[0u64].clone() }} in ${parts[1u64]}")
+    } }
     if control.words.after(said, "how many") is .Some(rest) {
         // "Kilometers are in ten miles"
         let at = rest.find(" ") ?? rest.len()
