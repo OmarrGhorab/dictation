@@ -85,8 +85,7 @@ pub fn on_youtube(text: str) -> Option<control.mind.Thought> {
         if control.words.after(words, "حاجه") is .Some(by) { if by.starts_with("ل") && by.len() > 6u64 { words = by["ل".len()..by.len()].trim().clone() } }
         // "شغل غاني فيروز": the first letter of "songs" goes with the word before it.
         if words.starts_with("غاني ") { words = "ا$words" }
-        let parts = words.split(" and ")
-        for i in 1u64..parts.len() { if control.mind.past("${parts[i]} .", control.mind.ELSE) is .Some(_) { return .None } }
+        if control.mind.goes_on(words) { return .None }
         // "Play something" is for somebody who knows them.
         for vague in ["something", "it", "this", "that", "music", "a video", "video", "my", "حاجه", "فيديو", "موسيقي"] { if words == vague || words.starts_with("my ") || words.starts_with("$vague ") && vague == "something" { return .None } }
         return .Some(control.mind.row(words, 1u64))

@@ -64,7 +64,12 @@ static bool find_cells(const Part *all, int n, int cols, int rows, Grid *g) {
             // More of them on any side: this is a part of something larger.
             bool more = false;
             for (int r = 0; r < rows && !more; r++) more = there(all, n, all[i].l - dx, all[i].t + dy * r, w, h, by) || there(all, n, all[i].l + dx * cols, all[i].t + dy * r, w, h, by + 3);
-            for (int c = 0; c < cols && !more; c++) more = there(all, n, all[i].l + dx * c, all[i].t - dy, w, h, by) || there(all, n, all[i].l + dx * c, all[i].t + dy * rows, w, h, by + 3);
+            // The piece that is to be dropped next waits over one of the seven columns.
+            int above = 0;
+            for (int c = 0; c < cols && !more; c++) {
+                above += there(all, n, all[i].l + dx * c, all[i].t - dy, w, h, by) != NULL;
+                more = above > (cols == 7) || there(all, n, all[i].l + dx * c, all[i].t + dy * rows, w, h, by + 3);
+            }
             if (more || (float)(w * h) <= best) continue;
             const Part *last = there(all, n, all[i].l + dx * (cols - 1), all[i].t + dy * (rows - 1), w, h, by + (cols + rows) / 2);
             float ax = last ? (float)(last->l - all[i].l) / (float)(cols - 1) : (float)dx, ay = last ? (float)(last->t - all[i].t) / (float)(rows - 1) : (float)dy;

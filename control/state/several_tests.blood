@@ -710,3 +710,12 @@ test "close this closes the window where there are no tabs" {
         assert s.does() == does
     }
 }
+
+test "a song and what is to be done with it follow each other after YouTube" {
+    for said in ["Open YouTube then play Umm Kulthum then make it full screen", "Open YouTube, play Umm Kulthum and make it full screen"] {
+        let s = control.state.with_chatgpt(true)
+        s.see(control.mind.NOTE)
+        let t = s.known(said) ?? control.mind.Thought {}
+        assert t.steps == [.Search { site: "youtube videos", words: "umm kulthum" }, .Then { line: "row 1" }, .Keys { keys: "f" }, .Done]
+    }
+}
