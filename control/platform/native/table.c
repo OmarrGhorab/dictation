@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { FIND_MS = 4000, COMES_MS = 25000, NUMBERS_MS = 60000, STILL_MS = 45, STRANGE_MS = 250, AGAIN_MS = 1100, TOOK_MOST = 2500, PICK_MS = 280, GUESS_MS = 2500, LOST_MS = 6000, MANY_MS = 1200, COVERED_MS = 1200, LONELY_MS = 120000, DOUBT_MS = 3000, SECOND_MS = 700, TRIES = 5, THINK_MS = 150, TILES_MS = 12, TAKEN_MS = 1300, ALONE_MS = 5000 };
+enum { FIND_MS = 4000, COMES_MS = 25000, NUMBERS_MS = 60000, GROWS_MS = 10000, STILL_MS = 45, STRANGE_MS = 250, AGAIN_MS = 1100, TOOK_MOST = 2500, PICK_MS = 280, GUESS_MS = 2500, LOST_MS = 6000, MANY_MS = 1200, COVERED_MS = 1200, LONELY_MS = 120000, DOUBT_MS = 3000, SECOND_MS = 700, TRIES = 5, THINK_MS = 150, TILES_MS = 12, TAKEN_MS = 1300, ALONE_MS = 5000 };
 
 bool table_begin(Table *t, const char *what, uint32_t now) {
     static const struct { const char *name; int game; } GAMES[] = { { "chess", 0 }, { "three", GRID_THREE }, { "four", GRID_FOUR }, { "2048", GRID_TILES } };
@@ -34,6 +34,21 @@ bool table_begin(Table *t, const char *what, uint32_t now) {
 void table_rests(Table *t, uint32_t now) { t->sure_at = t->done_at = t->moved_at = t->last_at = now; if (!t->found) t->began = now; }
 
 static bool ends(Table *t, const char *says) { t->over = true; snprintf(t->says, sizeof t->says, "%s", says); return false; }
+
+// Whether to look no longer for a board. A page that was opened just now gets more time for as long as more of it keeps coming. Small
+// things that move all the time, like fireworks around the board, don't count.
+static bool late(Table *t, const uint8_t *pixels, int wide, int high, uint32_t now) {
+    if (t->find_ms != COMES_MS) return now - t->began > t->find_ms;
+    int differ = 0;
+    for (int i = 0; i < 24 * 24; i++) {
+        const uint8_t *p = pixels + 4 * ((size_t)((i / 24 * 2 + 1) * high / 48) * wide + (i % 24 * 2 + 1) * wide / 48);
+        uint32_t c = (uint32_t)(p[0] >> 3) | (uint32_t)(p[1] >> 3) << 8 | (uint32_t)(p[2] >> 3) << 16;
+        differ += c != t->spots[i];
+        t->spots[i] = c;
+    }
+    if (differ > 24 * 24 / 20) t->grew_at = now;
+    return now - t->began > COMES_MS && (now - t->grew_at > GROWS_MS || now - t->began > NUMBERS_MS);
+}
 
 static bool find(Table *t, const uint8_t *pixels, int wide, int high) {
     ChessBoard b;
@@ -260,7 +275,7 @@ static bool grid_step(Table *t, const uint8_t *pixels, int wide, int high, uint3
         if (t->find_at && now - t->find_at < 150) return false;
         t->find_at = now;
         t->found = grid_find(pixels, wide, high, t->game, &t->grid);
-        if (!t->found) return now - t->began > t->find_ms ? ends(t, "I can't find the board of this game here") : false;
+        if (!t->found) return late(t, pixels, wide, high, now) ? ends(t, "I can't find the board of this game here") : false;
         t->began = now;
         t->last_at = now;
         memset(t->cells, -1, sizeof t->cells);
@@ -334,7 +349,7 @@ bool table_step(Table *t, const uint8_t *pixels, int wide, int high, uint32_t (*
         t->find_at = now;
         t->found = find(t, pixels, wide, high);
         t->sure_at = t->done_at = now = clock();
-        if (!t->found && now - t->began > t->find_ms) return ends(t, t->has_place ? "There is no chess board here that I can read" : "This isn't the beginning of a game of chess. Write chess with the side and the position");
+        if (!t->found && late(t, pixels, wide, high, now)) return ends(t, t->has_place ? "There is no chess board here that I can read" : "This isn't the beginning of a game of chess. Write chess with the side and the position");
         if (!t->found) return false;
         t->began = now;
     }

@@ -376,7 +376,7 @@ test "a stop with nothing to stop waits for the rest of the sentence" {
 test "a request begins with what somebody says while they think" {
     let s = control.state.thinking()
     s.see(control.mind.NOTE)
-    for (said, meant) in [("Yeah, close this window.", "close this window."), ("can we go to github", "go to github"), ("Would you mind closing this window?", "close this window?"), ("show me what's in my documents", "open my documents"), ("خلاص اقفل الشباك", "اقفل الشباك"), ("yeah right", "yeah right"), ("maybe later", "maybe later"), ("yeah he said so", "yeah he said so")] {
+    for (said, meant) in [("Yeah, close this window.", "close this window."), ("can we go to github", "go to github"), ("Go to the first tab. t", "Go to the first tab."), ("Play chess. x", "Play chess."), ("press the letter x", "press the letter x"), ("Would you mind closing this window?", "close this window?"), ("show me what's in my documents", "open my documents"), ("خلاص اقفل الشباك", "اقفل الشباك"), ("yeah right", "yeah right"), ("maybe later", "maybe later"), ("yeah he said so", "yeah he said so")] {
         assert "$said: ${s.as_meant(said)}" == "$said: $meant"
     }
 }

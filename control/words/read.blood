@@ -267,6 +267,9 @@ pub fn thought_over(text: str) -> str {
 
 pub fn friendly(text: str) -> str {
     let s = text.trim().clone()
+    // A breath or a click after the sentence comes out as one letter: "Go to the first tab. t".
+    let n = s.len()
+    if n > 8u64 && s.byte(n - 2u64) == ' ' && s.byte(n - 1u64) >= 'a' && s.byte(n - 1u64) <= 'z' && (s.byte(n - 3u64) == '.' || s.byte(n - 3u64) == '?' || s.byte(n - 3u64) == '!') { s = s[0u64..n - 2u64].clone() }
     if s.lower().len() != s.len() { return s }
     for start in control.words.HEY { if s.lower().starts_with(start) && s.len() > start.len() + 3u64 { s = s[start.len()..s.len()].trim().clone(); break } }
     for (short, long) in [("can u ", "can you "), ("could u ", "could you "), ("would u ", "would you "), ("u can ", "you can "), ("gimme ", "show me "), ("lemme see ", "show me "), ("i wanna ", "i want to "), ("i'm gonna need you to ", "i need you to ")] { if s.lower().starts_with(short) { s = "$long${s[short.len()..s.len()]}" } }
