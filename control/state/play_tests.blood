@@ -179,3 +179,20 @@ test "a game that it knows needs no model at all when they say who plays" {
     assert s.ask_eyes.take() is .Some(_)
     assert control.mind.wants_play("play connect four here") && !control.mind.wants_play("play chess") && !control.mind.wants_play("play the 2048 song on spotify")
 }
+
+test "a game is opened when none is in front, and played there against the computer" {
+    let s = control.state.thinking()
+    s.eyes = .Open
+    s.ask("Play chess.")
+    assert s.does() == "Page 0 https://www.247chess.com/"
+    s.finish(.Done)
+    assert s.does() == "Picture 0"
+    s.finish(.Done)
+    assert s.ask_eyes.take() is .None && s.ask_mind.take() is .None && !s.asking()
+    assert s.does() == "Play 0 picture 1000 1000\nchess"
+    let away = control.mind.sight("Inbox - Gmail - Brave\nInbox - Gmail - Brave\nlink\tHome\t\t")
+    for said in ["play a game of chess against the computer for me", "العب شطرنج", "العب شطرنج ضد الكمبيوتر", "play tic tac toe", "play 2048", "let's play connect four"] { assert "$said: ${control.mind.sits_down(said, away) is .Some(_)}" == "$said: true" }
+    for said in ["play chess with me", "play the 2048 song", "play chess against Ahmed", "chess", "open chess.com", "العب معايا شطرنج"] { assert "$said: ${control.mind.sits_down(said, away) is .Some(_)}" == "$said: false" }
+    // One that is there already may have a person on the other side.
+    assert control.mind.sits_down("play chess", control.mind.sight("Play chess online - lichess.org - Brave\nPlay chess online - lichess.org - Brave\nlink\tHome\t\t")) is .None
+}

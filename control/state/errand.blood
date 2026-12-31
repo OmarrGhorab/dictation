@@ -38,6 +38,8 @@ pub struct Errand {
     stuck: bool = false
     /// The person said yes, which is good for one step.
     allowed: bool = false
+    /// It opened a page itself where nobody but the computer plays.
+    alone: bool = false
     /// The model should see the screen with the next question. `blind`: there was no picture to be had.
     wants: bool = false
     blind: bool = false
@@ -618,6 +620,7 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
         // What is only in the picture will be so on the next screen too.
         let touches = match step { .Touch { .. } => true, .Grip { at, to, .. } => at < 0i32 || to < 0i32, _ => false }
         if touches { e.wants = s.far }
+        if step is .Web { address } { e.alone = control.mind.is_table(address) }
         let task: Option<control.state.Task> = match step {
             .Press { n } => .Some(control.state.Task { number, job: .Press, n, a: if s.sight.thing(n) is .Some(t) { t.name } else { "" } })
             .Point { what } => {

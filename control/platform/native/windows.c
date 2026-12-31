@@ -1195,7 +1195,7 @@ static void run(const Job *j) {
         case CTL_TOUCH: answer = see_touch(j->n, j->a); break;
         case CTL_NUMBERS: answer = see_numbers(); break;
         case CTL_GRIP: answer = see_grip(j->a, j->b); break;
-        case CTL_PLAY: answer = play_go(j->a, j->n, name, 128); break;
+        case CTL_PLAY: answer = !page_came(w, 1000) ? CTL_STOPPED : play_go(j->a, j->n, name, 128); break;
         case CTL_LEARN: answer = CTL_OK; if (j->n == CTL_LEARN_FILE) icons_file(j->a); else icons_proved(j->n); break;
         default:
             // A new tab is asked for in front of any window, and only a browser has them.

@@ -268,6 +268,8 @@ const DOES: [str; 42] = ["خليه", "كبره", "اعمل", "اشترك", "خد
 fn joined(text: str) -> str {
     if text.is_ascii() { return text.clone() }
     let s = "$text ".replace(" وبعد كده ", " and ").replace(" وبعدين ", " and ").replace(" بعدين ", " and ").replace(" ثم ", " and ").replace("، ", " and ")
+    // "And press enter", as it is heard.
+    for end in [" ودوسوا أنت", " ودوسوا انت", " ودوس أنت", " ودوس انت", " ودوس إنتر"] { if s.replace(".", "").trim().ends_with(end) { s = s.replace(end, " and دوس انتر") } }
     for verb in control.state.DOES { s = s.replace(" و$verb ", " and $verb ").replace(" و $verb ", " and $verb ") }
     while s.contains(" and and ") { s = s.replace(" and and ", " and ") }
     s.trim().clone()

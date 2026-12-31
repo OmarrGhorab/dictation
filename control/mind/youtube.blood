@@ -71,6 +71,8 @@ pub fn on_youtube(text: str) -> Option<control.mind.Thought> {
     if control.mind.past(s, control.mind.PLAYERS) is .Some(what) {
         if control.mind.place_named(what) is .Some(place) { return .Some(control.mind.row("", place)) }
         let words = control.mind.past(what, control.mind.SOME) ?? what
+        // "شغل غاني فيروز": the first letter of "songs" goes with the word before it.
+        if words.starts_with("غاني ") { words = "ا$words" }
         let parts = words.split(" and ")
         for i in 1u64..parts.len() { if control.mind.past("${parts[i]} .", control.mind.ELSE) is .Some(_) { return .None } }
         // "Play something" is for somebody who knows them.

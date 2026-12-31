@@ -118,3 +118,20 @@ test "a switch in the settings is set, whichever way it was" {
 test "what isn't said by its name isn't searched for" {
     assert control.mind.direct("search for it on amazon") is .None && control.mind.direct("search amazon for a lamp") is .Some(_)
 }
+
+test "pages of their own, maps and a server on this computer open at once" {
+    let away = control.mind.sight("Inbox - Gmail - Brave\nInbox - Gmail - Brave\nlink\tHome\t\t")
+    let wrong: Vec<str> = []
+    for (said, want) in [("open localhost 3000", "http://localhost:3000/"), ("go to local host 8080", "http://localhost:8080/"), ("what's the news", "https://news.google.com/"), ("show me the latest news", "https://news.google.com/")] {
+        let t = control.mind.handy(said, away) ?? control.mind.Thought {}
+        if t.steps.is_empty() { wrong.push(said.clone()); continue }
+        if t.steps[0u64] is .Web { address } { if address != want { wrong.push("$said: $address") } } else { wrong.push(said.clone()) }
+    }
+    for (said, want) in [("show me Cairo on the map", "cairo"), ("where is Alexandria on the map", "alexandria")] {
+        let t = control.mind.handy(said, away) ?? control.mind.Thought {}
+        if t.steps.is_empty() { wrong.push(said.clone()); continue }
+        if t.steps[0u64] is .Search { site, words } { if site != "google maps" || words != want { wrong.push("$said: $site $words") } } else { wrong.push(said.clone()) }
+    }
+    for said in ["the news", "open localhost nothing", "show me this on the map", "show me the map"] { if control.mind.handy(said, away) is .Some(_) { wrong.push("$said is known") } }
+    assert std.text.join(wrong, " | ") == ""
+}

@@ -169,8 +169,8 @@ pub fn wants_play(text: str) -> bool {
 }
 
 /// The games that this computer plays by itself once somebody says which one it is (`native/table.c`), and what people call them.
-const GAMES: [(str, str); 14] = [
-    ("chess", "chess"), ("شطرنج", "chess"), ("tic tac toe", "three"), ("tictactoe", "three"), ("noughts and crosses", "three"), ("اكس او", "three"), ("xo", "three"),
+const GAMES: [(str, str); 15] = [
+    ("chess", "chess"), ("الشطرنج", "chess"), ("شطرنج", "chess"), ("tic tac toe", "three"), ("tictactoe", "three"), ("noughts and crosses", "three"), ("اكس او", "three"), ("xo", "three"),
     ("connect four", "four"), ("connect 4", "four"), ("four in a row", "four"), ("4 in a row", "four"), ("2048", "2048"), ("twenty forty eight", "2048"), ("two thousand forty eight", "2048"),
 ]
 
@@ -178,6 +178,32 @@ pub fn game_of(text: str) -> str {
     let s = " ${control.words.plain(text)} "
     for (said, game) in control.mind.GAMES { if s.contains(if said == "xo" { " xo " } else { said }) { return game.clone() } }
     ""
+}
+
+/// Where each of them is played against the computer, for when none is in front. It was tried on all four.
+const TABLES: [(str, str, str); 4] = [
+    ("chess", "https://www.247chess.com/", "chess against the computer"), ("three", "https://playtictactoe.org/", "tic tac toe against the computer"),
+    ("four", "https://www.mathsisfun.com/games/connect4.html", "four in a row against the computer"), ("2048", "https://play2048.co/", "2048"),
+]
+
+/// Whether nobody but the computer is on the other side there.
+pub fn is_table(address: str) -> bool { for (_, at, _) in control.mind.TABLES { if at == address { return true } }; false }
+
+/// "Play chess", when no game is in front: a page with one, and the game. Not "play chess with me", and not when there is more to it.
+fn sits_down(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    let game = control.mind.game_of(text)
+    if game.is_empty() { return .None }
+    let said = " ${control.words.letters(text)} "
+    let begins = false
+    for one in [" lets play ", " let s play ", " can you play ", " could you play ", " please play ", " i want you to play ", " open and play ", " start ", " play ", " العب ", " العبلي ", " عايزك تلعب "] { if said.starts_with(one) { said = " ${said[one.len()..said.len()].trim()} "; begins = true; break } }
+    if !begins { return .None }
+    for (name, _) in control.mind.GAMES { said = said.replace(" $name ", " ") }
+    for one in ["against the computer", "against a computer", "against a bot", "against the bot", "ضد الكمبيوتر", "ضد كمبيوتر", "a game of", "a round of", "a new game of", "a match of", "for me", "please", "game", "online", "now", "and win", "دور", "بدالي", "لو سمحت", "دلوقتي", "a", "ال"] { said = said.replace(" $one ", " ") }
+    if !said.trim().is_empty() { return .None }
+    let title = control.words.letters(s.title)
+    for (name, is) in control.mind.GAMES { if is == game && title.contains(name) { return .None } }
+    for (is, address, name) in control.mind.TABLES { if is == game { return .Some(control.mind.Thought { goal: "Play $name", steps: [.Web { address: address.clone() }, .Play { what: name.clone() }] }) } }
+    .None
 }
 
 fn is_game(line: str) -> bool {

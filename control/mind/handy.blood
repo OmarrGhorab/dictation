@@ -36,7 +36,8 @@ const ALWAYS: [(str, str); 313] = [
     ("open the snipping tool", "win+shift+s"), ("snip the screen", "win+shift+s"), ("take a screenshot of part of the screen", "win+shift+s"), ("take a screenshot of an area", "win+shift+s"),
 ]
 /// Only where pages are.
-const IN_BROWSER: [(str, str); 130] = [
+const IN_BROWSER: [(str, str); 138] = [
+    ("open the next tab", "ctrl+tab"), ("open the previous tab", "ctrl+shift+tab"), ("show me the next tab", "ctrl+tab"), ("show me the previous tab", "ctrl+shift+tab"), ("go one tab back", "ctrl+shift+tab"), ("go back a tab", "ctrl+shift+tab"), ("one tab to the right", "ctrl+tab"), ("one tab to the left", "ctrl+shift+tab"),
     ("حط علامه علي الصفحه دي", "ctrl+d"), ("ضيف الصفحه للمفضله", "ctrl+d"), ("رجعني للصفحه اللي فاتت", "alt+left"), ("رجعني ورا", "alt+left"),
     ("save this page", "ctrl+s"), ("save the page", "ctrl+s"),
     ("duplicate this tab", "alt+d alt+enter"), ("duplicate the tab", "alt+d alt+enter"), ("duplicate tab", "alt+d alt+enter"), ("open this page again in a new tab", "alt+d alt+enter"), ("افتح نفس الصفحه في تاب جديد", "alt+d alt+enter"), ("go back to the previous page", "alt+left"), ("go back a page", "alt+left"), ("go back one page", "alt+left"), ("back to the last page", "alt+left"), ("go back to the last page", "alt+left"), ("go to the previous page", "alt+left"), ("previous page", "alt+left"), ("go back to the page before", "alt+left"), ("go back to the results", "alt+left"), ("go back to the search results", "alt+left"), ("ارجع للصفحه اللي فاتت", "alt+left"), ("stop loading", "escape"), ("stop loading the page", "escape"), ("stop loading this page", "escape"), ("zoom to 100 percent", "ctrl+0"), ("zoom to 100", "ctrl+0"), ("set the zoom to 100 percent", "ctrl+0"), ("normal zoom", "ctrl+0"), ("go back to normal zoom", "ctrl+0"), ("next match", "ctrl+g"), ("go to the next match", "ctrl+g"), ("find the next one", "ctrl+g"), ("find next", "ctrl+g"), ("previous match", "ctrl+shift+g"), ("go to the previous match", "ctrl+shift+g"), ("find the previous one", "ctrl+shift+g"), ("view the source", "ctrl+u"), ("view the page source", "ctrl+u"), ("show the source", "ctrl+u"), ("view source", "ctrl+u"), ("clear my history", "ctrl+shift+delete"), ("clear the history", "ctrl+shift+delete"), ("delete my history", "ctrl+shift+delete"), ("clear my browsing history", "ctrl+shift+delete"), ("clear my browsing data", "ctrl+shift+delete"), ("clear the cache", "ctrl+shift+delete"), ("open the downloads page", "ctrl+j"), ("show my downloads in the browser", "ctrl+j"), ("save this page as pdf", "ctrl+p"), ("save this page as a pdf", "ctrl+p"), ("save this as pdf", "ctrl+p"), ("save this as a pdf", "ctrl+p"),
@@ -62,7 +63,7 @@ const TO_TAB: [str; 11] = ["go to", "switch to", "open", "show me", "show", "jum
 const WEATHER: [str; 18] = ["whats the weather", "whats the weather like", "what is the weather", "what is the weather like", "hows the weather", "how is the weather", "show me the weather", "check the weather", "weather", "the weather", "whats the weather going to be", "weather forecast", "show me the weather forecast", "الجو عامل ايه", "الجو ايه", "الطقس", "حاله الطقس", "الجو"]
 const IMAGES: [str; 14] = ["show me pictures of", "show me photos of", "show me images of", "show pictures of", "find pictures of", "find me pictures of", "find photos of", "find images of", "search for pictures of", "search for images of", "pictures of", "وريني صور", "هات صور", "دور علي صور"]
 const WAYS: [str; 17] = ["how far is", "how long does it take to get to", "how do i get to", "how can i get to", "navigate to", "take me the way to", "ازاي اروح", "عايز اروح", "وديني", "show me directions to", "get directions to", "get me directions to", "give me directions to", "find directions to", "directions to", "show me the way to", "الطريق الي"]
-const IN_PC: [str; 20] = ["find the file called", "find a file called", "find my file called", "find the file named", "find the document called", "find the folder called", "where is the file called", "where is my file called", "look for the file called", "look for a file called", "search my computer for", "search this computer for", "search my pc for", "search this pc for", "search the computer for", "search windows for", "search my files for", "search on my computer for", "look on my computer for", "دور في الكمبيوتر علي"]
+const IN_PC: [str; 30] = ["search for a file called", "search for the file called", "search for a file named", "search for the file named", "search for a folder called", "search for the folder called", "look for a folder called", "find a folder called", "find a file named", "look for the file named", "find the file called", "find a file called", "find my file called", "find the file named", "find the document called", "find the folder called", "where is the file called", "where is my file called", "look for the file called", "look for a file called", "search my computer for", "search this computer for", "search my pc for", "search this pc for", "search the computer for", "search windows for", "search my files for", "search on my computer for", "look on my computer for", "دور في الكمبيوتر علي"]
 const SKIPS: [str; 12] = ["skip ad", "skip ads", "skip the ad", "skip the ads", "skip this ad", "skip the advert", "skip intro", "skip the intro", "skip recap", "skip the recap", "تخطي الاعلان", "عدي الاعلان"]
 /// Only in a folder's window.
 const IN_FOLDER: [(str, str); 35] = [
@@ -100,6 +101,7 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     let said = control.mind.asked_plainly(text)
     let goal = control.mind.sentence(said)
     if control.mind.always(said) is .Some(t) { return .Some(t) }
+    if control.mind.sits_down(text, s) is .Some(t) { return .Some(t) }
     for (say, page) in control.mind.PAGES { if said == say { return .Some(control.mind.Thought { goal, steps: [.Open { name: page.clone() }, .Done] }) } }
     if control.mind.switches(said) is .Some(t) { return .Some(t) }
     if control.mind.player(said, s) is .Some(t) { return .Some(t) }
@@ -115,8 +117,12 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
         }
     }
     if control.mind.looked_up(if text.contains("$$") || text.contains("€") || text.contains("£") { control.mind.asked_plainly(control.mind.spelled(text)) } else { said }) is .Some(words) { return .Some(control.mind.Thought { goal, steps: [.Search { site: "google", words }, .Done] }) }
-    for (say, address) in control.mind.OWN_PAGES { if control.mind.one_of(control.mind.past(said, ["open", "show me", "show", "go to", "افتح"]) ?? said, say) { return .Some(control.mind.Thought { goal, steps: [.Web { address: address.clone() }, .Done] }) } }
+    for (say, address) in control.mind.OWN_PAGES { if control.mind.one_of(control.mind.past(said, ["open", "show me", "show", "go to", "افتح"]) ?? said, say) || control.mind.one_of(said, say) { return .Some(control.mind.Thought { goal, steps: [.Web { address: address.clone() }, .Done] }) } }
     if control.mind.past(said, control.mind.IMAGES) is .Some(what) { if !what.starts_with("my ") && !what.starts_with("me ") && what != "me" && !what.contains(" on ") { return .Some(control.mind.Thought { goal: "Pictures of $what", steps: [.Search { site: "images", words: what }, .Done] }) } }
+    // "Open localhost 3000"
+    if control.mind.past(control.mind.past(said, ["open", "go to", "show me", "take me to", "افتح"]) ?? "", ["localhost port", "local host port", "localhost", "local host"]) is .Some(port) { if control.mind.count_of(port) is .Some(n) { if n > 0i32 && n < 65536i32 { return .Some(control.mind.Thought { goal, steps: [.Web { address: "http://localhost:$n/" }, .Done] }) } } }
+    // "Show me Cairo on the map"
+    for end in ["on the map", "on a map", "on maps", "علي الخريطه"] { if control.words.before(said, end) is .Some(ask) { if control.mind.past(ask, ["show me", "show", "find", "where is", "whereis", "look up", "وريني", "فين"]) is .Some(where) { if where != "me" && where != "this" && where != "it" { return .Some(control.mind.Thought { goal: "$where on the map", steps: [.Search { site: "google maps", words: where }, .Done] }) } } } }
     if control.mind.past(said, control.mind.WAYS) is .Some(to) { let where = control.mind.past(to, ["علي", "الي"]) ?? to; return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) }
     if control.mind.past(said, control.mind.IN_PC) is .Some(what) { return .Some(control.mind.Thought { goal: "Look for “$what” on this computer", steps: [.Keys { keys: "win+s" }, .Write { text: what }, .Done] }) }
     for say in control.mind.SKIPS {
@@ -171,7 +177,9 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
 }
 
 /// Pages of their own that people have on a site.
-const OWN_PAGES: [(str, str); 6] = [
+const OWN_PAGES: [(str, str); 8] = [
+    ("whats the news|what is the news|whats the news today|whats in the news|what is in the news|whats on the news|whats happening in the world|show me the news|show me the latest news|open the news|read me the news|افتح الاخبار|وريني الاخبار|وريني اخر الاخبار", "https://news.google.com/"),
+    ("what is my ip|whats my ip|what is my ip address|whats my ip address", "https://www.google.com/search?q=what+is+my+ip+address"),
     ("my youtube history|youtube history|my watch history|my history on youtube", "https://www.youtube.com/feed/history"),
     ("my subscriptions|my youtube subscriptions|youtube subscriptions|my subscriptions on youtube", "https://www.youtube.com/feed/subscriptions"),
     ("my watch later|watch later|my watch later list|my watch later playlist|the watch later list", "https://www.youtube.com/playlist?list=WL"),
