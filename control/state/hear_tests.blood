@@ -180,3 +180,17 @@ test "in a game, one word is a move" {
     s.listen("stop", .Last)
     assert !s.plays()
 }
+
+test "a plain order needs nobody to say whom it was meant for" {
+    let wrong: Vec<str> = []
+    for (said, at_once) in [("Minimize everything.", true), ("Show my windows again.", true), ("Make this window full screen.", true), ("open my downloads", true), ("zoom in a bit", true),
+        ("close this window", false), ("a bit more", false), ("I am looking for a cheap hotel in Dubai.", false), ("take a note, buy milk", false), ("delete that word", false), ("so what did you do yesterday", false), ("we should minimize everything we spend", false)] {
+        let s = control.state.with_chatgpt(true)
+        s.overhear()
+        s.see(control.mind.NOTE)
+        s.listen(said, .Last)
+        let asked = s.ask_who.take() is .Some(_)
+        if asked == at_once { wrong.push("$said asked: $asked") }
+    }
+    assert std.text.join(wrong, " | ") == ""
+}
