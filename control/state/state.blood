@@ -46,6 +46,8 @@ pub struct State {
     pub ready: bool = false
     /// The last search, for "make that redstone".
     searched: Option<(control.words.Site, str)> = .None
+    /// When a list of pages was asked for at Google. It may still be on its way when they ask for the first of them.
+    lists_at: u64 = 0u64
     /// The site opened last and when, because a page that is still loading has no title.
     site: control.words.Site = .Here
     site_at: u64 = 0u64
@@ -94,6 +96,9 @@ pub struct State {
     told: u32 = 0u32
     /// What was carried out while the key was still held.
     early: Vec<control.words.Goal> = []
+    /// A plain order that was begun before the sentence was over, and what it does (`begins_plain`).
+    begun: str = ""
+    begun_does: Vec<control.mind.Step> = []
     pub mind: control.state.Mind = .Missing
     /// The model on this computer came with its eyes.
     own_eyes: bool = false
@@ -368,6 +373,7 @@ pub fn State.talk(mut s: control.state.State) {
     s.used_at = .Some(s.ms)
     s.typed = false
     s.early = []
+    s.begun = ""
     s.guess = ""
     s.guessed = .None
     s.sees_first = ""
@@ -396,7 +402,7 @@ fn State.worth(s: control.state.State, text: str) -> bool {
 }
 
 /// What was said is of no interest after all.
-pub fn State.drop(mut s: control.state.State) { s.talking = false; s.early = [] }
+pub fn State.drop(mut s: control.state.State) { s.talking = false; s.early = []; s.begun = "" }
 
 /// Takes in what was heard so far, or all of it once the person is done. While somebody still talks, only a command that
 /// stands still and that no further word can change is carried out. Nothing is ever taken back.
@@ -414,13 +420,15 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if last { s.keep_half(text) }
     if last && s.early.is_empty() && s.about_reply(text) { s.drop(); return }
     if last { s.keep_last(text) }
+    if last && s.was_begun(text) { s.drop(); return }
     let read = s.book.read(text, last)
     let whole_read = s.book.read(text, true)
     if !last && s.open && s.worth(text) && (!s.certain(whole_read, text) || s.doubtful(whole_read, text)) {
         s.judge(text)
-        if s.sight_old() && s.errand is .None { s.peek = true }
+        if s.sight_old() && s.errand is .None && !s.plain_order(text) { s.peek = true }
     }
     if !last { s.think_ahead(text) }
+    if !last && (!s.begun.is_empty() || (whole.is_empty() && s.begins_plain(text))) { return }
     let doubt = s.doubtful(read, text)
     if last && s.open && (!s.certain(read, text) || doubt) {
         if !s.worth(text) && !(doubt && s.tells_whom()) { s.drop(); return }
@@ -504,6 +512,42 @@ fn State.plain_order(s: control.state.State, text: str) -> bool {
     false
 }
 
+/// Whether a plain order can begin while the last word is still being listened to, because nothing is lost when more comes after it:
+/// a window that moves, a folder that opens, the volume. Not what locks the computer or opens a page.
+fn State.begins_plain(mut s: control.state.State, text: str) -> bool {
+    if s.noting is .Some(_) || s.errand is .Some(_) || s.asking() || s.plays() || !s.early.is_empty() || s.held() || !s.plain_order(text) { return false }
+    let t = s.known(text) ?? return false
+    for step in t.steps { match step {
+        .Keys { .. } | .Scroll { .. } | .Act { .. } | .Done => {}
+        .Open { name } => {
+            let to = control.mind.known(name) ?? ""
+            if !to.starts_with("shell:") && !to.starts_with("ms-settings:") && !to.starts_with("volume:") { return false }
+        }
+        _ => return false
+    } }
+    s.begun = control.words.plain(text)
+    s.begun_does = t.steps.clone()
+    s.wish(text.clone(), [])
+    true
+}
+
+/// Whether the whole sentence was that order. What comes after it with an "and" is done next.
+fn State.was_begun(mut s: control.state.State, text: str) -> bool {
+    if s.begun.is_empty() { return false }
+    let words = control.words.plain(text)
+    if words == s.begun { return true }
+    if s.known(text) is .Some(t) {
+        let same = t.steps.len() == s.begun_does.len()
+        // "Open my downloads folder" opens what "open my downloads" opened.
+        if same { for i in 0..t.steps.len() { let one = if t.steps[i] is .Open { name } { if s.begun_does[i] is .Open { name: was } { control.mind.known(name) is .Some(_) && control.mind.known(name) == control.mind.known(was) } else { false } } else { false }; if !one && t.steps[i] != s.begun_does[i] { same = false } } }
+        if same { return true }
+    }
+    let rest = control.words.after(words, s.begun) ?? return false
+    for link in ["and then", "and", "then", "وبعدين", "بعدين"] { if control.words.after(rest, link) is .Some(more) { if !more.is_empty() { s.later = more; return true } } }
+    if rest.starts_with("و") && rest.len() > 6u64 { s.later = rest["و".len()..rest.len()].trim().clone(); return true }
+    false
+}
+
 /// Asks the model whether this is meant for the computer.
 fn State.judge(mut s: control.state.State, text: str) {
     let words = control.words.plain(text)
@@ -563,7 +607,8 @@ pub fn State.take_up(mut s: control.state.State) -> bool {
     if s.waits.is_empty() && !s.later.is_empty() && !s.talking && !s.busy() {
         let next = s.later.clone()
         s.later = ""
-        s.wish(next, [])
+        let read = s.book.read(next, true)
+        if s.certain(read, next) { for step in read.steps { s.take(step.goal.clone()) } } else { s.wish(next, []) }
         return true
     }
     if s.waits.is_empty() || s.meant is .None { return false }
@@ -717,6 +762,7 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
                 let same = to == s.site
                 s.site = to
                 s.site_at = s.ms
+                s.lists_at = if to == .Google { s.ms } else { 0u64 }
                 if empty { control.state.Task { number, job: .Replace, a: control.state.address(to, words), b: "*" } } else { control.state.Task { number, job: if tab { .Page } else { .Replace }, n: if same && !tab { fresh } else { 0i32 }, a: control.state.address(to, words), b: if tab { "" } else { control.state.mark_of(to, front, same && fresh == 1i32) } } }
             }
             .Change { words } => {
@@ -724,6 +770,7 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
                 s.searched = .Some((to, words.clone()))
                 s.site = to
                 s.site_at = s.ms
+                s.lists_at = if to == .Google { s.ms } else { 0u64 }
                 control.state.Task { number, job: .Replace, n: fresh, a: control.state.address(to, words), b: control.state.mark_of(to, front, fresh == 1i32) }
             }
             .Type { words } => control.state.Task { number, job: .Type, a: words }

@@ -322,6 +322,27 @@ test "a page of a search that is already there is looked for farther down, too" 
     assert s.does() == "Press 2 Red panda - Wikipedia https://en.wikipedia.org › wiki"
 }
 
+test "a page of a search that is still on its way is waited for" {
+    for search in ["Search Google for red pandas.", "find flights to Rome"] {
+        let s = control.state.with_chatgpt(false)
+        s.see(control.mind.NOTE)
+        s.ask(search)
+        assert s.does().contains("google.com/search?q=")
+        s.finish(.Done)
+        let _ = s.does()
+        s.ms += 2000u64
+        s.see("Untitled - Brave\nUntitled - Brave\nedit\tAddress and search bar\t\t")
+        s.untouched = true
+        s.ask("open the first result")
+        let look = s.does()
+        if look == "nothing" { look = s.does() }
+        assert "$search ${look.starts_with("Look")} ${look.contains("https")}" == "$search true true"
+        s.finish(.Done)
+        s.see("red pandas - Google Search - Brave\nred pandas - Google Search - Brave\nedit\tAddress and search bar\tgoogle.com/search\t\nlink\tRed panda - Wikipedia https://en.wikipedia.org › wiki\t\t")
+        assert s.does() == "Press 2 Red panda - Wikipedia https://en.wikipedia.org › wiki"
+    }
+}
+
 test "pages that went by are counted, too" {
     let s = control.state.thinking()
     s.ask("search google for the nile and open the second result")

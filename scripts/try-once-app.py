@@ -4,11 +4,11 @@ from ctypes import wintypes as w
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 app, out = os.path.abspath(sys.argv[1]), pathlib.Path(sys.argv[2]); out.mkdir(exist_ok=True)
 here = pathlib.Path(__file__).resolve().parent
-SAY = [(8, 'Open YouTube.'), (7, 'Search for red pandas.'), (9, 'Play the first video.'), (10, 'Full screen.'), (6, 'Exit full screen.'), (6, 'Pause the video.'), (6, 'Take a note.'), (4, 'Call the dentist tomorrow.'), (6, 'Search Google for flights to Rome.'), (7, 'Open the second result.'), (7, 'Go back.'), (6, 'Search for a cheap hotel.'), (7, 'Open Notepad.'), (6, 'Type good morning.'), (6, 'Undo that.'), (6, 'Close this window.'), (6, 'Open File Explorer.'), (6, 'What is seven times eight?'), (6, 'Play twenty forty eight.'), (45, 'Stop.'), (25, 'Stop listening.')]
+SAY = [(8, 'Open YouTube.'), (3, 'Play Despacito.'), (12, 'Pause the video.'), (5, 'Full screen.'), (5, 'Exit full screen.'), (5, 'Take a note.'), (4, 'Call the dentist tomorrow.'), (5, 'Search Google for flights to Rome.'), (3, 'Open the second result.'), (10, 'Go back.'), (5, 'Open my downloads.'), (6, 'Maximize this window.'), (5, 'Put this window on the left.'), (5, 'Minimize everything.'), (5, 'Show my windows again.'), (5, 'Set the volume to thirty.'), (5, 'What is seven times eight?'), (5, 'Play twenty forty eight.'), (50, 'Stop.'), (25, 'Stop listening.')]
 wav = str(out / 'said.wav')
 arabic = bool(os.environ.get('TRY_ARABIC'))
 if arabic:
-    SAY = [(8, 'افتح يوتيوب.'), (7, 'شغل اغنية عمرو دياب.'), (9, 'وقف الفيديو.'), (5, 'انزل تحت.'), (5, 'ارجع.'), (5, 'افتح تاب جديد.'), (5, 'اقفل التاب.'), (5, 'اكتب ملاحظة.'), (3, 'اشتري لبن وعيش.'), (6, 'صغر كل الشبابيك.'), (5, 'رجع الشبابيك.'), (6, 'الساعة كام؟'), (5, 'كام خمسين في المية من تمانين؟'), (5, 'فين اقرب صيدلية؟'), (7, 'علي الصوت.'), (5, 'افتح الحاسبة.'), (6, 'سجل ملاحظة.'), (3, 'كلم احمد بكرة.'), (6, 'كبر النافذة.'), (6, 'افتح الاعدادات.'), (6, 'وريني صور قطط.'), (5, 'بطل تسمع.')]
+    SAY = [(8, 'افتح يوتيوب.'), (4, 'شغل سورة البقرة.'), (12, 'وقف الفيديو.'), (5, 'كبر الشاشة.'), (5, 'صغر الشاشة.'), (5, 'افتح التنزيلات.'), (6, 'كبر النافذة.'), (5, 'صغر كل الشبابيك.'), (5, 'رجع الشبابيك.'), (5, 'اكتب ملاحظة.'), (4, 'اشتري لبن وعيش.'), (6, 'امتى اذان المغرب.'), (8, 'خلي الصوت خمسين.'), (5, 'اقفل التاب.'), (5, 'افتح تاب جديد.'), (5, 'الدولار بكام النهاردة.'), (7, 'افتح اول نتيجة.'), (8, 'ارجع.'), (5, 'العب شطرنج.'), (40, 'وقف.'), (5, 'بطل تسمع.')]
     import numpy as np, io
     from piper import PiperVoice
     base = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/ar/ar_JO/kareem/medium/ar_JO-kareem-medium.onnx'

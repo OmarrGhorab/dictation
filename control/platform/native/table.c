@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { FIND_MS = 4000, COMES_MS = 25000, STILL_MS = 45, STRANGE_MS = 250, AGAIN_MS = 1100, TOOK_MOST = 2500, PICK_MS = 280, GUESS_MS = 2500, LOST_MS = 6000, COVERED_MS = 1200, LONELY_MS = 120000, DOUBT_MS = 3000, SECOND_MS = 700, TRIES = 5, THINK_MS = 150, TILES_MS = 12, TAKEN_MS = 1300, ALONE_MS = 5000 };
+enum { FIND_MS = 4000, COMES_MS = 25000, NUMBERS_MS = 60000, STILL_MS = 45, STRANGE_MS = 250, AGAIN_MS = 1100, TOOK_MOST = 2500, PICK_MS = 280, GUESS_MS = 2500, LOST_MS = 6000, COVERED_MS = 1200, LONELY_MS = 120000, DOUBT_MS = 3000, SECOND_MS = 700, TRIES = 5, THINK_MS = 150, TILES_MS = 12, TAKEN_MS = 1300, ALONE_MS = 5000 };
 
 bool table_begin(Table *t, const char *what, uint32_t now) {
     static const struct { const char *name; int game; } GAMES[] = { { "chess", 0 }, { "three", GRID_THREE }, { "four", GRID_FOUR }, { "2048", GRID_TILES } };
@@ -281,7 +281,8 @@ static bool grid_step(Table *t, const uint8_t *pixels, int wide, int high, uint3
         for (int k = 0; k < t->kinds.count; k++) others += k != t->empty && counts[k];
         // The page draws the board first and the numbers after it. A new game begins with two of them.
         if (t->game == GRID_TILES && !t->has_place && many - counts[t->empty] < 2) {
-            if (now - t->began > t->find_ms) return ends(t, "There are no numbers on this board");
+            // On a slow connection it can take half a minute until the page itself runs.
+            if (now - t->began > (t->find_ms == COMES_MS ? NUMBERS_MS : t->find_ms)) return ends(t, "There are no numbers on this board");
             t->kinds.count = 0, t->fresh_from = GRID_KINDS;
             memset(t->cells, -1, sizeof t->cells);
             return false;

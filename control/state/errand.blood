@@ -739,6 +739,7 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
                 .None
             }
         }
+        if task is .Some(t) { if t.job == .Page || t.job == .Replace { s.lists_at = if t.a.contains("google.com/search?q=") { s.ms } else { 0u64 } } }
         if task is .Some(_) { s.now = .Some(number); s.untouched = false; if !touches { s.shot_at = 0u64 } }
         s.errand = .Some(move e)
         return task

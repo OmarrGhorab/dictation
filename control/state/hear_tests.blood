@@ -271,6 +271,26 @@ test "a look that is still going on holds up nothing that is known" {
     assert std.text.join(out, " ") == "App App Scroll Keys Replace nothing"
 }
 
+test "a plain order begins before the sentence is over, and only once" {
+    let wrong: Vec<str> = []
+    for (heard, said, before, after) in [("Open my downloads.", "Open my downloads.", "App", "nothing"), ("Open my downloads.", "Open my downloads folder.", "App", "nothing"), ("Maximize this window.", "Maximize this window.", "Keys", "nothing"),
+        ("Open my downloads.", "Open my downloads and scroll down.", "App", "Scroll"), ("Minimize everything.", "Minimize everything except Chrome.", "Keys", "nothing"), ("Set the volume to 30.", "Set the volume to 35.", "App", "App"),
+        ("Lock my PC.", "Lock my PC.", "nothing", "App"), ("Close this window.", "Close this window.", "Look", "nothing"), ("Play chess.", "Play chess.", "nothing", "Page")] {
+        let s = control.state.with_chatgpt(true)
+        s.see(control.mind.NOTE)
+        s.overhear()
+        s.listen(heard, .Steady)
+        let _ = s.take_up()
+        let first = s.does().split(" ")[0u64].clone()
+        if first != "nothing" { s.finish(.Done); let _ = s.does() }
+        s.listen(said, .Last)
+        let _ = s.take_up()
+        let then = s.does().split(" ")[0u64].clone()
+        if first != before || then != after { wrong.push("$said: $first, $then") }
+    }
+    assert std.text.join(wrong, " | ") == ""
+}
+
 test "a song by its name begins while the page before it is still being read" {
     let out: Vec<str> = []
     for ahead in ["YouTube - Brave Brave", "Spotify Premium Spotify", ""] {
