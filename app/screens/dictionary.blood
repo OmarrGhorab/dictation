@@ -10,15 +10,18 @@ fn dictionary(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: 
     dictation.screens.at(mut v, "teach", 232.0, 226.0) { mut v =>
         v.row("row", ui.Box { w: .Hug, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
             dictation.kit.big_field(mut v, t, "name", "Teach me a name", s.name_draft, 320.0, 56.0, { move text => .NameDraft { text } }, .NameAdd)
-            dictation.kit.big_button(mut v, "add", "Add", .Ink, .NameAdd)
+            dictation.kit.big_button(mut v, "add", "Add", if s.settings.dark { .Cobalt } else { .Ink }, .NameAdd)
         }
     }
     dictation.screens.at(mut v, "known", 224.0, 312.0) { mut v =>
-        dictation.kit.sheet(mut v, t, "sheet", 480.0, 432.0 + dy, ui.Insets { left: 28.0, right: 28.0, top: 24.0, bottom: 18.0 }) { mut v =>
+        dictation.kit.sheet(mut v, t, "sheet", 480.0, if names.is_empty() { std.num.min(432.0 + dy, 506.0) } else { 432.0 + dy }, ui.Insets { left: if names.is_empty() { 16.0 } else { 28.0 }, right: if names.is_empty() { 16.0 } else { 28.0 }, top: 24.0, bottom: if names.is_empty() { 16.0 } else { 18.0 } }) { mut v =>
             if names.is_empty() {
-                dictation.kit.text(mut v, t, "none", "No names yet", .Title, .Primary)
-                v.spacer("space", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 6.0 })
-                dictation.kit.paragraph(mut v, t, "why", "Names are hard. Teach me the ones you say a lot, and I’ll spell them right.", .Words, .Secondary)
+                v.col("none", ui.Box { w: .Fill, h: .Hug, gap: 4.0, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+                    dictation.kit.text(mut v, t, "none", "No names yet", .Title, .Primary)
+                    dictation.kit.paragraph(mut v, t, "why", "Names are hard. Teach me the ones you say a lot, and I’ll spell them right.", .Words, .Secondary)
+                }
+                v.spacer("above", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 20.0 })
+                dictation.kit.idea(mut v, t, 0u64, .Dictionary, .Name, "Siobhan, not Shivaun", "Spelled right in everything you say", 448.0, std.num.min(286.0 + dy, 360.0), .NameTeach)
             } else {
                 let one = names[if s.name < names.len() { s.name } else { 0u64 }]
                 v.row("top", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 34.0 } }) { mut v =>

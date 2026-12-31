@@ -361,9 +361,11 @@ fn step(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
 
 /// A step that was foreseen, on the screen that came: only when exactly one control has that name.
 pub fn came_true(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
+    if control.mind.row_of(line) is .Some(place) { return if s.video(place) is .Some(n) { .Some(.Press { n }) } else { .None } }
     let want = if control.mind.quoted(line) is .Some((name, _)) { control.words.letters(name) } else { "" }
     if want.is_empty() { return .None }
     let n = s.only(want, if line.starts_with("fill") { "edit" } else { "" }, true)
+    if n == 0i32 && line.starts_with("click") { n = s.written_so((control.mind.quoted(line) ?? ("", "")).0.trim()) }
     if n == 0i32 { return .None }
     if line.starts_with("click") { return .Some(.Press { n }) }
     if control.mind.quoted(line) is .Some((_, more)) { if control.mind.quoted(more) is .Some((text, _)) { return .Some(.Fill { n, text }) } }
@@ -390,6 +392,19 @@ fn Sight.only(s: control.mind.Sight, want: str, kind: str, part: bool) -> i32 {
         if name == want || control.mind.digit(name) == control.mind.digit(want) { same = t.number; sames += 1u64 } else if part && want.len() > 2u64 && " $name ".contains(" $want ") { within = t.number; times += 1u64 }
     }
     if sames == 1u64 { same } else if sames == 0u64 && times == 1u64 { within } else { 0i32 }
+}
+
+/// What is called exactly this, capitals and all, when others are only called something like it: "Talk" on a page with a "talk"
+/// behind every name. Two links with the same name lead to the same place, one of them in a menu. 0 when it isn't sure.
+fn Sight.written_so(s: control.mind.Sight, name: str) -> i32 {
+    let (first, count, links) = (0i32, 0u64, true)
+    for t in s.things {
+        if t.number <= 0i32 || t.kind == control.mind.ON_BAR || t.how == "greyed out" || t.name != name { continue }
+        if count == 0u64 { first = t.number }
+        count += 1u64
+        if t.kind != "link" { links = false }
+    }
+    if count == 1u64 || (count == 2u64 && links) { first } else { 0i32 }
 }
 
 /// Whether something that can be used has these words in its name.
@@ -763,6 +778,8 @@ fn on_github(words: str) -> Option<str> {
 pub fn results(site: str, words: str) -> str {
     let q = control.mind.encoded(words)
     let s = control.words.plain(site)
+    // Only the videos, without the channels, mixes and Shorts that may come before the first of them.
+    if s == "youtube videos" { return "https://www.youtube.com/results?search_query=$q&sp=EgIQAQ%253D%253D" }
     if s.contains("youtube") { return "https://www.youtube.com/results?search_query=$q" }
     if s.contains("maps") { return "https://www.google.com/maps/search/$q" }
     if s.contains("amazon") { return "https://www.amazon.com/s?k=$q" }

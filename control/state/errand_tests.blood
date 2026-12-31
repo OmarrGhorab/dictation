@@ -626,7 +626,7 @@ test "when the next screen isn't as it was thought to be, the model gets to see 
     let two = "Spotify\t000\nSpotify\nbutton\tPlay\t\t\nbutton\tPlay\t\t"
     s.see(two)
     // One of the two may only be left from before.
-    assert s.ask_mind is .None && s.does() == "Look 1"
+    assert s.ask_mind is .None && s.does() == "Look 3"
     s.finish(.Done)
     s.see(two)
     let q = s.ask_mind.take() ?? ""

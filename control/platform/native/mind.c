@@ -42,6 +42,7 @@ typedef struct {
     char *so_far; // what the server has written of the answer it is at, still as the inside of a JSON string
     size_t so_far_size, so_far_room;
     bool told; // that there is more of it, and nobody has read it since
+    double first, least; // how likely its first piece was, and the least likely one, as logarithms, when the question asked for that
 } Line;
 
 // This model can't go back to an earlier word, only to a mark. By default the last mark is 512 words before the end, and all of that
@@ -186,7 +187,7 @@ static bool grow(Line *l, const char *more, size_t n) {
 }
 
 static bool take_line(Line *l, Pieces *p) {
-    static const char SAYS[] = "\"content\":\"", LAST[] = "\"stop\":true";
+    static const char SAYS[] = "\"content\":\"", LAST[] = "\"stop\":true", CHANCE[] = "\"logprob\":";
     if (!p->size || strncmp(p->line, "data: ", 6)) return true;
     char *from = strstr(p->line, SAYS);
     if (!from) return true;
@@ -194,6 +195,12 @@ static bool take_line(Line *l, Pieces *p) {
     char *to = from;
     while (*to && *to != '"') to += *to == '\\' && to[1] ? 2 : 1;
     if (*to && strstr(to, LAST)) p->whole = true;
+    // Each piece has its own chance, and that of the likeliest it might have been, which is never less.
+    for (char *at = to; (at = strstr(at, CHANCE));) {
+        double chance = strtod(at += sizeof CHANCE - 1, NULL);
+        if (!l->so_far_size && l->first > 0) l->first = chance;
+        if (l->least > 0 || chance < l->least) l->least = chance;
+    }
     return grow(l, from, (size_t)(to - from));
 }
 
@@ -238,13 +245,15 @@ static bool read_on(Line *l, Pieces *p, char *all, size_t have) {
 
 // The answer so far in the shape the server gives a whole one, for the caller to free. Holds the lock.
 static char *in_shape(Line *l, size_t *size) {
-    static const char BEFORE[] = "{\"content\":\"", AFTER[] = "\"}";
-    char *all = malloc(l->so_far_size + sizeof BEFORE + sizeof AFTER);
+    static const char BEFORE[] = "{\"content\":\"";
+    char after[96];
+    size_t ends = (size_t)snprintf(after, sizeof after, "\",\"first\":%.4f,\"least\":%.4f}", l->first, l->least);
+    char *all = malloc(l->so_far_size + sizeof BEFORE + ends);
     if (!all) return NULL;
     memcpy(all, BEFORE, sizeof BEFORE - 1);
     if (l->so_far_size) memcpy(all + sizeof BEFORE - 1, l->so_far, l->so_far_size);
-    memcpy(all + sizeof BEFORE - 1 + l->so_far_size, AFTER, sizeof AFTER);
-    *size = l->so_far_size + sizeof BEFORE + sizeof AFTER - 2;
+    memcpy(all + sizeof BEFORE - 1 + l->so_far_size, after, ends + 1);
+    *size = l->so_far_size + sizeof BEFORE - 1 + ends;
     return all;
 }
 
@@ -262,6 +271,7 @@ static char *request(Line *l, const char *method, const char *path, const char *
     l->talking = s;
     l->so_far_size = 0;
     l->told = false;
+    l->first = l->least = 1; // not known
     unlock(&g_lock);
     bool ok = !connect(s, (struct sockaddr *)&a, sizeof a) && send_all(s, head, (size_t)n) && send_all(s, body, body_size);
     while (ok) {

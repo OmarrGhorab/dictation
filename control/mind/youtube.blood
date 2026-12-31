@@ -1,0 +1,73 @@
+/// What somebody wants to hear or watch on YouTube takes no thinking: "play some lofi on YouTube" is a search and the first video
+/// that comes up, and "search YouTube for cats and open the third one" is just as clear.
+namespace control.mind
+
+const BEGS: [str; 12] = ["من فضلك", "لو سمحت", "ممكن", "عايزك", "عاوزك", "عايز", "عاوز", "please", "can you", "could you", "i want to", "i want you to"]
+const PLAYERS: [str; 14] = ["play me", "play", "watch", "listen to", "put on", "شغل لي", "شغلي", "شغللي", "تشغل", "شغل", "اسمع", "تسمعني", "سمعني", "اتفرج علي"]
+const PICKS: [str; 12] = ["play", "watch", "open", "click on", "click", "press", "pick", "choose", "شغل", "افتح", "اضغط علي", "اختار"]
+const THERE: [str; 9] = ["on youtube", "in youtube", "from youtube", "علي يوتيوب", "في يوتيوب", "من يوتيوب", "علي اليوتيوب", "في اليوتيوب", "من اليوتيوب"]
+const TO_THERE: [str; 12] = ["open up youtube", "open youtube", "go to youtube", "go on youtube", "show me youtube", "افتح يوتيوب", "افتح اليوتيوب", "افتحلي يوتيوب", "افتحلي اليوتيوب", "روح علي يوتيوب", "روح علي اليوتيوب", "ادخل علي يوتيوب"]
+/// Words around what is wanted that a search does better without.
+const SOME: [str; 13] = ["some", "a bit of", "a little", "a song by", "songs by", "a video of", "a video about", "videos of", "videos about", "a", "شويه", "فيديو عن", "اغنيه"]
+/// What begins another thing to do. Any other "and" belongs to what is wanted: "rock and roll".
+const ELSE: [str; 26] = ["play", "watch", "open", "click", "press", "pick", "choose", "search", "find", "go", "type", "write", "turn", "make", "skip", "scroll", "like", "subscribe", "close", "pause", "then", "put", "set", "mute", "send", "save"]
+
+/// How `Then` says which video of a list it means.
+const ROW: str = "row "
+/// Every row of such a list has this, so the rows are there when it is.
+const ROW_HAS: str = "Action menu"
+
+/// What stands before the last of these, and after it.
+fn parted(s: str, by: [str]) -> Option<(str, str)> {
+    let at = s.len()
+    let after = 0u64
+    for word in by { let i = s.rfind(word) ?? s.len(); if i < s.len() && (at == s.len() || i > at) { at = i; after = i + word.len() } }
+    if at == s.len() { .None } else { .Some((s[0u64..at].trim().clone(), s[after..s.len()].trim().clone())) }
+}
+
+fn row(words: str, place: u64) -> control.mind.Thought {
+    let line = "$ROW$place"
+    if words.is_empty() { return control.mind.Thought { goal: "Play a video on YouTube", steps: [.Web { address: "https://www.youtube.com/" }, .Then { line }, .Done] } }
+    control.mind.Thought { goal: "Play “$words” on YouTube", steps: [.Search { site: "youtube videos", words: words.clone() }, .Then { line }, .Done] }
+}
+
+/// The place that a `Then` means, when it means one in a list of videos.
+fn row_of(line: str) -> Option<u64> { if line.starts_with(control.mind.ROW) { .Some(std.num.parse_u64(line[control.mind.ROW.len()..line.len()].trim()) ?? 1u64) } else { .None } }
+
+/// The steps for a request to play something on YouTube, or none when there is more to it.
+pub fn on_youtube(text: str) -> Option<control.mind.Thought> {
+    let s = control.words.letters(text)
+    while control.mind.past(s, control.mind.BEGS) is .Some(rest) { s = rest }
+    if s.ends_with(" please") { s = s[0u64..s.len() - 7u64].trim().clone() }
+    // "Search YouTube for cats and play the second one"
+    if control.mind.parted(s, [" and then ", " then ", " and ", " و"]) is .Some((before, then)) {
+        if control.mind.past(then, control.mind.PICKS) is .Some(what) { if control.mind.place_named(what) is .Some(place) {
+            for open in control.mind.TO_THERE { if before == open { return .Some(control.mind.row("", place)) } }
+            let searched = control.mind.direct(control.words.english(before)) ?? control.mind.Thought {}
+            if searched.steps.is_empty() { return .None }
+            if searched.steps[0u64] is .Search { site, words } { if site == "youtube" { return .Some(control.mind.row(words, place)) } }
+            return .None
+        } }
+    }
+    let there = false
+    for open in control.mind.TO_THERE {
+        if control.words.after(s, open) is .Some(rest) { if !rest.is_empty() {
+            s = control.words.after(rest, "and then") ?? control.words.after(rest, "and") ?? control.words.after(rest, "then") ?? rest
+            if s.starts_with("و") { s = s["و".len()..s.len()].trim().clone() }
+            there = true
+            break
+        } }
+    }
+    if !there { for end in control.mind.THERE { if control.words.before(s, end) is .Some(rest) { s = rest; there = true; break } } }
+    if !there { return .None }
+    if control.mind.past(s, control.mind.PLAYERS) is .Some(what) {
+        if control.mind.place_named(what) is .Some(place) { return .Some(control.mind.row("", place)) }
+        let words = control.mind.past(what, control.mind.SOME) ?? what
+        let parts = words.split(" and ")
+        for i in 1u64..parts.len() { if control.mind.past("${parts[i]} .", control.mind.ELSE) is .Some(_) { return .None } }
+        // "Play something" is for somebody who knows them.
+        for vague in ["something", "it", "this", "that", "music", "a video", "video", "my", "حاجه", "فيديو", "موسيقي"] { if words == vague || words.starts_with("my ") || words.starts_with("$vague ") && vague == "something" { return .None } }
+        return .Some(control.mind.row(words, 1u64))
+    }
+    .None
+}

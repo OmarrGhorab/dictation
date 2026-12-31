@@ -52,7 +52,7 @@ fn State.ask_first(mut s: control.state.State, words: str, done: [str]) {
 /// Asks for the first step at the same moment as whom the words are meant for. Both stay on this computer, and nothing is done
 /// before that is known.
 fn State.first_early(mut s: control.state.State, text: str) {
-    if s.errand is .Some(_) || s.worth_showing(text) { return }
+    if s.errand is .Some(_) || s.worth_showing(text) || s.known(text) is .Some(_) { return }
     let words = control.words.plain(text)
     if words == s.first_of && s.first_saw == s.saw { return }
     let shows = s.shows
@@ -97,7 +97,29 @@ pub fn State.quick_said(mut s: control.state.State, body: Option<str>) {
     if words.is_empty() { return }
     if body is .Some(b) { s.quick_step = control.mind.first_step(b, words, s.quick_sight, if s.errand is .Some(e) { e.quick } else { false }) }
     s.begin_quickly()
+    if body is .Some(b) { s.lean(control.mind.leaning(b, s.quick_sight)) }
     if s.then_all.take() is .Some(all) { s.ask_mind = .Some(all) }
+}
+
+/// More of that answer is written. What it presses is often known before its name is complete.
+pub fn State.quick_writes(mut s: control.state.State, body: str) {
+    if s.quick_for.is_empty() { return }
+    if control.mind.first_begun(body, s.quick_for, s.quick_sight, if s.errand is .Some(e) { e.quick } else { false }) is .Some(step) {
+        s.quick_for = ""
+        s.quick_step = .Some(step)
+        s.begin_quickly()
+        if s.then_all.take() is .Some(all) { s.ask_mind = .Some(all) }
+    }
+}
+
+/// The pointer goes ahead to what will likely be used, so that it's on its way long before anybody is sure.
+fn State.lean(mut s: control.state.State, n: i32) {
+    if s.errand.take() is .Some(e) {
+        if e.phase == .Thinking && !e.streams && s.quick_sight.title == s.sight.title {
+            if s.quick_sight.thing(n) is .Some(t) { if t.place.w > 0i32 { e.leans = .Some(control.state.Target { place: t.place, name: t.name.clone(), deed: .Lean }) } }
+        }
+        s.errand = .Some(move e)
+    }
 }
 
 /// Does that step, when there is one and ChatGPT hasn't begun to answer.

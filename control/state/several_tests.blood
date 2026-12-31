@@ -1,0 +1,71 @@
+namespace control.state
+
+const FOUND: str = "lofi - YouTube\nlofi - YouTube\nlink\tHome\t\t\nlink\tLofi to study to 1 hour, 2 minutes\t\t\nlink\tLofi to study to 1 hour, 2 minutes\t\t\nlink\tGo to channel Lofi\t\t\nbutton\tAction menu\t\t\nlink\tRain and lofi 45 minutes\t\t\nlink\tGo to channel Rain\t\t\nbutton\tAction menu\t\t"
+
+/// What is done for these words before anything has to be thought about.
+fn done_for(words: str) -> str {
+    let s = control.state.thinking()
+    s.book = control.words.book(["Notepad", "Calculator", "Paint"])
+    s.ask(words)
+    let out: Vec<str> = []
+    for _ in 0u64..8u64 {
+        let did = s.does()
+        if did.starts_with("Look 2") { out.push("think"); break }
+        if did != "nothing" { out.push(did.clone()) }
+        if did.starts_with("Look") { break }
+        s.finish(.Done)
+    }
+    std.text.join(out, " ; ")
+}
+
+test "who wants to hear something on YouTube gets the first video, without a model" {
+    let page = "Page 0 https://www.youtube.com/results?search_query="
+    let only = "&sp=EgIQAQ%253D%253D"
+    for words in ["play lofi on YouTube", "Search lofi on YouTube and play the first video", "Go to YouTube and play some lofi", "open youtube and play lofi", "search youtube for lofi and open the first one"] { assert control.state.done_for(words) == "${page}lofi$only ; Look 1 Action menu" }
+    assert control.state.done_for("play rock and roll on youtube") == "${page}rock+and+roll$only ; Look 1 Action menu"
+    assert control.state.done_for("Open YouTube and play the second video") == "Page 0 https://www.youtube.com/ ; Look 1 Action menu"
+    assert control.state.done_for("افتح يوتيوب وشغل اول فيديو") == "Page 0 https://www.youtube.com/ ; Look 1 Action menu"
+    assert control.state.done_for("شغل lofi على اليوتيوب") == "${page}lofi$only ; Look 1 Action menu"
+    assert control.state.done_for("ابحث في يوتيوب عن lofi وشغل تاني فيديو") == "${page}lofi$only ; Look 1 Action menu"
+    // More than that has to be thought about, and so does what doesn’t say where.
+    for words in ["play lofi on youtube and send it to Sara", "play lofi"] { assert control.state.done_for(words) == "think" }
+}
+
+test "the video in that place is pressed when the list is there" {
+    let s = control.state.thinking()
+    s.ask("search lofi on youtube and play the second video")
+    let _ = s.does()
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.does() == "Look 1 Action menu"
+    s.finish(.Done)
+    // Only the first row is there yet.
+    s.see("lofi - YouTube\nlofi - YouTube\nlink\tHome\t\t\nlink\tLofi to study to 1 hour, 2 minutes\t\t\nbutton\tAction menu\t\t")
+    assert s.ask_mind is .None && s.does() == "Look 3"
+    s.finish(.Done)
+    s.see(control.state.FOUND)
+    assert s.does() == "Press 6 Rain and lofi 45 minutes"
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.list[0].stage == .Done && s.ask_mind is .None
+}
+
+test "several things that are known one by one are known together" {
+    assert control.state.done_for("select all and copy") == "Keys 0 ctrl+a ; Keys 0 ctrl+c"
+    assert control.state.done_for("Open the calculator and Notepad") == "App 0 Calculatorcalc ; App 0 Notepadnotepad"
+    assert control.state.done_for("take a screenshot, then open Paint") == "Keys 0 win+printscreen ; App 0 Paintmspaint"
+    assert control.state.done_for("copy this and send it to Sara") == "think"
+    assert control.state.done_for("open Notepad and the third file") == "think"
+}
+
+test "what was opened while they were still talking isn't opened again" {
+    let s = control.state.thinking()
+    s.book = control.words.book(["Notepad", "Calculator"])
+    if s.rest_of("open the calculator and press nothing", ["open Calculator"]) is .Some(_) { assert false }
+    if s.rest_of("open Notepad and select all and copy", ["open Notepad"]) is .Some(t) { assert t.steps.len() == 3u64 } else { assert false }
+}
+
+test "two links with one name lead to the same place, and capitals tell two names apart" {
+    let s = control.mind.sight("A\nA\nlink\tView history\t\t\nlink\ttalk\t\t\nlink\tTalk\t\t\nlink\ttalk\t\t\nlink\tView history\t\t\nbutton\tAdd\t\t\nbutton\tAdd\t\t")
+    assert control.mind.came_true("click \"Talk\"", s) == .Some(.Press { n: 3i32 })
+    assert control.mind.came_true("click \"View history\"", s) == .Some(.Press { n: 1i32 })
+    assert control.mind.came_true("click \"Add\"", s) is .None
+}

@@ -23,6 +23,10 @@ pub struct Live {
     notes: Vec<dictation.kit.Note> = []
     /// What the bar said last. It is still seen for a moment while it goes.
     says: dictation.kit.Does = dictation.kit.Does {}
+    /// What was said last, until it is in the list.
+    heard: str = ""
+    /// Until when the bar stays as it is although nothing goes on. Between the last word and the first step there is a moment like that.
+    holds: u64 = 0u64
     /// The same for its last question, and for what came of the last request.
     asks: dictation.kit.Does = dictation.kit.Does {}
     ends: dictation.kit.Does = dictation.kit.Does {}
@@ -110,10 +114,19 @@ pub fn State.shows_live(mut s: dictation.state.State, move now: control.state.Li
         let e = s.control.list[s.control.list.len() - 1u64]
         if e.number != s.live.number {
             s.live.number = e.number
+            s.live.heard = ""
             s.live.request = dictation.state.without_stop(dictation.state.asked_words(e.goal))
             s.live.asked = false
             s.live.since = s.ms
             changed = true
+        }
+    }
+    if s.control.busy() { s.live.holds = s.ms + dictation.state.HOLDS_MS }
+    if s.commanding && s.phase != .Resting {
+        let heard = dictation.state.without_stop("${s.settled} ${s.unsettled}".trim())
+        if !heard.is_empty() {
+            s.live.holds = s.ms + dictation.state.HOLDS_MS
+            if heard != s.live.heard { s.live.says = dictation.kit.Does { title: heard.clone(), under: "One moment" }; s.live.heard = move heard; changed = true }
         }
     }
     if s.for_face() {
@@ -130,14 +143,14 @@ pub fn State.shows_live(mut s: dictation.state.State, move now: control.state.Li
 fn State.for_face(s: dictation.state.State) -> bool { s.control.busy() || s.notice == .Did || s.notice == .DidNot || (s.commanding && s.phase == .Finishing) }
 
 fn State.does_now(s: dictation.state.State) -> dictation.kit.Does {
-    if s.commanding && s.phase == .Finishing { return dictation.kit.Does { title: "${s.settled} ${s.unsettled}".trim().clone(), under: "Got it" } }
+    if s.commanding && s.phase == .Finishing { return dictation.kit.Does { title: dictation.state.without_stop("${s.settled} ${s.unsettled}".trim()), under: "Got it" } }
     if s.control.asking() { return dictation.kit.Does { title: "${s.control.question()}?", yes: dictation.state.yes_to(s.control.question()) } }
     if s.control.busy() {
         let (done, left) = (s.live.count(.Done), s.live.count(.Next))
         if s.live.now.mode == .Yours { return dictation.kit.Does { title: "You’ve got the mouse", under: "I’ll go on when you stop", done, now: true, left } }
         for one in s.live.now.steps { if one.stand == .Now { return dictation.kit.Does { title: one.words.clone(), under: s.live.request.clone(), done, now: true, left } } }
         if s.control.plays() { return dictation.kit.Does { title: if s.live.request.is_empty() { "Playing" } else { s.live.request.clone() }, under: "Take the mouse any time" } }
-        let wish = if s.live.request.is_empty() { s.control.doing() } else { s.live.request.clone() }
+        let wish = if s.control.errand is .None && !s.live.heard.is_empty() { s.live.heard.clone() } else if s.live.request.is_empty() { s.control.doing() } else { s.live.request.clone() }
         let under = if s.live.now.mode != .Thinking { "One moment" } else if s.live.now.shows { "Looking at your screen" } else { "Thinking" }
         return dictation.kit.Does { title: if wish.is_empty() { "Working it out" } else { move wish }, under, done, now: done + left > 0u64, left }
     }
@@ -302,13 +315,19 @@ pub fn State.steps(s: dictation.state.State) -> Vec<(str, dictation.kit.Going)> 
 /// How long the request that is being done has taken so far: "1.4 s".
 pub fn State.so_far(s: dictation.state.State) -> str { let ms = s.ms - std.num.min(s.live.since, s.ms); "${ms / 1000u64}.${ms % 1000u64 / 100u64} s" }
 
+/// How long the bar waits for the next thing before it grows small.
+const HOLDS_MS: u64 = 400u64
+
+/// Thinking that was over sooner than this isn't worth a word. It often is when the answer was begun while the person still spoke.
+const NOTICED_MS: u64 = 100u64
+
 /// How long a request took, for the end of its line, and how much of that a model was thinking. Nothing for one that didn't work.
 pub fn time_of(e: control.state.Entry) -> str {
-    if e.stage != .Done { "" } else if e.thoughts > 0u64 { "${dictation.state.span(e.thought_ms)} thinking, ${dictation.state.span(e.ms)}" } else { dictation.state.span(e.ms) }
+    if e.stage != .Done { "" } else if e.thoughts > 0u64 && e.thought_ms >= dictation.state.NOTICED_MS { "${dictation.state.span(e.thought_ms)} thinking, ${dictation.state.span(e.ms)}" } else { dictation.state.span(e.ms) }
 }
 
 /// What it says now is that it couldn't, although nothing went wrong: "I can't find that here".
-fn State.gave_up(s: dictation.state.State) -> bool { s.news != s.live.request && control.mind.gives_up(s.news) }
+pub fn State.gave_up(s: dictation.state.State) -> bool { s.news != s.live.request && control.mind.gives_up(s.news) }
 
 /// Speech models end a request like a sentence. A title doesn't.
 fn without_stop(words: str) -> str { if words.ends_with(".") && !words.ends_with("..") { words[0u64..words.len() - 1u64].clone() } else { words.clone() } }

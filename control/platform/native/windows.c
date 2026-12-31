@@ -905,6 +905,7 @@ static uint32_t work_window(const Job *j, HWND w) {
     if (is_protected(w)) return CTL_PROTECTED;
     if (j->job == CTL_SCROLL) window_spot(w, false);
     if (j->job == CTL_SCROLL) return turn_wheel(w, j->n == 1 ? -6 : j->n == -1 ? 6 : j->n == 2 ? -240 : 240) ? CTL_OK : CTL_FAILED;
+    if (j->job == CTL_FULL_SCREEN && j->n == 2) return ShowWindowAsync(w, SW_MINIMIZE) ? CTL_OK : CTL_FAILED;
     if (j->job == CTL_FULL_SCREEN && fills_screen(w) == (j->n == 1)) return CTL_OK;
     if (!bring_front(w) || !hands_off()) return stopped() ? CTL_STOPPED : CTL_FAILED;
     window_spot(w, j->job == CTL_TYPE);

@@ -13,7 +13,7 @@ enum {
     CTL_SCROLL,     // n: -1 up, 1 down, -2 to the top, 2 to the bottom
     CTL_BACK, CTL_FORWARD, CTL_REFRESH,
     CTL_NEXT_TAB, CTL_PREVIOUS_TAB, CTL_NEW_TAB, CTL_CLOSE_TAB,
-    CTL_FULL_SCREEN, // n: 1 on, 0 off
+    CTL_FULL_SCREEN, // n: 1 on, 0 off, 2 the window goes down to the taskbar
     CTL_MEDIA,       // n: 0 pause, 1 play, 2 next, 3 previous
     CTL_SOUND,       // n: 0 mute, 1 sound on, 2 louder, 3 quieter
     CTL_TYPE,        // a: the text, typed into the window in front without ever pressing Enter
@@ -105,7 +105,8 @@ void ctl_mind(const uint8_t *server, size_t server_len, const uint8_t *model, si
 void ctl_mind_quit(void);
 void ctl_think(const uint8_t *body, size_t len);  // what the server's /completion takes; empty only calls off
 uint64_t ctl_thought(uint8_t *out, size_t cap);   // what it gave back
-uint64_t ctl_thinks(uint8_t *out, size_t cap);    // the same, as far as it is written, when the question had "stream": true
+uint64_t ctl_thinks(uint8_t *out, size_t cap);    // the same, as far as it is written, when the question had "stream": true. With "n_probs"
+                                                  // both say in "first" and "least" how likely the first piece and the least likely one were
 void ctl_judge(const uint8_t *body, size_t len);  // the same, for a short question that mustn't disturb the others
 uint64_t ctl_judged(uint8_t *out, size_t cap);
 void ctl_point(const uint8_t *body, size_t len);  // the same, about the last picture: that takes the place of CTL_PICTURE_HERE

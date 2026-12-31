@@ -331,3 +331,13 @@ test "text at the end of an answer is only the text" {
     assert (if two is .Some(t) { t.text == "Canberra\nNile" && !t.types } else { false })
     assert control.mind.text_of("goal \"answer it\"\nfill \"Answer 1\" 5 \"Lima\"\ndone") == "(none)"
 }
+
+/// As YouTube showed it on Windows: what is live comes first and has no running time.
+const LIVE_FIRST: str = "lofi - YouTube\nlofi - YouTube\ntab\tLive\t\t\nbutton\tSearch filters\t\t\nlink\tDon Omar - Ball Arena\t\t\ntext\tSponsored·\nbutton\tMy Ad Center\t\t\nlink\tlofi hip hop radio 📚 beats to relax/study to\t\t\nbutton\tAction menu\t\t\ntext\t9.6K watching\nlink\tGo to channel Lofi Girl\t\t\nlink\tLofi Girl\t\t\nlink\tRain and lofi 45 minutes\t\t\nlink\tGo to channel Rain\t\t\nbutton\tAction menu\t\t"
+
+test "a live stream counts as a video, and anything else without a running time makes it uncertain" {
+    let s = control.mind.sight(control.mind.LIVE_FIRST)
+    for (place, name) in [(1u64, "lofi hip hop radio 📚 beats to relax/study to"), (2u64, "Rain and lofi 45 minutes")] { assert (s.video(place) is .Some(n)) && (s.thing(n) is .Some(t)) && t.name == name }
+    assert s.video(3u64) is .None
+    assert control.mind.sight(control.mind.LIVE_FIRST.replace("9.6K watching", "Playlist")).video(1u64) is .None
+}

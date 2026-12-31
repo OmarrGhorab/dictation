@@ -57,6 +57,8 @@ pub struct Errand {
     resumes: bool = false
     /// What it hopes for isn't clear yet, so it waits until the screen stands still.
     calmly: bool = false
+    /// Where the pointer waits while it is being thought about.
+    leans: Option<control.state.Target> = .None
     /// The last step was a press of a button.
     pressed: bool = false
     /// How to look at what the last step did (`control.mind.look_after`).
@@ -117,11 +119,12 @@ fn State.wish(mut s: control.state.State, words: str, done: Vec<str>) {
     if picked is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting }
     if control.mind.hides_numbers(words) { e.goal = "Hide the numbers"; e.steps = [.Done]; e.phase = .Acting }
     if done.is_empty() && e.phase == .Looking {
-        if control.mind.direct(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting }
+        if s.known(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting; e.looks = 1u64 }
         // What is asked for by its name on the screen needs no model, when that name is there once.
         if e.phase == .Looking && s.sight_known() { if s.by_name(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting; e.looks = 1u64 } }
         if e.phase == .Looking { if s.again(words) is .Some(l) { let t = l.thought(s.sight); e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting; s.used_again(l.words); s.trail.push("0 ms | done before: ${std.text.join(l.lines, ", ")}") } }
     }
+    if e.phase == .Looking { if s.rest_of(words, done) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting; e.looks = 1u64 } }
     if done.is_empty() && e.phase == .Looking && s.guessed is .None && control.mind.by_colour(words) is .Some(_) { e.steps = [.Numbers]; e.phase = .Acting; e.seeks = true }
     let fresh = done.is_empty() && e.phase == .Looking
     s.errand = .Some(e)
@@ -174,7 +177,7 @@ fn State.think_ahead(mut s: control.state.State, text: str) {
     let far = s.asks_far()
     let known = s.untouched && !s.look_at && s.now is .None && (far || s.read == s.saw) && !s.saw.is_empty()
     if !known || !s.thinks() || s.errand is .Some(_) || !s.early.is_empty() || control.words.plain(text).split(" ").len() < 3u64 { return }
-    if control.words.plain(text) == control.words.plain(s.guess) || s.certain(s.book.read(text, true), text) || control.mind.direct(text) is .Some(_) || s.by_name(text) is .Some(_) || s.again(text) is .Some(_) { return }
+    if control.words.plain(text) == control.words.plain(s.guess) || s.certain(s.book.read(text, true), text) || s.known(text) is .Some(_) || s.by_name(text) is .Some(_) || s.again(text) is .Some(_) { return }
     // What nobody pressed a key for only leaves this computer once it is known to be for the computer.
     if far && !s.surely() { s.first_early(text); return }
     // The picture comes first when the words are about what can be seen. Taking it is a matter of a moment.
@@ -334,6 +337,7 @@ fn State.put_errand(mut s: control.state.State) {
         let next = e.thoughts > 0u64 && s.went_far
         e.streams = false
         e.waits_from = s.ms
+        e.leans = .None
         e.thoughts += 1u64
         s.errand = .Some(move e)
         s.put(words, done)
@@ -397,7 +401,7 @@ fn Errand.ends_with_look(e: control.state.Errand) -> bool { if e.steps.is_empty(
 
 /// The name of what the next step needs.
 fn Errand.hope(e: control.state.Errand) -> str {
-    if e.at < e.steps.len() { if e.steps[e.at] is .Then { line } { if control.mind.quoted(line) is .Some((name, _)) { return name } } }
+    if e.at < e.steps.len() { if e.steps[e.at] is .Then { line } { if control.mind.row_of(line) is .Some(_) { return control.mind.ROW_HAS.clone() }; if control.mind.quoted(line) is .Some((name, _)) { return name } } }
     ""
 }
 
@@ -542,7 +546,8 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
             }
             e.looks += 1u64
             // What was done shows after a moment. At the start only what isn't known yet is looked at.
-            let settle = if e.looks > 1u64 { e.look } else { 2i32 }
+            // The second time for the same thing the page has come already, and only has to stand still.
+            let settle = if e.looks <= 1u64 { 2i32 } else if e.hopes && e.calmly { 3i32 } else { e.look }
             s.now = .Some(number)
             // What comes next is known, so nobody has to wait for more than that.
             let next = if e.hopes && !e.calmly && e.looks > 1u64 { e.hope() } else { "" }

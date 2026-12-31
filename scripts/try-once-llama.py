@@ -39,7 +39,7 @@ class H(BaseHTTPRequestHandler):
                 def chunk(d):
                     b = ('data: ' + json.dumps(d, separators=(',', ':')) + '\n\n').encode()
                     self.wfile.write(b'%x\r\n' % len(b) + b + b'\r\n'); self.wfile.flush()
-                for i in range(0, len(a), 4): time.sleep(1 / 45); chunk({'index': 0, 'content': a[i:i + 4], 'tokens': [1], 'stop': False})
+                for i in range(0, len(a), 4): time.sleep(1 / 45); chunk({'index': 0, 'content': a[i:i + 4], 'tokens': [1], 'stop': False, **({'completion_probabilities': [{'id': 1, 'token': a[i:i + 4], 'bytes': [1], 'logprob': -0.02, 'top_logprobs': []}]} if q.get('n_probs') else {})})
                 chunk({'index': 0, 'content': '', 'tokens': [], 'stop': True}); self.wfile.write(b'0\r\n\r\n')
             else:
                 time.sleep(len(a) / 4 / 45)

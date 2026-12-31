@@ -159,8 +159,10 @@ fn lead_layer(mut g: dictation.Stage, news: bool) -> bool needs { dictation.plat
             let (x, y) = (at.x + at.w / 2.0, at.y + at.h / 2.0)
             g.state.live.area = dictation.monitor_at(x, y)
             let end = dictation.in_points(control.mind.Place { x: to.to_x, y: to.to_y })
-            g.state.live.show_frame(at, to.deed == .Drag, end.x, end.y, ms)
-            g.state.pointer.go(x, y, .Window, to.name, g.state.live.area, g.state.bar_x, g.state.bar_y, ms)
+            // Nobody is sure of it yet, so the pointer only waits there and thinks.
+            let leans = to.deed == .Lean
+            if !leans { g.state.live.show_frame(at, to.deed == .Drag, end.x, end.y, ms) }
+            g.state.pointer.go(x, y, .Window, if leans { "" } else { to.name }, g.state.live.area, g.state.bar_x, g.state.bar_y, ms)
         }
         let places: Vec<dictation.state.Area> = []
         for one in g.state.live.now.marks { places.push(dictation.in_points(one.place)) }

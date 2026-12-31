@@ -248,6 +248,7 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .AskAgain { ix } => if ix < s.control.list.len() && s.can_command() { let words = dictation.state.again_words(s.control.list[ix].goal); s.command(words) }
         .HowItWorks { on } => { s.how_it_works = on; s.choosing_model = false }
 
+        .NameTeach => s.job(.Focus { place: .Name })
         .NameDraft { text } => { s.name_draft = move text }
         .NameAdd => {
             let word = s.name_draft.clone()

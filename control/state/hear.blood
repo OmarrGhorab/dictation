@@ -25,7 +25,7 @@ pub fn State.whole(s: control.state.State, text: str) -> control.state.Whole {
         for step in read.steps { match step.goal { .Search { .. } | .Change { .. } | .Type { .. } => return .Unknown, _ => {} } }
         return .Yes
     }
-    if control.mind.direct(text) is .Some(t) { for step in t.steps { match step { .Search { .. } | .Look => return .Unknown, _ => {} } }; return .Yes }
+    if s.known(text) is .Some(t) { for step in t.steps { match step { .Search { .. } | .Write { .. } | .Answer { .. } | .Look => return .Unknown, _ => {} } }; return .Yes }
     if s.sight_known() { if s.by_name(text) is .Some(_) { return .Yes } }
     if s.again(text) is .Some(_) { return .Yes }
     .Unknown
