@@ -1,0 +1,43 @@
+/// What is asked of a video that plays on YouTube, which has a key for each of these: "go back 10 seconds", "turn on subtitles".
+namespace control.mind
+
+const PLAYER: [(str, str); 43] = [
+    ("turn on subtitles", "c"), ("turn on the subtitles", "c"), ("turn on captions", "c"), ("turn off subtitles", "c"), ("turn off the subtitles", "c"), ("turn off captions", "c"), ("subtitles", "c"), ("show subtitles", "c"), ("hide the subtitles", "c"),
+    ("make the video full screen", "f"), ("make this video full screen", "f"), ("full screen video", "f"), ("watch in full screen", "f"), ("put the video in full screen", "f"), ("كبر الفيديو", "f"),
+    ("play it faster", "shift+dot"), ("play faster", "shift+dot"), ("speed it up", "shift+dot"), ("speed up the video", "shift+dot"), ("speed the video up", "shift+dot"), ("make it faster", "shift+dot"), ("make the video faster", "shift+dot"), ("سرع الفيديو", "shift+dot"),
+    ("play it slower", "shift+comma"), ("play slower", "shift+comma"), ("slow it down", "shift+comma"), ("slow down the video", "shift+comma"), ("slow the video down", "shift+comma"), ("make it slower", "shift+comma"), ("make the video slower", "shift+comma"), ("بطء الفيديو", "shift+comma"),
+    ("skip ahead", "l"), ("skip forward", "l"), ("fast forward", "l"), ("jump ahead", "l"), ("rewind", "j"), ("rewind the video", "j"), ("rewind a bit", "j"), ("skip back", "j"), ("jump back", "j"),
+    ("start the video over", "0"), ("play it from the beginning", "0"), ("start from the beginning", "0"),
+]
+const AHEAD: [str; 11] = ["go forward", "skip forward", "skip ahead", "skip", "forward", "jump forward", "jump ahead", "fast forward", "move forward", "قدم", "قدم الفيديو"]
+const BEHIND: [str; 9] = ["go back", "rewind", "skip back", "back", "jump back", "move back", "rewind the video", "رجع", "رجع الفيديو"]
+/// More key presses than this look like something went wrong. Three minutes fit in.
+const MOST_KEYS: i32 = 18i32
+
+/// The keys for such a request while a video's page is in front, or none. Keys written into a field would only be letters there.
+fn player(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    if !s.title.contains("YouTube") || !s.browses() { return .None }
+    for t in s.things { if t.how == "cursor here" && control.mind.takes_text(t.kind) { return .None } }
+    let goal = control.mind.sentence(said)
+    for (say, keys) in control.mind.PLAYER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
+    let keys = control.mind.wound(said, control.mind.AHEAD, "l", "right") ?? control.mind.wound(said, control.mind.BEHIND, "j", "left")?
+    .Some(control.mind.typed_keys(goal, keys))
+}
+
+/// "Go back 20 seconds": one key moves ten seconds, another one five.
+fn wound(said: str, starts: [str], ten: str, five: str) -> Option<str> {
+    let much = control.mind.past(said, starts)?
+    let seconds = 0i32
+    for (unit, each) in [("seconds", 1i32), ("second", 1i32), ("minutes", 60i32), ("minute", 60i32), ("ثانيه", 1i32), ("ثواني", 1i32), ("دقيقه", 60i32)] {
+        if control.words.before(much, unit) is .Some(n) {
+            let bare = control.mind.past(n, ["by", "the"]) ?? n
+            seconds = (control.mind.count_of(bare) ?? (if bare == "a" { 1i32 } else { 0i32 })) * each
+            break
+        }
+    }
+    if seconds <= 0i32 || seconds % 5i32 != 0i32 || seconds / 10i32 > control.mind.MOST_KEYS { return .None }
+    let keys: Vec<str> = []
+    for _ in 0i32..seconds / 10i32 { keys.push(ten.clone()) }
+    if seconds % 10i32 == 5i32 { keys.push(five.clone()) }
+    .Some(std.text.join(keys, " "))
+}

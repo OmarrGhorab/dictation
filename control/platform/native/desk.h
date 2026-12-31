@@ -41,6 +41,7 @@ uint32_t see_picture(int32_t how);    // takes a picture of the window in front;
 uint32_t see_at(int32_t spot, wchar_t *name, int cap); // the name of what is at a spot in the picture
 uint32_t see_touch(int32_t spot, const wchar_t *name); // clicks it, and learns that it looks like this
 bool see_caret(POINT *at);            // where the keyboard writes now
+bool see_writes(void);                // whether that is something that is written in
 void see_quit(void);
 
 uint32_t see_numbers(void);

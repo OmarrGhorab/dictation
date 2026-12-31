@@ -1,0 +1,49 @@
+/// "How many kilometers are in ten miles": what this computer can work out by itself.
+namespace control.mind
+
+/// Lengths in thousandths of a millimeter, weights in hundredths of a milligram. Only units of one kind go into each other.
+const UNITS: [(str, str, i64, bool); 40] = [
+    ("kilometers", "km", 1000000000, true), ("kilometer", "km", 1000000000, true), ("kilometres", "km", 1000000000, true), ("kilometre", "km", 1000000000, true), ("km", "km", 1000000000, true), ("كيلومتر", "km", 1000000000, true),
+    ("meters", "m", 1000000, true), ("meter", "m", 1000000, true), ("metres", "m", 1000000, true), ("metre", "m", 1000000, true), ("متر", "m", 1000000, true),
+    ("centimeters", "cm", 10000, true), ("centimeter", "cm", 10000, true), ("centimetres", "cm", 10000, true), ("cm", "cm", 10000, true), ("سنتيمتر", "cm", 10000, true), ("سم", "cm", 10000, true),
+    ("millimeters", "mm", 1000, true), ("millimeter", "mm", 1000, true), ("mm", "mm", 1000, true),
+    ("miles", "mi", 1609344000, true), ("mile", "mi", 1609344000, true), ("ميل", "mi", 1609344000, true), ("yards", "yd", 914400, true), ("yard", "yd", 914400, true),
+    ("feet", "ft", 304800, true), ("foot", "ft", 304800, true), ("inches", "in", 25400, true), ("inch", "in", 25400, true), ("بوصه", "in", 25400, true),
+    ("kilograms", "kg", 100000000, false), ("kilogram", "kg", 100000000, false), ("kilos", "kg", 100000000, false), ("kg", "kg", 100000000, false), ("كيلو", "kg", 100000000, false),
+    ("grams", "g", 100000, false), ("gram", "g", 100000, false), ("pounds", "lb", 45359237, false), ("pound", "lb", 45359237, false), ("ounces", "oz", 2834952, false),
+]
+const CONVERTS: [str; 8] = ["convert", "whats", "what is", "what s", "how much is", "how much are", "حول", "كام"]
+
+fn unit(name: str) -> Option<(str, i64, bool)> { for (say, short, much, long) in control.mind.UNITS { if name == say { return .Some((short.clone(), much, long)) } }; .None }
+
+/// "10 miles" as its number and its unit.
+fn amount(said: str) -> Option<(i64, str)> {
+    let at = said.rfind(" ") ?? said.len()
+    if at == said.len() { return .None }
+    .Some((control.mind.count_or_zero(said[0u64..at].clone())?.to_i64(), said[at + 1u64..said.len()].clone()))
+}
+
+/// The answer to a question like that, such as "10 mi ≈ 16.09 km".
+fn converted(said: str) -> Option<str> {
+    let from = ""
+    let to = ""
+    if control.words.after(said, "how many") is .Some(rest) {
+        // "Kilometers are in ten miles"
+        let at = rest.find(" ") ?? rest.len()
+        if at == rest.len() { return .None }
+        to = rest[0u64..at].clone()
+        from = control.mind.past(rest[at + 1u64..rest.len()].clone(), ["are there in", "are in", "is in", "in", "are", "is"])?
+    } else {
+        let asked = control.mind.past(said, control.mind.CONVERTS) ?? said
+        for middle in [" to ", " in ", " into ", " ل", " بال"] { let parts = asked.split(middle); if parts.len() == 2u64 && control.mind.unit(parts[1]) is .Some(_) { from = parts[0].clone(); to = parts[1].clone() } }
+        if from.is_empty() { return .None }
+    }
+    let (n, name) = control.mind.amount(from)?
+    let (from_short, from_much, from_long) = control.mind.unit(name)?
+    let (to_short, to_much, to_long) = control.mind.unit(to)?
+    if from_long != to_long || from_short == to_short { return .None }
+    let all = n * from_much * 100i64
+    let hundredths = (all + to_much / 2i64) / to_much
+    if hundredths == 0i64 && n != 0i64 { return .None }
+    .Some("$n $from_short ${if hundredths * to_much == all { "=" } else { "≈" }} ${control.mind.hundredths(hundredths)} $to_short")
+}

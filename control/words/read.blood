@@ -190,7 +190,7 @@ const FIRST: [str; 25] = [
     "i want you to", "i want to", "id like to", "i would like to", "lets", "just", "help me",
 ]
 const TAKES_BACK: u64 = 4u64
-const LAST: [str; 4] = ["please", "for me", "now", "instead"]
+const LAST: [str; 8] = ["please", "for me", "now", "instead", "a little bit", "a bit", "a little", "slightly"]
 /// The end of a command that asks for a tab of its own, also as a speech model may write it.
 const IN_TAB: [str; 8] = ["in a new tab", "in new tab", "in another tab", "in the new tab", "on a new tab", "on new tab", "in a new tap", "in new tap"]
 const CHANGE: [str; 8] = ["make that", "make it", "change that to", "change it to", "i mean", "i meant", "i said", "instead"]
@@ -331,6 +331,8 @@ fn Book.guess(b: control.words.Book, raw: str, s: str) -> Option<control.words.G
         if control.words.free(raw, better) is .Some(goal) { return .Some(goal) }
         words = better
     }
+    // An advert is no song.
+    for ad in ["ad", "ads", "advert", "adverts", "commercial"] { if control.words.before(s, ad) is .Some(_) { return .None } }
     // The start of only one command is that command: "open the first".
     let grown = b.grows_into(words)
     if grown.len() == 1u64 { return .Some(grown[0].clone()) }
@@ -472,6 +474,7 @@ pub fn Reading.sure(r: control.words.Reading, text: str) -> bool {
 /// Whether the words of a search say where to look, which only the model can sort out: "tree houses on this site".
 fn elsewhere(words: str) -> bool {
     if words.contains(" on ") || words.contains(" in ") { return true }
+    for place in ["my", "this computer", "this pc", "this page", "the page", "this site", "this channel", "this chat", "this folder"] { if control.words.after(words, place) is .Some(rest) { if rest.contains("for ") { return true } } }
     control.words.before(words, "here") is .Some(_)
 }
 

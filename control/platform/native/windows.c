@@ -145,10 +145,22 @@ static BOOL CALLBACK first_place(HWND w, LPARAM out) {
     return FALSE;
 }
 
+static bool one_of(HWND w, const wchar_t *const *names, size_t n);
+
+// The Start menu, the search, the quick settings or the overview of all windows. They count only while they are in front.
+static bool is_panel(HWND w) {
+    static const wchar_t *const KINDS[] = { L"Windows.UI.Core.CoreWindow", L"XamlExplorerHostIslandWindow", L"MultitaskingViewFrame" };
+    static const wchar_t *const NAMES[] = { L"startmenuexperiencehost", L"searchhost", L"searchapp", L"shellexperiencehost", L"explorer" };
+    wchar_t class[128] = L"";
+    if (!w || !IsWindowVisible(w) || hidden_by_system(w) || !GetClassNameW(w, class, 128)) return false;
+    for (size_t i = 0; i < sizeof KINDS / sizeof *KINDS; i++) if (!wcscmp(class, KINDS[i])) return one_of(w, NAMES, sizeof NAMES / sizeof *NAMES);
+    return false;
+}
+
 // The window a command is for: the one in front, or the one that was in front before the person came to ours.
 static HWND place(void) {
     HWND w = GetForegroundWindow();
-    if (is_place(w)) return w;
+    if (is_place(w) || is_panel(w)) return w;
     w = g_last;
     if (is_place(w) && !IsIconic(w)) return w;
     w = NULL;
@@ -333,7 +345,7 @@ static WORD key_named(const wchar_t *s) {
         { L"del", VK_DELETE }, { L"insert", VK_INSERT }, { L"home", VK_HOME }, { L"end", VK_END }, { L"pageup", VK_PRIOR }, { L"pagedown", VK_NEXT }, { L"up", VK_UP }, { L"down", VK_DOWN },
         { L"left", VK_LEFT }, { L"right", VK_RIGHT }, { L"plus", VK_OEM_PLUS }, { L"minus", VK_OEM_MINUS }, { L"volumeup", VK_VOLUME_UP }, { L"volumedown", VK_VOLUME_DOWN },
         { L"volumemute", VK_VOLUME_MUTE }, { L"mute", VK_VOLUME_MUTE }, { L"playpause", VK_MEDIA_PLAY_PAUSE }, { L"nexttrack", VK_MEDIA_NEXT_TRACK }, { L"prevtrack", VK_MEDIA_PREV_TRACK },
-        { L"printscreen", VK_SNAPSHOT }, { L"dot", VK_OEM_PERIOD },
+        { L"printscreen", VK_SNAPSHOT }, { L"dot", VK_OEM_PERIOD }, { L"comma", VK_OEM_COMMA },
     };
     if (s[0] && !s[1]) return (s[0] >= L'a' && s[0] <= L'z') ? (WORD)(s[0] - 32) : (s[0] >= L'0' && s[0] <= L'9') ? (WORD)s[0] : 0;
     int f = s[0] == L'f' ? _wtoi(s + 1) : 0;
@@ -342,7 +354,20 @@ static WORD key_named(const wchar_t *s) {
     return 0;
 }
 
+// Waits for what these keys open. What is written next would go to the window before it otherwise.
+static bool await_opened(const WORD *vk, UINT n, HWND from) {
+    enum { FRONT_MS = 1500, FIELD_MS = 600, EACH_MS = 10 };
+    WORD k = n == 2 ? vk[1] : 0;
+    bool field = k == 'S' || k == 'Q' || k == 'R';
+    if (!n || vk[0] != VK_LWIN || n > 2 || (k && !field && k != 'A' && k != 'N' && k != 'X' && k != 'I' && k != 'E' && k != VK_TAB)) return true;
+    HWND w = from;
+    for (int i = 0; i < FRONT_MS / EACH_MS && (w == from || !w); i++, w = GetForegroundWindow()) if (!rest(EACH_MS)) return false;
+    for (int i = 0; field && w != from && i < FIELD_MS / EACH_MS && !see_writes(); i++) if (!rest(EACH_MS)) return false;
+    return true;
+}
+
 static uint32_t press_named(const wchar_t *keys) {
+    HWND from = GetForegroundWindow();
     WORD vk[4];
     UINT n = 0;
     wchar_t text[64], *next = NULL;
@@ -363,7 +388,7 @@ static uint32_t press_named(const wchar_t *keys) {
         for (UINT i = 0; i < n; i++) key(&in[i], vk[n - 1 - i], true); // also when it was stopped
         return SendInput(n, in, sizeof *in) == n && ok ? CTL_OK : CTL_FAILED;
     }
-    return n && desk_press(vk, n) ? CTL_OK : CTL_FAILED;
+    return n && desk_press(vk, n) && await_opened(vk, n, from) ? CTL_OK : CTL_FAILED;
 }
 
 // A place in the window that no other one covers, as near to its middle as there is. When all of it is covered, the middle.
@@ -655,10 +680,44 @@ static bool find_file(const wchar_t *name, wchar_t out[1024]) {
 static bool g_same;
 bool desk_same(void) { return g_same; }
 
+// ---- Windows' own switches ----
+
+enum { SOUND_TO = 100 }; // from here on it is how loud it should be, in percent
+static uint32_t sound(int32_t what);
+
+static uint32_t shade(bool light) { // the dark or the light look, for programs and for the taskbar
+    static const wchar_t *const WHERE = L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+    DWORD on = light;
+    DWORD_PTR got;
+    if (RegSetKeyValueW(HKEY_CURRENT_USER, WHERE, L"AppsUseLightTheme", REG_DWORD, &on, sizeof on) != ERROR_SUCCESS) return CTL_FAILED;
+    RegSetKeyValueW(HKEY_CURRENT_USER, WHERE, L"SystemUsesLightTheme", REG_DWORD, &on, sizeof on);
+    SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 100, &got);
+    return CTL_OK;
+}
+
+static uint32_t power(const wchar_t *how) { // programs with unsaved work still ask
+    if (!wcscmp(how, L"sleep")) {
+        HMODULE lib = LoadLibraryExW(L"powrprof.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        BOOLEAN (WINAPI *sleep)(BOOLEAN, BOOLEAN, BOOLEAN) = lib ? (BOOLEAN (WINAPI *)(BOOLEAN, BOOLEAN, BOOLEAN))(void *)GetProcAddress(lib, "SetSuspendState") : NULL;
+        return sleep && sleep(FALSE, FALSE, FALSE) ? CTL_OK : CTL_FAILED;
+    }
+    UINT what = !wcscmp(how, L"off") ? EWX_POWEROFF | EWX_HYBRID_SHUTDOWN : !wcscmp(how, L"restart") ? EWX_REBOOT : EWX_LOGOFF;
+    HANDLE mine = NULL;
+    TOKEN_PRIVILEGES may = { .PrivilegeCount = 1, .Privileges = { { .Attributes = SE_PRIVILEGE_ENABLED } } };
+    if (OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mine)) {
+        if (LookupPrivilegeValueW(NULL, L"SeShutdownPrivilege", &may.Privileges[0].Luid)) AdjustTokenPrivileges(mine, FALSE, &may, 0, NULL, NULL);
+        CloseHandle(mine);
+    }
+    return ExitWindowsEx(what, SHTDN_REASON_FLAG_PLANNED) ? CTL_OK : CTL_FAILED;
+}
+
 static uint32_t open_app(const Job *j) {
     static wchar_t file[1024];
     static Before before;
     if (!wcscmp(j->b, L"lock:")) return LockWorkStation() ? CTL_OK : CTL_FAILED;
+    if (!wcsncmp(j->b, L"volume:", 7)) return sound(SOUND_TO + _wtoi(j->b + 7));
+    if (!wcsncmp(j->b, L"theme:", 6)) return shade(!wcscmp(j->b + 6, L"light"));
+    if (!wcsncmp(j->b, L"power:", 6)) return power(j->b + 6);
     const App *app = j->a[0] ? find_app(j->a) : NULL;
     if (!app && j->a[0]) {
         wchar_t name[128];
@@ -837,7 +896,7 @@ static uint32_t media(int32_t what) {
 }
 
 static uint32_t sound(int32_t what) {
-    if (what >= 2) {
+    if (what >= 2 && what < SOUND_TO) {
         for (int i = 0; i < 5; i++) if (!press(what == 2 ? VK_VOLUME_UP : VK_VOLUME_DOWN, 0, 0)) return CTL_FAILED; // 2 % each
         return CTL_OK;
     }
@@ -850,10 +909,14 @@ static uint32_t sound(int32_t what) {
         SUCCEEDED(IMMDevice_Activate(speakers, &IS_VOLUME, CLSCTX_ALL, NULL, (void **)&volume)))
         IAudioEndpointVolume_GetMute(volume, &muted);
     bool got = volume != NULL;
+    if (got && what >= SOUND_TO) {
+        got = SUCCEEDED(IAudioEndpointVolume_SetMasterVolumeLevelScalar(volume, (float)(what - SOUND_TO) / 100.0f, NULL));
+        if (what > SOUND_TO) IAudioEndpointVolume_SetMute(volume, FALSE, NULL);
+    }
     if (volume) IAudioEndpointVolume_Release(volume);
     if (speakers) IMMDevice_Release(speakers);
     if (all) IMMDeviceEnumerator_Release(all);
-    if (!got) return CTL_FAILED;
+    if (!got || what >= SOUND_TO) return got ? CTL_OK : CTL_FAILED;
     // The key, and not the setting, so that Windows shows what happened.
     return muted == (what == 0) || press(VK_VOLUME_MUTE, 0, 0) ? CTL_OK : CTL_FAILED;
 }

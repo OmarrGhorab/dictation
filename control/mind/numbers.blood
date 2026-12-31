@@ -18,7 +18,8 @@ pub fn shows_numbers(text: str) -> bool { let s = control.mind.asked_plainly(tex
 pub fn hides_numbers(text: str) -> bool { let s = control.mind.asked_plainly(text); for w in control.mind.HIDES_NUMBERS { if s == w { return true } }; false }
 
 /// Speech models write some of them as the word that sounds the same.
-const SMALL: [(str, i32); 56] = [
+const SMALL: [(str, i32); 58] = [
+    ("خمس", 5), ("عشر", 10),
     ("one", 1), ("won", 1), ("two", 2), ("to", 2), ("too", 2), ("three", 3), ("four", 4), ("for", 4), ("five", 5), ("six", 6), ("seven", 7), ("eight", 8), ("ate", 8), ("nine", 9), ("ten", 10), ("eleven", 11), ("twelve", 12), ("thirteen", 13),
     ("fourteen", 14), ("fifteen", 15), ("sixteen", 16), ("seventeen", 17), ("eighteen", 18), ("nineteen", 19),
     ("واحد", 1), ("اتنين", 2), ("اثنين", 2), ("اثنان", 2), ("تلاته", 3), ("ثلاثه", 3), ("اربعه", 4), ("خمسه", 5), ("سته", 6), ("سبعه", 7), ("تمانيه", 8), ("تمنيه", 8), ("ثمانيه", 8), ("تسعه", 9), ("عشره", 10), ("حداشر", 11), ("احداشر", 11), ("اتناشر", 12), ("اطناشر", 12),

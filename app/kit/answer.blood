@@ -101,7 +101,11 @@ fn card_shape<Msg>(mut v: ui.View<Msg>, a: dictation.kit.Answer) -> (f32, f32) {
     if dictation.kit.glance(mut v, a) is .Some(size) {
         let says = v.measure_text(dictation.kit.seen(a.text.trim()), dictation.kit.Type.Display { size }.font()) + 2.0 * dictation.kit.CARD_SIDE + 4.0
         let asks = v.measure_text(dictation.kit.seen(a.asked), dictation.kit.Type.Line.font()) + dictation.kit.FACE_ROOM + dictation.kit.ROUND + dictation.kit.GAP + 20.0
-        return (std.num.min(std.num.max(std.num.max(says, asks), dictation.kit.GLANCE_W), dictation.kit.CARD_W), dictation.kit.CARD_TOP + dictation.kit.GLANCE_H + dictation.kit.CARD_FOOT)
+        // What it says about the buttons stands beside them.
+        let copy = if a.copied { "Copied" } else { "Copy" }
+        let button = 11.0 + 15.0 + 7.0 + 14.0
+        let foot = 32.0 + button + v.measure_text(copy, dictation.kit.Type.Label.font()) + (if a.types { 8.0 + button + v.measure_text("Type it here", dictation.kit.Type.Label.font()) } else { 0.0 }) + (if a.says.is_empty() { 0.0 } else { 32.0 + v.measure_text(dictation.kit.seen(a.says), dictation.kit.Type.Under.font()) })
+        return (std.num.min(std.num.max(std.num.max(std.num.max(says, asks), foot), dictation.kit.GLANCE_W), dictation.kit.CARD_W), dictation.kit.CARD_TOP + dictation.kit.GLANCE_H + dictation.kit.CARD_FOOT)
     }
     let h = dictation.kit.lines_h(dictation.kit.answer_lines(mut v, a.text, dictation.kit.CARD_W - 2.0 * dictation.kit.CARD_SIDE))
     (dictation.kit.CARD_W, dictation.kit.CARD_TOP + std.num.max(std.num.min(h, dictation.kit.CARD_MOST), dictation.kit.CARD_LINE) + dictation.kit.CARD_FOOT)

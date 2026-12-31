@@ -13,7 +13,7 @@ pub const MIND_BYTES: u64 = 3413361504u64
 /// Whether voice control can be spoken to now.
 pub fn State.can_command(s: dictation.state.State) -> bool { s.controls && s.settings.control }
 
-fn span(ms: u64) -> str { if ms < 1000u64 { "$ms ms" } else { "${ms / 1000u64}.${ms % 1000u64 / 100u64} s" } }
+fn span(ms: u64) -> str { if ms == 0u64 { "< 1 ms" } else if ms < 1000u64 { "$ms ms" } else { "${ms / 1000u64}.${ms % 1000u64 / 100u64} s" } }
 
 /// "1.2 of 3.4 GB".
 pub fn State.mind_so_far(s: dictation.state.State) -> str {

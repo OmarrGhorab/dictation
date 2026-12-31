@@ -915,6 +915,16 @@ bool see_caret(POINT *at) {
     return ok;
 }
 
+// Whether the keyboard is in something that is written in.
+bool see_writes(void) {
+    IUIAutomationElement *e = NULL;
+    CONTROLTYPEID type = 0;
+    if (!ready() || FAILED(IUIAutomation2_GetFocusedElement(g_ui, &e)) || !e) return false;
+    IUIAutomationElement_get_CurrentControlType(e, &type);
+    IUIAutomationElement_Release(e);
+    return type == UIA_EditControlTypeId || type == UIA_DocumentControlTypeId || type == UIA_ComboBoxControlTypeId;
+}
+
 uint32_t see_press(int32_t n, const wchar_t *name) {
     as_told();
     Seen *s = still(n, name);
