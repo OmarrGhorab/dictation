@@ -279,8 +279,7 @@ static bool stopped(void) { return g_halts != (GetCurrentThreadId() == g_beside_
 static bool can_beside(const Job *j) {
     switch (j->job) {
         case CTL_APP: case CTL_PAGE: case CTL_MEDIA: case CTL_SOUND: case CTL_SCROLL: case CTL_BACK: case CTL_FORWARD: case CTL_REFRESH: case CTL_FULL_SCREEN:
-        case CTL_NEW_TAB: case CTL_CLOSE_TAB: case CTL_NEXT_TAB: case CTL_PREVIOUS_TAB: return true;
-        case CTL_KEYS: return _wcsicmp(j->a, L"ctrl+l") != 0; // it looks whether the address bar has the keyboard
+        case CTL_NEW_TAB: case CTL_CLOSE_TAB: case CTL_NEXT_TAB: case CTL_PREVIOUS_TAB: case CTL_REPLACE: case CTL_KEYS: return true;
         default: return false;
     }
 }

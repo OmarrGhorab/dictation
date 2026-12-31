@@ -441,9 +441,16 @@ static bool read_taskbar(uint32_t windows) {
     return other;
 }
 
+// Letting go of a thing may ask the program it belongs to, and that one may be busy. So it's never done with the lock, for which the
+// window of this app may be waiting.
+static IUIAutomationElement *g_dropped[SEEN];
+static int g_dropped_count;
+static void drop_later(IUIAutomationElement *at) { if (at && g_dropped_count < SEEN) g_dropped[g_dropped_count++] = at; else if (at) IUIAutomationElement_Release(at); }
+static void drop_now(void) { for (int i = 0; i < g_dropped_count; i++) IUIAutomationElement_Release(g_dropped[i]); g_dropped_count = 0; }
+
 // Puts what the taskbar has behind what the window has, in place of what was there. With the lock when the list was shown already.
 static void add_taskbar(void) {
-    for (int i = g_in_window; i < g_seen_count; i++) if (g_seen[i].at) IUIAutomationElement_Release(g_seen[i].at);
+    for (int i = g_in_window; i < g_seen_count; i++) drop_later(g_seen[i].at);
     g_seen_count = g_in_window;
     g_text_size = S->bar_text;
     g_text[g_text_size] = 0;
@@ -522,11 +529,12 @@ static bool take_in(HWND w, bool early) {
             show(S);
             desk_seen(true);
             text_lock(); // the words follow, and then the taskbar once more
-            for (int i = g_in_window; i < g_seen_count; i++) IUIAutomationElement_Release(g_seen[i].at);
+            for (int i = g_in_window; i < g_seen_count; i++) drop_later(g_seen[i].at);
             g_seen_count = g_in_window;
             g_text_size = S->bar_text;
             g_text[g_text_size] = 0;
             text_free();
+            drop_now();
         } else early = false;
         if (makes_way()) desk_again(); else list_drawn(w, &l, early);
         for (int i = 2, n = min(l.nameless, 999); i >= 0; i--, n /= 10) g_text[count_at + (size_t)i] = (char)('0' + n % 10);
@@ -539,6 +547,7 @@ static bool take_in(HWND w, bool early) {
     S->bar_text = g_text_size;
     add_taskbar();
     if (early) text_free();
+    drop_now();
     S->windows = windows;
     show(S);
     g_read_from = from;
@@ -550,7 +559,7 @@ static bool bar_old(void) { enum { BAR_MS = 3000 }; return S->windows != g_bar.w
 
 static bool renew_taskbar(void) {
     bool other = read_taskbar(S->windows);
-    if (other) { text_lock(); add_taskbar(); text_free(); }
+    if (other) { text_lock(); add_taskbar(); text_free(); drop_now(); }
     return other;
 }
 
@@ -616,6 +625,7 @@ bool see_again(bool anyway) {
         S = back;
         add_taskbar();
         text_free();
+        drop_now();
         show(S);
         desk_seen(true);
     }
