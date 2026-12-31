@@ -323,6 +323,9 @@ fn focus_of(place: dictation.state.Place) -> ui.Id {
         .Name => ui.key("window").child("dictionary").child("teach").child("in").child("row").child("name").child("words")
         .SnippetSay => ui.key("window").child("snippets").child("write").child("in").child("sheet").child("fields").child("say").child("field").child("words")
         .SnippetLine { line } => ui.key("window").child("snippets").child("write").child("in").child("sheet").child("fields").child("types").child("field").child("line-$line").child("line")
+        .TriggerSay => ui.key("window").child("triggers").child("panel").child("in").child("write").child("in").child("fields").child("say").child("words")
+        .TriggerLine { line } => ui.key("window").child("triggers").child("panel").child("in").child("write").child("in").child("fields").child("does").child("line-$line").child("line")
+        .HandSay => ui.key("window").child("hands").child("panel").child("in").child("write").child("in").child("fields").child("say").child("words")
         .Fix => ui.key("window").child("home").child("said").child("in").child("sheet").child("list").child("fix").child("in").child("note").child("note").child("answer").child("field").child("words")
         .Search => ui.key("window").child("all").child("in").child("sheet").child("top").child("search").child("words")
     }

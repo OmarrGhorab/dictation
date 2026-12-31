@@ -22,27 +22,57 @@ pub fn rest_mind(mut s: control.state.State) needs { control.platform.Computer }
     control.platform.Computer.mind_quit()
 }
 
-/// Starts Codex when it is needed, ends it when it isn't, and passes on what is said between it and `s.cloud`. True when there is
-/// something new to see.
-fn keep_cloud(mut s: control.state.State, folder: str) -> bool needs { control.platform.Computer } {
-    s.cloud.tick(s.ms)
-    let before = s.cloud.stage
-    if !s.cloud.wanted {
-        if s.cloud.stage != .Off { control.platform.Computer.cloud_quit(); s.cloud.ended() }
-    } else if s.cloud.should_start() {
-        control.platform.Computer.cloud_quit()
-        s.cloud.started()
-        control.platform.Computer.cloud(std.bytes.of_str(folder))
+/// Starts Codex or Claude Code when it is needed, ends it when it isn't, and passes on what is said between it and `c`. True when
+/// there is something new to see.
+fn keep_cloud(mut c: control.cloud.Cloud, ms: u64, folder: str, talks: bool) -> bool needs { control.platform.Computer } {
+    c.tick(ms)
+    let before = c.stage
+    let codex = c.maker == .OpenAI
+    if !c.wanted {
+        if c.stage != .Off { if codex { control.platform.Computer.cloud_quit(0u32) }; c.ended() }
+    } else if c.should_start() {
+        if codex { control.platform.Computer.cloud_quit(0u32) } else { let there = control.platform.Computer.key_there(); c.has_key = there != 0u32; c.kept_key = there == 1u32 }
+        c.started()
+        if codex { control.platform.Computer.cloud(0u32, 0u32, std.bytes.of_str(folder), []) } else { c.look() }
     }
-    if s.far && s.talking { s.cloud.wake() }
-    if s.cloud.can_sleep() { control.platform.Computer.cloud_quit(); s.cloud.sleep() }
-    let how = control.platform.codex()
-    while how == .Said { s.cloud.hear(control.platform.codex_said()); how = control.platform.codex() }
-    match how { .Up => s.cloud.greet(), .Missing => s.cloud.gone(true), .Ended => s.cloud.gone(false), _ => {} }
+    if talks { c.wake() }
+    if c.can_sleep() { if codex { control.platform.Computer.cloud_quit(0u32) }; c.sleep() }
+    control.act(mut c, folder)
+    if codex {
+        let how = control.platform.far(0u32)
+        while how == .Said { c.hear(control.platform.far_said(0u32)); how = control.platform.far(0u32) }
+        match how { .Up => c.greet(), .Missing => c.gone(true), .Ended => c.gone(false), _ => {} }
+    } else {
+        for way in c.open_ways() {
+            let how = control.platform.far(way)
+            while how == .Said { c.hear_way(way, control.platform.far_said(way)); how = control.platform.far(way) }
+            match how { .Missing => c.gone(true), .Ended => c.way_ended(way), _ => {} }
+        }
+    }
+    before != c.stage
+}
+
+/// Starts, tells and ends the programs that talk with Claude.
+fn act(mut c: control.cloud.Cloud, folder: str) needs { control.platform.Computer } {
+    for act in c.take_acts() {
+        match act {
+            .Begin { way, model } => control.platform.Computer.cloud(way, if c.plan_on { 2u32 } else { 1u32 }, std.bytes.of_str(folder), std.bytes.of_str(model))
+            .Say { way, line } => control.platform.Computer.cloud_say(way, std.bytes.of_str(line))
+            .End { way } => control.platform.Computer.cloud_quit(way)
+        }
+    }
+}
+
+/// Both of them, and what came of what was asked.
+fn keep_clouds(mut s: control.state.State, folder: str) -> bool needs { control.platform.Computer } {
+    let ms = s.ms
+    let changed = control.keep_cloud(mut s.cloud, ms, folder, s.far && s.talking)
+    if control.keep_cloud(mut s.other, ms, folder, false) { changed = true }
     if s.asks_far() && s.soon_asks() { s.cloud.prepare() }
-    if s.cloud.open.take() is .Some(page) {
+    for page in [s.cloud.open.take(), s.other.open.take()] {
+        if page is .None { continue }
         let _ = control.platform.Computer.start()
-        control.platform.Computer.work(0u32, control.platform.Job.Page.number(), 0i32, std.bytes.of_str(page), [])
+        control.platform.Computer.work(0u32, control.platform.Job.Page.number(), 0i32, std.bytes.of_str(page ?? ""), [])
     }
     if s.cloud.take_start() is .Some(so_far) { if s.went_far { s.think_start(so_far) } }
     for one in s.cloud.take_answers() {
@@ -54,11 +84,11 @@ fn keep_cloud(mut s: control.state.State, folder: str) -> bool needs { control.p
         }
     }
     s.fit_eyes()
-    before != s.cloud.stage
+    changed
 }
 
-/// Hands over what there is to ask, to the model on this computer or to ChatGPT. No words call off what was asked before.
-fn ask_models(mut s: control.state.State) needs { control.platform.Computer } {
+/// Hands over what there is to ask, to the model on this computer or to ChatGPT or Claude. No words call off what was asked before.
+fn ask_models(mut s: control.state.State, folder: str) needs { control.platform.Computer } {
     if s.ask_mind.take() is .Some(body) {
         s.asked = body.clone()
         if body.is_empty() || s.went_far { if body.is_empty() { s.cloud.call_off(.Request) } else {
@@ -82,11 +112,13 @@ fn ask_models(mut s: control.state.State) needs { control.platform.Computer } {
             s.cloud.ask(.Picture, control.mind.asked_where(body, size / 65536u32, size % 65536u32), false, s.went_badly(), true)
         } else { control.platform.Computer.point(std.bytes.of_str(body)) }
     }
-    for line in s.cloud.take_out() { control.platform.Computer.cloud_say(std.bytes.of_str(line)) }
+    for line in s.cloud.take_out() { control.platform.Computer.cloud_say(0u32, std.bytes.of_str(line)) }
+    for line in s.other.take_out() { control.platform.Computer.cloud_say(0u32, std.bytes.of_str(line)) }
+    control.act(mut s.cloud, folder)
 }
 
 /// Hands the computer the next command, and takes in what it says. True when there is something new to see.
-/// `folder` is where Codex works, and it should find nothing there.
+/// `folder` is where Codex and Claude Code work, and they should find nothing there.
 pub fn turn(mut s: control.state.State, folder: str) -> bool needs { control.platform.Computer } {
     let changed = false
     while control.platform.next_event() is .Some(event) {
@@ -100,7 +132,7 @@ pub fn turn(mut s: control.state.State, folder: str) -> bool needs { control.pla
         if s.count_at { s.count_at = false; s.number(control.mind.numbered(control.platform.numbers())) }
         changed = true
     }
-    if control.keep_cloud(mut s, folder) { changed = true }
+    if control.keep_clouds(mut s, folder) { changed = true }
     if s.talking || !s.waits.is_empty() { let front = control.platform.front(); s.ahead = "${front.title} ${front.app}" }
     if s.tidy() || s.take_up() { changed = true }
     s.follow_person(control.platform.Computer.person(if s.busy() { 1u32 } else { 0u32 }))
@@ -110,7 +142,8 @@ pub fn turn(mut s: control.state.State, folder: str) -> bool needs { control.pla
     for _ in 0u64..4u64 {
         s.overtake()
         if !(s.busy() || s.peek || s.eyes == .Wanted) || s.now is .Some(_) { break }
-        if s.next(control.platform.front()) is .Some(task) {
+        if s.next(control.platform.front()) is .Some(next) {
+            let task = s.measured(next)
             let back = if s.hand(task) { control.platform.COME_BACK } else { 0u32 }
             control.platform.Computer.work(task.number, task.job.number() + back, task.n, std.bytes.of_str(task.a), std.bytes.of_str(task.b))
             changed = true
@@ -121,6 +154,6 @@ pub fn turn(mut s: control.state.State, folder: str) -> bool needs { control.pla
     let watch = s.watch()
     if watch != s.watching { s.watching = watch; control.platform.Computer.watch(watch.number()) }
     if s.learn.take() is .Some(how) { control.platform.Computer.work(0u32, control.platform.Job.Learn.number(), how.number(), [], []) }
-    control.ask_models(mut s)
+    control.ask_models(mut s, folder)
     changed
 }

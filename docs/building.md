@@ -25,6 +25,7 @@ On a Windows PC or a Mac, `scripts/test-aim.sh` compiles that system's code and 
 | ✔ | Two variables of the Mac's code were both called `g_tap`. Nothing but a Mac compiles that code, so nobody noticed before the push. | Look through the file for a name before you give it to something new. |
 | ✔ | A function or a file was there for one system only. | Declare it in `dict.h`, write it for Linux, macOS and Windows, and list new files in `app/package.blood`. |
 | ✔ | The Windows app crashed when it opened with voice control off: it asked for news of it, and the lock for that was only made when voice control starts. Every check had it switched on. | Make a lock where it is first taken, with `InitOnceExecuteOnce`. Open the app once with every feature off. |
+| ✔ | `IN` or `OUT` was the name of a variable. Windows' headers define both as nothing. | Call it something else. The check compiles every file of `control/` that all systems share; add a new one to `compile_all`. |
 | ✔ | A Windows file of voice control used a function without including its header. The check only compiled some of those files. | List every new file of `control/platform/native/` in `compile_all` of the check. |
 | | The Windows app needs Microsoft's C++ runtime. The build machines have it and people's PCs may not. | `packaging/windows/package.ps1` ships it. If the app needs another DLL, ship that too. |
 | | Libraries were listed after `--` in a call of `clang`, which took them for files. | Put `--` nowhere before `-l` or `-o`. Write `./*.c` if a file's name could look like an option. |

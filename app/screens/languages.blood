@@ -9,7 +9,7 @@ fn languages(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: d
     dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "I speak", "$name.", 72.0) }
     dictation.screens.at(mut v, "note", 236.0, 222.0) { mut v =>
         v.col("wide", ui.Box { w: ui.Sizing.Fixed { pt: 370.0 } }) { mut v =>
-            dictation.kit.paragraph(mut v, t, "text", dictation.screens.language_note(s, if s.settings.chatgpt && s.settings.control { "I hear you on this $pc, even with the internet off." } else { "Everything stays on this $pc, even with the internet off." }), .Lead, .SoftOn { room: .Pale })
+            dictation.kit.paragraph(mut v, t, "text", dictation.screens.language_note(s, if s.thinks_far() && s.settings.control { "I hear you on this $pc, even with the internet off." } else { "Everything stays on this $pc, even with the internet off." }), .Lead, .SoftOn { room: .Pale })
         }
     }
     dictation.screens.at(mut v, "list", 704.0 + dx, 56.0) { mut v =>

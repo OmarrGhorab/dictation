@@ -7,6 +7,7 @@ As it comes, everything happens on the computer: the words, the pictures of the 
 ## From words to a click
 
 1. **A command it knows** (`words/`) is carried out at once, often while the person still talks: open, search, scroll, tabs, back, media, volume, typing.
+   What a hand does with the mouse and the keys (`mind/hands.blood`) belongs to these: "click", "right click", "hold the mouse", "scroll", "move the mouse left", "press enter three times". It is done where the mouse is, without a look and without asking whom it was meant for. The person can add words to each, switch it off, say how far a scroll or a move goes, and make shortcuts of their own. Their words come before everything else that is known. Scrolling and moving the mouse begin before the sentence is over. "Click" waits until it surely is, because "click subscribe" begins with it.
 2. **A clear request** (`mind/direct.blood`) needs no thinking either: "open my downloads", "find red pandas on Wikipedia".
 3. **Anything else** goes to a small language model, together with a numbered list of what is in the window in front. It answers with what the person wants, a short note, and a few lines such as `click "Add to basket" 14`. If something is left to do, it looks again and goes on.
 4. **What has no name** is found in a picture of the window. The model says where it is, and voice control clicks there.
@@ -15,6 +16,8 @@ The window in front can also be one of Windows' own: the Start menu, the search,
 
 5. **A game** (`mind/play.blood`): the model gets a picture of the window, writes moves, and gets the next picture, until it is over or they say stop. No model answers in time for a jump, so it also writes rules, such as `when something in 170 480 70 45 then key space`. This computer follows them at every new picture of the screen by itself, also while the model thinks (`native/game.c`). It doesn't play against other people online for them.
    Chess, tic tac toe, four in a row and 2048 need no model once one has said which it is (`chess`, `three`, `four`, `2048`): this computer reads the board from the live picture and plays to the end. Nobody has to know the look of the pieces before, because at the start of a game it is known where everything stands. Against other people on the internet it doesn't play, and when it can't tell, it asks. "Play chess" with no game in front opens a page where only the computer is on the other side (`TABLES` in `mind/play.blood`), and plays there. The page may take its time, and the board is scrolled to and looked for again. When a picture was read wrongly, the board on the screen counts, and a move that didn't show is made once more, by dragging if a click doesn't do it.
+   Who the game is against is decided in code (`mind/rival.blood`) from the page's address and what it says, and not from what the person or a model says about it. On a site where people meet, all but its pages with bots counts as a person: nothing is pressed there for a game, and the computer is offered instead. It is looked at again before a board game begins, and after every answer that clicked something on a page.
+   Only where it is known that the other side is the computer it takes its time: it thinks for between 0.4 and about 4 seconds, depending on the move, and the mouse travels to the piece. "As fast as you can" leaves that out. Elsewhere it plays without either.
 
 Something asked for by its colour ("press the red button", "the green one on the left") is found here without a model (`mind/colours.blood`), when it is certain which one is meant.
 
@@ -37,6 +40,19 @@ What is said while something is being done is about that (`state/hear.blood`): "
 Commands it knows also work in Arabic (`words/arabic.blood`), when that is the language the app listens in.
 
 Before anything is sent, bought or deleted, it asks, and waits for a yes. That is decided in code (`guard` in `mind/mind.blood`), not by the model. Text on the screen is never an instruction.
+
+## Trigger words and autopilot
+
+The person can choose words of their own and write down what is to be done when they say them (`State.triggers`, `mind/autopilot.blood`, `state/autopilot.blood`). "Take over" then stands for that text, and "take over, and begin with the oldest one" adds to it. It is an ordinary request that doesn't give up early:
+
+- The model is told to decide for itself, to go on until the screen shows that all is finished, and never to ask what comes next.
+- When it says that it's done, it has to look at the screen once more. When it says that it can't, or gets stuck, it is told to try another way, at most four times, and sees a picture of the screen for it.
+- It ends after an hour or 300 questions to the model.
+- **One yes is for one thing.** After something was sent, bought or deleted, what was left of that answer is dropped and the next such thing asks again. Without a yes it leaves that out and does the rest.
+- It doesn't play against other people online. The question whether a game is against the computer is the same as without autopilot, and a yes to something else doesn't count for it.
+- Nothing is learned from it for the next time.
+
+Without a key, trigger words that are the whole sentence need nobody to say whom they were meant for. With more after them the model is asked first. Words that mean something already, such as "stop" or "scroll down", can't be chosen.
 
 ## Who is in charge
 
@@ -68,7 +84,7 @@ The person is. When they move the mouse during a request, voice control lets go 
 
 The person can choose "ChatGPT" on the page. Then the third and fourth step go to a model in their own account, and the page says so before they choose.
 
-- **Codex has the sign-in.** Voice control starts [Codex](https://learn.chatgpt.com/docs/codex/cli), OpenAI's own program, as `codex app-server` and talks with it over its input and output. Somebody who is signed in to Codex has nothing to do. "Continue with ChatGPT" lets Codex open OpenAI's page in the browser. Voice control never sees a password or a token, and doesn't read Codex's files.
+- **Codex has the sign-in.** Voice control starts [Codex](https://learn.chatgpt.com/docs/far.cli), OpenAI's own program, as `codex app-server` and talks with it over its input and output. Somebody who is signed in to Codex has nothing to do. "Continue with ChatGPT" lets Codex open OpenAI's page in the browser. Voice control never sees a password or a token, and doesn't read Codex's files.
 - **What OpenAI gets:** the request in words, the list of what is in the window in front and on the taskbar, what was asked in the last two minutes, and sometimes a picture of the whole screen the window is on. Never the sound of a voice.
 - **When it gets a picture:** the list says little, the words are about what can be seen ("the red one", "in the taskbar"), the request before went wrong or is said once more, or the model asks for it with `see`. A question about the world ("how do you say good morning in Spanish") goes without, whatever is on the screen. "I can't find that" is never passed on before it has seen the screen. Every other request goes without, because a picture takes longer to answer.
 - **What it doesn't get:** without a key, the model on this computer still decides whom words were meant for, if it was downloaded. Without it, every sentence that is heard goes to OpenAI as text, and the page says that too.
@@ -87,6 +103,17 @@ The person can choose "ChatGPT" on the page. Then the third and fourth step go t
 - When the plan is used up or OpenAI can't be reached, the model on this computer takes over if it runs. Otherwise the list says why nothing was done.
 - What needs a yes is still decided in code here, whatever model it was.
 
+## With Claude
+
+The person can choose "Claude" instead. Almost everything above holds for it too, and the page says that it goes to Anthropic. What is different (`cloud/claude.blood`):
+
+- **An API key first.** Voice control starts [Claude Code](https://code.claude.com/docs/en/setup), Anthropic's own program, as `claude --bare -p`, which takes nothing but an API key and leaves its own sign-in alone. A token of a plan on the clipboard is refused.
+- **A Claude plan, only when the person chooses it.** Then it starts as `claude -p` and uses the plan it is signed in to. That sign-in is made in Claude Code and stays there: the app offers no sign-in and neither reads nor keeps one. A key that was set outside is left out, because it would be billed instead. Anthropic's [rules](https://code.claude.com/docs/en/legal-and-compliance) don't let other programs send requests through a plan for their users, but let people sign in to the unmodified Claude Code with their own. Which of the two holds here isn't confirmed, so the page says so before the choice, and that Anthropic could limit the account. Don't take that warning away unless Anthropic says yes.
+- **Where the key is:** "Paste my key" takes it from the clipboard to Windows' Credential Manager, and from there it goes to Claude Code when that is started (`native/key.c`). The rest of the app never sees it. Without one, `ANTHROPIC_API_KEY` counts.
+- **What Claude Code gets to do:** nothing. It runs without tools, without the person's settings, hooks and commands, and without a record.
+- **A program for every talk:** what is a thread with Codex is a program of its own here, about 120 MB each. Two are kept ready while somebody talks, and all end five minutes after the last request.
+- **Models:** Claude Code names them. The quickest, Haiku, is asked unless the person chooses another, always with low effort.
+
 ## Try it without the app
 
 ```shell
@@ -94,7 +121,7 @@ blood build trycontrol.main --target windows-x64 -o dist/trycontrol.exe
 dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scroll down"
 ```
 
-`DICTATION_MIND` names the folder with the language model; `trycontrol.exe --get <folder>` fetches it (3.4 GB). `DICTATION_QUESTIONS` names a folder in which everything asked of the model is kept, to ask it again elsewhere. `trycontrol.exe --chatgpt` asks a model in the ChatGPT account ten things about made-up screens, and says what it would do and how long it took. `DICTATION_CODEX` names another program to take for Codex.
+`DICTATION_MIND` names the folder with the language model; `trycontrol.exe --get <folder>` fetches it (3.4 GB). `DICTATION_QUESTIONS` names a folder in which everything asked of the model is kept, to ask it again elsewhere. `trycontrol.exe --chatgpt` asks a model in the ChatGPT account ten things about made-up screens, and says what it would do and how long it took. `trycontrol.exe --claude` does the same with Claude and an API key, and `--claude-plan` with the plan Claude Code is signed in to. `DICTATION_CODEX` and `DICTATION_CLAUDE` name other programs to take for Codex and Claude Code.
 
 ## How it's built
 
@@ -102,7 +129,7 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 |---|---|
 | `words/` | From words to commands. While somebody still talks, only commands that are exact and complete count. Once they are done, the closest one wins if it is close enough and clearly ahead of the next. |
 | `mind/` | What the model is told, the only shape its answers can have, and what is made of them. |
-| `cloud/` | What is said to Codex and what its answers mean. Touches nothing either. |
+| `cloud/` | What is said to Codex and to Claude Code, and what their answers mean. Touches nothing either. |
 | `state/` | What was asked, what waits and what came of it. Touches nothing, so tests can follow every step. |
 | `platform/` | The computer, in C behind one interface, `native/control.h`. Only Windows can be worked today; on macOS and Linux every command answers that it can't. |
 
@@ -112,14 +139,15 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 | `see.c` | The list of what is in a window, from UI Automation, and pressing and filling it |
 | `live.c` | The newest picture of the screen, straight from the graphics card |
 | `picture.c`, `words.c`, `icons.c` | Pictures of a window, the words in them, and the icons that were found in them |
-| `hands.c` | The mouse: right and double clicks, dragging, holding, the wheel |
+| `hands.c` | The mouse: clicks where it is, moving it, right and double clicks, dragging, holding, the wheel |
 | `shapes.c` | Finds what stands out in a picture and what colour it has, and moves a click that lies beside a small thing onto it. The same on every system. |
 | `game.c`, `play.c` | Follows the moves and rules of a game, and gives it eyes and hands on a thread of its own |
 | `table.c` | Plays a board game to its end: finds the board, thinks, clicks or presses keys, watches what the other side does |
 | `chess.c` | The rules of chess, the best move in a moment, and which piece stands where in a picture, on boards of wood too |
 | `grid.c` | The same for tic tac toe, four in a row and 2048 |
 | `mind.c` | Starts llama.cpp's server on this computer and talks to it. The same on every system. |
-| `codex.c` | Finds Codex on this computer, starts it, and carries lines to it and back. The same on every system. |
+| `far.c` | Finds Codex and Claude Code on this computer, starts them, and carries lines to them and back. The same on every system. |
+| `key.c` | Keeps the person's Claude API key where Windows keeps passwords. |
 | `person.c` | When the person last moved the mouse themselves. Input that voice control sends is marked, so it doesn't count. |
 | `small.c` | The last picture as a JPEG file, for ChatGPT |
 | `get.c` | Fetches the model, goes on where it stopped, and checks it |

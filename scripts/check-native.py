@@ -69,7 +69,7 @@ def check_control():
     package = (ROOT / "control/package.blood").read_text(encoding="utf-8")
     code = bare(CONTROL / "control.h")
     there = {f.name: {name for name, _ in functions(bare(f))} for f in CONTROL_FILES if f.suffix == ".c"}
-    shared = there.get("mind.c", set()) | there.get("codex.c", set())
+    shared = there.get("mind.c", set()) | there.get("far.c", set()) | there.get("key.c", set())
     for m in re.finditer(r"\b(ctl_\w+)\([^;{}]*\);", code):
         for system, files in {"Windows": ("windows.c", "see.c", "person.c", "picture.c", "live.c", "hands.c", "play.c", "small.c", "words.c", "icons.c", "get.c"), "Linux and macOS": ("other.c",)}.items():
             if m[1] not in shared.union(*(there[f] for f in files)): problem(CONTROL / "control.h", code, m.start(1), f"{system} has no {m[1]}. Write it there too, or one that clearly refuses.")
@@ -118,8 +118,8 @@ def compile_all():
         for name in names:
             if subprocess.run([*command, "-Werror", "-fsyntax-only", str(NATIVE / name)], cwd=ROOT).returncode:
                 problems.append(f"{(NATIVE / name).resolve().relative_to(ROOT)}: doesn't compile")
-    for command, names in [([clang, "-std=c23", "-D_GNU_SOURCE", "-Wall", "-Wextra"], ["other.c", "mind.c"]),
-                           ([mingw, "-std=c2x", "-Wall", "-Wextra", *words], ["windows.c", "see.c", "person.c", "get.c", "mind.c", "play.c", "game.c", "chess.c", "table.c", "grid.c", "picture.c", "live.c", "hands.c", "small.c", "words.c", "icons.c", "shapes.c", "codex.c"])]:
+    for command, names in [([clang, "-std=c23", "-D_GNU_SOURCE", "-Wall", "-Wextra"], ["other.c", "mind.c", "far.c", "key.c"]),
+                           ([mingw, "-std=c2x", "-Wall", "-Wextra", *words], ["windows.c", "see.c", "person.c", "get.c", "mind.c", "far.c", "key.c", "play.c", "game.c", "chess.c", "table.c", "grid.c", "picture.c", "live.c", "hands.c", "small.c", "words.c", "icons.c", "shapes.c"])]:
         for name in names:
             if subprocess.run([*command, "-Werror", "-fsyntax-only", str(CONTROL / name)], cwd=ROOT).returncode:
                 problems.append(f"control/platform/native/{name}: doesn't compile")

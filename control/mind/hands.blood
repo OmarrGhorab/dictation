@@ -1,0 +1,204 @@
+/// What a hand does with the mouse and the keyboard, by words that never change: "click", "scroll", "press enter". Nobody has to think
+/// about these or look at the screen, so they are done the moment they are said. The person can add words of their own to each of them,
+/// switch it off, and make shortcuts of their own.
+namespace control.mind
+
+@derive(Copy, Eq, Show)
+pub enum HandKind { Mouse, Scroll, Keys }
+
+/// One of them. `say` holds the words for it, with `|` between them, and those in the list are shown first.
+pub struct Hand {
+    pub id: str
+    pub kind: control.mind.HandKind
+    pub name: str
+    pub say: str
+    /// `keys` and the keys, or a word that `State.hand_goal` knows.
+    does: str
+    /// Longer requests begin with these words, "click subscribe", so the sentence has to be over for sure.
+    more: bool = false
+    /// It loses nothing when more is said after it, so it is done before the sentence is over.
+    soon: bool = false
+}
+
+pub const HANDS_KNOWN: [control.mind.Hand; 41] = [
+    Hand { id: "click", kind: .Mouse, name: "Click", does: "click", more: true, say: "click|click here|left click|click this|click now|just click|clique|klick|كليك|اضغط هنا|دوس هنا|كليك هنا|كلك|كليك شمال" }
+    Hand { id: "double", kind: .Mouse, name: "Double click", does: "double", more: true, say: "double click|double click here|double click this|دبل كليك|دابل كليك|دبل كليك هنا|ديبل كليك|دبل كلك|اضغط مرتين|دوس مرتين" }
+    Hand { id: "right", kind: .Mouse, name: "Right click", does: "right", more: true, say: "right click|right click here|right click this|كليك يمين|رايت كليك|كليك يمين هنا|كليكي يمين|كليك اليمين" }
+    Hand { id: "middle", kind: .Mouse, name: "Middle click", does: "middle", more: true, say: "middle click|middle click here|ميدل كليك" }
+    Hand { id: "hold", kind: .Mouse, name: "Hold the button", does: "hold", say: "hold the mouse|hold the mouse button|hold the click|start dragging|grab this|امسك الماوس|ابدا السحب" }
+    Hand { id: "drop", kind: .Mouse, name: "Let the button go", does: "drop", say: "let go|release the mouse|let go of the mouse|release the mouse button|drop it here|stop dragging|سيب الماوس|افلت|افلت الماوس" }
+    Hand { id: "mouse-up", kind: .Mouse, name: "Mouse up", does: "go-up", soon: true, say: "move the mouse up|mouse up|move the cursor up|move the pointer up|حرك الماوس فوق|حرك الماوس لفوق|الماوس فوق" }
+    Hand { id: "mouse-down", kind: .Mouse, name: "Mouse down", does: "go-down", soon: true, say: "move the mouse down|mouse down|move the cursor down|move the pointer down|حرك الماوس تحت|حرك الماوس لتحت|الماوس تحت" }
+    Hand { id: "mouse-left", kind: .Mouse, name: "Mouse left", does: "go-left", soon: true, say: "move the mouse left|mouse left|move the mouse to the left|move the cursor left|move the pointer left|حرك الماوس شمال|الماوس شمال" }
+    Hand { id: "mouse-right", kind: .Mouse, name: "Mouse right", does: "go-right", soon: true, say: "move the mouse right|mouse right|move the mouse to the right|move the cursor right|move the pointer right|حرك الماوس يمين|الماوس يمين" }
+    Hand { id: "mouse-middle", kind: .Mouse, name: "Mouse to the middle", does: "go-middle", soon: true, say: "center the mouse|mouse to the middle|move the mouse to the middle|move the mouse to the center|put the mouse in the middle|حط الماوس في النص" }
+    Hand { id: "scroll-down", kind: .Scroll, name: "Scroll down", does: "down", soon: true, say: "scroll down|scroll|down|page down|scrol|انزل|سكرول|انزل تحت|اسكرول|سيكرول|سيكروه" }
+    Hand { id: "scroll-up", kind: .Scroll, name: "Scroll up", does: "up", soon: true, say: "scroll up|up|page up|اطلع|اطلع فوق|سكرول فوق" }
+    Hand { id: "scroll-left", kind: .Scroll, name: "Scroll left", does: "turn-left", soon: true, say: "scroll left|scroll to the left|سكرول شمال|مرر شمال" }
+    Hand { id: "scroll-right", kind: .Scroll, name: "Scroll right", does: "turn-right", soon: true, say: "scroll right|scroll to the right|سكرول يمين|مرر يمين" }
+    Hand { id: "top", kind: .Scroll, name: "To the top", does: "top", soon: true, say: "scroll to the top|go to the top|اول الصفحه|اطلع لاول الصفحه|اطلع اول الصفحه" }
+    Hand { id: "bottom", kind: .Scroll, name: "To the bottom", does: "bottom", soon: true, say: "scroll to the bottom|go to the bottom|اخر الصفحه|انزل لاخر الصفحه|انزل اخر الصفحه" }
+    Hand { id: "enter", kind: .Keys, name: "Enter", does: "keys enter", say: "press enter|enter|hit enter|انتر|اضغط انتر|دوس انتر" }
+    Hand { id: "escape", kind: .Keys, name: "Escape", does: "keys escape", say: "press escape|escape|hit escape|اسكيب|اضغط اسكيب|دوس اسكيب" }
+    Hand { id: "tab", kind: .Keys, name: "Tab", does: "keys tab", say: "press tab|hit tab|next field|اضغط تاب|دوس تاب" }
+    Hand { id: "tab-back", kind: .Keys, name: "Tab back", does: "keys shift+tab", say: "press shift tab|previous field|hit shift tab" }
+    Hand { id: "space", kind: .Keys, name: "Space", does: "keys space", say: "press space|hit space|space bar|press the space bar|اضغط مسافه|دوس مسافه" }
+    Hand { id: "backspace", kind: .Keys, name: "Backspace", does: "keys backspace", say: "backspace|press backspace|hit backspace|باك سبيس|اضغط باك سبيس" }
+    Hand { id: "delete", kind: .Keys, name: "Delete", does: "keys delete", say: "press delete|hit delete|press the delete key|اضغط ديليت|دوس ديليت" }
+    Hand { id: "key-up", kind: .Keys, name: "Arrow up", does: "keys up", say: "arrow up|press up|up arrow|سهم فوق" }
+    Hand { id: "key-down", kind: .Keys, name: "Arrow down", does: "keys down", say: "arrow down|press down|down arrow|سهم تحت" }
+    Hand { id: "key-left", kind: .Keys, name: "Arrow left", does: "keys left", say: "arrow left|press left|left arrow|سهم شمال" }
+    Hand { id: "key-right", kind: .Keys, name: "Arrow right", does: "keys right", say: "arrow right|press right|right arrow|سهم يمين" }
+    Hand { id: "home", kind: .Keys, name: "Home", does: "keys home", say: "press home|home key|press the home key" }
+    Hand { id: "end", kind: .Keys, name: "End", does: "keys end", say: "press end|end key|press the end key" }
+    Hand { id: "copy", kind: .Keys, name: "Copy", does: "keys ctrl+c", say: "copy|copy that|copy this|copy it|انسخ|انسخ ده|انسخ دي|كوبي" }
+    Hand { id: "cut", kind: .Keys, name: "Cut", does: "keys ctrl+x", say: "cut that|cut this|cut it|cut|قص|قص ده|قص دي" }
+    Hand { id: "paste", kind: .Keys, name: "Paste", does: "keys ctrl+v", say: "paste|paste it|paste that|paste here|الصق|الصق هنا|بيست" }
+    Hand { id: "undo", kind: .Keys, name: "Undo", does: "keys ctrl+z", say: "undo|undo that|undo it|تراجع" }
+    Hand { id: "redo", kind: .Keys, name: "Redo", does: "keys ctrl+y", say: "redo|redo that|redo it" }
+    Hand { id: "all", kind: .Keys, name: "Select all", does: "keys ctrl+a", say: "select all|select everything|حدد الكل|حدد كله|اختار الكل" }
+    Hand { id: "save", kind: .Keys, name: "Save", does: "keys ctrl+s", say: "save|save it|save this|احفظ|سيف" }
+    Hand { id: "find", kind: .Keys, name: "Find on the page", does: "keys ctrl+f", say: "find on this page|find on the page|press control f|ابحث في الصفحه" }
+    Hand { id: "zoom-in", kind: .Keys, name: "Zoom in", does: "keys ctrl+plus", say: "zoom in|كبر الصفحه" }
+    Hand { id: "zoom-out", kind: .Keys, name: "Zoom out", does: "keys ctrl+minus", say: "zoom out|صغر الصفحه" }
+    Hand { id: "switch", kind: .Keys, name: "Switch window", does: "keys alt+tab", say: "switch window|switch windows|next window|بدل الشباك" }
+]
+
+/// What the person changed about one of them, or a shortcut of their own, which has no `id`.
+@derive(std.Json, Eq, Show)
+pub struct Own {
+    pub id: str = ""
+    /// Their own words for it, with commas between them.
+    pub say: str = ""
+    /// For a shortcut of their own: what is pressed, such as "ctrl+shift+p".
+    pub keys: str = ""
+    pub off: bool = false
+}
+
+/// Their words for it, one by one, as they are compared.
+pub fn Own.words(o: control.mind.Own) -> Vec<str> {
+    let all: Vec<str> = []
+    for one in o.say.replace("،", ",").replace("\n", ",").split(",") { let w = control.words.letters(one); if !w.is_empty() && !all.contains(w) { all.push(w) } }
+    all
+}
+
+/// What the person changed about the one with this name.
+pub fn own_of(id: str, own: [control.mind.Own]) -> control.mind.Own {
+    for o in own { if o.id == id { return o.clone() } }
+    control.mind.Own { id: id.clone() }
+}
+
+/// The first words for it, as they are shown.
+pub fn Hand.shown(h: control.mind.Hand, arabic: bool) -> Vec<str> {
+    let out: Vec<str> = []
+    for one in h.say.split("|") { if out.len() < 3u64 && one.is_ascii() != arabic { out.push(one.clone()) } }
+    if out.is_empty() { h.shown(!arabic) } else { out }
+}
+
+/// Keys that can be pressed, by the names people give them, and how they are handed over.
+const KEY_NAMES: [(str, str); 45] = [
+    ("control", "ctrl"), ("ctrl", "ctrl"), ("alt", "alt"), ("shift", "shift"), ("windows", "win"), ("win", "win"), ("enter", "enter"), ("return", "enter"), ("escape", "escape"), ("esc", "escape"), ("tab", "tab"), ("space", "space"), ("spacebar", "space"),
+    ("backspace", "backspace"), ("delete", "delete"), ("del", "delete"), ("insert", "insert"), ("home", "home"), ("end", "end"), ("pageup", "pageup"), ("pagedown", "pagedown"), ("up", "up"), ("down", "down"), ("left", "left"), ("right", "right"),
+    ("plus", "plus"), ("minus", "minus"), ("dot", "dot"), ("period", "dot"), ("comma", "comma"), ("printscreen", "printscreen"), ("volumeup", "volumeup"), ("volumedown", "volumedown"), ("mute", "mute"), ("playpause", "playpause"), ("nexttrack", "nexttrack"), ("prevtrack", "prevtrack"),
+    ("كنترول", "ctrl"), ("شيفت", "shift"), ("الت", "alt"), ("ويندوز", "win"), ("انتر", "enter"), ("تاب", "tab"), ("مسافه", "space"), ("اسكيب", "escape"),
+]
+
+/// The keys in "Ctrl + Shift + P" or "control shift p", as they are handed over. None when one of them isn't known, when two of them are
+/// no Ctrl, Alt, Shift or Win, or when there is none but those.
+pub fn keys_in(text: str) -> Option<str> {
+    // A plus and a minus of their own are keys.
+    let s = text.lower().trim().clone()
+    if s.ends_with("+") && s.len() > 1u64 { s = "${s[0u64..s.len() - 1u64]} plus" } else if s.ends_with("-") && s.len() > 1u64 { s = "${s[0u64..s.len() - 1u64]} minus" }
+    let said = control.words.letters(s).replace("page up", "pageup").replace("page down", "pagedown").replace("print screen", "printscreen").replace("back space", "backspace").replace("space bar", "space").replace("volume up", "volumeup").replace("volume down", "volumedown")
+    let out: Vec<str> = []
+    let last = ""
+    for word in said.split(" ") {
+        if word.is_empty() || word == "and" || word == "key" { continue }
+        let key = ""
+        for (say, is) in control.mind.KEY_NAMES { if word == say { key = is.clone() } }
+        if key.is_empty() && word.len() == 1u64 { key = word.clone() }
+        if key.is_empty() && word.starts_with("f") { let n = std.num.parse_i64(word[1u64..word.len()].clone()) ?? 0i64; if n >= 1i64 && n <= 12i64 { key = word.clone() } }
+        if key.is_empty() { return .None }
+        if control.mind.among(key, ["ctrl", "alt", "shift", "win"]) { if !out.contains(key) { out.push(key) } } else if last.is_empty() { last = key } else { return .None }
+    }
+    if last.is_empty() || out.len() > 3u64 { return .None }
+    out.push(last)
+    .Some(std.text.join(out, "+"))
+}
+
+/// How often: "twice", "three times". The words before that, and 1 when nothing is said about it.
+fn times_in(said: str) -> (str, u64) {
+    for (end, n) in [("twice", 2u64), ("two times", 2u64), ("مرتين", 2u64)] { if control.words.before(said, end) is .Some(what) { return (what, n) } }
+    for end in ["times", "مرات"] {
+        if control.words.before(said, end) is .Some(rest) {
+            let at = rest.rfind(" ") ?? 0u64
+            if at == 0u64 { continue }
+            let n = control.mind.count_of(rest[at + 1u64..rest.len()]) ?? 0i32
+            if n > 0i32 && n <= control.mind.MOST_TIMES { return (rest[0u64..at].clone(), n.to_u64()) }
+        }
+    }
+    (said.clone(), 1u64)
+}
+
+const MOST_TIMES: i32 = 20i32
+
+/// What was found for some words. `off`: the person doesn't want it done.
+@derive(Eq, Show)
+pub struct Handy {
+    pub does: str
+    pub name: str
+    pub times: u64 = 1u64
+    pub more: bool = false
+    pub soon: bool = false
+    pub off: bool = false
+    /// The person chose these words.
+    pub own: bool = false
+}
+
+fn found(h: control.mind.Hand, times: u64, off: bool) -> control.mind.Handy { control.mind.Handy { does: h.does.clone(), name: h.name.clone(), times, more: h.more, soon: h.soon, off } }
+
+/// What these words ask the hands to do, and nothing else. The person's own words come before those that are known anyway.
+pub fn hands_for(text: str, own: [control.mind.Own]) -> Option<control.mind.Handy> {
+    let said = control.words.letters(text)
+    if said.is_empty() { return .None }
+    let plainly = control.mind.asked_plainly(text)
+    let (bare, times) = control.mind.times_in(plainly)
+    for (words, n) in [(said, 1u64), (plainly, 1u64), (bare, times)] {
+        for o in own {
+            if o.off || !o.words().contains(words) { continue }
+            if o.id.is_empty() { return .Some(control.mind.Handy { does: "keys ${o.keys}", name: control.mind.sentence(words), times: n, own: true }) }
+            for h in control.mind.HANDS_KNOWN { if h.id == o.id { let f = control.mind.found(h, n, false); f.own = true; return .Some(f) } }
+        }
+        for h in control.mind.HANDS_KNOWN { for one in h.say.split("|") { if one == words { return .Some(control.mind.found(h, n, control.mind.own_of(h.id, own).off)) } } }
+    }
+    .None
+}
+
+/// Whether a longer one of these begins with these words, and does something else: "scroll" may become "scroll up".
+pub fn hands_grow(text: str, does: str, own: [control.mind.Own]) -> bool {
+    let start = "${control.mind.asked_plainly(text)} "
+    for h in control.mind.HANDS_KNOWN { if h.does != does { for one in h.say.split("|") { if one.starts_with(start) { return true } } } }
+    for o in own { if !o.off { for one in o.words() { if one.starts_with(start) { return true } } } }
+    false
+}
+
+/// Those that are a single word, which the microphone has to listen for by name because a speech model writes nothing for some of them.
+pub fn short_hands(arabic: bool, own: [control.mind.Own]) -> Vec<str> {
+    let out: Vec<str> = []
+    for h in control.mind.HANDS_KNOWN {
+        if control.mind.own_of(h.id, own).off { continue }
+        // The first few only: the others are ways to write what was misheard.
+        for one in h.shown(arabic) { if !one.contains(" ") && one.is_ascii() != arabic && !out.contains(one) { out.push(one.clone()) } }
+    }
+    for o in own { if !o.off { for one in o.words() { if !one.contains(" ") && one.is_ascii() != arabic && !out.contains(one) { out.push(one.clone()) } } } }
+    out
+}
+
+/// Words that ask for this, for whoever asks for it again. A shortcut of the person's own is called by its words.
+pub fn said_for(does: str, name: str) -> str { for h in control.mind.HANDS_KNOWN { if h.does == does && h.name == name { return h.say.split("|")[0u64].clone() } }; name.clone() }
+
+/// The one with this name.
+pub fn hand_of(id: str) -> Option<control.mind.Hand> {
+    for i in 0..control.mind.HANDS_KNOWN.len { if control.mind.HANDS_KNOWN[i].id == id { return .Some(control.mind.HANDS_KNOWN[i]) } }
+    .None
+}

@@ -18,6 +18,9 @@ bool table_begin(Table *t, const char *what, uint32_t now) {
     // Its page was opened just now, and may take long to come.
     t->find_ms = FIND_MS;
     if (!strncmp(what, "comes", 5)) { what += 5; t->find_ms = COMES_MS; }
+    while (*what == ' ') what++;
+    if (!strncmp(what, "calm", 4) && what[4] <= ' ') { what += 4; t->calm = true; t->luck = now | 1; }
+    while (*what == ' ') what++;
     if (t->game == GRID_TILES) {
         int n = 0;
         for (char *next; n < 16; n++, what = next) { while (*what && (*what < '0' || *what > '9')) what++; long v = strtol(what, &next, 10); if (next == what) break; for (t->own[n] = 0; v > 1; v /= 2) t->own[n]++; }
@@ -32,6 +35,11 @@ bool table_begin(Table *t, const char *what, uint32_t now) {
 }
 
 void table_rests(Table *t, uint32_t now) { t->sure_at = t->done_at = t->moved_at = t->last_at = now; if (!t->found) t->began = now; }
+
+void table_waits(Table *t) {
+    if (t->tries) t->tries--;
+    if (!t->game && t->moves) t->moves--;
+}
 
 static bool ends(Table *t, const char *says) { t->over = true; snprintf(t->says, sizeof t->says, "%s", says); return false; }
 
@@ -48,6 +56,24 @@ static bool late(Table *t, const uint8_t *pixels, int wide, int high, uint32_t n
     }
     if (differ > 24 * 24 / 20) t->grew_at = now;
     return now - t->began > COMES_MS && (now - t->grew_at > GROWS_MS || now - t->began > NUMBERS_MS);
+}
+
+// How long to think: from `least` to `most`, a different time for every move.
+static uint32_t ponder(Table *t, uint32_t least, uint32_t most) {
+    if (!t->calm) return 0;
+    t->luck ^= t->luck << 13, t->luck ^= t->luck >> 17, t->luck ^= t->luck << 5;
+    return least + t->luck % (most - least + 1);
+}
+
+// The first moves and those that are clear are made soon, and a full board with many ways to go on takes a while.
+static uint32_t ponder_chess(Table *t) {
+    ChessMove all[CHESS_MOVES];
+    int n = chess_moves(&t->now, all);
+    bool takes = t->now.at[t->mine.to] != 0;
+    if (n < 4) return ponder(t, 400, 900);
+    if (t->moves < 5) return ponder(t, 600, 1500);
+    if (takes) return ponder(t, 700, 1800);
+    return ponder(t, 900 + (uint32_t)n * 15, 1600 + (uint32_t)n * 70);
 }
 
 static bool find(Table *t, const uint8_t *pixels, int wide, int high) {
@@ -94,7 +120,7 @@ static bool press(Table *t, TableMove *m, int cell, uint32_t now) {
     int x, y;
     if (tired(t, ++t->tries, now)) return ends(t, "The board doesn't take my move");
     grid_middle(&t->grid, cell, &x, &y);
-    *m = (TableMove){ .x = x, .y = y };
+    *m = (TableMove){ .x = x, .y = y, .pause = t->tries > 1 ? 0 : t->game == GRID_THREE ? ponder(t, 400, 1100) : ponder(t, 700, 2000) };
     away(t, m);
     t->moved_at = now;
     return true;
@@ -448,7 +474,8 @@ bool table_step(Table *t, const uint8_t *pixels, int wide, int high, uint32_t (*
     if (!t->tries && !t->thought) { t->thought = chess_think(&t->now, &t->past, t->think_ms, clock, &t->mine); return false; }
     if (!t->tries) t->moves++;
     // Most boards take two clicks, and some only dragging.
-    *m = (TableMove){ .drag = (t->tries++ & 1) != t->drags };
+    uint32_t pause = t->tries ? 0 : ponder_chess(t);
+    *m = (TableMove){ .drag = (t->tries++ & 1) != t->drags, .pause = pause };
     middle(t, t->mine.from, &m->x, &m->y);
     middle(t, t->mine.to, &m->to_x, &m->to_y);
     t->moved_at = clock();

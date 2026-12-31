@@ -10,7 +10,7 @@ fn control(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dic
     let on = s.can_command()
     let w = 920.0 + dx
     dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "Ask, and", "it’s done.", 72.0) }
-    dictation.screens.at(mut v, "how", 224.0, 236.0) { mut v => dictation.screens.how(mut v, s, on) }
+    dictation.screens.at(mut v, "how", 224.0, if !on || !s.controls { 236.0 } else { 226.0 }) { mut v => dictation.screens.how(mut v, s, on) }
     dictation.screens.actor(mut v, p, 713.0 + dx, 134.0)
     dictation.screens.at(mut v, "bubble", 602.0 + dx, 70.0) { mut v => dictation.kit.bubble(mut v, "bubble", dictation.screens.reply(s), .Right) }
     dictation.screens.at(mut v, "asked", 224.0, 328.0) { mut v =>
@@ -55,17 +55,27 @@ fn how(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, on: bool) 
         return
     }
     let beat = (s.ms % 1800u64).to_f32() / 1800.0
-    v.row("on", ui.Box { w: .Hug, h: .Hug, gap: 8.0 }) { mut v =>
-        let when = if s.settings.by_key { "${if s.settings.press { "Press" } else { "Hold" }} ${s.spoken(.Command)}" } else if s.now < s.paused { "Paused" } else { "Always listening" }
-        dictation.kit.room_choice(mut v, dictation.screens.theme(s), "when", if s.settings.by_key { .Some(.Mic) } else { .None }, !s.settings.by_key, when, if s.ear || s.commanding { beat } else { 1.0 }, .HowItWorks { on: true })
-        dictation.kit.room_choice(mut v, dictation.screens.theme(s), "who", .Some(if s.with_chatgpt() { .Bolt } else { .Lock }), false, dictation.screens.thinks(s), 0.0, .HowItWorks { on: true })
+    // The character stands beside them, so there are two in a line.
+    v.col("ways", ui.Box { w: .Hug, h: .Hug, gap: 8.0 }) { mut v =>
+        v.row("on", ui.Box { w: .Hug, h: .Hug, gap: 8.0 }) { mut v =>
+            let when = if s.settings.by_key { "${if s.settings.press { "Press" } else { "Hold" }} ${s.spoken(.Command)}" } else if s.now < s.paused { "Paused" } else { "Always listening" }
+            dictation.kit.room_choice(mut v, dictation.screens.theme(s), "when", if s.settings.by_key { .Some(.Mic) } else { .None }, !s.settings.by_key, when, if s.ear || s.commanding { beat } else { 1.0 }, .HowItWorks { on: true })
+            dictation.kit.room_choice(mut v, dictation.screens.theme(s), "who", .Some(if s.asks_out() { .Bolt } else { .Lock }), false, dictation.screens.thinks(s), 0.0, .HowItWorks { on: true })
+        }
+        v.row("more", ui.Box { w: .Hug, h: .Hug, gap: 8.0 }) { mut v =>
+            dictation.screens.own_words(mut v, s)
+            dictation.kit.room_choice(mut v, dictation.screens.theme(s), "hands", .Some(.Bolt), false, "Mouse and keys", 0.0, .Hands { on: true })
+        }
     }
 }
 
+/// Opens the panel with the person's own trigger words.
+fn own_words(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) { dictation.kit.room_choice(mut v, dictation.screens.theme(s), "own", .Some(.Pencil), false, "Trigger words", 0.0, .Triggers { on: true }) }
+
 /// Who does the thinking, in a few words.
 fn thinks(s: dictation.state.State) -> str {
-    if !s.with_chatgpt() { return "On this ${s.computer()}" }
-    if s.control.cloud.stage != .Ready { return "ChatGPT" }
+    if !s.asks_out() { return "On this ${s.computer()}" }
+    if s.control.cloud.stage != .Ready { return s.control.far_name() }
     let c = s.control.cloud
     "${c.chosen().name}${if c.fast && !c.chosen().fast.is_empty() { ", fast" } else { "" }}"
 }
@@ -73,10 +83,10 @@ fn thinks(s: dictation.state.State) -> str {
 /// How many requests are over.
 fn is_over(s: dictation.state.State) -> u64 { let n = 0u64; for e in s.control.list { if e.stage == .Done || e.stage == .Failed { n += 1u64 } }; n }
 
-/// What voice control still needs before it understands everything: its language model, or the ChatGPT account.
+/// What voice control still needs before it understands everything: its language model, or the account.
 fn missing(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
     let account = dictation.screens.lacks_account(s)
-    let mind = !s.settings.chatgpt && !s.has_mind
+    let mind = !s.thinks_far() && !s.has_mind
     dictation.kit.room(mut v, "needs", dictation.screens.missing_h(s)) { mut v =>
         if account { dictation.screens.account(mut v, s, t) }
         if mind { dictation.kit.unfold(mut v, "offer", 0.0, 0.0) { mut v => dictation.screens.mind_offer(mut v, s, t) } }
@@ -84,12 +94,12 @@ fn missing(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dic
 }
 
 fn lacks_account(s: dictation.state.State) -> bool {
-    let (_, _, bad) = s.account_note()
+    let (_, _, bad) = s.account_note(s.control.cloud.maker)
     let stage = s.control.cloud.stage
-    s.with_chatgpt() && (bad || stage == .Missing || stage == .SignedOut || stage == .SigningIn)
+    s.asks_out() && (bad || stage == .Missing || stage == .SignedOut || stage == .SigningIn)
 }
 
-fn missing_h(s: dictation.state.State) -> f32 { if !s.controls { 0.0 } else if dictation.screens.lacks_account(s) { 78.0 } else if !s.settings.chatgpt && !s.has_mind { 88.0 } else { 0.0 } }
+fn missing_h(s: dictation.state.State) -> f32 { if !s.controls { 0.0 } else if dictation.screens.lacks_account(s) { 78.0 } else if !s.thinks_far() && !s.has_mind { 88.0 } else { 0.0 } }
 
 /// Things to ask for, three in a line.
 fn ideas(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme, w: f32, tall: f32, lines: u64, above: f32) {
@@ -116,7 +126,7 @@ fn reply(s: dictation.state.State) -> str {
     if s.notice == .Did { return if s.gave_up() { "Hm, sorry." } else { "Done!" } }
     if s.notice == .DidNot { return "Hm, sorry." }
     if s.mind == .Fetching || s.mind == .Unpacking { return "Learning… ${s.mind_percent()}" }
-    if s.with_chatgpt() && (s.control.cloud.stage == .SignedOut || s.control.cloud.stage == .SigningIn) { return "Sign in first." }
+    if s.asks_out() && (s.control.cloud.stage == .SignedOut || s.control.cloud.stage == .SigningIn) { return if s.settings.claude && !s.control.cloud.plan_on { "Your key first." } else { "Sign in first." } }
     if s.settings.control { "I’m all ears." } else { "Switch me on." }
 }
 
@@ -126,18 +136,29 @@ fn how_it_works(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
     dictation.kit.side_panel(mut v, t, "works", "How it works", s.w, s.h, s.page == .Control && s.how_it_works, .HowItWorks { on: false }, .None) { mut v =>
         dictation.kit.setting(mut v, t, "on", "Voice control", "", 44.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", "Voice control", s.settings.control, .Control) }
         dictation.kit.panel_title(mut v, t, "who", "Who does the thinking")
-        let (what, note, bad) = s.account_note()
-        let ready = s.control.cloud.stage == .Ready
-        let about = if !s.settings.chatgpt { if ready { "Codex is signed in, so it’s ready. Quick and clever." } else { "With your own plan, through Codex. Quick and clever." } } else if ready { note } else { "$what. $note" }
-        dictation.kit.option(mut v, t, "chatgpt", if s.settings.chatgpt && ready { "ChatGPT, $what" } else { "ChatGPT" }, about, bad && s.settings.chatgpt, s.settings.chatgpt, dictation.screens.account_h(mut v, s), .ThinkWith { chatgpt: true }) { mut v => dictation.screens.account_choices(mut v, s, t) }
+        dictation.screens.far_option(mut v, s, t, .OpenAI)
+        dictation.screens.far_option(mut v, s, t, .Anthropic)
         let here = if s.mind != .Idle || (!s.has_mind && s.mind_bytes > 0u64) { dictation.screens.mind_note(s) } else if s.has_mind { "Private and free, but slower to understand." } else { "Private and free, but slower to understand. ${dictation.state.tenths(dictation.state.MIND_BYTES)} GB to download once." }
-        dictation.kit.option(mut v, t, "here", "This ${s.computer()}", here, s.mind == .Failed, !s.settings.chatgpt, 0.0, .ThinkWith { chatgpt: false }) { mut _v => () }
+        dictation.kit.option(mut v, t, "here", "This ${s.computer()}", here, s.mind == .Failed, !s.thinks_far(), 0.0, .ThinkWith { who: .Here }) { mut _v => () }
         dictation.kit.panel_title(mut v, t, "when", "When I listen")
         dictation.kit.option(mut v, t, "always", "Always", "Just talk. I act when you stop.", false, !s.settings.by_key, 0.0, .Always { on: true }) { mut _v => () }
         dictation.kit.option(mut v, t, "key", "With a key", "${if s.settings.press { "Press" } else { "Hold" }} ${s.spoken(.Command)} ${if s.settings.press { "and talk, then press it again." } else { "while you talk." }}", false, s.settings.by_key, 0.0, .Always { on: false }) { mut _v => () }
         dictation.kit.panel_title(mut v, t, "leaves", "What leaves this ${s.computer()}")
         v.col("leaves-note", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 2.0 } }) { mut v => dictation.kit.paragraph(mut v, t, "note", s.thinker_note(), .Body, .Secondary, dictation.kit.PANEL_W - 52.0) }
     }
+}
+
+/// ChatGPT or Claude, to do the thinking, and what there is to do or to choose for it once it's chosen.
+fn far_option(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme, who: control.cloud.Maker) {
+    let (what, note, bad) = s.account_note(who)
+    let ready = s.control.of(who).stage == .Ready
+    let claude = who == .Anthropic
+    let on = s.thinker() == (if claude { dictation.state.Thinker.Claude } else { dictation.state.Thinker.ChatGPT })
+    let name = if claude { "Claude" } else { "ChatGPT" }
+    let first = if claude { if ready { "Claude Code is ready. Quick and clever." } else { "With your own key or plan, through Claude Code." } } else if ready { "Codex is signed in, so it’s ready. Quick and clever." } else { "With your own plan, through Codex. Quick and clever." }
+    let title = on && ready && !(claude && s.asks_plan)
+    let about = if !on { first } else if title { note } else { "$what${if what.ends_with("?") { "" } else { "." }} $note" }
+    dictation.kit.option(mut v, t, name.lower(), if title { "$name, $what" } else { name }, about, bad && on, on, if on { dictation.screens.account_h(mut v, s) } else { 0.0 }, .ThinkWith { who: if claude { .Claude } else { .ChatGPT } }) { mut v => if on { dictation.screens.account_choices(mut v, s, t) } }
 }
 
 /// How the account's own choices need to be tall: the button to sign in, or the speed and the models.
@@ -174,6 +195,25 @@ fn account_choices(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State
 
 /// What there is to press for the account while something is missing.
 fn account_button(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
+    if s.settings.claude {
+        if s.asks_plan {
+            dictation.kit.button(mut v, t, "plan-yes", "Use my plan", .Primary, .UsePlan { on: true })
+            dictation.kit.button(mut v, t, "plan-no", "Not now", .Secondary, .OfferPlan { on: false })
+            return
+        }
+        let plan = s.control.cloud.plan_on
+        match s.control.cloud.stage {
+            .Missing | .Lost => dictation.kit.button(mut v, t, "claude-code", "Get Claude Code", .Primary, .GetClaudeCode)
+            .SignedOut | .SigningIn => if plan { dictation.kit.button(mut v, t, "no-plan", "Use a key instead", .Secondary, .UsePlan { on: false }) } else {
+                dictation.kit.button(mut v, t, "paste", "Paste my key", .Primary, .PasteKey)
+                dictation.kit.button(mut v, t, "key", "Get a key", .Secondary, .GetKey)
+                dictation.kit.button(mut v, t, "plan", "Use my plan", .Quiet, .OfferPlan { on: true })
+            }
+            .Ready => if plan { dictation.kit.button(mut v, t, "no-plan", "Use a key instead", .Quiet, .UsePlan { on: false }) } else if s.control.cloud.trouble == .Limit { dictation.kit.button(mut v, t, "credit", "Add credit", .Secondary, .SeeCredit) } else if s.control.cloud.kept_key { dictation.kit.button(mut v, t, "forget", "Forget my key", .Quiet, .ForgetKey) } else { dictation.kit.button(mut v, t, "plan", "Use my plan", .Quiet, .OfferPlan { on: true }) }
+            _ => ()
+        }
+        return
+    }
     match s.control.cloud.stage {
         .Missing | .Lost => dictation.kit.button(mut v, t, "codex", "Get Codex", .Primary, .GetCodex)
         .SignedOut => dictation.kit.button(mut v, t, "sign-in", "Continue with ChatGPT", .Primary, .SignIn)
@@ -183,9 +223,9 @@ fn account_button(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State,
     }
 }
 
-/// The person's ChatGPT account when something is missing or wrong.
+/// The person's account when something is missing or wrong.
 fn account(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
-    let (what, note, bad) = s.account_note()
+    let (what, note, bad) = s.account_note(s.control.cloud.maker)
     dictation.kit.unfold(mut v, "account", 6.0, 0.0) { mut v =>
         v.row("row", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 78.0 }, gap: 12.0, align: .Center, pad: ui.Insets { right: 6.0 } }) { mut v =>
             v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>

@@ -36,6 +36,10 @@ bool hands_wheel(int notches) {
     return put(&in, 1);
 }
 
+// "Hold the mouse" keeps the button down until they say "let go", anything is stopped, or this program ends.
+static volatile LONG g_holds;
+void hands_let_go(void) { if (InterlockedExchange(&g_holds, 0)) hands_button(0, false); }
+
 // Programs look at where the mouse is while a button is held, so it has to travel.
 static bool travel(POINT from, POINT to, DWORD ms) {
     enum { STEP_MS = 8 };
@@ -76,4 +80,52 @@ uint32_t hands_grip(int32_t how, POINT at, POINT to, int32_t much) {
     // A menu opens where the mouse is, and going back over it would open what lies under it there.
     if (how != CTL_GRIP_RIGHT) hands_move(back);
     return ok ? CTL_OK : CTL_FAILED;
+}
+
+uint32_t hands_here(int32_t how, int32_t much) {
+    static const int BUTTONS[] = { 0, 0, 1, 2 };
+    enum { DOWN_MS = 12, BETWEEN_MS = 45 };
+    POINT at;
+    if (!GetCursorPos(&at)) return CTL_FAILED;
+    // Windows keeps such input from a program that runs as administrator, and says nothing.
+    HWND under = GetAncestor(WindowFromPoint(at), GA_ROOT);
+    if (how <= CTL_HAND_LET && under && desk_protected(under)) return CTL_PROTECTED;
+    switch (how) {
+        case CTL_HAND_CLICK: case CTL_HAND_DOUBLE: case CTL_HAND_RIGHT: case CTL_HAND_MIDDLE: {
+            int times = max(1, min(much, 20)), clicks = how == CTL_HAND_DOUBLE ? 2 * times : times;
+            // Single clicks asked for several times aren't double ones.
+            DWORD apart = how == CTL_HAND_CLICK ? GetDoubleClickTime() + 30 : BETWEEN_MS;
+            hands_let_go();
+            desk_spot(at.x, at.y, CTL_SPOT_PRESS);
+            for (int i = 0; i < clicks; i++) {
+                DWORD wait = !i ? 0 : how == CTL_HAND_DOUBLE && i % 2 == 0 ? GetDoubleClickTime() + 30 : apart;
+                if (wait && !desk_rest(wait)) return CTL_STOPPED;
+                bool ok = hands_button(BUTTONS[how], true);
+                desk_rest(DOWN_MS);
+                if (!hands_button(BUTTONS[how], false) || !ok) return CTL_FAILED; // never leaves it down
+            }
+            return CTL_OK;
+        }
+        case CTL_HAND_HOLD:
+            desk_spot(at.x, at.y, CTL_SPOT_PRESS);
+            if (InterlockedExchange(&g_holds, 1)) return CTL_OK;
+            if (hands_button(0, true)) return CTL_OK;
+            InterlockedExchange(&g_holds, 0);
+            return CTL_FAILED;
+        case CTL_HAND_LET: hands_let_go(); return CTL_OK;
+        case CTL_HAND_CENTER: {
+            RECT r = { 0 };
+            HWND w = GetForegroundWindow();
+            if (!w || !GetWindowRect(w, &r) || r.right <= r.left) SetRect(&r, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+            return travel(at, (POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 }, 90) ? CTL_OK : CTL_FAILED;
+        }
+        case CTL_HAND_UP: case CTL_HAND_DOWN: case CTL_HAND_LEFT: case CTL_HAND_RIGHTWARD: {
+            int left = GetSystemMetrics(SM_XVIRTUALSCREEN), top = GetSystemMetrics(SM_YVIRTUALSCREEN), way = max(1, min(much, 20000));
+            POINT to = { at.x + (how == CTL_HAND_LEFT ? -way : how == CTL_HAND_RIGHTWARD ? way : 0), at.y + (how == CTL_HAND_UP ? -way : how == CTL_HAND_DOWN ? way : 0) };
+            to.x = max(left, min(to.x, left + GetSystemMetrics(SM_CXVIRTUALSCREEN) - 1));
+            to.y = max(top, min(to.y, top + GetSystemMetrics(SM_CYVIRTUALSCREEN) - 1));
+            return travel(at, to, 90) ? CTL_OK : CTL_FAILED;
+        }
+        default: return CTL_FAILED;
+    }
 }

@@ -104,9 +104,11 @@ pub struct State {
     pub mind: control.state.Mind = .Missing
     /// The model on this computer came with its eyes.
     own_eyes: bool = false
-    /// The person wants a model in their ChatGPT account to do the thinking, and how that one is getting on.
+    /// The person wants ChatGPT or Claude to do the thinking, and how that one is getting on. `other` is the one of the two that
+    /// isn't asked (`State.think_far`).
     pub far: bool = false
     pub cloud: control.cloud.Cloud = control.cloud.Cloud {}
+    pub other: control.cloud.Cloud = control.cloud.claude()
     /// The last question of each kind went there.
     went_far: bool = false
     who_far: bool = false
@@ -151,6 +153,15 @@ pub struct State {
     /// How requests were done that worked, and whether that changed since it was written down.
     pub learned: Vec<control.mind.Learned> = []
     pub learned_new: bool = false
+    /// The person's own trigger words (`autopilot.blood`).
+    pub triggers: Vec<control.mind.Trigger> = []
+    /// What the person changed about the plain commands for mouse and keys, how far one scroll goes in percent, and how far the mouse
+    /// moves at once in pixels (`hands.blood`).
+    pub own_hands: Vec<control.mind.Own> = []
+    pub scroll_by: i32 = 100i32
+    pub mouse_by: i32 = 120i32
+    /// What the one that was begun before the sentence was over does.
+    begun_hand: str = ""
     /// What becomes of what was found in pictures.
     pub learn: Option<control.platform.Learn> = .None
     /// The computer has looked at the screen, and what it saw has to be fetched.
@@ -269,6 +280,7 @@ fn label(t: control.state.Task) -> str {
         .Press | .Fill | .Type | .Touch => t.a.trim().clone()
         .Scroll => match t.n { -1i32 => "Scrolling up", 1i32 => "Scrolling down", -2i32 => "To the top", _ => "To the bottom" }
         .Keys => control.state.on_keyboard(t.a)
+        .Hand => t.b.clone()
         .Back => "Going back", .Forward => "Going forward", .Refresh => "Refreshing"
         .NextTab => "Next tab", .PreviousTab => "Previous tab", .NewTab => "New tab", .CloseTab => "Closing the tab"
         .FullScreen => if t.n == 1i32 { "Full screen" } else { "Leaving full screen" }
@@ -299,7 +311,7 @@ fn State.add(mut s: control.state.State, move goal: control.words.Goal, stage: c
 
 /// Whether this is surely a known command. One that only sounds like it isn't, when the words are a key or a name on the screen.
 fn State.certain(s: control.state.State, read: control.words.Reading, text: str) -> bool {
-    if !read.sure(text) { return false }
+    if !read.sure(text) || s.triggered(text) is .Some(_) { return false }
     // "Play some lofi" isn't "play some music".
     if s.thinks() && control.mind.plays_named(text, s.sight) is .Some(_) { return false }
     // Which one that is depends on what is on the screen.
@@ -333,7 +345,7 @@ fn State.certain(s: control.state.State, read: control.words.Reading, text: str)
 fn State.clear(s: control.state.State, text: str) -> bool { if s.known(text) is .Some(t) { !t.steps.contains(.Look) } else { false } }
 
 /// Whether there is something to try: a model can think about it, or it names a key or something on the screen, which needs none.
-fn State.can_try(s: control.state.State, text: str) -> bool { s.thinks() || s.clear(text) || control.mind.presses(text) || control.mind.about_field(text) || s.about_numbers(text) || control.mind.by_colour(text) is .Some(_) }
+fn State.can_try(s: control.state.State, text: str) -> bool { s.triggered(text) is .Some(_) || s.thinks() || s.clear(text) || control.mind.presses(text) || control.mind.about_field(text) || s.about_numbers(text) || control.mind.by_colour(text) is .Some(_) }
 
 fn State.unknown(s: control.state.State) -> str {
     if s.far && !s.asks_far() { return s.far_trouble() }
@@ -349,6 +361,7 @@ pub fn State.ask(mut s: control.state.State, words: str) {
     if s.answered(text) || s.about_reply(text) { return }
     let read = s.book.read(text, true)
     if s.meanwhile(text) { return }
+    if s.by_hand(text, true) { return }
     s.keep_last(text)
     if !s.certain(read, text) && s.can_try(text) { s.request(text, []); return }
     for step in read.steps { s.take(step.goal.clone()) }
@@ -402,6 +415,8 @@ fn State.surely_known(s: control.state.State, text: str) -> bool { s.certain(s.b
 /// A yes or a no, when something was asked. Anything else is a new request, and what was asked is left alone.
 fn State.answered(mut s: control.state.State, text: str) -> bool {
     if !s.asking() || text.trim().is_empty() { return false }
+    // "No" only leaves out that one thing there. "Stop" is about all of it.
+    if s.on_autopilot() && control.words.halts(text) { s.stop("Stopped"); return true }
     if control.mind.yes(text) is .Some(yes) { s.agree(yes); return true }
     false
 }
@@ -413,6 +428,7 @@ pub fn State.talk(mut s: control.state.State) {
     s.typed = false
     s.early = []
     s.begun = ""
+    s.begun_hand = ""
     s.guess = ""
     s.guessed = .None
     s.sees_first = ""
@@ -437,11 +453,11 @@ pub fn State.overhear(mut s: control.state.State) {
 /// Whether words heard without a key are worth a thought. A single word is only ever a command, and while it waits for a yes
 /// nothing else counts.
 fn State.worth(s: control.state.State, text: str) -> bool {
-    !s.asking() && s.about_numbers(text) || !s.asking() && control.words.plain(text).split(" ").len() > 1u64 && ((s.thinks() && s.tells_whom()) || s.clear(text))
+    !s.asking() && (s.about_numbers(text) || s.triggered(text) is .Some(_)) || !s.asking() && control.words.plain(text).split(" ").len() > 1u64 && ((s.thinks() && s.tells_whom()) || s.clear(text))
 }
 
 /// What was said is of no interest after all.
-pub fn State.drop(mut s: control.state.State) { s.talking = false; s.early = []; s.begun = "" }
+pub fn State.drop(mut s: control.state.State) { s.talking = false; s.early = []; s.begun = ""; s.begun_hand = "" }
 
 /// Takes in what was heard so far, or all of it once the person is done. While somebody still talks, only a command that
 /// stands still and that no further word can change is carried out. Nothing is ever taken back.
@@ -459,14 +475,18 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if last && s.says_nothing(text) { s.half = ""; s.drop(); return }
     if last { s.keep_half(text) }
     if last && s.early.is_empty() && s.about_reply(text) { s.drop(); return }
+    if s.by_hand(text, last) { if last { s.half = ""; s.drop() }; return }
     if last { s.keep_last(text) }
     if last && s.was_begun(text) { s.drop(); return }
+    if last && s.hand_first(text) { s.drop(); return }
     let read = s.book.read(text, last)
     let whole_read = s.book.read(text, true)
     if !last && s.open && s.worth(text) && (!s.certain(whole_read, text) || s.doubtful(whole_read, text)) {
         s.judge(text)
         if s.sight_old() && s.errand is .None && !s.plain_order(text) { s.peek = true }
     }
+    // Their own trigger words may begin like something else, and that isn't done then.
+    if !last && s.may_trigger(text) { return }
     if !last { s.think_ahead(text) }
     if !last && (!s.begun.is_empty() || (whole.is_empty() && s.begins_plain(text))) { return }
     // With nothing to stop, a "stop" may be how the start of something longer was heard: "اقفل الحاسبة" begins like "وقف".
@@ -478,7 +498,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
         if !s.worth(text) && !s.plain_order(text) && !(doubt && s.tells_whom()) { s.drop(); return }
         // It waits for the model to say whom it was meant for.
         s.judge(text)
-        if !doubt && s.meant is .None && s.asks_far() && s.untouched && !s.look_at && s.now is .None { s.first_early(text) }
+        if !doubt && s.meant is .None && s.triggered(text) is .None && s.asks_far() && s.untouched && !s.look_at && s.now is .None { s.first_early(text) }
         s.waits = text.clone()
         s.waits_did = []
         for goal in s.early { s.waits_did.push(control.state.wish(goal)) }
@@ -647,7 +667,8 @@ fn State.judge(mut s: control.state.State, text: str) {
     s.judged = words
     s.heard = text.clone()
     // It was for the computer the last time, too.
-    if s.about_numbers(text) || s.again(text) is .Some(_) || s.plain_order(text) || s.in_a_row(text) { s.meant = .Some(true); return }
+    let own = if s.triggered(text) is .Some((_, whole)) { whole } else { false }
+    if own || s.about_numbers(text) || s.again(text) is .Some(_) || s.plain_order(text) || s.in_a_row(text) { s.meant = .Some(true); return }
     // Without a model only what is certain gets here.
     s.meant = if s.tells_whom() { .None } else { .Some(true) }
     // The model on this computer is asked when it is there, so that talk that isn't meant for the computer stays here.
@@ -698,6 +719,7 @@ pub fn State.take_up(mut s: control.state.State) -> bool {
     if s.waits.is_empty() && !s.later.is_empty() && !s.talking && !s.busy() {
         let next = s.later.clone()
         s.later = ""
+        if s.by_hand(next, true) { return true }
         let read = s.book.read(next, true)
         if s.certain(read, next) { for step in read.steps { s.take(step.goal.clone()) } } else { s.wish(next, []) }
         return true
@@ -778,7 +800,7 @@ pub fn State.doing(s: control.state.State) -> str {
 pub fn State.tidy(mut s: control.state.State) -> bool {
     if !s.numbered.is_empty() && s.ms - s.numbered_at > control.state.NUMBERS_MS { s.hide_numbers(); return true }
     if s.errand is .Some(e) {
-        if e.phase == .Asking && s.ms - e.asked > control.state.PATIENCE_MS { let number = e.number; s.end(number, true, "Left alone, because nobody said yes"); return true }
+        if e.phase == .Asking && s.ms - e.asked > control.state.PATIENCE_MS { let number = e.number; if !s.goes_without() { s.end(number, true, "Left alone, because nobody said yes") }; return true }
     }
     false
 }
@@ -899,6 +921,7 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
                 control.state.Task { number, job: .Replace, n: fresh, a: control.state.address(to, words), b: control.state.mark_of(to, front, fresh == 1i32) }
             }
             .Type { words } => control.state.Task { number, job: .Type, a: words }
+            .Hand { does, name, times } => control.state.hand_task(number, does, name, times)
             .Act { act } => control.state.act(number, act)
             .Result { .. } | .Refused { .. } | .Wish { .. } => control.state.Task { number, job: .None }
         }
@@ -995,6 +1018,7 @@ pub fn wish(goal: control.words.Goal) -> str {
         }
         .Change { words } => "Make that “$words”"
         .Type { words } => "Type “${control.state.short(words)}”"
+        .Hand { name, times, .. } => if times > 1u64 { "$name, $times times" } else { name.clone() }
         .Result { n } => "Open result $n"
         .Refused { words } | .Wish { words } => "“${control.state.short(words)}”"
         .Act { act } => match act {
@@ -1023,7 +1047,7 @@ fn failed(goal: control.words.Goal, answer: control.platform.Answer, app: str) -
         .Stopped => "Stopped"
         .NotFound => if goal is .App { name, .. } { "I can’t find $name on this computer" } else { "I can’t find that" }
         .NoWindow => "No window is open to do that in"
-        .NotThere => "$app has nothing like that"
+        .NotThere => if goal is .Hand { .. } { "There was nothing to copy" } else { "$app has nothing like that" }
         .NothingOn => if goal == (control.words.Goal.Act { act: .Play }) { "There is nothing to play" } else { "Nothing is playing" }
         .Protected => "$app runs as administrator, so Windows doesn’t let me"
         .Failed => "That didn’t work"

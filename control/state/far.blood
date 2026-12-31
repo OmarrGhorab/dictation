@@ -1,7 +1,25 @@
-/// Who does the thinking: the model on this computer, or one in the person's ChatGPT account.
+/// Who does the thinking: the model on this computer, or one in the person's ChatGPT account or of Claude's.
 namespace control.state
 
-/// Whether the next question goes to ChatGPT. When the account is used up for now, the model on this computer takes over if it runs.
+/// From now on this one is asked when somebody far away is. What the other was asked goes without an answer.
+pub fn State.think_far(mut s: control.state.State, maker: control.cloud.Maker) {
+    if s.cloud.maker == maker { return }
+    let asked = s.cloud.give_up()
+    let was = std.mem.replace(mut s.other, control.cloud.Cloud {})
+    s.other = std.mem.replace(mut s.cloud, move was)
+    for line in asked { s.cloud.answers.push((line, .None)) }
+}
+
+/// How this one is getting on, whether it is asked or not.
+pub fn State.of(s: control.state.State, maker: control.cloud.Maker) -> control.cloud.Cloud { if s.cloud.maker == maker { s.cloud.clone() } else { s.other.clone() } }
+
+/// The same with what was changed on it.
+pub fn State.put_back(mut s: control.state.State, move c: control.cloud.Cloud) { if s.cloud.maker == c.maker { s.cloud = move c } else { s.other = move c } }
+
+/// What people call it.
+pub fn State.far_name(s: control.state.State) -> str { if s.cloud.maker == .Anthropic { "Claude" } else { "ChatGPT" } }
+
+/// Whether the next question goes to ChatGPT or Claude. When the account is used up for now, the model on this computer takes over if it runs.
 pub fn State.asks_far(s: control.state.State) -> bool { s.far && s.cloud.stage == .Ready && !(s.mind == .Ready && s.cloud.tired()) }
 
 /// Whether anything can be asked for that isn't a known command.
@@ -23,7 +41,7 @@ const SOON_MS: u64 = 120000u64
 /// Whether something in this request didn't work, so that it is worth thinking first.
 fn State.went_badly(s: control.state.State) -> bool { if s.errand is .Some(e) { e.slips > 0u64 || e.stuck } else { false } }
 
-/// Whether everything that is heard goes to ChatGPT as text, because nothing on this computer can tell whom it was meant for.
+/// Whether everything that is heard goes there as text, because nothing on this computer can tell whom it was meant for.
 pub fn State.shares_talk(s: control.state.State) -> bool { s.far && s.mind == .Missing }
 
 /// Whether pictures can be asked about changes with who does the thinking.
@@ -32,8 +50,24 @@ pub fn State.fit_eyes(mut s: control.state.State) {
     if !can { s.eyes = .None } else if s.eyes == .None { s.eyes = .Shut }
 }
 
-/// Why ChatGPT gave no answer.
+/// Why it gave no answer.
 fn State.far_trouble(s: control.state.State) -> str {
+    let name = s.far_name()
+    if s.cloud.maker == .Anthropic {
+        match s.cloud.stage {
+            .Missing => return "I need Claude Code for Claude, and it isn’t here"
+            .SignedOut | .SigningIn => return if s.cloud.plan_on { if s.cloud.trouble == .SignIn { "Claude Code has to be signed in again" } else { "Sign in to Claude Code first" } } else if s.cloud.trouble == .SignIn { "Anthropic doesn’t take your API key" } else { "Claude needs your API key first" }
+            .Lost => return "Claude Code doesn’t start"
+            .Starting | .Off => return "One moment, I’m still connecting to Claude"
+            .Ready => {}
+        }
+        match s.cloud.trouble {
+            .Limit => return if s.cloud.plan_on { "Your Claude plan is used up for now" } else { "Your Claude API credit is used up" }
+            .SignIn => return if s.cloud.plan_on { "Claude Code has to be signed in again" } else { "Anthropic doesn’t take your API key" }
+            .Model => return if s.cloud.plan_on { "Your plan can’t use that model. Choose another" } else { "Your key can’t use that model. Choose another" }
+            _ => {}
+        }
+    }
     match s.cloud.stage {
         .Missing => return "I need Codex for ChatGPT, and it isn’t here"
         .SignedOut | .SigningIn => return "Sign in to ChatGPT first"
@@ -45,7 +79,7 @@ fn State.far_trouble(s: control.state.State) -> str {
         .Limit => "Your ChatGPT plan is used up for now"
         .SignIn => "Sign in to ChatGPT first"
         .Model => "Your plan doesn’t have that model. Choose another"
-        .Away => "I can’t reach ChatGPT"
-        _ => "ChatGPT gave no answer"
+        .Away => "I can’t reach $name"
+        _ => "$name gave no answer"
     }
 }

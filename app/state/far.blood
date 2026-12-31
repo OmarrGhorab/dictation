@@ -1,0 +1,139 @@
+/// Voice control with a model in the person's ChatGPT account, or one of Claude's with their API key or plan. Codex, OpenAI's own program, has
+/// the sign-in, and Claude Code, Anthropic's, gets the key or has a sign-in too: see `control/cloud`.
+namespace dictation.state
+
+/// Who does the thinking.
+@derive(Copy, Eq, Show)
+pub enum Thinker { Here, ChatGPT, Claude }
+
+/// Where Codex comes from, and where the account shows what is left of the plan.
+const CODEX_PAGE: str = "https://learn.chatgpt.com/docs/codex/cli"
+const USAGE_PAGE: str = "https://chatgpt.com/settings/usage"
+
+/// Where Claude Code comes from, where a key is made, and where its credit is.
+const CLAUDE_CODE_PAGE: str = "https://code.claude.com/docs/en/setup"
+const KEYS_PAGE: str = "https://platform.claude.com/settings/keys"
+const CREDIT_PAGE: str = "https://platform.claude.com/settings/billing"
+
+pub fn State.thinker(s: dictation.state.State) -> dictation.state.Thinker { if s.settings.claude { .Claude } else if s.settings.chatgpt { .ChatGPT } else { .Here } }
+
+/// Whether ChatGPT or Claude is chosen, and whether one of them does the thinking.
+pub fn State.thinks_far(s: dictation.state.State) -> bool { s.thinker() != .Here }
+pub fn State.asks_out(s: dictation.state.State) -> bool { s.controls && s.thinks_far() }
+
+/// Codex or Claude Code runs while it does the thinking, and both while the page shows whether they could.
+pub fn State.follow_far(mut s: dictation.state.State) {
+    let looks = s.controls && s.open && s.step == .Done && s.page == .Control
+    if s.thinks_far() { s.control.think_far(if s.settings.claude { .Anthropic } else { .OpenAI }) }
+    s.control.far = s.asks_out()
+    s.control.cloud.looked_at = looks
+    s.control.cloud.wanted = looks || (s.asks_out() && s.settings.control)
+    s.control.other.looked_at = looks
+    s.control.other.wanted = looks
+}
+
+/// Lets the model on this computer, ChatGPT or Claude do the thinking.
+fn State.think_with(mut s: dictation.state.State, who: dictation.state.Thinker) {
+    if !s.controls || s.thinker() == who { return }
+    s.settings.chatgpt = who == .ChatGPT
+    s.settings.claude = who == .Claude
+    s.choosing_model = false
+    s.asks_plan = false
+    s.follow_far()
+    // The model on this computer comes or goes.
+    s.job(.Control)
+    s.job(.SaveSettings)
+}
+
+/// Whether the model on this computer has something to do: the thinking, or telling whom words are meant for when it always listens.
+pub fn State.needs_mind(s: dictation.state.State) -> bool { s.settings.control && (!s.thinks_far() || !s.settings.by_key) }
+
+/// Lets Claude Code use the plan it is signed in to, or a key again. Anthropic hasn't said that apps like this one may use a plan, so
+/// it is off until the person chose it and was told so.
+fn State.use_plan(mut s: dictation.state.State, on: bool) {
+    // Only what stands on the page can be agreed to.
+    if on && !s.asks_plan { return }
+    s.asks_plan = false
+    s.settings.claude_plan = on
+    let c = s.control.of(.Anthropic)
+    c.use_plan(on)
+    s.control.put_back(move c)
+    s.follow_far()
+    s.job(.SaveSettings)
+}
+
+fn State.choose_model(mut s: dictation.state.State, ix: u64) {
+    if ix >= s.control.cloud.models.len() { return }
+    let id = s.control.cloud.models[ix].id.clone()
+    if s.settings.claude { s.settings.claude_model = id.clone() } else { s.settings.chatgpt_model = id.clone() }
+    s.control.cloud.choose(id)
+    s.choosing_model = false
+    s.job(.SaveSettings)
+}
+
+/// What the person should know about their choice: who gets to see and hear what.
+pub fn State.thinker_note(s: dictation.state.State) -> str {
+    if !s.thinks_far() {
+        let ready = if s.control.of(.OpenAI).stage == .Ready { " Codex is signed in, so ChatGPT works too." } else if s.control.of(.Anthropic).stage == .Ready { " Claude Code is ready, so Claude works too." } else { "" }
+        return "Nothing you say or see leaves this ${s.computer()}.$ready"
+    }
+    let to = if s.settings.claude { "Anthropic" } else { "OpenAI" }
+    if s.settings.control && !s.settings.by_key && s.control.shares_talk() { return "What I hear and what’s on your screen go to $to, sometimes as a picture of all of it." }
+    "Your request and what’s on your screen go to $to, sometimes as a picture of all of it."
+}
+
+/// What there is to say about the account, below that, and whether it is about something that is wrong.
+pub fn State.account_note(s: dictation.state.State, who: control.cloud.Maker) -> (str, str, bool) {
+    if who == .Anthropic { return s.claude_note() }
+    let c = s.control.of(.OpenAI)
+    match c.stage {
+        .Off | .Starting => ("Looking for Codex", "It’s OpenAI’s own program, and it knows your account.", false)
+        .Missing => ("I need Codex for that", "It’s OpenAI’s own program, and it keeps your sign-in. Once it’s here, I’ll find it.", false)
+        .SignedOut => if c.trouble == .None { ("Use your ChatGPT account", "OpenAI’s page opens in your browser. Codex keeps the sign-in, and I never see it.", false) } else { ("Use your ChatGPT account", "That didn’t work. Try it once more.", true) }
+        .SigningIn => ("Sign in in your browser", "I’ll go on as soon as you’re done there.", false)
+        .Lost => ("Codex doesn’t start", "It may need an update. I’ll try again by myself.", true)
+        .Ready => {
+            let plan = c.plan_name()
+            let of = if plan.is_empty() { "your account in Codex" } else { "your ChatGPT $plan plan" }
+            // OpenAI counts 2 or 2.5 times as much, by model.
+            let with = if c.chosen().fast.is_empty() { "Using $of" } else if !c.fast { "Using $of. Fast uses at least twice as much of it." } else if c.chosen().slow { "Using $of, which doesn’t have Fast" } else { "Fast uses at least twice as much of $of" }
+            let (say, bad) = match c.trouble {
+                .Limit => ("Your plan is used up for now", true)
+                .Model => ("Your plan doesn’t have this model", true)
+                .Away => ("I couldn’t reach it the last time", true)
+                _ => (with, false)
+            }
+            (c.chosen().name, say, bad)
+        }
+    }
+}
+
+/// The same for Claude.
+fn State.claude_note(s: dictation.state.State) -> (str, str, bool) {
+    let c = s.control.of(.Anthropic)
+    if s.asks_plan { return ("Use your Claude plan?", "Anthropic hasn’t confirmed that apps like this may use it. It could limit your Claude account.", true) }
+    if c.plan_on && (c.stage == .SignedOut || c.stage == .SigningIn) { return (if c.trouble == .SignIn { "Sign in to Claude Code again" } else { "Sign in to Claude Code" }, "Open a terminal, type claude and sign in. I’ll notice by myself.", false) }
+    match c.stage {
+        .Off | .Starting => ("Looking for Claude Code", "It’s Anthropic’s own program.", false)
+        .Missing => ("I need Claude Code for that", "It’s Anthropic’s own program. Once it’s here, I’ll find it.", false)
+        .Lost => ("Claude Code doesn’t start", "It may need an update. I’ll try again by myself.", true)
+        .SignedOut | .SigningIn => {
+            let (say, bad) = match c.key_note {
+                .NoKey => ("That isn’t a Claude API key. Copy one that begins with sk-ant-api, then press Paste my key.", true)
+                .OfAPlan => ("That belongs to a Claude plan and stays in Claude Code. I need an API key.", true)
+                .NotKept => ("The key couldn’t be saved. Try it once more.", true)
+                .Yes => if c.trouble == .SignIn { ("Anthropic didn’t take your key. Copy another one, then press Paste my key.", true) } else { ("Copy it, then press Paste my key. It’s kept with your ${s.computer()}’s passwords.", false) }
+            }
+            ("Claude Code needs your API key", say, bad)
+        }
+        .Ready => {
+            let (say, bad) = match c.trouble {
+                .Limit => (if c.plan_on { "Your plan is used up for now" } else { "Your API credit is used up" }, true)
+                .Model => (if c.plan_on { "Your plan can’t use this model" } else { "Your key can’t use this model" }, true)
+                .Away => ("I couldn’t reach it the last time", true)
+                _ => (if c.plan_on { "Uses your Claude plan" } else { "Anthropic bills your API key by use" }, false)
+            }
+            (c.chosen().name, say, bad)
+        }
+    }
+}

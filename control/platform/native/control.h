@@ -10,7 +10,7 @@ enum {
     CTL_APP = 1,    // a: name in the start menu, b: how to start it when nothing there has that name. Without b also a file or folder of theirs
     CTL_PAGE,       // a: address, opened in a new tab
     CTL_REPLACE,    // a: address, opened in the tab in front when its title contains b, otherwise in a new tab
-    CTL_SCROLL,     // n: -1 up, 1 down, -2 to the top, 2 to the bottom, -3 and 3 a little and a pause, -4 and 4 with a longer pause
+    CTL_SCROLL,     // a: how far in percent, 100 without it. n: -1 up, 1 down, -2 to the top, 2 to the bottom, -3 and 3 a little and a pause, -4 and 4 with a longer pause
     CTL_BACK, CTL_FORWARD, CTL_REFRESH,
     CTL_NEXT_TAB, CTL_PREVIOUS_TAB, CTL_NEW_TAB, CTL_CLOSE_TAB,
     CTL_FULL_SCREEN, // n: 1 on, 0 off, 2 the window goes down to the taskbar
@@ -22,7 +22,7 @@ enum {
                      // a: the name of what is needed next, and the look is over as soon as that is there. b: anything when it was there before
     CTL_PRESS,       // n: a number from the last look, a: its name then
     CTL_FILL,        // n: a number from the last look, a: the text that replaces what is there
-    CTL_KEYS,        // a: keys pressed together, such as "ctrl+shift+t". "w 500" holds one for so many milliseconds
+    CTL_KEYS,        // a: keys pressed together, such as "ctrl+shift+t". "w 500" holds one for so many milliseconds. n: how often, once without it
     CTL_PICTURE,     // takes a picture of the window in front, for ctl_point. n: 1 when it may answer CTL_SAME and keep the last one,
                      // 2 of the whole screen
     CTL_AT,          // n: a spot in that picture, x * 1024 + y in thousandths, or below zero one of ctl_numbers. The answer's text is the name of what is there
@@ -34,6 +34,8 @@ enum {
     CTL_PLAY,        // plays in the window that was in the last picture. a: what to do, as control/mind/play.blood writes it, n: for how many milliseconds after the moves
                      // before the next look, or 0 until it stands still. What answers to the screen goes on after the job is over, until the next one
                      // or ctl_halt. The answer's text says what it did; CTL_GONE when another window came to the front
+    CTL_HAND,        // the mouse where it is now, whatever lies under it and without looking. n: a CTL_HAND_... number, a: how often, or how far: in
+                     // pixels for the mouse, in percent of a notch for the wheel
     CTL_COME_BACK = 256, // added to any of them: afterwards this program's own window is in front again, when it was before
 };
 
@@ -51,6 +53,9 @@ enum {
     CTL_GONE,        // what had this number isn't there any more
     CTL_SAME,        // the window looks as it did in the last picture
 };
+
+enum { CTL_HAND_CLICK = 0, CTL_HAND_DOUBLE, CTL_HAND_RIGHT, CTL_HAND_MIDDLE, CTL_HAND_HOLD, CTL_HAND_LET, CTL_HAND_UP, CTL_HAND_DOWN, CTL_HAND_LEFT, CTL_HAND_RIGHTWARD,
+    CTL_HAND_CENTER, CTL_HAND_TURN_LEFT, CTL_HAND_TURN_RIGHT };
 
 // What a hand does. `how much` is how long to hold in milliseconds, or how far to turn the wheel.
 enum { CTL_GRIP_RIGHT = 0, CTL_GRIP_DOUBLE, CTL_GRIP_MIDDLE, CTL_GRIP_HOVER, CTL_GRIP_HOLD, CTL_GRIP_DRAG, CTL_GRIP_WHEEL, CTL_GRIP_PRESS };
@@ -112,15 +117,26 @@ uint64_t ctl_judged(uint8_t *out, size_t cap);
 void ctl_point(const uint8_t *body, size_t len);  // the same, about the last picture: that takes the place of CTL_PICTURE_HERE
 uint64_t ctl_pointed(uint8_t *out, size_t cap);
 
-// Codex, OpenAI's own program, for people who would rather ask a model in their ChatGPT account. It isn't there, it has been
-// started and takes lines, a line from it waits for ctl_cloud_said, or it ended.
+// The makers' own programs, for people who would rather ask a model in their own account: OpenAI's Codex, and Anthropic's Claude
+// Code. Each runs in one of these ways, 0 for Codex and the others for talks with Claude. It isn't there, it has been started and
+// takes lines, a line from it waits for ctl_cloud_said, or it ended.
+enum { CTL_WAYS = 9, CTL_CODEX = 0, CTL_CLAUDE = 1, CTL_CLAUDE_PLAN = 2 }; // the last one: Claude Code with its own sign-in instead of a key
 enum { CTL_CLOUD_OFF = 0, CTL_CLOUD_STARTING, CTL_CLOUD_MISSING, CTL_CLOUD_UP, CTL_CLOUD_SAID, CTL_CLOUD_ENDED };
-void ctl_cloud(const uint8_t *folder, size_t len); // looks for it on this computer and starts it in this folder
-void ctl_cloud_quit(void);
-uint32_t ctl_cloud_state(void);
-void ctl_cloud_say(const uint8_t *line, size_t len);  // one message, without a line break. The last picture takes the place of "(the picture)"
+void ctl_cloud(uint32_t way, uint32_t who, const uint8_t *folder, size_t len, const uint8_t *model, size_t model_len); // looks for it and starts it in this folder. Codex is told its model later
+void ctl_cloud_quit(uint32_t way);                    // doesn't wait until it is gone
+void ctl_cloud_over(void);                            // ends all of them, and waits
+uint32_t ctl_cloud_state(uint32_t way);
+void ctl_cloud_say(uint32_t way, const uint8_t *line, size_t len); // one message, without a line break. The last picture takes the place of "(the picture)"
+uint64_t ctl_cloud_said(uint32_t way, uint8_t *out, size_t cap);   // the next message from it, which is gone from here once it fits
+
+// The person's Claude API key. The app never gets to see it: it goes from the clipboard to where Windows keeps passwords, and from
+// there to Claude Code. A key in ANTHROPIC_API_KEY counts when none was given here.
+enum { CTL_KEY_NONE = 0, CTL_KEY_KEPT, CTL_KEY_SET };
+uint32_t ctl_key_there(void);
+enum { CTL_KEY_TAKEN = 0, CTL_KEY_NOT_ONE, CTL_KEY_OF_A_PLAN, CTL_KEY_NOT_KEPT };
+uint32_t ctl_key_take(void);                          // takes what is on the clipboard, when it is a key
+void ctl_key_forget(void);
 void ctl_wake(void);                                  // the interface may be asleep, and there is news for it
-uint64_t ctl_cloud_said(uint8_t *out, size_t cap);    // the next message from it, which is gone from here once it fits
 uint32_t ctl_picture_size(void);                      // of the last picture: its width * 65536 + its height. 0 when there is none
 
 // The part of the screen that the last picture shows, when it shows a whole one: left, top, width and height. 0 when it doesn't.
@@ -141,6 +157,8 @@ void ctl_get_stop(void);
 uint64_t ctl_got(const uint8_t *folder, size_t len); // how many bytes of the model are there
 
 // Between this folder's own files.
+enum { CTL_KEY = 512 };
+void ctl_key(char out[CTL_KEY]);                      // empty when there is none
 #define CTL_PICTURE_HERE "(the picture)"      // in a question's data
 #define CTL_PICTURE_MARK "<__the_picture__>"  // in its text, where the picture belongs
 uint8_t *ctl_picture(size_t *size); // the last picture, as a BMP file for the caller to free. NULL when there is none
