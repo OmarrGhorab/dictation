@@ -157,7 +157,9 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if control.mind.past(said, ["map of", "a map of", "the map of", "show me a map of", "show me the map of", "show me map of", "open a map of", "open the map of", "خريطه", "وريني خريطه", "افتح خريطه"]) is .Some(where) { return .Some(control.mind.Thought { goal: "$where on the map", steps: [.Search { site: "google maps", words: where }, .Done] }) }
     if control.words.after(said, "الطريق") is .Some(to) { if to.starts_with("لل") { let where = "ال${to["لل".len()..to.len()]}"; return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) } }
     // "How far is Alexandria from Cairo", "directions from Cairo to Alexandria"
-    if control.mind.past(said, ["how far is", "how long does it take", "how long does it take to get", "how long is the drive", "directions", "show me directions", "get directions", "get me directions", "give me directions", "المسافه", "الطريق"]) is .Some(way) {
+    if control.mind.past(said, ["how far is", "how long does it take", "how long does it take to get", "how long is the drive", "how do i get", "how can i get", "how do i go", "how can i go", "what is the way", "whats the way", "what s the way", "show me the way", "directions", "show me directions", "get directions", "get me directions", "give me directions", "المسافه", "الطريق"]) is .Some(way) {
+        // "How do I get my money from the bank" is about no way at all.
+        if (said.starts_with("how do i") || said.starts_with("how can i")) && !way.starts_with("from ") && !way.starts_with("to ") { return .None }
         if way.ends_with(" from here") { way = way[0u64..way.len() - 10u64].clone() }
         let between: Option<(str, str)> = .None
         for (a, b) in [("from ", " to "), ("من ", " ل"), ("من ", " الي ")] {

@@ -224,3 +224,11 @@ test "more of what Egyptians say to a video and to windows" {
         assert "$said $first" == "$said $keys"
     }
 }
+
+test "the way from one place to another, and nothing else one gets" {
+    let page = control.mind.sight(control.mind.NOTE)
+    for (said, to) in [("How do I get from Cairo to Alexandria?", "https://www.google.com/maps/dir/cairo/alexandria"), ("How do I get to the airport from Maadi?", "https://www.google.com/maps/dir/maadi/the+airport"), ("How do I get my money from the bank?", "nothing"), ("How do I get rid of this?", "nothing")] {
+        let way = if control.mind.handy(said, page) is .Some(t) { if t.steps[0] is .Web { address } { address.clone() } else { "something else" } } else { "nothing" }
+        assert "$said $way" == "$said $to"
+    }
+}
