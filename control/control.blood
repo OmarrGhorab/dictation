@@ -105,6 +105,7 @@ pub fn turn(mut s: control.state.State, folder: str) -> bool needs { control.pla
     if s.tidy() || s.take_up() { changed = true }
     s.follow_person(control.platform.Computer.person(if s.busy() { 1u32 } else { 0u32 }))
     if s.halt { s.halt = false; control.platform.Computer.halt() }
+    while s.aside() is .Some(task) { control.platform.Computer.work(task.number, task.job.number(), task.n, std.bytes.of_str(task.a), std.bytes.of_str(task.b)); changed = true }
     // A turn without anything to do would only be a wait, so it goes on until the computer has something.
     for _ in 0u64..4u64 {
         s.overtake()

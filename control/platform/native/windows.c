@@ -265,7 +265,7 @@ static DWORD g_beside_id;
 
 // A page can take seconds to say what is on it, and a step that doesn't need to know that shouldn't have to wait. While one thread
 // reads, such a step is done on another one. Never two steps at once: what comes after it waits until it's over.
-static volatile LONG g_reads;
+static volatile LONG g_reads, g_plays_on; // and while it plays a game, only what somebody says about the sound
 static HANDLE g_beside, g_beside_go;
 static Job g_beside_job;
 static bool g_beside_on; // guarded by g_lock
@@ -1276,7 +1276,8 @@ static void run(const Job *j) {
     wchar_t name[128] = L"";
     HWND from = GetForegroundWindow(), w = place();
     uint32_t answer;
-    if (j->job != CTL_PLAY && j->job != CTL_PICTURE && j->job != CTL_AT && j->job != CTL_LEARN) play_stop(); // the hands are needed for something else
+    bool aside = g_plays_on && GetCurrentThreadId() == g_beside_id; // the game goes on
+    if (j->job != CTL_PLAY && j->job != CTL_PICTURE && j->job != CTL_AT && j->job != CTL_LEARN && !aside) play_stop(); // the hands are needed for something else
     if (j->job != CTL_LOOK) g_same = false;
     bool step = j->job != CTL_LOOK && j->job != CTL_PICTURE && j->job != CTL_AT && j->job != CTL_LEARN && j->job != CTL_NUMBERS;
     if (step) see_step();
@@ -1512,11 +1513,13 @@ static DWORD WINAPI work_thread(void *arg) {
             g_job_count--;
             g_job_halts = g_halts;
             g_reads = j.job == CTL_LOOK || j.job == CTL_PICTURE;
+            g_plays_on = j.job == CTL_PLAY;
             g_let_go = 0;
         }
         release();
         if (some) {
             run(&j);
+            g_plays_on = 0;
             reads(false);
             if (j.job == CTL_LOOK) live_warm(place()); // a picture may be next
             continue;
@@ -1542,7 +1545,7 @@ void ctl_do(uint32_t number, uint32_t job, int32_t n, const uint8_t *a, size_t a
         *j = (Job){ .number = number, .job = job & ~(uint32_t)CTL_COME_BACK, .n = n, .back = (job & CTL_COME_BACK) != 0, .asked = GetTickCount64() };
         wide(a, a_len, j->a, TEXT);
         wide(b, b_len, j->b, 256);
-        beside = g_beside && g_reads && !g_beside_on && can_beside(j);
+        beside = g_beside && (g_reads || (g_plays_on && (j->job == CTL_SOUND || j->job == CTL_MEDIA))) && !g_beside_on && can_beside(j);
         // Nothing that waits already may be overtaken, but for what only looks.
         for (uint32_t i = 0; i < g_job_count; i++) { uint32_t waits = g_jobs[(g_job_first + i) % JOBS].job; if (waits != CTL_LOOK && waits != CTL_LEARN && waits != CTL_PICTURE) beside = false; }
         if (g_reads && j->job != CTL_LOOK && j->job != CTL_LEARN && j->job != CTL_PICTURE) g_let_go = 1;

@@ -169,7 +169,8 @@ pub fn wants_play(text: str) -> bool {
 }
 
 /// The games that this computer plays by itself once somebody says which one it is (`native/table.c`), and what people call them.
-const GAMES: [(str, str); 32] = [
+const GAMES: [(str, str); 36] = [
+    ("واكشو", "three"), ("اكشو", "three"), ("اكسو", "three"), ("اكس و", "three"), 
     ("الفين وثمانيه واربعين", "2048"), ("الفين و8 ورد", "2048"), ("الفين و8 واربعين", "2048"), ("الفين و48", "2048"), 
     ("الفين وتمانيه واربعين", "2048"), ("الفين تمانيه واربعين", "2048"), ("الفين وتمنيه واربعين", "2048"), ("الفين تمنيه واربعين", "2048"), ("لعبه 2048", "2048"), ("٢٠٤٨", "2048"),
     ("شطراجا", "chess"), ("شطراج", "chess"), ("شطرنك", "chess"), ("شطرنش", "chess"), ("شترنج", "chess"), ("سطرنج", "chess"),

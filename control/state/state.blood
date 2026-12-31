@@ -490,7 +490,31 @@ fn State.take(mut s: control.state.State, move goal: control.words.Goal) {
         }
         _ => {}
     }
+    // A game may go on for minutes. Who asks for something else has had enough of it, unless it's only about the sound.
+    if s.plays() && !control.state.sounds(goal) { if s.errand is .Some(e) { s.end(e.number, false, "You asked for something else") } }
     s.add(goal.clone(), .Waiting, "")
+}
+
+/// Whether it only changes what is heard, and touches nothing on the screen.
+fn sounds(goal: control.words.Goal) -> bool {
+    match goal { .Act { act } => match act { .Pause | .Play | .NextTrack | .PreviousTrack | .Mute | .Unmute | .Louder | .Quieter => true, _ => false }, _ => false }
+}
+
+/// "Louder" while a game is played: that is done beside it, and nobody waits for it.
+pub fn State.aside(mut s: control.state.State) -> Option<control.state.Task> {
+    if !s.plays() || s.now is .None { return .None }
+    for i in 0..s.list.len() {
+        if s.list[i].stage != .Waiting { continue }
+        if s.list[i].goal is .Act { act } {
+            if !control.state.sounds(s.list[i].goal) { return .None }
+            s.list[i].stage = .Done
+            s.list[i].note = "Done"
+            s.list[i].ended_at = s.ms
+            return .Some(control.state.act(s.list[i].number, act))
+        }
+        return .None
+    }
+    .None
 }
 
 fn State.search_waits(s: control.state.State) -> bool {
