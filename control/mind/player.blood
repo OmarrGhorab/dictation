@@ -1,7 +1,8 @@
 /// What is asked of a video that plays on YouTube, which has a key for each of these: "go back 10 seconds", "turn on subtitles".
 namespace control.mind
 
-const PLAYER: [(str, str); 54] = [
+const PLAYER: [(str, str); 64] = [
+    ("restart the video", "0"), ("restart this video", "0"), ("start the video again", "0"), ("play it again from the start", "0"), ("go to the start of the video", "0"), ("go back to the beginning of the video", "0"), ("رجع الفيديو من الاول", "0"), ("شغل الفيديو من الاول", "0"), ("ابدا الفيديو من الاول", "0"), ("اعمل ريستارت للفيديو", "0"),
     ("mute the video", "m"), ("mute this video", "m"), ("mute youtube", "m"), ("unmute the video", "m"), ("unmute this video", "m"), ("اكتم الفيديو", "m"),
     ("صغر الفيديو", "escape"), ("شغل الترجمه", "c"), ("اقفل الترجمه", "c"),
     ("open the video in full screen", "f"), ("play it in full screen", "f"),
@@ -12,13 +13,14 @@ const PLAYER: [(str, str); 54] = [
     ("skip ahead", "l"), ("skip forward", "l"), ("fast forward", "l"), ("jump ahead", "l"), ("rewind", "j"), ("rewind the video", "j"), ("rewind a bit", "j"), ("skip back", "j"), ("jump back", "j"),
     ("start the video over", "0"), ("play it from the beginning", "0"), ("start from the beginning", "0"),
 ]
-const AHEAD: [str; 11] = ["go forward", "skip forward", "skip ahead", "skip", "forward", "jump forward", "jump ahead", "fast forward", "move forward", "قدم", "قدم الفيديو"]
-const BEHIND: [str; 9] = ["go back", "rewind", "skip back", "back", "jump back", "move back", "rewind the video", "رجع", "رجع الفيديو"]
+const AHEAD: [str; 11] = ["go forward", "skip forward", "skip ahead", "skip", "forward", "jump forward", "jump ahead", "fast forward", "move forward", "قدم الفيديو", "قدم"]
+const BEHIND: [str; 9] = ["go back", "rewind", "skip back", "back", "jump back", "move back", "rewind the video", "رجع الفيديو", "رجع"]
 /// More key presses than this look like something went wrong. Three minutes fit in.
 const MOST_KEYS: i32 = 18i32
 
 /// Buttons under a video whose names say more than people do: "like this video along with 1,234 other people".
-const BUTTONS: [(str, str); 22] = [
+const BUTTONS: [(str, str); 26] = [
+    ("اعمل لايك للفيديو", "like this video"), ("اعمل لايك للفيديو ده", "like this video"), ("اعمل ديسلايك", "dislike this video"), ("اعمل ديسلايك للفيديو", "dislike this video"),
     ("اشترك", "subscribe"), ("اعمل سبسكرايب", "subscribe"), ("اعمل اشتراك", "subscribe"), ("سبسكرايب", "subscribe"), ("لايك", "like this video"), ("شير الفيديو", "share"),
     ("like this video", "like this video"), ("like the video", "like this video"), ("like it", "like this video"), ("give it a like", "like this video"), ("اعمل لايك", "like this video"), ("dislike this video", "dislike this video"), ("dislike the video", "dislike this video"),
     ("subscribe", "subscribe"), ("subscribe to this channel", "subscribe"), ("subscribe to the channel", "subscribe"), ("subscribe to him", "subscribe"), ("subscribe to her", "subscribe"), ("subscribe to them", "subscribe"), ("اشترك في القناه", "subscribe"),

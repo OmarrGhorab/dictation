@@ -1079,23 +1079,70 @@ static uint32_t press_copies(const wchar_t *keys) {
     DWORD before = GetClipboardSequenceNumber();
     uint32_t went = press_named(keys);
     if (!copies || went != CTL_OK) return went;
+    // In a terminal these keys end what is running there. Anywhere else a second time does no harm when the first copied nothing.
+    bool terminal = is_terminal(GetForegroundWindow()), again = terminal || !!_wcsicmp(keys, L"ctrl+c");
     ULONGLONG from = GetTickCount64();
     while (GetClipboardSequenceNumber() == before) {
-        // In a terminal these keys end what is running there.
-        if (GetTickCount64() - from > 1500) return is_terminal(GetForegroundWindow()) ? CTL_OK : CTL_NOT_THERE;
+        ULONGLONG took = GetTickCount64() - from;
+        if (took > 1500) return terminal ? CTL_OK : CTL_NOT_THERE;
+        if (took > 500 && !again) { again = true; press_named(keys); }
         if (!rest(5)) return CTL_STOPPED;
     }
     for (int i = 0; i < 20 && GetOpenClipboardWindow(); i++) if (!rest(5)) return CTL_STOPPED;
     return CTL_OK;
 }
 
+// Goes to the browser's address bar. A page that is busy keeps these keys for a while and gets the next ones too, so those wait
+// until the text cursor is there.
+static uint32_t to_address_bar(void) {
+    for (int turn = 0; turn < 2; turn++) {
+        if (press_named(L"ctrl+l") != CTL_OK) return stopped() ? CTL_STOPPED : CTL_FAILED;
+        for (int i = 0; i < 30; i++) {
+            if (in_address_bar(NULL, NULL)) return CTL_OK;
+            if (!rest(20)) return CTL_STOPPED;
+        }
+    }
+    return CTL_OK; // a browser that doesn't say where the cursor is
+}
+
+// "Show my windows again" after the desktop was shown: the key that showed it brings them back, and the other one only some.
+static bool g_desktop;
+static uint32_t press_desk(const wchar_t *keys) {
+    wchar_t kind[64] = L"";
+    GetClassNameW(GetForegroundWindow(), kind, 64);
+    bool shown = g_desktop && (!wcscmp(kind, L"Progman") || !wcscmp(kind, L"WorkerW"));
+    g_desktop = !_wcsicmp(keys, L"win+d") && !shown;
+    return press_named(shown && !_wcsicmp(keys, L"win+shift+m") ? L"win+d" : keys);
+}
+
+// A page that was asked for a moment ago has to come before it can be scrolled. Its name shows when it does.
+static ULONGLONG g_page_at;
+static wchar_t g_page_was[256];
+static bool page_came(HWND w, DWORD more) {
+    enum { COMES_MS = 3000 };
+    while (GetTickCount64() - g_page_at < COMES_MS && is_browser(w)) {
+        wchar_t name[256] = L"";
+        GetWindowTextW(w, name, 256);
+        if (wcscmp(name, g_page_was) && wcsncmp(name, L"Untitled", 8) && _wcsnicmp(name, L"New tab", 7)) {
+            g_page_at = 0;
+            return rest(more); // the first of it is there, and grows
+        }
+        if (!rest(25)) return false;
+        w = place();
+    }
+    return true;
+}
+
 static uint32_t work_window(const Job *j, HWND w) {
     bool tabs = j->job >= CTL_NEXT_TAB && j->job <= CTL_CLOSE_TAB, pages = j->job >= CTL_BACK && j->job <= CTL_REFRESH;
     // Windows' own keys need no window: "close this desktop" is asked for in front of an empty one.
-    if (!w && j->job == CTL_KEYS && !_wcsnicmp(j->a, L"win", 3)) return hands_off() ? press_named(j->a) : CTL_FAILED;
+    if (!w && j->job == CTL_KEYS && !_wcsnicmp(j->a, L"win", 3)) return hands_off() ? press_desk(j->a) : CTL_FAILED;
     if (!w) return CTL_NO_WINDOW;
     if ((tabs && !has_tabs(w)) || (pages && !has_pages(w))) return CTL_NOT_THERE;
     if (is_protected(w)) return CTL_PROTECTED;
+    if (j->job == CTL_SCROLL && !page_came(w, 250)) return CTL_STOPPED;
+    // A key of the video that was just chosen, such as the one for the full screen, does nothing before that one is there.
+    if (j->job == CTL_KEYS && !j->a[1] && !page_came(w, 700)) return CTL_STOPPED;
     if (j->job == CTL_SCROLL) window_spot(w, false);
     if (j->job == CTL_SCROLL) return turn_wheel(w, j->n == 1 ? -6 : j->n == -1 ? 6 : j->n == 2 ? -240 : 240, abs(j->n) == 1) ? CTL_OK : CTL_FAILED;
     if (j->job == CTL_FULL_SCREEN && j->n == 2) return ShowWindowAsync(w, SW_MINIMIZE) ? CTL_OK : CTL_FAILED;
@@ -1114,7 +1161,7 @@ static uint32_t work_window(const Job *j, HWND w) {
         case CTL_CLOSE_TAB: ok = press(VK_CONTROL, 'W', 0); break;
         case CTL_FULL_SCREEN: ok = press(VK_F11, 0, 0); break;
         case CTL_TYPE: ok = write_text(j->a); break;
-        case CTL_KEYS: return press_copies(j->a);
+        case CTL_KEYS: return !_wcsnicmp(j->a, L"win", 3) ? press_desk(j->a) : is_browser(w) && !_wcsicmp(j->a, L"ctrl+l") ? to_address_bar() : press_copies(j->a);
     }
     return ok ? CTL_OK : stopped() ? CTL_STOPPED : CTL_FAILED;
 }
@@ -1129,6 +1176,11 @@ static void run(const Job *j) {
     if (j->job != CTL_LOOK) g_same = false;
     bool step = j->job != CTL_LOOK && j->job != CTL_PICTURE && j->job != CTL_AT && j->job != CTL_LEARN && j->job != CTL_NUMBERS;
     if (step) see_step();
+    bool comes = j->job == CTL_PAGE || j->job == CTL_REPLACE || (j->job == CTL_PRESS && is_browser(w) && title_has(w, L"YouTube"));
+    if (comes) {
+        g_page_was[0] = 0;
+        if (w && is_browser(w)) GetWindowTextW(w, g_page_was, 256);
+    }
     switch (j->job) {
         case CTL_APP: answer = open_app(j); break;
         case CTL_PAGE: answer = open_page(j->a); break;
@@ -1157,6 +1209,7 @@ static void run(const Job *j) {
             answer = work_window(j, w);
     }
     if (step) see_stepped();
+    if (comes) g_page_at = GetTickCount64();
     g_job_end = GetTickCount64();
     if (stopped()) answer = CTL_STOPPED;
     int32_t took = (int32_t)(GetTickCount64() - j->asked);

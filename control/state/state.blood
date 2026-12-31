@@ -300,6 +300,7 @@ fn State.certain(s: control.state.State, read: control.words.Reading, text: str)
     for step in read.steps { if step.goal is .Search { words, .. } { if s.can_try(text) && control.mind.goes_on(words) { return false } } }
     // Who says "play" doesn't only want to see what there is.
     if s.thinks() && control.mind.on_youtube(text) is .Some(_) { return false }
+    if read.steps.len() > 1u64 { for part in control.state.joined(text.lower().replace(", ", " and ").replace(" then ", " and ")).split(" and ") { if control.mind.elsewhere(part.trim()) || (s.thinks() && control.mind.on_youtube(part.trim()) is .Some(_)) { return false } } }
     true
 }
 

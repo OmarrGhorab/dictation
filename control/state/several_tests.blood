@@ -348,3 +348,42 @@ test "what was copied before isn't pasted when nothing could be copied" {
     t.finish(.Failed)
     assert !t.busy() && t.note() == "I can’t find a speaker to set"
 }
+
+test "what is said about a video together with playing it waits for that video" {
+    let s = control.state.thinking()
+    for (said, key) in [("play lofi on youtube in full screen", "f"), ("Play lofi on YouTube and make it full screen.", "f"), ("play some jazz on youtube with subtitles", "c"), ("play lofi on youtube and mute it", "m"), ("شغل لوفاي على يوتيوب وخليه فول سكرين", "f")] {
+        let t = s.several(said) ?? control.mind.Thought {}
+        assert "$said: ${t.steps.len()}" == "$said: 4"
+        assert t.steps[1u64] is .Then { .. }
+        assert t.steps[2u64] == (control.mind.Step.Keys { keys: key.clone() })
+        assert !s.certain(s.book.read(said, true), said)
+    }
+    // Where it is searched stays the same with a second part.
+    for said in ["search wikipedia for the pyramids and scroll down", "search amazon for headphones, then scroll down"] {
+        assert !s.certain(s.book.read(said, true), said)
+        let t = s.several(said) ?? control.mind.Thought {}
+        assert t.steps.len() == 3u64 && t.steps[0u64] is .Search { .. } && t.steps[1u64] is .Scroll { .. }
+    }
+    assert s.several("play rock and roll on youtube") is .None
+}
+
+test "liking and subscribing are two buttons" {
+    let s = control.state.thinking()
+    s.sight = control.mind.sight("A walk in Cairo - YouTube - Brave\nA walk in Cairo - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com/watch\t\nbutton\tSubscribe\t\t\nbutton\tlike this video along with 12 other people\t\t")
+    for said in ["like and subscribe", "اعمل لايك واشترك", "اعمل لايك وسبسكرايب", "Like this video and subscribe."] {
+        let t = s.several(said) ?? control.mind.Thought {}
+        assert "$said: ${t.steps.len()}" == "$said: 3"
+        assert t.steps[0u64] is .Press { .. } && t.steps[1u64] is .Press { .. } && t.steps[0u64] != t.steps[1u64]
+    }
+}
+
+test "Arabic parts are told apart by more verbs, and a browser that was named is searched in" {
+    let s = control.state.thinking()
+    for (said, first, second) in [("اعمل سيليكت أول وكوبي", "ctrl+a", "ctrl+c"), ("حدد الكل واعمل نسخ", "ctrl+a", "ctrl+c")] {
+        let t = s.several(said) ?? control.mind.Thought {}
+        assert "$said: ${t.steps.len()}" == "$said: 3"
+        assert t.steps[0u64] == (control.mind.Step.Keys { keys: first.clone() }) && t.steps[1u64] == (control.mind.Step.Keys { keys: second.clone() })
+    }
+    assert control.words.english("افتح كروم وابحث عن مطاعم") == "open chrome and search for مطاعم"
+    assert control.words.english("افتح برايف واعمل سيرش على مطاعم") == "open brave and search for مطاعم"
+}

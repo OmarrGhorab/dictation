@@ -7,12 +7,12 @@ fn at_once(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if found is .None { found = control.mind.direct(text) }
     if found is .None { found = control.mind.handy(text, s) }
     if found is .Some(_) { return found }
-    let english = control.words.english(text)
+    let english = control.words.borrowed(text) ?? control.words.english(text)
     if english == text { return .None }
     let t = control.mind.in_program(english, s) ?? control.mind.direct(english) ?? control.mind.handy(english, s)?
     // A search says more than that, and is read as a command.
     if t.steps[0u64] is .Search { site, .. } { return if site != "google" && site != "youtube" { .Some(t) } else { .None } }
-    if t.steps[0u64] is .Open { .. } | .Keys { .. } | .Scroll { .. } | .Act { .. } { .Some(t) } else { .None }
+    if t.steps[0u64] is .Open { .. } | .Keys { .. } | .Scroll { .. } | .Act { .. } | .Ask { .. } { .Some(t) } else { .None }
 }
 
 /// The steps for a request that needs no model, or none.
@@ -152,6 +152,8 @@ fn State.easy(s: control.state.State, part: str, away: bool, before: Option<cont
     }
     // In the folder that was just opened.
     if before is .Some(one) { if one is .Open { name } { if control.mind.is_folder(name) { sight.title = "$name - File Explorer" } } }
+    // The video that was just chosen plays by then, and has a key for this.
+    if before is .Some(one) { if one is .Then { line } { if control.mind.row_of(line) is .Some(_) { let said = control.mind.asked_plainly(part); for (say, keys) in control.state.WATCHING { if said == say { return [.Keys { keys: keys.clone() }] } } } } }
     let easy = control.state.at_once(part, sight) ?? control.mind.Thought {}
     if easy.steps.is_empty() && s.thinks() { easy = control.mind.on_youtube(part) ?? control.mind.Thought {} }
     if easy.steps.is_empty() { easy = s.closes(part, sight) ?? control.mind.Thought {} }
@@ -262,7 +264,7 @@ fn State.turns(s: control.state.State, text: str, sight: control.mind.Sight) -> 
 }
 
 /// Arabic has its "and" at the beginning of the next word, where it may as well be a part of it.
-const DOES: [str; 28] = ["الصقه", "الصقها", "افتح", "افتحي", "اقفل", "اقفلي", "دوس", "اضغط", "اكتب", "اكتبي", "انسخ", "الصق", "دور", "شغل", "انزل", "اطلع", "روح", "ارجع", "حط", "خلي", "وقف", "ابحث", "كبر", "صغر", "احفظ", "حدد", "علي الصوت", "وطي"]
+const DOES: [str; 42] = ["خليه", "كبره", "اعمل", "اشترك", "خد", "سكر", "اغلق", "كوبي", "بيست", "سكرول", "ريفريش", "سيرش", "سبسكرايب", "لايك", "الصقه", "الصقها", "افتح", "افتحي", "اقفل", "اقفلي", "دوس", "اضغط", "اكتب", "اكتبي", "انسخ", "الصق", "دور", "شغل", "انزل", "اطلع", "روح", "ارجع", "حط", "خلي", "وقف", "ابحث", "كبر", "صغر", "احفظ", "حدد", "علي الصوت", "وطي"]
 fn joined(text: str) -> str {
     if text.is_ascii() { return text.clone() }
     let s = "$text ".replace(" وبعد كده ", " and ").replace(" وبعدين ", " and ").replace(" بعدين ", " and ").replace(" ثم ", " and ").replace("، ", " and ")
@@ -271,8 +273,19 @@ fn joined(text: str) -> str {
     s.trim().clone()
 }
 
+/// What is asked of a video together with the request to play it.
+const WATCHING: [(str, str); 20] = [
+    ("make it full screen", "f"), ("make it fullscreen", "f"), ("full screen", "f"), ("go full screen", "f"), ("put it in full screen", "f"), ("make the video full screen", "f"), ("watch it in full screen", "f"), ("كبر الشاشه", "f"), ("كبرها", "f"), ("كبره", "f"), ("خليه فول سكرين", "f"), ("اعمل فول سكرين", "f"),
+    ("turn on subtitles", "c"), ("turn on the subtitles", "c"), ("turn on captions", "c"), ("turn the subtitles on", "c"), ("شغل الترجمه", "c"), ("mute it", "m"), ("mute the video", "m"), ("اكتمه", "m"),
+]
+const WATCHED: [(str, str); 5] = [(" in full screen", " and make it full screen"), (" in fullscreen", " and make it full screen"), (" on full screen", " and make it full screen"), (" with subtitles", " and turn on subtitles"), (" with captions", " and turn on captions")]
+const BOTH: [(str, str); 6] = [("like and subscribe", "like this video and subscribe"), ("subscribe and like", "subscribe and like this video"), ("like the video and subscribe", "like this video and subscribe"), ("اعمل لايك and سبسكرايب", "اعمل لايك and اشترك"), ("لايك and سبسكرايب", "اعمل لايك and اشترك"), ("اعمل لايك and اعمل سبسكرايب", "اعمل لايك and اشترك")]
+
 fn State.several(s: control.state.State, text: str) -> Option<control.mind.Thought> {
     let said = control.state.joined(text).replace(", and then ", " and ").replace(" and then ", " and ").replace(", then ", " and ").replace(" then ", " and ").replace(", and ", " and ").replace(", ", " and ")
+    // On its own "like" may be anything.
+    if s.sight.title.contains("YouTube") { for (short, long) in control.state.BOTH { if control.words.letters(said) == short { said = long.clone() } } }
+    for (short, long) in control.state.WATCHED { if said.starts_with("play ") || said.starts_with("Play ") { let whole = said.trim().replace(".", ""); if whole.ends_with(short) { said = "${whole[0u64..whole.len() - short.len()]}$long" } } }
     let parts = said.split(" and ")
     if parts.len() > control.state.PARTS || (parts.len() == 1u64 && control.mind.times(text) is .None) { return .None }
     // "Type hello and press enter": a key at the end isn't a part of the words.

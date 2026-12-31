@@ -44,6 +44,7 @@ fn row_of(line: str) -> Option<u64> { if line.starts_with(control.mind.ROW) { .S
 /// The steps for a request to play something on YouTube, or none when there is more to it.
 pub fn on_youtube(text: str) -> Option<control.mind.Thought> {
     let s = control.words.letters(text)
+    if control.words.is_arabic(text) { s = s.replace("youtube", "يوتيوب") }
     while control.mind.past(s, control.mind.BEGS) is .Some(rest) { s = rest }
     if s.ends_with(" please") { s = s[0u64..s.len() - 7u64].trim().clone() }
     // "Search YouTube for cats and play the second one"

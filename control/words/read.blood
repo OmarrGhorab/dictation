@@ -588,7 +588,7 @@ fn Reading.wants_more(r: control.words.Reading) -> bool {
 pub fn Book.read(b: control.words.Book, said: str, done: bool) -> control.words.Reading {
     let text = control.words.urged(said)
     let out = control.words.Reading {}
-    let all = b.commands_in(b.opened_by_ear(text) ?? control.words.english(text))
+    let all = b.commands_in(control.words.borrowed(text) ?? b.opened_by_ear(text) ?? control.words.english(text))
     for i in 0..all.len() {
         let piece = all[i]
         let last = i + 1u64 == all.len()

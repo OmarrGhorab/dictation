@@ -146,6 +146,8 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if s.title.ends_with("File Explorer") { for (say, keys) in control.mind.IN_FOLDER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } } }
     if !s.browses() { return .None }
     for (say, keys) in control.mind.IN_BROWSER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
+    // That of the page, when there isn't a button for another one.
+    if (said == "copy the link" || said == "copy link" || said == "انسخ اللينك" || said == "انسخ الرابط") && !s.any("copy link") { return .Some(control.mind.typed_keys(goal, "ctrl+l ctrl+c escape")) }
     // Firefox has another key for it.
     if !s.title.contains("Firefox") { for say in control.mind.PRIVATE { if said == say { return .Some(control.mind.typed_keys(goal, "ctrl+shift+n")) } } }
     // "Go to tab 3", "the third tab"

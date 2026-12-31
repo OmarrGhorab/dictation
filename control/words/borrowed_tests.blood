@@ -1,0 +1,23 @@
+namespace control.words
+
+test "English words inside an Arabic request are understood in either letters" {
+    let cases: [(str, str); 22] = [
+        ("اعمل refresh", "refresh"), ("اعمل ريفريش", "refresh"), ("اعمل سكرول داون", "scroll down"), ("اعمل scroll down شوية", "scroll down"), ("افتح ال settings", "open settings"), ("افتح نيو تاب", "new tab"),
+        ("اقفل ال tab ده", "close tab"), ("شغل ال music", "play music"), ("اعمل باوز", "pause"), ("اعمل close للبرنامج", "close this window"), ("اعمل كلوز للتاب", "close this tab"), ("اعمل باك", "go back"), ("اعمل انتر", "press enter"),
+        ("اعمل بوكمارك للصفحة", "bookmark this page"), ("اعمل زوم إن", "zoom in"), ("اعمل شات داون", "shut down the computer"),
+        // Not one of these.
+        ("اعمل قهوة", ""), ("اعمل حسابك هنتاخر", ""), ("هو عمل كوبي من الواجب", ""), ("refresh", ""), ("اعمل شير للموضوع ده مع احمد", ""), ("افتح الباب", ""),
+    ]
+    let wrong: Vec<str> = []
+    for (said, want) in cases { let got = control.words.borrowed(said) ?? ""; if got != want { wrong.push("$said: $got") } }
+    assert std.text.join(wrong, " | ") == ""
+}
+
+test "English words in Arabic letters are known when they were misheard" {
+    let wrong: Vec<str> = []
+    for (heard, said) in [("أعمل ميوط.", "اعمل ميوت"), ("اعمل بيرينت.", "اعمل برينت"), ("اعمل سكرين شوط.", "اعمل سكرين شوت"), ("عمل كلوز للبرنامج.", "اعمل كلوز للبرنامج"), ("أعمل سطوب.", "اعمل ستوب")] {
+        let got = control.words.as_meant(heard)
+        if got != said { wrong.push("$heard: $got") }
+    }
+    assert std.text.join(wrong, " | ") == ""
+}

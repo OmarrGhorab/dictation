@@ -30,11 +30,11 @@ $plain = "open youtube and search for red pandas", "search red pandas on youtube
 Write-Host "== nothing to think about"; Go $plain
 $shot = "$env:TEMP\panels.exe"
 Go "search for red pandas and open the first result"; Start-Sleep 1; & $shot "seen\a-first.bmp"
-Go "search google for the nile and open the second result"; Start-Sleep 1; & $shot "seen\b-second.bmp"
-Go "search google for pizza"; Start-Sleep 3; Go "copy the link of this page and open notepad and paste it"; Start-Sleep 1; & $shot "seen\c-link.bmp"
-Go "press escape", "copy this and open the calculator"; Start-Sleep 1; & $shot "seen\d-nothing.bmp"
-Go "open settings and turn on do not disturb"; Start-Sleep 1; & $shot "seen\e-disturb.bmp"
-Go "search wikipedia for the pyramids", "scroll down", "scroll to the very end"; Start-Sleep 1; & $shot "seen\f-end.bmp"
-Go "set the volume to 30 percent", "how many feet are in a mile"; Start-Sleep 1; & $shot "seen\g-mile.bmp"
-Go "minimize everything", "show my windows again", "go to the first tab"; Start-Sleep 1; & $shot "seen\h-last.bmp"
+Go "search google for pizza"; Start-Sleep 1; Go "copy the link of this page and open notepad and paste it"; Start-Sleep 1; & $shot "seen\b-link.bmp"
+Go "search wikipedia for the pyramids of giza and scroll down"; Start-Sleep 1; & $shot "seen\c-scrolled.bmp"
+Go "open wikipedia and scroll to the bottom"; Start-Sleep 1; & $shot "seen\d-bottom.bmp"
+Go "minimize everything"; Start-Sleep 1; & $shot "seen\e-desktop.bmp"
+Go "show my windows again"; Start-Sleep 1; & $shot "seen\f-again.bmp"
+Go "play lofi on youtube in full screen"; Start-Sleep 2; & $shot "seen\g-full.bmp"
+Go "exit full screen", "go to the first tab"; Start-Sleep 1; & $shot "seen\h-last.bmp"
 exit 0
