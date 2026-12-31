@@ -5,8 +5,10 @@ namespace control.mind
 fn runs_for(name: str) -> bool {
     let words = control.words.letters(name).split(" ")
     for i in 1u64..words.len() {
-        for unit in ["hours", "hour", "minutes", "minute", "seconds", "second", "دقائق", "دقيقه", "ثانيه", "ثواني"] {
-            if words[i] == unit && (std.num.parse_u64(words[i - 1u64]) ?? 0u64) > 0u64 { return true }
+        for unit in ["hours", "hour", "minutes", "minute", "seconds", "second", "دقايق", "دقيقه", "ثانيه", "ثواني", "ثوان", "ساعات", "ساعه"] {
+            // "4 دقائق و12 ثانية": the "and" is a part of the number.
+            let from = if words[i - 1u64].starts_with("و") { "و".len() } else { 0u64 }
+            if words[i] == unit && (std.num.parse_u64(words[i - 1u64][from..words[i - 1u64].len()]) ?? 0u64) > 0u64 { return true }
         }
     }
     false

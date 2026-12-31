@@ -768,6 +768,22 @@ test "play the video means the first one of a list" {
         s.look_at = false
         s.ask(said)
         assert s.does() == does
+        // The same while it is still being said, and with the running time in Arabic.
+        let t = control.state.with_chatgpt(true)
+        t.ms = 5000u64
+        t.untouched = true
+        let same = list.replace("4 minutes, 12 seconds", "4 دقائق، و12 ثانية")
+        t.see(same)
+        t.talk()
+        for _ in 0u64..2u64 {
+            t.listen(said, .Steady)
+            assert !t.does().starts_with("Media")
+            t.finish(.Done)
+            t.see(same)
+            t.look_at = false
+        }
+        t.listen(said, .Last)
+        assert t.does() == does.replace("4 minutes, 12 seconds", "4 دقائق، و12 ثانية")
     }
     let s = control.state.with_chatgpt(true)
     s.see(control.mind.NOTE)
