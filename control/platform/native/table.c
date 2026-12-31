@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { FIND_MS = 4000, STILL_MS = 45, STRANGE_MS = 250, AGAIN_MS = 1100, PICK_MS = 280, GUESS_MS = 2500, LOST_MS = 6000, COVERED_MS = 1200, LONELY_MS = 120000, TRIES = 5, THINK_MS = 150, TILES_MS = 12, TAKEN_MS = 1300, ALONE_MS = 5000 };
+enum { FIND_MS = 4000, STILL_MS = 45, STRANGE_MS = 250, AGAIN_MS = 1100, PICK_MS = 280, GUESS_MS = 2500, LOST_MS = 6000, COVERED_MS = 1200, LONELY_MS = 120000, DOUBT_MS = 3000, SECOND_MS = 700, TRIES = 5, THINK_MS = 150, TILES_MS = 12, TAKEN_MS = 1300, ALONE_MS = 5000 };
 
 bool table_begin(Table *t, const char *what, uint32_t now) {
     static const struct { const char *name; int game; } GAMES[] = { { "chess", 0 }, { "three", GRID_THREE }, { "four", GRID_FOUR }, { "2048", GRID_TILES } };
@@ -86,6 +86,7 @@ static bool not_mine(const Table *t, int kind) {
 static bool row_step(Table *t, const int8_t is[], uint32_t (*clock)(void), TableMove *m) {
     int many = t->grid.cols * t->grid.rows, marks = 0, fresh = 0, cell = -1;
     uint32_t now = clock();
+    if (t->game == GRID_FOUR) for (int i = 0; i < 35; i++) if (is[i] != t->empty && is[i + 7] == t->empty) return false; // it's still falling
     for (int i = 0; i < many; i++) {
         if (is[i] == t->empty) { t->own[i] = 0; continue; }
         marks++;
@@ -114,8 +115,19 @@ static bool row_step(Table *t, const int8_t is[], uint32_t (*clock)(void), Table
     }
     int mine = 0;
     for (int i = 0; i < many; i++) mine += t->own[i] == 1;
+    // Long silence: a piece seen while it fell may have been taken for the wrong side. Count again by what they look like.
+    if (mine > marks - mine - t->second && now - t->done_at > DOUBT_MS && t->mine_kind >= 0 && t->their_kind >= 0) {
+        int again = 0;
+        for (int i = 0; i < many; i++) again += is[i] != t->empty && !not_mine(t, is[i]);
+        if (again == marks - again - t->second) {
+            for (int i = 0; i < many; i++) t->own[i] = is[i] == t->empty ? 0 : not_mine(t, is[i]) ? 2 : 1;
+            mine = again;
+            t->pressed = -1, t->tries = 0;
+        }
+    }
     // Nobody says who begins. An empty board is worth a try, and once they have one more than this side, they did.
-    if (marks - mine > mine) t->second = true;
+    // But a piece that falls past two places may look like two for a moment.
+    if (marks - mine > mine && !t->second) { if (now - t->done_at < SECOND_MS) return false; t->second = true; }
     if (t->second ? marks - mine <= mine : mine > marks - mine) return now - t->done_at > LONELY_MS ? ends(t, "The other side doesn't move any more") : false;
     if (t->pressed >= 0 && now - t->moved_at < TAKEN_MS) return false;
     if (t->pressed < 0) t->pressed = t->game == GRID_THREE ? grid_three(t->own) : grid_four(t->own, t->think_ms, clock);
@@ -212,7 +224,7 @@ static bool grid_step(Table *t, const uint8_t *pixels, int wide, int high, uint3
     if (memcmp(is, t->cells, sizeof is)) { memcpy(t->cells, is, sizeof is); t->last_at = now; t->fresh_from = t->fresh_from < before ? t->fresh_from : before; return false; }
     if (now - t->last_at < (uint32_t)(t->game == GRID_FOUR ? 90 : 35)) return false;
     // Something never seen before may be a tile that is still growing, or a mark that is still being drawn.
-    for (int i = 0; t->game != GRID_FOUR && i < many; i++) if (is[i] >= t->fresh_from && now - t->last_at < 160) return false;
+    for (int i = 0; i < many; i++) if (is[i] >= t->fresh_from && now - t->last_at < (uint32_t)(t->game == GRID_FOUR ? 250 : 160)) return false;
     // What was only there while something moved is no kind.
     if (t->fresh_from < t->kinds.count) {
         int to = t->fresh_from;
