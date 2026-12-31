@@ -16,7 +16,7 @@ const POLITE: [str; 26] = [
 const POLITE_LAST: [str; 7] = ["من فضلك", "لو سمحت", "لو سمحتي", "دلوقتي", "الان", "شويه", "قليلا"]
 
 /// A few are how a speech model writes them.
-const SAID: [(str, str); 104] = [
+const SAID: [(str, str); 107] = [
     ("انزل", "scroll down"), ("انزل تحت", "scroll down"), ("انزل لتحت", "scroll down"), ("انزل للاسفل", "scroll down"), ("مرر للاسفل", "scroll down"), ("ينزل تحت", "scroll down"), ("لتحت", "scroll down"),
     ("اطلع", "scroll up"), ("اطلع فوق", "scroll up"), ("اطلع لفوق", "scroll up"), ("اصعد", "scroll up"), ("اصعد للاعلي", "scroll up"), ("مرر للاعلي", "scroll up"),
     ("اول الصفحه", "scroll to the top"), ("روح لاول الصفحه", "scroll to the top"), ("اطلع لاول الصفحه", "scroll to the top"), ("اعلي الصفحه", "scroll to the top"),
@@ -37,6 +37,7 @@ const SAID: [(str, str); 104] = [
     ("اقفل التبويب", "close the tab"), ("اغلق التبويب", "close the tab"), ("اقفل التبويب ده", "close the tab"), ("اغلق هذا التبويب", "close the tab"), ("اقفل التاب", "close the tab"), ("اقفل التاب ده", "close the tab"), ("اقفل التاب دي", "close the tab"),
     ("حدث الصفحه", "refresh the page"), ("اعد تحميل الصفحه", "refresh the page"), ("حمل الصفحه تاني", "refresh the page"), ("ريفرش", "refresh"),
     ("املا الشاشه", "full screen"), ("ملء الشاشه", "full screen"), ("شاشه كامله", "full screen"), ("كبر الشاشه", "full screen"),
+    ("صغر النافذه", "minimize the window"), ("صغر الشباك", "minimize the window"), ("نزل الشباك", "minimize the window"),
     ("اخرج من ملء الشاشه", "exit full screen"), ("اخرج من الشاشه الكامله", "exit full screen"), ("صغر الشاشه", "exit full screen"),
 ]
 

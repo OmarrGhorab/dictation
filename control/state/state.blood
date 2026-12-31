@@ -282,12 +282,14 @@ fn State.certain(s: control.state.State, read: control.words.Reading, text: str)
     if !read.sure(text) { return false }
     // Which one that is depends on what is on the screen.
     if s.can_try(text) { for step in read.steps { if step.goal is .Result { .. } { return false } } }
-    for step in read.steps { if !step.exact { return !control.mind.presses(text) && control.mind.direct(text) is .None && s.by_name(text) is .None } }
+    for step in read.steps { if !step.exact { return !control.mind.presses(text) && s.known(text) is .None && s.by_name(text) is .None } }
+    // Who says "play" doesn't only want to see what there is.
+    if s.thinks() && control.mind.on_youtube(text) is .Some(_) { return false }
     true
 }
 
 /// Whether every step of a request is known without the language model.
-fn State.clear(s: control.state.State, text: str) -> bool { if control.mind.direct(text) is .Some(t) { !t.steps.contains(.Look) } else { false } }
+fn State.clear(s: control.state.State, text: str) -> bool { if s.known(text) is .Some(t) { !t.steps.contains(.Look) } else { false } }
 
 /// Whether there is something to try: a model can think about it, or it names a key or something on the screen, which needs none.
 fn State.can_try(s: control.state.State, text: str) -> bool { s.thinks() || s.clear(text) || control.mind.presses(text) || s.about_numbers(text) || control.mind.by_colour(text) is .Some(_) }
@@ -652,6 +654,7 @@ fn act(number: u32, act: control.words.Act) -> control.state.Task {
         .Refresh => (.Refresh, 0i32)
         .FullScreen => (.FullScreen, 1i32)
         .LeaveFullScreen => (.FullScreen, 0i32)
+        .Minimize => (.FullScreen, 2i32)
     }
     control.state.Task { number, job, n }
 }
@@ -721,7 +724,7 @@ pub fn wish(goal: control.words.Goal) -> str {
             .Pause => "Pause", .Play => "Play", .Stop => "Stop", .NextTrack => "Next video or song", .PreviousTrack => "Previous video or song"
             .Mute => "Mute", .Unmute => "Sound on", .Louder => "Volume up", .Quieter => "Volume down"
             .Back => "Go back", .Forward => "Go forward", .NextTab => "Next tab", .PreviousTab => "Previous tab", .NewTab => "New tab", .CloseTab => "Close this tab"
-            .Refresh => "Refresh the page", .FullScreen => "Full screen", .LeaveFullScreen => "Leave full screen"
+            .Refresh => "Refresh the page", .FullScreen => "Full screen", .LeaveFullScreen => "Leave full screen", .Minimize => "Put the window away"
         }
     }
 }

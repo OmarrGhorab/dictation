@@ -175,6 +175,7 @@ fn in_words(step: control.mind.Step, s: control.mind.Sight) -> str {
         .Scroll { n } => if n == -1i32 { "Scroll up" } else if n == 1i32 { "Scroll down" } else if n == -2i32 { "Go to the top" } else { "Go to the bottom" }
         .Then { line } => {
             let plain = if control.words.after(line, "now") is .Some(rest) { rest } else { line.clone() }
+            if control.mind.row_of(plain) is .Some(n) { return "Play video $n" }
             if control.mind.quoted(plain) is .Some((name, more)) {
                 if plain.starts_with("fill") { if control.mind.quoted(more) is .Some((text, _)) { "Write “${control.state.short(text.replace("\n", " "))}”" } else { "" } } else { "Press ${control.state.short(name)}" }
             } else { "" }

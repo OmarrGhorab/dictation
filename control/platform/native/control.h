@@ -13,7 +13,7 @@ enum {
     CTL_SCROLL,     // n: -1 up, 1 down, -2 to the top, 2 to the bottom
     CTL_BACK, CTL_FORWARD, CTL_REFRESH,
     CTL_NEXT_TAB, CTL_PREVIOUS_TAB, CTL_NEW_TAB, CTL_CLOSE_TAB,
-    CTL_FULL_SCREEN, // n: 1 on, 0 off
+    CTL_FULL_SCREEN, // n: 1 on, 0 off, 2 the window goes down to the taskbar
     CTL_MEDIA,       // n: 0 pause, 1 play, 2 next, 3 previous
     CTL_SOUND,       // n: 0 mute, 1 sound on, 2 louder, 3 quieter
     CTL_TYPE,        // a: the text, typed into the window in front without ever pressing Enter

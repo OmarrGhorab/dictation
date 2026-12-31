@@ -82,7 +82,7 @@ fn State.finish_flow(mut s: control.state.State, body: Option<str>) {
         e.more = e.streams && e.ends_with_look()
         e.streams = false
         let plan: Vec<str> = []
-        for k in 0u64..e.steps.len() { plan.push(match e.steps[k].clone() { .Look => "look", .See => "see", .Done => "done", .Then { line } => "then $line", one => control.mind.told(one, if k < e.led.len() { e.led[k].clone() } else { e.base.clone() }) }) }
+        for k in 0u64..e.steps.len() { plan.push(match e.steps[k].clone() { .Look => "look", .See => "see", .Done => "done", .Then { line } => "then $line", one => if k < e.led.len() { control.mind.told(one, e.led[k]) } else { control.mind.told(one, e.base) } }) }
         e.plan = std.text.join(plan, ", ")
         s.trail.push("${s.ms - e.began} ms | all of it: ${e.plan}")
         s.errand = .Some(move e)

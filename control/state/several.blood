@@ -1,0 +1,74 @@
+/// Requests in which every part says by itself what to do, so that nobody has to think about them: "select all and copy".
+namespace control.state
+
+/// The steps for a request that needs no model, or none.
+fn State.known(s: control.state.State, text: str) -> Option<control.mind.Thought> {
+    if control.mind.direct(text) is .Some(t) { return .Some(t) }
+    // When the videos can't be told apart, somebody has to look at them.
+    if s.thinks() { if control.mind.on_youtube(text) is .Some(t) { return .Some(t) } }
+    s.several(text)
+}
+
+/// The keys or the step for a command that is always the same.
+fn step_of(goal: control.words.Goal) -> Option<control.mind.Step> {
+    match goal {
+        .App { name, .. } => .Some(.Open { name: name.clone() })
+        .Page { url, .. } => .Some(.Web { address: url.clone() })
+        .Type { words } => .Some(.Write { text: words.clone() })
+        .Act { act } => match act {
+            .ScrollDown => .Some(.Scroll { n: 1i32 })
+            .ScrollUp => .Some(.Scroll { n: -1i32 })
+            .Bottom => .Some(.Scroll { n: 2i32 })
+            .Top => .Some(.Scroll { n: -2i32 })
+            .Back => .Some(.Keys { keys: "alt+left" })
+            .Forward => .Some(.Keys { keys: "alt+right" })
+            .NextTab => .Some(.Keys { keys: "ctrl+tab" })
+            .PreviousTab => .Some(.Keys { keys: "ctrl+shift+tab" })
+            .NewTab => .Some(.Keys { keys: "ctrl+t" })
+            .CloseTab => .Some(.Keys { keys: "ctrl+w" })
+            .Refresh => .Some(.Keys { keys: "f5" })
+            _ => .None
+        }
+        _ => .None
+    }
+}
+
+/// More parts than this are thought about.
+const PARTS: u64 = 5u64
+
+fn State.several(s: control.state.State, text: str) -> Option<control.mind.Thought> {
+    let said = text.replace(", and then ", " and ").replace(" and then ", " and ").replace(", then ", " and ").replace(" then ", " and ").replace(", and ", " and ").replace(", ", " and ")
+    let parts = said.split(" and ")
+    if parts.len() < 2u64 || parts.len() > control.state.PARTS { return .None }
+    let steps: Vec<control.mind.Step> = []
+    for i in 0u64..parts.len() {
+        let part = parts[i].trim().clone()
+        let before = steps.len()
+        if control.mind.direct(part) is .Some(t) {
+            for step in t.steps { match step.clone() { .Look | .Numbers | .Play { .. } | .Say { .. } => return .None, .Done => {}, one => steps.push(one) } }
+        } else {
+            // "Open the calculator and Notepad" says "open" once.
+            let opened = before > 0u64 && part.split(" ").len() <= 3u64 && (steps[before - 1u64] is .Open { .. } || steps[before - 1u64] is .Web { .. })
+            for words in if opened { [part.clone(), "open $part"] } else { [part.clone(), ""] } {
+                if words.is_empty() || steps.len() > before { continue }
+                let read = s.book.read(words, true)
+                if read.steps.len() != 1u64 || !read.steps[0u64].exact || !read.lost.is_empty() || read.stretched { continue }
+                // What is typed goes on to the end of the sentence.
+                if read.steps[0u64].goal is .Type { .. } { if i + 1u64 < parts.len() { return .None } }
+                if control.state.step_of(read.steps[0u64].goal.clone()) is .Some(step) { steps.push(step) }
+            }
+        }
+        if steps.len() == before { return .None }
+    }
+    let told: Vec<str> = []
+    for step in steps { let words = control.state.in_words(step, s.sight); if !words.is_empty() { told.push(words) } }
+    steps.push(.Done)
+    .Some(control.mind.Thought { goal: std.text.join(told, ", then "), steps })
+}
+
+/// What is left of such a request when its first part was done while it was still being said.
+fn State.rest_of(s: control.state.State, text: str, done: [str]) -> Option<control.mind.Thought> {
+    if done.len() != 1u64 { return .None }
+    if s.several(text) is .Some(t) { if t.steps[0u64] is .Open { .. } | .Web { .. } { let _ = try t.steps.remove(0u64); return .Some(t) } }
+    .None
+}
