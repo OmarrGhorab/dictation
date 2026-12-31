@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arabic: ['6', '']
+        arabic: ['7', '9']
     runs-on: windows-2025
     timeout-minutes: 15
     env:
