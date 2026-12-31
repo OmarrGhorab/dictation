@@ -232,3 +232,9 @@ test "ways to say louder don't catch other words" {
         for step in b.read(said, true).steps { assert !(step.goal is .Act { .. }) }
     }
 }
+
+test "a site opens in a new tab in Arabic, and the end of the page is no place on a map" {
+    assert control.words.english("افتح فيسبوك في تاب جديد") == "open facebook in a new tab"
+    assert control.words.english("وديني لاخر الصفحة") == "scroll to the bottom"
+    assert control.words.english("خلي الفيديو فول سكرين") == "full screen"
+}

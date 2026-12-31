@@ -17,7 +17,8 @@ const POLITE: [str; 28] = [
 const POLITE_LAST: [str; 10] = ["بسرعه", "حالا", "بعد اذنك", "من فضلك", "لو سمحت", "لو سمحتي", "دلوقتي", "الان", "شويه", "قليلا"]
 
 /// A few are how a speech model writes them.
-const SAID: [(str, str); 239] = [
+const SAID: [(str, str); 248] = [
+    ("وديني لاخر الصفحه", "scroll to the bottom"), ("وديني لاول الصفحه", "scroll to the top"), ("وديني اخر الصفحه", "scroll to the bottom"), ("وديني اول الصفحه", "scroll to the top"), ("حدث الصفحه تاني", "refresh the page"), ("خلي الفيديو فول سكرين", "full screen"), ("خلي الفيديو شاشه كامله", "full screen"), ("خلي الشاشه فول سكرين", "full screen"), ("خليها فول سكرين", "full screen"), 
     ("اطلع من الشاشه الكامله", "exit full screen"), ("اطلع من الفول سكرين", "exit full screen"), 
     ("انزل كتير", "scroll down a lot"), ("اطلع كتير", "scroll up a lot"), ("كمل نزول", "scroll down"), ("كمل طلوع", "scroll up"), ("اعلي", "volume up"), ("اوطي", "volume down"), ("اكتم كل حاجه", "mute"), ("اللي قبله", "previous song"), ("اللي قبلها", "previous song"), 
     ("توطي الصوت", "volume down"), ("توطي الصوت شويه", "volume down"), ("تعلي الصوت", "volume up"), ("تعلي الصوت شويه", "volume up"), ("تكتم الصوت", "mute"), 
@@ -193,10 +194,12 @@ pub fn english(text: str) -> str {
     for turn in 0..2 {
         for (say, to) in control.words.SAID { if s == say { return to.clone() } }
         for word in control.words.OPEN {
-            if control.words.after(s, word) is .Some(rest) {
-                for (say, to) in control.words.NAMES { if rest == say { return "open $to" } }
+            if control.words.after(s, word) is .Some(all) {
+                let (rest, tab) = (all.clone(), "")
+                for end in ["في تاب جديد", "في تاب جديده", "في تاب تاني", "في تبويب جديد"] { if control.words.before(all, end) is .Some(site) { rest = site; tab = " in a new tab" } }
+                for (say, to) in control.words.NAMES { if rest == say { return "open $to$tab" } }
                 // "الجيميل" is "جيميل".
-                if rest.starts_with("ال") { let bare = rest["ال".len()..rest.len()].clone(); for (say, to) in control.words.NAMES { if bare == say { return "open $to" } } }
+                if rest.starts_with("ال") { let bare = rest["ال".len()..rest.len()].clone(); for (say, to) in control.words.NAMES { if bare == say { return "open $to$tab" } } }
             }
         }
         if turn == 0 { for word in control.words.POLITE_LAST { if control.words.before(s, word) is .Some(rest) { if !rest.is_empty() { s = rest.clone() } } } }

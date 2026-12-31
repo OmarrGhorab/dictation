@@ -2,7 +2,8 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 389] = [
+const ALWAYS: [(str, str); 393] = [
+    ("نقلني علي الشباك التاني", "alt+tab"), ("انقلني علي الشباك التاني", "alt+tab"), ("روح علي الشباك التاني", "alt+tab"), ("وديني علي الشباك التاني", "alt+tab"), 
     ("make the window smaller", "win+down"), ("make this window smaller", "win+down"), ("make the window small", "win+down"), ("add this page to my favorites", "ctrl+d"), ("add this to my favorites", "ctrl+d"), ("add this to my bookmarks", "ctrl+d"), ("add this page to my bookmarks", "ctrl+d"), ("add to favorites", "ctrl+d"), ("add it to my favorites", "ctrl+d"), ("go back to the first tab", "ctrl+1"), ("take me back to the first tab", "ctrl+1"), ("back to the first tab", "ctrl+1"), ("go back to the last tab", "ctrl+9"), ("امسح الكلمه دي", "ctrl+backspace"), ("شيل الكلمه دي", "ctrl+backspace"), 
     ("maximize this", "win+up"), ("maximise this", "win+up"), ("alt tab", "alt+tab"), ("press alt tab", "alt+tab"), ("make it full size", "win+up"),
     ("قص ده", "ctrl+x"), ("قص دي", "ctrl+x"), 
@@ -173,6 +174,8 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
         if between is .None { let at = way.find(" from ") ?? 0u64; if at > 0u64 && !way.starts_with("it ") { between = .Some((way[at + 6u64..way.len()].trim().clone(), (control.mind.past(way[0u64..at], ["to"]) ?? way[0u64..at].clone()))) } }
         if between is .Some((from, to)) { if !from.is_empty() && !to.is_empty() && from != "here" { return .Some(control.mind.Thought { goal: "From $from to $to", steps: [.Web { address: "https://www.google.com/maps/dir/${control.words.encoded(from)}/${control.words.encoded(to)}" }, .Done] }) } }
     }
+    // "وديني لاخر الصفحه" is no place either.
+    if control.words.after(said, "وديني") is .Some(to) { for one in ["صفحه", "تاب", "شباك", "فيديو", "برنامج"] { if to.contains(one) { return .None } } }
     // "وديني على جوجل" is no place.
     if control.mind.past(said, control.mind.WAYS) is .Some(to) { if !to.is_ascii() && control.words.after(control.words.english("افتح ${control.mind.past(to, ["علي", "الي"]) ?? to}"), "open") is .Some(site) { if site.is_ascii() { return .None } } }
     if control.mind.past(said, control.mind.WAYS) is .Some(to) { let there = control.words.before(to, "from here") ?? to; let where = control.mind.past(there, ["علي", "الي"]) ?? there; return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) }
