@@ -17,7 +17,7 @@ pub fn bar_window(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State,
 pub const MENU_W: f32 = 344.0
 
 /// How tall the menu's window is: what is about voice control is only there where that works.
-pub fn menu_h(s: dictation.state.State) -> f32 { if s.controls { 427.0 } else { 346.0 } }
+pub fn menu_h(s: dictation.state.State) -> f32 { if s.controls { 463.0 } else { 346.0 } }
 
 pub fn tray_menu(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, open: bool) {
     let t = dictation.screens.theme(s)
@@ -29,6 +29,7 @@ pub fn tray_menu(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, 
                     dictation.kit.segments(mut v, t, "modes", ["Dictation", "Voice control"], if s.for_control() { 1u64 } else { 0u64 }) { i => .SwitchTo { control: i == 1u64 } }
                 }
                 dictation.kit.menu_item(mut v, t, "awake", .Bolt, if s.menu_awake { "Turn voice control off" } else { "Turn voice control on" }, s.spoken(.Awake), .Awake)
+                dictation.kit.menu_item(mut v, t, "write", .Pencil, "Type a request", s.spoken(.Write), .Write)
                 dictation.kit.divider(mut v, t, "top")
             }
             dictation.kit.menu_item(mut v, t, "open", .House, "Open Dictation", "", .Open)
@@ -43,6 +44,19 @@ pub fn tray_menu(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, 
             dictation.kit.menu_item(mut v, t, "quit", .X, "Quit Dictation", "", .Quit)
         }
     }
+}
+
+/// How large the window for typing a request is, with the room for its shadow.
+pub const WRITE_W: f32 = 600.0
+pub const WRITE_H: f32 = 116.0
+
+/// The field for typing a request to voice control in any app.
+pub fn write_window(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, open: bool) {
+    let t = dictation.screens.theme(s)
+    v.col("write", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(20.0) }) { mut v =>
+        dictation.kit.menu(mut v, t, "box", dictation.screens.WRITE_W - 40.0, open) { mut v => dictation.kit.composer(mut v, t, "ask", dictation.screens.ask_hint(s), s.ask, { move text => .AskDraft { text } }, .Written) }
+    }
+    v.key(.Escape, ui.Mods {}, .WriteClose)
 }
 
 /// Everything voice control shows over the screen while it works.

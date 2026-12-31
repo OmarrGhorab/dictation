@@ -185,7 +185,53 @@ fn State.get_mind(mut s: dictation.state.State) {
 /// Hands voice control something in words, spoken or typed.
 fn State.command(mut s: dictation.state.State, text: str) {
     s.notice = .Resting
+    s.control.passing = false
     s.control.ask(text)
+}
+
+/// Does what stands in the field, on the page or in the small window. Nobody has to switch voice control on for that: it only needs
+/// to listen for what is spoken. True when there was something to do.
+fn State.ask_typed(mut s: dictation.state.State) -> bool {
+    let words = s.ask.trim().clone()
+    if words.is_empty() || !s.controls { return false }
+    s.ask = ""
+    if !s.settings.control { s.switch_control() }
+    // While something is being done, more words change that instead of waiting for its end.
+    if !s.control.redirect(words) { s.command(words) }
+    true
+}
+
+/// Opens the small window for typing a request, wherever the person is, or closes it.
+fn State.open_writing(mut s: dictation.state.State) {
+    s.menu = false
+    if s.writes { s.close_writing(true); return }
+    if !s.controls || s.step != .Done { return }
+    // Somebody who is in the middle of saying something goes on with that.
+    if s.phase != .Resting && !s.by_ear { return }
+    s.writes = true
+    s.writes_seen = false
+    s.wrote_from_here = s.open && s.focused
+}
+
+/// `back`: the window they came from gets the keyboard. It has it already when they went to another one.
+fn State.close_writing(mut s: dictation.state.State, back: bool) {
+    if !s.writes { return }
+    s.writes = false
+    s.job(.Window { action: 6u32 })
+    if back { s.job(if s.wrote_from_here { .Window { action: 2u32 } } else { .GoBack }) }
+}
+
+/// Enter in the small window. What is asked for is about the app under it.
+fn State.send_writing(mut s: dictation.state.State) {
+    if !s.writes || !s.ask_typed() { return }
+    s.control.passing = true
+    s.wrote_from_here = false
+    s.close_writing(true)
+}
+
+/// The small window goes when the person presses somewhere else. What they typed is still there the next time.
+fn State.see_writing(mut s: dictation.state.State, focused: bool) {
+    if focused { s.writes_seen = true } else if s.writes_seen { s.close_writing(false) }
 }
 
 /// The words stand still while the person may go on. A clear command doesn't wait for the end.

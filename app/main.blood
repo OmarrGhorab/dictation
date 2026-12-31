@@ -2,7 +2,7 @@
 namespace dictation
 
 @derive(Copy, Eq, Show)
-pub enum Win { Main, Bar, Menu, Layer }
+pub enum Win { Main, Bar, Menu, Layer, Write }
 
 /// A small window that comes and goes softly: it is still there for a moment after it is closed.
 @derive(Copy)
@@ -51,6 +51,11 @@ struct Stage {
     menu_new: bool = false
     /// The menu belongs to the bar, not to the tray icon. The bar stays as it is under the pointer until the menu closes.
     menu_of_bar: bool = false
+    /// The window for typing a request, where it is, and whether it was given the keyboard.
+    write: dictation.Visit = dictation.Visit {}
+    write_x: f32 = 0.0
+    write_y: f32 = 0.0
+    write_window: u64 = 0u64
     bar: dictation.Visit = dictation.Visit {}
     layer: dictation.Visit = dictation.Visit {}
     /// When the layer was drawn last.
@@ -81,6 +86,7 @@ fn draw(win: dictation.Win, g: dictation.Stage, mut v: ui.View<dictation.state.M
         .Bar => dictation.screens.bar_window(mut v, g.state, g.bar_state, g.bar_pictures, g.bar.lit(g.state.ms))
         .Menu => dictation.screens.tray_menu(mut v, g.state, g.menu.lit(g.state.ms))
         .Layer => dictation.screens.layer_window(mut v, g.state, g.layer.lit(g.state.ms))
+        .Write => dictation.screens.write_window(mut v, g.state, g.write.lit(g.state.ms))
     }
 }
 
@@ -121,6 +127,32 @@ fn place_menu(mut g: dictation.Stage, around: dictation.state.Area) needs { dict
     g.menu_y = std.num.max(std.num.min(y, area.y + area.h - h - gap), area.y + gap) - dictation.MENU_PAD
 }
 
+/// Finds the place of the window for typing a request: over the bar's middle, on the side with more room.
+fn place_write(mut g: dictation.Stage) needs { dictation.platform.System } {
+    let area = dictation.screen_at(g.state.bar_x, g.state.bar_y)
+    let (w, h) = (dictation.screens.WRITE_W - 2.0 * dictation.MENU_PAD, dictation.screens.WRITE_H - 2.0 * dictation.MENU_PAD)
+    let (_, rest_h) = dictation.kit.bar_rest(g.state.settings.bar_stands)
+    let on_top = g.state.bar_y - area.y > area.y + area.h - g.state.bar_y
+    let far = rest_h / 2.0 + dictation.MENU_GAP
+    let y = if on_top { g.state.bar_y - far - h } else { g.state.bar_y + far }
+    g.write_x = std.num.max(std.num.min(g.state.bar_x - w / 2.0, area.x + area.w - w - dictation.MENU_GAP), area.x + dictation.MENU_GAP) - dictation.MENU_PAD
+    g.write_y = std.num.max(std.num.min(y, area.y + area.h - h - dictation.MENU_GAP), area.y + dictation.MENU_GAP) - dictation.MENU_PAD
+}
+
+/// Gives the window for typing a request the keyboard, with the cursor in its field. Windows shows a new window a moment after it was
+/// opened and gives no hidden one the keyboard, so this goes on until the window has it.
+fn focus_write(mut g: dictation.Stage, mut r: ui.app.Runner<dictation.Win, dictation.state.Msg>) needs { ui.WindowHost, dictation.platform.System } {
+    let handle = if g.state.writes { r.window_handle(.Write) } else { 0u64 }
+    if handle != 0u64 && !g.state.writes_seen && g.state.ms - g.write.since < dictation.FOCUS_MS { dictation.platform.System.window(5u32) }
+    if handle == g.write_window { return }
+    g.write_window = handle
+    if handle == 0u64 { return }
+    let id = ui.key("write").child("box").child("ask").child("words")
+    let _ = r.send(mut g, .Write, .None) { (mut _g: dictation.Stage, move _m: dictation.state.Msg, mut c: ui.Cmds<dictation.state.Msg>) -> () => c.focus(id) }
+}
+
+const FOCUS_MS: u64 = 1500u64
+
 fn shell(g: dictation.Stage, mut sh: ui.app.Shell<dictation.Win, dictation.state.Msg>) needs { dictation.platform.System } {
     let s = g.state
     let theme: ui.tokens.Theme = if s.settings.dark { .Dark } else { .Light }
@@ -137,6 +169,11 @@ fn shell(g: dictation.Stage, mut sh: ui.app.Shell<dictation.Win, dictation.state
     }
     if g.menu.there(s.ms) {
         sh.window_with(.Menu, "Dictation menu", ui.app.WindowSpec { theme, kind: dictation.floating(g, dictation.screens.MENU_W, dictation.screens.menu_h(g.state), g.menu_x, g.menu_y, false) })
+    }
+    if g.write.there(s.ms) {
+        // Like the others, it takes no keyboard by itself, because only such a window is see-through around its field. `focus_write` gives it.
+        sh.window_with(.Write, "Dictation request", ui.app.WindowSpec { theme, kind: dictation.floating(g, dictation.screens.WRITE_W, dictation.screens.WRITE_H, g.write_x, g.write_y, false) })
+        sh.on_change { info => .WriteSeen { focused: info.focused } }
     }
     if g.layer.there(s.ms) {
         let on = s.live.area
@@ -445,7 +482,8 @@ fn pause(g: dictation.Stage) -> u64 {
     if g.bar_moves { return 8u64 }
     if g.bar_close { return 16u64 }
     if s.commanding && g.graphics { return 15u64 }
-    if s.menu || s.phase == .Held || s.phase == .HandsFree || s.measuring || s.step == .Keys { return 40u64 }
+    if s.writes && !s.writes_seen { return 15u64 }
+    if s.menu || s.writes || s.phase == .Held || s.phase == .HandsFree || s.measuring || s.step == .Keys { return 40u64 }
     if s.pointer.there { return s.pointer.pause(s.ms) }
     if s.control.busy() || s.face_works() || g.seeks { return 15u64 }
     if s.face_moves() { return 30u64 }
@@ -494,13 +532,16 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
         let leads = dictation.lead_layer(mut g, news)
         if g.state.get != .Idle && work.follow_download(mut g.state) { changed = true }
         if dictation.follow_pointer(mut g, dictation.kit.bar_place(mut r, .Bar), passed) { changed = true }
-        for win in [dictation.Win.Main, .Bar, .Menu] { dictation.kit.show_cursor(mut r, win) }
+        for win in [dictation.Win.Main, .Bar, .Menu, .Write] { dictation.kit.show_cursor(mut r, win) }
         if g.state.bar() is .Some(state) {
             g.bar_state = state
             if state.speaking() { g.state.spoke = state }
         }
         if g.bar.turn(g.state.bar().is_some(), ms) { changed = true }
         if g.menu.turn(g.state.menu, ms) { changed = true }
+        if g.state.writes && !g.write.open { dictation.place_write(mut g) }
+        if g.write.turn(g.state.writes, ms) { changed = true }
+        dictation.focus_write(mut g, mut r)
         if dictation.dress(mut g, mut r, work.assets) { r.invalidate(.Main) }
         if dictation.dress_bar(mut g, mut r, work.assets) { r.invalidate(.Bar) }
         dictation.raise_bar(mut g, mut r)
@@ -513,7 +554,7 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
         // Behind other windows, the main window follows a little later, so that what goes on in front comes first.
         if changed { behind = true }
         if behind && (g.state.focused || g.state.step != .Done || ms - shown > dictation.BEHIND_MS) { r.invalidate(.Main); behind = false; shown = ms }
-        if changed { for win in [dictation.Win.Bar, .Menu, .Layer] { r.invalidate(win) } } else {
+        if changed { for win in [dictation.Win.Bar, .Menu, .Layer, .Write] { r.invalidate(win) } } else {
             // The drop needs no more than every fourth picture where the processor has to draw them.
             let faces = (g.state.face_moves() || g.looks) && (g.graphics || ms - drawn > dictation.FACE_PAUSE)
             if g.bar_moves || faces { r.invalidate(.Bar); drawn = ms }

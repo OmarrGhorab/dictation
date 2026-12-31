@@ -224,8 +224,10 @@ pub struct State {
     guessed: Option<str> = .None
     /// The whole lines of an answer that is still being written.
     start: str = ""
-    /// The last request was typed into the program's own window. That window comes back for the next one.
+    /// The last request was typed into the program's own window. That window comes back for the next one, unless it was the small
+    /// one that is there for a single request.
     pub typed: bool = false
+    pub passing: bool = false
     /// What the computer was handed last, in a few words, and where it does it. The place is news until somebody takes it.
     label: str = ""
     pub touch: Option<control.state.Touch> = .None
@@ -332,7 +334,7 @@ pub fn State.hand(mut s: control.state.State, t: control.state.Task) -> bool {
     if t.job != .Picture && t.job != .At { s.look_away() }
     if s.entry(t.number) is .Some(i) { if s.list[i].started_at is .None { s.list[i].started_at = .Some(s.ms) } }
     s.reacts(t.job)
-    s.typed && s.errand is .None && t.job != .App && t.job != .Page && t.job != .Replace
+    s.typed && !s.passing && s.errand is .None && t.job != .App && t.job != .Page && t.job != .Replace
 }
 
 fn State.entry(s: control.state.State, number: u32) -> Option<u64> {

@@ -12,6 +12,12 @@ Press Right Ctrl for a single command or Alt + Shift + V for hands-free control 
 
 The early route currently recognizes specific English YouTube commands. Trigger words also prepare local steps while you speak. Only matching drafts are reused. A changed screen or changed instructions can force a new plan. In hands-free mode a cloud planner can receive a stable, recognized trigger after it has been identified as a command. Your selected provider can apply its own restrictions.
 
+## Typing instead of talking
+
+Alt + Shift + A opens a field over any app. So do “Type a request” in the menu of the bar and of the tray icon, and the pencil on the bar while the pointer is on it. Enter sends what is in it, and the request is about the app under it, which gets the keyboard back first. Escape or a press elsewhere closes it, and what was typed is still there the next time. The field on the Voice control page does the same.
+
+Typing works while voice control listens to nothing. The list on the page says “typed” instead of how long hearing took, so the same request spoken and typed shows what the microphone adds.
+
 ## From words to a click
 
 1. **A command it knows** (`words/`) is carried out at once, often while the person still talks: open, search, scroll, tabs, back, media, volume, typing.

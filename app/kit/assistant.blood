@@ -150,7 +150,7 @@ fn assistant_shape<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state:
     let all = dictation.kit.PILL_SIDE + wide + 1.0
     let tall = one + (if more.is_empty() { 0.0 } else { dictation.kit.PILL_LINE }) + (if under.is_empty() { 0.0 } else { 20.0 })
     match state {
-        .PointerOver => (all + gap + 31.0 + v.measure_text(info.mode(), dictation.kit.Type.Small.font()) + (if info.always { button } else { dictation.kit.PILL_END }), one)
+        .PointerOver => (all + gap + 31.0 + v.measure_text(info.mode(), dictation.kit.Type.Small.font()) + button + (if info.always { gap + dictation.kit.STOP } else { 0.0 }), one)
         .Asking => (all + 2.0 * gap + dictation.kit.button_w(mut v, "No") + 6.0 + dictation.kit.button_w(mut v, info.asks.yes) + 8.0, tall + 6.0)
         .Did => (all + (if info.ends.took.is_empty() { 0.0 } else { gap + v.measure_text(info.ends.took, dictation.kit.Type.Mono.font()) }) + dictation.kit.PILL_SIDE, tall)
         .Working | .Finishing => {
@@ -172,13 +172,13 @@ priv fn stop<Msg>(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
     }
 }
 
-/// The white button that turns voice control off.
-priv fn hush<Msg>(mut v: ui.View<Msg>, key: str, label: str, move msg: Msg) {
+/// A round white button with a sign on it, such as the one that turns voice control off.
+priv fn round<Msg>(mut v: ui.View<Msg>, key: str, label: str, icon: dictation.kit.Icon, move msg: Msg) {
     let skin = v.style(ui.Style { radius: 12.0, bg: .Some(dictation.kit.white()), hover_bg: .Some(ui.Color.from_rgb(0xcfdaffu32, 1.0)), animate: true, transition: .Curve(dictation.kit.SMALL) })
     v.row(key, ui.Box { style: skin, w: dictation.kit.pt(dictation.kit.STOP), h: dictation.kit.pt(dictation.kit.STOP), align: .Center, justify: .Center }) { mut v =>
         v.on_click(move msg)
         v.describe_click_label(label)
-        dictation.kit.icon(mut v, "icon", .MicOff, dictation.kit.ink(), 14.0)
+        dictation.kit.icon(mut v, "icon", icon, dictation.kit.ink(), 14.0)
     }
 }
 
@@ -262,7 +262,8 @@ fn assistant<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state: dicta
         match state {
             .PointerOver => {
                 dictation.kit.mode_tag(mut v, "mode", info, info.mode(), act(.Switch))
-                if info.always { dictation.kit.hush(mut v, "off", "Turn voice control off", act(.Off)) }
+                dictation.kit.round(mut v, "write", "Type it instead", .Pencil, act(.Write))
+                if info.always { dictation.kit.round(mut v, "off", "Turn voice control off", .MicOff, act(.Off)) }
             }
             .Did => if !info.ends.took.is_empty() { dictation.kit.caption(mut v, "took", info.ends.took, .Mono, dictation.kit.sky()) }
             .Working | .Finishing => {

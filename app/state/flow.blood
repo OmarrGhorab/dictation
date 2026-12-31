@@ -22,6 +22,8 @@ fn State.begin(mut s: dictation.state.State, phase: dictation.state.Phase, comma
     if s.by_ear { s.stop() }
     if s.phase != .Resting { return }
     if s.speech != .Ready { s.tell(.NotReady); return }
+    // They would rather say it. The words are for the app they came from.
+    s.close_writing(true)
     s.phase = phase
     s.ear = false
     s.clear_words()
@@ -108,6 +110,7 @@ pub fn State.hear(mut s: dictation.state.State, event: dictation.platform.Event)
             }
             .Command => if s.can_command() { s.keys_down(true) }
             .Awake => s.turn()
+            .Write => s.open_writing()
             // This one is always for dictation, whatever the keys to talk are for.
             .HandsFree => {
                 if s.commanding && !s.by_ear && s.phase != .Finishing { s.stop() }
@@ -120,7 +123,7 @@ pub fn State.hear(mut s: dictation.state.State, event: dictation.platform.Event)
             }
             .PasteLast => s.paste_last()
             .Language => s.next_language()
-            .Cancel => s.cancel()
+            .Cancel => { s.close_writing(true); s.cancel() }
             .Open => s.show()
         }
         .KeyUp { stolen } => {

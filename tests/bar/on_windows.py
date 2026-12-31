@@ -18,6 +18,12 @@ def mouse(what, x, y):
     if what in FLAGS: user32.mouse_event(FLAGS[what], 0, 0, 0, 0)
 
 
+def window(title):
+    """The app's window with this title while it can be seen."""
+    found = user32.FindWindowW(None, title)
+    return found if found and user32.IsWindowVisible(found) else None
+
+
 def middle_of_bar(pid):
     window, box = user32.FindWindowW(None, "Dictation bar"), w.RECT()
     if not window or not user32.IsWindowVisible(window): return None

@@ -193,6 +193,7 @@ fn Work.one(mut w: dictation.work.Work, mut s: dictation.state.State, job: dicta
         .KeysOff { off } => dictation.platform.System.keys_enabled(if off { 0u32 } else { 1u32 })
         .Autostart => dictation.platform.System.autostart(if s.settings.autostart { 1u32 } else { 0u32 })
         .Window { action } => dictation.platform.System.window(action)
+        .GoBack => control.platform.Computer.back()
         .OpenSettings { which } => dictation.platform.System.open_settings(which)
         .Chime { done } => dictation.platform.System.play(std.bytes.of_str("${w.assets}/sounds/${if done { "done" } else { "start" }}.wav"))
         .Focus { place } => { w.focus = .Some(place) }

@@ -66,6 +66,8 @@ pub enum Job {
     KeysOff { off: bool }
     Autostart
     Window { action: u32 }
+    /// The app the person was in gets the keyboard back.
+    GoBack
     OpenSettings { which: u32 }
     Chime { done: bool }
     Focus { place: dictation.state.Place }
@@ -130,6 +132,11 @@ pub enum Msg {
     Hurry { fast: bool }
     AskDraft { text: str }
     Ask
+    /// Opens the small window for a request, or closes it. `WriteSeen`: it got the keyboard or lost it. `Written`: Enter.
+    Write
+    WriteClose
+    WriteSeen { focused: bool }
+    Written
     AskThis { ix: u64 }
     /// Asks for something in the list once more.
     AskAgain { ix: u64 }
@@ -352,6 +359,10 @@ pub struct State {
     pub news: str = ""
     pub about_request: bool = false
     pub ask: str = ""
+    /// The small window for typing a request in any app: it is open, it has had the keyboard, and the main window was in front before.
+    pub writes: bool = false
+    pub writes_seen: bool = false
+    pub wrote_from_here: bool = false
     /// The models of ChatGPT or Claude are shown, to choose one.
     pub choosing_model: bool = false
     /// The page asks whether Claude Code may use its plan, and says what could come of it.
@@ -414,7 +425,7 @@ pub fn State.is_changed(s: dictation.state.State, what: dictation.platform.Key) 
 
 /// Whether a shortcut does anything. Where one press of the keys to talk already turns dictation on and off, it needs no other.
 pub fn State.in_use(s: dictation.state.State, what: dictation.platform.Key) -> bool {
-    match what { .Command => s.controls && s.settings.control, .Awake => s.controls, .HandsFree => !s.settings.press || s.for_control(), _ => true }
+    match what { .Command => s.controls && s.settings.control, .Awake | .Write => s.controls, .HandsFree => !s.settings.press || s.for_control(), _ => true }
 }
 
 /// What a shortcut is called now.

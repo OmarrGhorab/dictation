@@ -10,6 +10,7 @@ pub extern service Computer {
     fn halt() = "ctl_halt"
     fn apps(mut out: [u8]) -> u64 = "ctl_apps"
     fn front(mut out: [u8]) -> u64 = "ctl_front"
+    fn back() = "ctl_back"
     fn numbers(mut out: [u8]) -> u64 = "ctl_numbers"
     fn watch(how: u32) = "ctl_watch"
     fn arrival(x: i32, y: i32, ms: u32) = "ctl_arrival"

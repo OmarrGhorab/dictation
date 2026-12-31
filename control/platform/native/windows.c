@@ -1587,6 +1587,12 @@ void ctl_halt(void) {
     hands_let_go();
 }
 
+void ctl_back(void) {
+    if (!ours(GetForegroundWindow())) return; // the person went somewhere else already
+    HWND w = place();
+    if (w) SetForegroundWindow(w);
+}
+
 uint64_t ctl_front(uint8_t *out, size_t cap) {
     HWND w = place();
     if (!w) return 0;
