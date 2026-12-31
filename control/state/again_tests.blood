@@ -1,0 +1,158 @@
+namespace control.state
+
+const CHATS: str = "general - Slack\t0\t0\ngeneral - Slack\nlink\tProject whale\t\t\nbutton\tMute\t\t\nedit\tFind in general\t\t\nbutton\tClose\t\t"
+const PAINT: str = "Untitled - Paint\t0\t0\nUntitled - Paint\nbutton\tBrush\t\t\nbutton\tSelect\t\t"
+
+/// Has the model answer this, and gives the computer what it does until nothing is left. Says what was done.
+fn State.goes(mut s: control.state.State, screen: str, answers: [str]) -> str {
+    let did: Vec<str> = []
+    let turn = 0u64
+    for i in 0u64..60u64 {
+        if s.ask_mind.take() is .Some(q) { if !q.is_empty() { did.push("asked"); s.think(control.state.says(if turn < answers.len { answers[turn].clone() } else { "done" })); turn += 1u64 }; continue }
+        if !s.busy() || s.asking() { break }
+        let what = s.does()
+        if what == "nothing" { continue }
+        let looks = what.starts_with("Look")
+        s.finish(.Done)
+        if looks { s.see(screen) } else { did.push(what) }
+    }
+    std.text.join(did, ", ")
+}
+
+/// The same, with the looks at the screen.
+fn State.runs(mut s: control.state.State, screen: str) -> str {
+    let did: Vec<str> = []
+    for i in 0u64..40u64 {
+        if !s.busy() { break }
+        let what = s.does()
+        if what == "nothing" { continue }
+        let looks = what.starts_with("Look")
+        s.finish(.Done)
+        if looks { s.see(screen); did.push("look") } else { did.push(what) }
+    }
+    std.text.join(did, ", ")
+}
+
+test "what was pressed on one screen is pressed at once the next time, and looked for only where the screen changed" {
+    let pad = "Sums\t0\t0\nSums\ntext\t0\t\t\nbutton\tSeven\t\t\nbutton\tTimes\t\t\nbutton\tEight\t\t"
+    let s = control.state.thinking()
+    s.ask("work out seven times eight with the sums program")
+    assert s.goes(pad, ["goal \"Sum\"\nopen \"Sums\"\nthen click \"Seven\"\nthen click \"Times\"\nthen click \"Eight\"\ndone"]) == "asked, App 0 Sums, Press 1 Seven, Press 2 Times, Press 3 Eight"
+    assert s.learned[0u64].lines == ["open \"Sums\"", "then click \"Seven\"", "click \"Times\"", "click \"Eight\"", "done"]
+    s.later(control.state.PAINT)
+    s.ask("work out seven times eight with the sums program")
+    assert s.runs(pad) == "App 0 Sums, look, Press 1 Seven, Press 2 Times, Press 3 Eight"
+    // It isn't there this time, so the screen is looked at after all.
+    s.later(control.state.PAINT)
+    s.ask("work out seven times eight with the sums program")
+    let odd = pad.replace("Times", "Plus")
+    assert s.goes(odd, ["goal \"x\"\nsay \"I can only add\""]) == "App 0 Sums, Press 1 Seven, asked"
+}
+
+/// Some time later, with this on the screen.
+fn State.later(mut s: control.state.State, screen: str) {
+    s.ms += 300000u64
+    s.talk()
+    let _ = s.does()
+    s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" })
+    s.see(screen)
+    s.drop()
+}
+
+test "a request that worked is done the same way the next time, without the model" {
+    let s = control.state.thinking()
+    s.ask("open my work chat and mute it")
+    let answer = "goal \"Mute the work chat\"\nopen \"Slack\"\nthen click \"Mute\"\ndone"
+    assert s.goes(control.state.CHATS, [answer]) == "asked, App 0 Slackslack:, Press 2 Mute"
+    assert s.learned.len() == 1u64 && s.learned_new && s.learned[0u64].lines == ["open \"Slack\"", "then click \"Mute\"", "done"]
+    s.later(control.state.PAINT)
+    s.ask("Please open my work chat and mute it!")
+    assert s.goes(control.state.CHATS, []) == "App 0 Slackslack:, Press 2 Mute"
+    assert s.list[s.list.len() - 1u64].thoughts == 0u64 && s.list[s.list.len() - 1u64].stage == .Done
+    // When something isn't there any more, the model goes on from where it is.
+    s.later(control.state.PAINT)
+    s.ask("open my work chat and mute it")
+    assert s.goes(control.state.PAINT, ["goal \"Mute\"\nclick \"Brush\" 1\ndone"]) == "App 0 Slackslack:, asked, Press 1 Brush"
+    assert s.learned.len() == 1u64 && s.learned[0u64].lines == ["open \"Slack\"", "then click \"Brush\"", "done"]
+}
+
+test "what somebody wrote is another thing the next time, so the model picks it again" {
+    let s = control.state.thinking()
+    s.ask("go to the whale project in my chat app")
+    assert s.goes(control.state.CHATS, ["goal \"Open the project\"\nopen \"Slack\"\nlook", "goal \"Open the project\"\nclick \"Project whale\" 1\ndone"]) == "asked, App 0 Slackslack:, asked, Press 1 Project whale"
+    assert s.learned[0u64].lines == ["open \"Slack\"", "look"]
+    s.later(control.state.PAINT)
+    s.ask("go to the whale project in my chat app")
+    assert s.goes(control.state.CHATS, ["goal \"Open the project\"\nclick \"Project whale\" 1\ndone"]) == "App 0 Slackslack:, asked, Press 1 Project whale"
+}
+
+test "what means something else each time isn't remembered" {
+    for (words, answer) in [
+        ("open the second one in the chat app", "goal \"x\"\nopen \"Slack\"\ndone"), ("what is on tomorrow in my calendar", "goal \"x\"\nopen \"Slack\"\ndone"), ("افتح اخر رسالة في الشات", "goal \"x\"\nopen \"Slack\"\ndone"),
+        ("close it for me in the chat", "goal \"x\"\nclick \"Close\" 4\ndone"), ("tell me how loud the music is", "goal \"x\"\nsay \"Loud\""), ("find the whale in the chat", "goal \"x\"\nclick \"Project whale\" 1\ndone"),
+    ] {
+        let s = control.state.thinking()
+        s.ask(words)
+        let _ = s.goes(control.state.CHATS, [answer.clone()])
+        assert !s.busy() && s.learned.is_empty()
+    }
+}
+
+test "what needed a yes or went wrong isn't remembered" {
+    let s = control.state.thinking()
+    s.ask("write hello to general in my chat app")
+    let _ = s.goes("general - Slack\t0\t0\ngeneral - Slack\nedit\tMessage general\t\t", ["goal \"Send hello\"\nfill \"Message general\" 1 \"hello\"\nkey enter\ndone"])
+    assert s.asking()
+    s.agree(true)
+    let _ = s.goes(control.state.CHATS, [])
+    assert !s.busy() && s.learned.is_empty()
+    let t = control.state.thinking()
+    t.ask("make my chat app quiet for now")
+    assert t.does().starts_with("Look")
+    t.finish(.Done)
+    t.see(control.state.CHATS)
+    let _ = t.ask_mind.take()
+    t.think(control.state.says("goal \"Mute\"\nclick \"Mute\" 2\ndone"))
+    assert t.does() == "Press 2 Mute"
+    t.finish(.Failed)
+    let _ = t.goes(control.state.CHATS, ["goal \"Mute\"\nclick \"Mute\" 2\ndone"])
+    assert !t.busy() && t.learned.is_empty()
+}
+
+test "no, not that: it is forgotten, and so is what has to be said twice" {
+    for next in ["no, not that one", "open my work chat and mute it"] {
+        let s = control.state.thinking()
+        s.ask("open my work chat and mute it")
+        let _ = s.goes(control.state.CHATS, ["goal \"Mute the work chat\"\nopen \"Slack\"\nthen click \"Mute\"\ndone"])
+        assert s.learned.len() == 1u64
+        s.ms += 5000u64
+        s.ask(next)
+        assert s.learned.is_empty()
+        assert s.goes(control.state.CHATS, ["goal \"x\"\nsay \"Hm\""]).starts_with("asked")
+    }
+}
+
+test "a way that begins in a program is only gone in that program" {
+    let s = control.state.thinking()
+    s.ask("silence the whole chat app please")
+    assert s.goes(control.state.CHATS, ["goal \"Mute\"\nclick \"Mute\" 2\ndone"]) == "asked, Press 2 Mute"
+    assert s.learned[0u64].app == "Slack"
+    s.later(control.state.PAINT)
+    s.ask("silence the whole chat app")
+    assert s.goes(control.state.PAINT, ["goal \"x\"\nsay \"Hm\""]) == "asked"
+    let t = control.state.thinking()
+    t.learned = s.learned.clone()
+    t.later(control.state.CHATS)
+    t.ask("silence the whole chat app")
+    assert t.goes(control.state.CHATS, []) == "Press 2 Mute"
+}
+
+test "without a key, what worked before is for the computer without asking anybody" {
+    let s = control.state.with_chatgpt(false)
+    s.learned = [control.mind.Learned { words: control.mind.known_by("open my work chat and mute it"), goal: "Mute it", app: "", lines: ["open \"Slack\"", "then click \"Mute\"", "done"] }]
+    s.overhear()
+    s.listen("open my work chat and mute it", .Steady)
+    assert s.ask_who is .None && s.ask_mind is .None && s.surely()
+    s.listen("open my work chat and mute it", .Last)
+    assert s.take_up() && s.does().starts_with("App") && s.ask_mind is .None
+}

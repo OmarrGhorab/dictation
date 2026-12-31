@@ -20,7 +20,7 @@ Only `app/main.blood` opens windows. Tests (`*_tests.blood`) may use the parts o
 
 Nothing appears, moves or disappears from one frame to the next. That goes for pages, sheets, menus, notes, buttons, the dictation bar and anything added later.
 
-- **Something that opens** goes in one of the four functions in `app/kit/motion.blood`: `place` and `place_middle` for a piece of a screen, `unfold` for something that opens inside a list, `place_all` for something as large as the window. They fade it in as it rises, and fade it out when it goes. Screens get this from `at`, so draw nothing outside of it.
+- **Something that opens** goes in one of the functions in `app/kit/motion.blood`: `place` and `place_middle` for a piece of a screen, `unfold` for something that opens inside a list, `place_all` for something as large as the window. Put a `room` around an `unfold` when there is something below it, so that it moves along instead of jumping. They fade it in as it rises, and fade it out when it goes. Screens get this from `at`, so draw nothing outside of it.
 - **Something that changes size, place or number** follows a spring: `v.spring` inside a component, as in `bar` and `segments`.
 - **Something that changes color** when it is pointed at, pressed or chosen has `animate: true` in its style.
 - **A page or step** has its own name in the `name` function in `app/screens/screens.blood`. That is what makes the old one leave and the new one arrive.
@@ -36,6 +36,15 @@ People put the bar anywhere on any screen, lying or standing. `app/state/place.b
 - What the bar holds is laid out at its final size, and the moving edges uncover it (`still`). Never let a line of text get its width from an edge that moves: it breaks into two lines and jumps on the way.
 - Look at a new shape in the middle, at each edge and in a corner, lying and standing. A test in `app/main_tests.blood` checks that it fits and stays on the screen.
 - `tests/bar/bar_test.py PROGRAM` drags the bar of the finished app around, on every system. CI runs it.
+
+## Voice control
+
+The bar wears a face for voice control (`app/kit/assistant.blood`, `face.blood`). Everything it shows comes from `app/state/live.blood`, which only reads what `control/` does, so the work never waits for the interface.
+
+- **The face** looks at the pointer while it works, at the person's own pointer when that is near, and blinks. `look` decides its mood. Give a new state a mood instead of an icon.
+- **The layer** (`app/kit/layer.blood`) is a window over the whole screen that lets every press through. It shows the glow, the frame around what is used next, the working pointer and the notes. It is one point lower than the screen, or Windows takes it for a game, and voice control never sees it in its own pictures. The bar always lies in front of it (`raise_bar`).
+- **The card** (`app/kit/answer.blood`) stays until it is closed or something else is asked. No button on it may take the keyboard from the box the person is in.
+- **The pictures** on the idea cards (`app/kit/sketch.blood`) appear from a certain height on. Look at the page at both sizes.
 
 ## Mouse pointer
 

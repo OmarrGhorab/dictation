@@ -1,0 +1,70 @@
+/// English words inside an Arabic request, in either letters: "اعمل refresh", "اعمل ريفريش", "افتح ال settings", "اقفل ال tab".
+namespace control.words
+
+const DO_IT: [str; 8] = ["اعمل", "اعملي", "اعمللي", "اعمل لي", "تعمل", "تعملي", "تعمللي", "دوس علي"]
+const CLOSE_IT: [str; 6] = ["اقفل", "اقفلي", "اغلق", "سكر", "تقفل", "تقفلي"]
+/// What may stand behind such a word and only says what is in front anyway.
+const OF_IT: [str; 14] = ["للصفحه", "الصفحه", "للصفحه دي", "للفيديو", "للبرنامج", "للشاشه", "الشاشه", "للشباك", "للتاب", "ده", "دي", "هنا", "شويه", "كده"]
+/// What people in Egypt say in English after "do a". Each of them is understood as it stands.
+const LOANS: [str; 34] = [
+    "undo", "redo", "copy", "paste", "cut", "save", "select all", "mute", "unmute", "scroll down", "scroll up", "screenshot", "minimize", "maximize", "new tab", "new window", "zoom in", "zoom out", "go back", "pause", "play", "next", "previous",
+    "bookmark this page", "print", "full screen", "refresh", "reload", "restart the computer", "shut down the computer", "enter", "escape", "delete", "back",
+]
+
+/// Words the ear misses, for example because p is written as b, and what "close" closes.
+const WRITTEN: [(str, str); 19] = [
+    ("باوز", "pause"), ("بوز", "pause"), ("برينت", "print this page"), ("print", "print this page"), ("بوكمارك", "bookmark this page"), ("bookmark", "bookmark this page"),
+    ("close للبرنامج", "close this window"), ("close للشباك", "close this window"), ("close للتاب", "close this tab"), ("كلوز للبرنامج", "close this window"), ("كلوز للتاب", "close this tab"), ("كلوز", "close this window"),
+    ("ستوب", "pause"), ("stop", "pause"), ("شات داون", "shut down the computer"), ("شت داون", "shut down the computer"), ("shutdown", "shut down the computer"), ("shut down", "shut down the computer"), ("restart", "restart the computer"),
+]
+
+const NEW_ONES: [(str, str); 7] = [("نيو تاب", "new tab"), ("نيوتاب", "new tab"), ("نيو طاب", "new tab"), ("نيو تابه", "new tab"), ("نيو ويندو", "new window"), ("نيو وندو", "new window"), ("نيو ويندوز", "new window")]
+
+fn all_ascii(s: str) -> bool { !s.is_empty() && s.is_ascii() }
+
+/// Without "the", which stands before an English word by itself or grown together with it.
+fn without_the(s: str) -> str {
+    if control.words.after(s, "ال") is .Some(rest) { return rest }
+    if s.starts_with("ال") { let rest = s["ال".len()..s.len()].clone(); let b = rest.byte(0u64); if b >= 'a' && b <= 'z' { return rest } }
+    s.clone()
+}
+
+/// Which English command these words are, in either letters.
+fn loan(words: str) -> Option<str> {
+    let s = control.words.without_the(words)
+    // By itself it sounds like "scroll up".
+    if s == "سكرول" { return .Some("scroll down") }
+    for said in control.words.WRITTEN { if s == said.0 || s.starts_with("${said.0} ") { return .Some(said.1.clone()) } }
+    for end in control.words.OF_IT { if control.words.before(s, end) is .Some(rest) { s = rest; break } }
+    if control.words.all_ascii(s) { return .Some(s) }
+    let sounds: Vec<str> = []
+    for one in control.words.LOANS { sounds.push(control.words.sound(one)) }
+    if control.words.by_ear(s, sounds[..]) is .Some(i) { .Some(control.words.LOANS[i].clone()) } else { .None }
+}
+
+/// What is turned on and off, and isn't opened or closed.
+fn is_switch(what: str) -> bool { for one in ["dark mode", "light mode", "night light", "bluetooth", "wifi", "wi fi", "airplane mode", "flight mode", "hotspot", "do not disturb", "captions", "subtitles"] { if what == one { return true } }; false }
+
+/// Such a request in English, or none when it isn't one.
+pub fn borrowed(text: str) -> Option<str> {
+    if !control.words.is_arabic(text) { return .None }
+    let s = control.words.bare_request(text)
+    for word in control.words.DO_IT {
+        if control.words.after(s, word) is .Some(rest) {
+            if control.words.loan(rest) is .Some(what) {
+                return .Some(match what { "back" => "go back", "enter" => "press enter", "escape" => "press escape", "delete" => "press delete", "next" => "next video", "previous" => "previous video", "lock" => "lock the computer", "sleep" => "put the computer to sleep", "search" => "click the search box", _ => if control.words.is_switch(what) { "turn on $what" } else { what } })
+            }
+        }
+    }
+    for word in control.words.CLOSE_IT { if control.words.after(s, word) is .Some(rest) { let what = control.words.without_the(rest); for end in ["ده", "دي"] { if control.words.before(what, end) is .Some(bare) { what = bare } }; if control.words.all_ascii(what) { return .Some(if control.words.is_switch(what) { "turn off $what" } else { "close $what" }) } } }
+    for word in control.words.OPEN {
+        if control.words.after(s, word) is .Some(rest) {
+            let what = control.words.without_the(rest)
+            if control.words.is_switch(what) { return .Some("turn on $what") }
+            if control.words.all_ascii(what) { return .Some(if word.starts_with("شغل") { "play $what" } else { "open $what" }) }
+            // "افتح نيو تاب"
+            for (say, is) in control.words.NEW_ONES { if what == say { return .Some(is.clone()) } }
+        }
+    }
+    .None
+}

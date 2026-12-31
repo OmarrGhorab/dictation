@@ -1,0 +1,146 @@
+/// What is asked of a video that plays on YouTube, which has a key for each of these: "go back 10 seconds", "turn on subtitles".
+namespace control.mind
+
+const PLAYER: [(str, str); 120] = [
+    ("normal speed", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("regular speed", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("play it at normal speed", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("play at normal speed", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("back to normal speed", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("go back to normal speed", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("make the speed normal", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("make it normal speed", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("replay", "0"), ("replay the video", "0"), ("replay this video", "0"), ("replay it", "0"), ("play the video again", "0"), ("play this video again", "0"), ("watch it again", "0"), ("go to the middle of the video", "5"), ("go to the middle", "5"), ("skip to the middle", "5"), ("jump to the middle", "5"), ("skip to the middle of the video", "5"), ("روح لنص الفيديو", "5"), ("skip to the end", "end"), ("skip to the end of the video", "end"), ("go to the end of the video", "end"), ("jump to the end of the video", "end"), ("jump to the end", "end"), ("روح لاخر الفيديو", "end"),
+    ("theater mode", "t"), ("theatre mode", "t"), ("cinema mode", "t"), ("turn on theater mode", "t"), ("turn off theater mode", "t"), ("make it wider", "t"),
+    ("faster", "shift+dot"), ("slower", "shift+comma"), ("اسرع", "shift+dot"), ("ابطا", "shift+comma"),
+    ("mute it", "m"), ("unmute it", "m"), ("mute this", "m"), 
+    ("رجع الفيديو للاول", "0"), ("عيد الفيديو", "0"), ("عيد الفيديو من الاول", "0"), 
+    ("رجع السرعه عادي", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("رجع السرعه زي ما كانت", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("السرعه العاديه", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"),
+    ("play the video from the start", "0"), ("play the video from the beginning", "0"), ("start the video from the beginning", "0"), ("start the video from the start", "0"), ("start the video over", "0"), ("play it from the beginning", "0"), ("play it from the start", "0"), ("play this from the beginning", "0"), ("go back to the start of the video", "0"),
+    ("restart the video", "0"), ("restart this video", "0"), ("start the video again", "0"), ("play it again from the start", "0"), ("go to the start of the video", "0"), ("go back to the beginning of the video", "0"), ("رجع الفيديو من الاول", "0"), ("شغل الفيديو من الاول", "0"), ("ابدا الفيديو من الاول", "0"), ("اعمل ريستارت للفيديو", "0"),
+    ("mute the video", "m"), ("mute the music", "m"), ("mute this video", "m"), ("mute youtube", "m"), ("unmute the video", "m"), ("unmute this video", "m"), ("اكتم الفيديو", "m"),
+    ("صغر الفيديو", "escape"), ("شغل الترجمه", "c"), ("اقفل الترجمه", "c"),
+    ("open the video in full screen", "f"), ("play it in full screen", "f"),
+    ("turn on subtitles", "c"), ("turn on the subtitles", "c"), ("turn on captions", "c"), ("turn off subtitles", "c"), ("turn off the subtitles", "c"), ("turn off captions", "c"), ("subtitles", "c"), ("show subtitles", "c"), ("hide the subtitles", "c"),
+    ("make the video full screen", "f"), ("make this video full screen", "f"), ("full screen video", "f"), ("watch in full screen", "f"), ("put the video in full screen", "f"), ("كبر الفيديو", "f"),
+    ("play it faster", "shift+dot"), ("play faster", "shift+dot"), ("speed it up", "shift+dot"), ("speed up the video", "shift+dot"), ("speed the video up", "shift+dot"), ("make it faster", "shift+dot"), ("make the video faster", "shift+dot"), ("سرع الفيديو", "shift+dot"),
+    ("play it slower", "shift+comma"), ("play slower", "shift+comma"), ("slow it down", "shift+comma"), ("slow down the video", "shift+comma"), ("slow the video down", "shift+comma"), ("make it slower", "shift+comma"), ("make the video slower", "shift+comma"), ("بطء الفيديو", "shift+comma"),
+    ("skip ahead", "l"), ("skip forward", "l"), ("fast forward", "l"), ("jump ahead", "l"), ("rewind", "j"), ("rewind the video", "j"), ("rewind a bit", "j"), ("skip back", "j"), ("jump back", "j"),
+    ("start the video over", "0"), ("play it from the beginning", "0"), ("start from the beginning", "0"),
+]
+const AHEAD: [str; 11] = ["go forward", "skip forward", "skip ahead", "skip", "forward", "jump forward", "jump ahead", "fast forward", "move forward", "قدم الفيديو", "قدم"]
+const BEHIND: [str; 9] = ["go back", "rewind", "skip back", "back", "jump back", "move back", "rewind the video", "رجع الفيديو", "رجع"]
+/// More key presses than this look like something went wrong. Three minutes fit in.
+const MOST_KEYS: i32 = 18i32
+
+/// Buttons under a video whose names say more than people do: "like this video along with 1,234 other people".
+const BUTTONS: [(str, str); 26] = [
+    ("اعمل لايك للفيديو", "like this video"), ("اعمل لايك للفيديو ده", "like this video"), ("اعمل ديسلايك", "dislike this video"), ("اعمل ديسلايك للفيديو", "dislike this video"),
+    ("اشترك", "subscribe"), ("اعمل سبسكرايب", "subscribe"), ("اعمل اشتراك", "subscribe"), ("سبسكرايب", "subscribe"), ("لايك", "like this video"), ("شير الفيديو", "share"),
+    ("like this video", "like this video"), ("like the video", "like this video"), ("like it", "like this video"), ("give it a like", "like this video"), ("اعمل لايك", "like this video"), ("dislike this video", "dislike this video"), ("dislike the video", "dislike this video"),
+    ("subscribe", "subscribe"), ("subscribe to this channel", "subscribe"), ("subscribe to the channel", "subscribe"), ("subscribe to him", "subscribe"), ("subscribe to her", "subscribe"), ("subscribe to them", "subscribe"), ("اشترك في القناه", "subscribe"),
+    ("save this video", "save to playlist"), ("share this video", "share"),
+]
+
+/// How fast a video can play, from the slowest on, and what people call that.
+const PACES: [str; 8] = ["quarter", "half", "0 75|three quarter", "normal|regular|1x|1", "1 25|1 25x", "1 5|1 5x|one and a half|one point five", "1 75|1 75x", "double|2x|2|two times|twice the"]
+const AT_PACE: [str; 17] = ["put it back to", "back to", "change it back to", "play at", "play it at", "play this at", "play this video at", "play the video at", "watch it at", "watch at", "watch this at", "set the speed to", "set the playback speed to", "change the speed to", "go back to", "speed", "شغله على سرعه"]
+
+/// "Play it at double speed": down to the slowest, and up again from there. How fast it is now isn't known.
+fn paced(said: str) -> Option<str> {
+    let pace = control.mind.past(said, control.mind.AT_PACE)?
+    let sure = !said.contains("back to")
+    if control.words.before(pace, "speed") is .Some(rest) { pace = rest; sure = true }
+    if !sure { return .None }
+    for i in 0u64..control.mind.PACES.len {
+        if !control.mind.one_of(pace, control.mind.PACES[i]) { continue }
+        let keys: Vec<str> = []
+        for _ in 1u64..control.mind.PACES.len { keys.push("shift+comma") }
+        for _ in 0u64..i { keys.push("shift+dot") }
+        return .Some(std.text.join(keys, " "))
+    }
+    .None
+}
+
+const MUTES: [str; 7] = ["mute it", "mute this", "mute the video", "mute this video", "mute youtube", "mute the music", "اكتم الفيديو"]
+
+/// The keys for such a request while a video's page is in front, or none. Keys written into a field would only be letters there.
+/// Whether this is about a video that plays: "faster", "full screen", "turn on subtitles".
+pub fn about_video(text: str) -> bool {
+    let there = control.mind.Sight { title: "A video - YouTube - Chrome", things: [control.mind.Thing { number: 1i32, kind: "edit", name: "Address and search bar", value: "youtube.com/watch" }] }
+    control.mind.player(control.mind.asked_plainly(text), there) is .Some(_)
+}
+
+fn player(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    if !s.title.contains("YouTube") || !s.browses() {
+        // The video plays somewhere behind this window, and it's the sound that was meant.
+        return if control.mind.among(said, control.mind.MUTES) { .Some(control.mind.Thought { goal: control.mind.sentence(said), steps: [.Act { act: .Mute }, .Done] }) } else { .None }
+    }
+    let goal = control.mind.sentence(said)
+    // In a list of videos nothing plays yet, so "play the video" means the first of them.
+    if control.mind.among(said, ["play the video", "play video", "play this video", "play a video", "watch the video", "شغل الفيديو", "شغل فيديو", "شغل الفيديو ده", "افتح الفيديو"]) && s.address().contains("/results") {
+        if s.first_video() is .Some(n) { return .Some(control.mind.Thought { goal, steps: [.Press { n }, .Done] }) }
+    }
+    for (say, starts) in control.mind.BUTTONS {
+        if said != say { continue }
+        for t in s.things {
+            let name = control.words.letters(t.name)
+            if control.mind.is_button(t.kind) && t.how != "greyed out" && (name == starts || (starts != "share" && name.starts_with("$starts "))) { return .Some(control.mind.Thought { goal, steps: [.Press { n: t.number }, .Done] }) }
+        }
+        return .None
+    }
+    for t in s.things { if t.how == "cursor here" && control.mind.takes_text(t.kind) { return .None } }
+    for (say, keys) in control.mind.PLAYER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
+    if control.mind.paced(said) is .Some(keys) { return .Some(control.mind.typed_keys(goal, keys)) }
+    if control.mind.at_minute(said) is .Some(keys) { return .Some(control.mind.typed_keys(goal, keys)) }
+    if control.mind.among(said, ["open the comments", "show the comments", "show me the comments", "go to the comments", "scroll to the comments", "scroll down to the comments", "read the comments", "وريني الكومنتات", "افتح الكومنتات", "انزل للكومنتات", "وريني التعليقات", "انزل للتعليقات"]) { return .Some(control.mind.Thought { goal, steps: [.Scroll { n: 1i32 }, .Done] }) }
+    let keys = control.mind.wound(said, control.mind.AHEAD, "l", "right") ?? control.mind.wound(said, control.mind.BEHIND, "j", "left")?
+    .Some(control.mind.typed_keys(goal, keys))
+}
+
+/// "Go to minute three": from the beginning, ten seconds with each key.
+fn at_minute(said: str) -> Option<str> {
+    let there = control.mind.past(said, ["go to", "jump to", "skip to", "start at", "start from", "start it from", "play it from", "روح", "روح ل", "ابدا من"]) ?? said
+    let n = 0i32
+    if control.mind.past(there, ["the minute", "minute", "الدقيقه", "للدقيقه", "دقيقه"]) is .Some(which) { n = control.mind.count_of(which) ?? control.mind.nth_minute(which) }
+    if control.words.before(there, "minute") is .Some(which) { n = control.mind.nth_minute(control.mind.past(which, ["the"]) ?? which) }
+    let tens = n * 6i32
+    if n < 1i32 && there != said { tens = control.mind.tens_of(there) }
+    if tens < 1i32 || tens > 60i32 || there == said { return .None }
+    let keys = "0"
+    for _ in 0i32..tens { keys = "$keys l" }
+    .Some(keys)
+}
+
+/// How many times ten seconds "one minute and thirty seconds", "1:30" and "2 minutes" are, or 0.
+fn tens_of(there: str) -> i32 {
+    let numbers: Vec<i32> = []
+    let named = false
+    for word in there.split(" ") {
+        if control.mind.among(word, ["minute", "minutes", "second", "seconds", "دقيقه", "دقايق", "ثانيه", "ثواني"]) { named = true; continue }
+        if control.mind.among(word, ["the", "and", "mark", "و"]) { continue }
+        numbers.push(control.mind.count_of(word) ?? return 0i32)
+    }
+    if numbers.len() == 2u64 && numbers[1u64] < 60i32 { return (numbers[0u64] * 60i32 + numbers[1u64]) / 10i32 }
+    if numbers.len() != 1u64 || !named { return 0i32 }
+    if there.contains("second") || there.contains("ثا") || there.contains("ثو") { numbers[0u64] / 10i32 } else { numbers[0u64] * 6i32 }
+}
+
+/// A minute is a she in Arabic: "الدقيقه التالته".
+fn nth_minute(which: str) -> i32 {
+    let bare = if which.ends_with("ه") { which[0u64..which.len() - "ه".len()].clone() } else { which.clone() }
+    if control.mind.place_named(bare) is .Some(n) { n.to_i32() } else if control.mind.place_named(which) is .Some(n) { n.to_i32() } else { 0i32 }
+}
+
+/// "Go back 20 seconds": one key moves ten seconds, another one five.
+fn wound(said: str, starts: [str], ten: str, five: str) -> Option<str> {
+    let much = control.mind.past(said, starts)?
+    // "رجع الفيديو دقيقه" has no number in it.
+    if much == "دقيقه" { much = "1 دقيقه" }
+    if control.mind.among(much, ["half a minute", "a half minute", "نص دقيقه", "نصف دقيقه"]) { much = "30 seconds" }
+    let seconds = 0i32
+    for (unit, each) in [("seconds", 1i32), ("second", 1i32), ("minutes", 60i32), ("minute", 60i32), ("ثانيه", 1i32), ("ثواني", 1i32), ("دقيقه", 60i32)] {
+        if control.words.before(much, unit) is .Some(n) {
+            let bare = control.mind.past(n, ["by", "the"]) ?? n
+            seconds = (control.mind.count_of(bare) ?? (if bare == "a" { 1i32 } else { 0i32 })) * each
+            break
+        }
+    }
+    if seconds <= 0i32 || seconds % 5i32 != 0i32 || seconds / 10i32 > control.mind.MOST_KEYS { return .None }
+    let keys: Vec<str> = []
+    for _ in 0i32..seconds / 10i32 { keys.push(ten.clone()) }
+    if seconds % 10i32 == 5i32 { keys.push(five.clone()) }
+    .Some(std.text.join(keys, " "))
+}

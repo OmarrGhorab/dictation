@@ -10,13 +10,21 @@ fn snippets(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: di
         dictation.screens.at(mut v, "bubble-new", 629.0 + dx, 214.0) { mut v => dictation.kit.bubble(mut v, "bubble", "What do I write?", .Right) }
         return
     }
-    dictation.screens.at(mut v, "new", 232.0, 232.0) { mut v => dictation.kit.big_button(mut v, "new", "New snippet", .Ink, .SnippetNew) }
+    dictation.screens.at(mut v, "new", 232.0, 232.0) { mut v => dictation.kit.big_button(mut v, "new", "New snippet", if s.settings.dark { .Cobalt } else { .Ink }, .SnippetNew) }
     if all.is_empty() {
+        let tall = std.num.min(296.0 + dy, 400.0)
         dictation.screens.at(mut v, "none", 224.0, 330.0) { mut v =>
-            dictation.kit.sheet(mut v, t, "sheet", 920.0 + dx, 144.0, ui.Insets { left: 28.0, top: 36.0, right: 28.0 }) { mut v =>
-                dictation.kit.text(mut v, t, "a", "Something you write a lot?", .Title, .Primary)
-                v.spacer("space", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 6.0 })
-                dictation.kit.text(mut v, t, "b", "Give it a short name. Say the name, and I’ll write the whole thing.", .Words, .Secondary)
+            dictation.kit.sheet(mut v, t, "sheet", 920.0 + dx, 118.0 + tall, ui.Insets { left: 16.0, top: 24.0, right: 16.0 }) { mut v =>
+                v.col("why", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 78.0 }, gap: 4.0, pad: ui.Insets { left: 12.0 } }) { mut v =>
+                    dictation.kit.text(mut v, t, "a", "Something you write a lot?", .Title, .Primary)
+                    dictation.kit.text(mut v, t, "b", "Give it a short name. Say the name, and I’ll write the whole thing.", .Words, .Secondary)
+                }
+                v.row("starters", ui.Box { w: .Fill, h: .Hug, gap: CARD_SPACE }) { mut v =>
+                    for i in 0..dictation.state.STARTERS.len {
+                        let one = dictation.state.STARTERS[i]
+                        dictation.kit.idea(mut v, t, i, one.icon, one.picture, one.words, one.note, (888.0 + dx - 2.0 * CARD_SPACE) / 3.0, tall, .SnippetStart { ix: i })
+                    }
+                }
             }
         }
     } else {

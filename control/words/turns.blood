@@ -1,0 +1,102 @@
+/// What people say about something that is being done already: stop, wait, go on, no the other one, and then this.
+namespace control.words
+
+/// Short words that say it all. A speech model writes nothing for some of them, so it is asked which of these it was.
+const FEW: [str; 21] = ["play", "pause", "stop", "skip", "up", "down", "back", "mute", "unmute", "louder", "quieter", "undo", "copy", "paste", "save", "refresh", "yes", "no", "okay", "cancel", "wait"]
+const FEW_ARABIC: [str; 18] = ["لا", "نعم", "ايوه", "وقف", "توقف", "قف", "شغل", "كمل", "ارجع", "انزل", "اطلع", "الغي", "الغاء", "بلاش", "انسخ", "الصق", "احفظ", "استنى"]
+
+/// The same while there are numbers on the screen, and while it plays a game.
+const COUNTS: [str; 12] = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"]
+const COUNTS_ARABIC: [str; 15] = ["واحد", "اتنين", "اثنان", "تلاته", "ثلاثه", "اربعه", "خمسه", "سته", "سبعه", "تمانيه", "ثمانيه", "تسعه", "عشره", "حداشر", "اتناشر"]
+const MOVES: [str; 7] = ["left", "right", "jump", "faster", "slower", "up", "down"]
+const MOVES_ARABIC: [str; 8] = ["يمين", "شمال", "يسار", "فوق", "تحت", "نط", "اسرع", "ابطا"]
+
+/// The short words of a language that mean something now, one per line.
+pub fn few(language: str, counts: bool, moves: bool) -> str {
+    let all: Vec<str> = []
+    let arabic = language == "ar"
+    if !arabic && language != "en" { return "" }
+    // "Up" and "down" are among the first already.
+    if arabic { for w in control.words.FEW_ARABIC { all.push(w.clone()) } } else { for w in control.words.FEW { all.push(w.clone()) } }
+    if counts { if arabic { for w in control.words.COUNTS_ARABIC { all.push(w.clone()) } } else { for w in control.words.COUNTS { all.push(w.clone()) } } }
+    if moves { if arabic { for w in control.words.MOVES_ARABIC { all.push(w.clone()) } } else { for w in control.words.MOVES { if !all.contains(w) { all.push(w.clone()) } } } }
+    std.text.join(all, "\n")
+}
+
+/// A word that says what to do in a game.
+pub fn moves(text: str) -> bool { control.words.is_one(text, control.words.MOVES) || control.words.is_one(text, control.words.MOVES_ARABIC) }
+
+const HALTS: [str; 57] = [
+    "stop playing", "stop the game", "stop this game", "stop playing the game", "stop playing chess", "quit", "quit the game", "end the game", "وقف اللعب", "وقف اللعبه", "بطل لعب", "بطل", "كفايه كده", "خلاص كده", "خلاص وقف",
+    "وفظوا", "وفظو", "وقفوا", "وقفو", "وفقوا", "وفقو", "وفق", "وقفا", "وكف", "وفت",
+    "وقهم", "وقفه", "وقفها", "وقفي",
+    "stop", "stop it", "stop that", "stop now", "stop stop", "no stop", "wait stop", "cancel", "cancel that", "cancel it", "never mind", "nevermind", "forget it", "forget that", "abort", "quit it", "enough", "thats enough",
+    "وقف", "توقف", "قف", "الغي", "الغاء", "بلاش", "خلاص", "سيبه", "كفايه", "انسي",
+]
+const HOLDS: [str; 18] = ["wait", "hold on", "wait a second", "wait a minute", "wait a moment", "hold on a second", "one second", "one moment", "just a second", "just a moment", "hang on", "not yet", "استني", "استنا", "انتظر", "ثانيه", "ثانيه واحده", "لحظه"]
+const GOES_ON: [str; 12] = ["go on", "continue", "carry on", "keep going", "resume", "go ahead", "كمل", "كملي", "استمر", "اكمل", "واصل", "يلا كمل"]
+/// What comes after the request that is being worked on, and doesn't change it.
+const LATER: [str; 21] = [
+    "and", "then", "also", "after that", "afterwards", "when youre done", "when you are done", "when thats done", "once youre done",
+    "وبعدين", "بعدين", "وبعد كده", "بعد كده", "وبعد ذلك", "بعد ذلك", "ثم", "وكمان", "كمان", "لما تخلص", "وايضا", "ايضا",
+]
+/// Nobody ends a sentence with these.
+const UNDONE: [str; 46] = [
+    "and", "or", "but", "then", "the", "a", "an", "to", "for", "of", "with", "from", "into", "my", "your", "named", "called", "if", "because", "um", "uh", "open", "click", "press", "search", "type", "write", "find", "select",
+    "و", "او", "ثم", "في", "علي", "الي", "من", "عن", "مع", "ان", "افتح", "اضغط", "دوس", "اكتب", "دور", "ابحث", "يا",
+]
+/// Words that begin a sentence about what is being done now. It holds still while the rest of them is said.
+const FLINCHES: [str; 11] = ["no", "stop", "wait", "cancel", "not", "لا", "وقف", "توقف", "قف", "استني", "بلاش"]
+
+fn is_one(text: str, all: [str]) -> bool {
+    let s = control.words.letters(text)
+    while s.ends_with(" please") { s = s[0u64..s.len() - 7u64].clone() }
+    for one in all { if s == one { return true } }
+    false
+}
+
+/// "Stop", "never mind".
+pub fn halts(text: str) -> bool { control.words.is_one(text, control.words.HALTS) }
+/// "Wait a second".
+pub fn holds(text: str) -> bool { control.words.is_one(text, control.words.HOLDS) }
+/// "Go on".
+pub fn goes_on(text: str) -> bool { control.words.is_one(text, control.words.GOES_ON) }
+
+/// "And then send it to Karim".
+pub fn later(text: str) -> bool {
+    let s = control.words.letters(text)
+    for one in control.words.LATER { if control.words.after(s, one) is .Some(rest) { if !rest.is_empty() { return true } } }
+    false
+}
+
+/// Whether more is surely to come: "open the".
+pub fn undone(text: str) -> bool {
+    let words = control.words.letters(text).split(" ")
+    let last = words[words.len() - 1u64]
+    for one in control.words.UNDONE { if last == one { return true } }
+    false
+}
+
+/// Whether these words may turn out to stop or change what is being done.
+pub fn flinch(text: str) -> bool {
+    let words = control.words.letters(text).split(" ")
+    for one in control.words.FLINCHES { if words[0u64] == one { return true } }
+    false
+}
+
+/// "No, the other one": a no with something behind it.
+pub fn objects(text: str) -> bool {
+    let s = control.words.letters(text)
+    for one in ["no", "nope", "لا"] { if control.words.after(s, one) is .Some(rest) { if !rest.is_empty() { return true } } }
+    false
+}
+
+/// Whether `text` starts with the same words as `first`.
+pub fn begins(text: str, first: str) -> bool { control.words.after(control.words.letters(text), control.words.letters(first)) is .Some(_) }
+
+/// What comes before the first "and" or "then", when there is one: "open Notepad" of "open Notepad and write".
+pub fn first_part(text: str) -> Option<str> {
+    let s = "${control.words.plain(text)} "
+    let at = std.num.min(s.find(" and ") ?? s.len(), s.find(" then ") ?? s.len())
+    if at == s.len() || at == 0u64 { .None } else { .Some(s[0u64..at].clone()) }
+}

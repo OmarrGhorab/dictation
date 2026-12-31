@@ -70,7 +70,7 @@ class App:
     def aim(self):
         self.events.clear()
         self.do("aim")
-        wait(lambda: self.do("state").split("app=")[1], "a box to lock onto: " + self.do("focus"), 4)
+        wait(lambda: self.do("state").split("app=")[1], "a box to lock onto: " + self.do("focus"))
         self.lock = self.do("lock")
 
     def away(self):

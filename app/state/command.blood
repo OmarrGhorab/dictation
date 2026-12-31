@@ -10,17 +10,10 @@ const LAST_WORD: f32 = 0.35
 /// The language model that understands free requests: what it is called, where it comes from, and what has to arrive.
 pub const MIND_BYTES: u64 = 3413361504u64
 
-/// What there is to try.
-pub const TRIES: [str; 8] = ["Open YouTube and find me something about redstone", "Show me my downloads", "Write a shopping list in Notepad", "Where do I change the wallpaper?", "Turn the volume up", "Close this tab", "Scroll down", "Pause"]
-
 /// Whether voice control can be spoken to now.
 pub fn State.can_command(s: dictation.state.State) -> bool { s.controls && s.settings.control }
 
-/// How long something took, to stand behind what came of it: " · 0.8 s". Only for what was done.
-pub fn took(e: control.state.Entry) -> str {
-    if e.stage != .Done { return "" }
-    if e.ms < 1000u64 { " · ${e.ms} ms" } else { " · ${e.ms / 1000u64}.${e.ms % 1000u64 / 100u64} s" }
-}
+fn span(ms: u64) -> str { if ms == 0u64 { "< 1 ms" } else if ms < 1000u64 { "$ms ms" } else { "${ms / 1000u64}.${ms % 1000u64 / 100u64} s" } }
 
 /// "1.2 of 3.4 GB".
 pub fn State.mind_so_far(s: dictation.state.State) -> str {
@@ -137,6 +130,7 @@ fn State.always(mut s: dictation.state.State, on: bool) {
     if on { s.mic_blocked = false }
     if on && !s.settings.control { s.switch_control() }
     if s.by_ear { s.stop() }
+    if s.settings.chatgpt { s.job(.Control) }
     s.job(.SaveSettings)
 }
 
@@ -199,6 +193,7 @@ pub fn State.follow_control(mut s: dictation.state.State) -> bool {
     if s.control.news() is .Some((well, words)) {
         s.news = words.clone()
         s.tell(if well { .Did } else { .DidNot })
+        if well && s.gave_up() { s.notice_end += 2000u64 }
         return true
     }
     false

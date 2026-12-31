@@ -14,10 +14,25 @@ fn width_of(g: dictation.Stage, id: ui.Id) -> f32 {
 test "every page shows its headline" {
     let g = dictation.stage()
     g.state.settings.languages = ["en"]
-    for page in [dictation.state.Page.Home, .Dictionary, .Snippets, .Languages, .Settings] {
+    for page in [dictation.state.Page.Home, .Control, .Dictionary, .Snippets, .Languages, .Settings] {
         g.state.page = page
         assert dictation.width_of(g, ui.key("window").child(dictation.screens.name(g.state)).child("title").child("in").child("headline")) > 0.0
     }
+}
+
+test "the voice control page can be drawn however far it is, and its field takes the cursor" {
+    let g = dictation.stage()
+    g.state.settings.languages = ["en"]
+    g.state.page = .Control
+    let title = ui.key("window").child("control").child("title").child("in").child("headline")
+    assert dictation.width_of(g, title) > 0.0
+    g.state.controls = true
+    assert dictation.width_of(g, title) > 0.0
+    g.state.settings.control = true
+    assert dictation.width_of(g, dictation.focus_of(.Ask)) > 0.0
+    g.state.settings.chatgpt = true
+    g.state.how_it_works = true
+    for stage in [control.cloud.Stage.Missing, .SignedOut, .SigningIn, .Lost, .Ready] { g.state.control.cloud.stage = stage; assert dictation.width_of(g, title) > 0.0 }
 }
 
 test "every step of the first run can be drawn" {
@@ -49,7 +64,7 @@ test "every field that can be asked for is where the cursor is sent" {
     let _ = places
 }
 
-const BAR: [dictation.kit.BarState; 17] = [.Resting, .PointerOver, .Held, .HandsFree, .LiveWords, .Finishing, .Inserted, .NoTextBox, .BoxGone, .NothingHeard, .MicMissing, .NotReady, .Working, .Asking, .Did, .DidNot, .Resting]
+const BAR: [dictation.kit.BarState; 18] = [.Resting, .PointerOver, .Held, .HandsFree, .LiveWords, .Finishing, .Inserted, .NoTextBox, .BoxGone, .NothingHeard, .MicMissing, .NotReady, .Working, .Asking, .Did, .DidNot, .Answer, .Resting]
 
 test "whatever the bar shows fits in it, and is on the screen wherever the bar is" {
     let g = dictation.stage()
@@ -58,6 +73,11 @@ test "whatever the bar shows fits in it, and is on the screen wherever the bar i
     g.state.settings.control = true
     g.state.news = "Something that voice control says, which is about as long as it can be here"
     g.state.settled = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty and then some more words after all of them until there are five lines of text in the bar, which is more than it ever shows at once, and so the first ones are gone"
+    g.state.live.says = dictation.kit.Does { title: "Press “A button with a name that is a lot longer than most of them are”", under: "What was asked for, which is about as long as it can be here before it ends in dots", done: 9u64, now: true, left: 9u64, took: "12.4 s", yes: "Yes, publish it" }
+    g.state.live.asks = g.state.live.says.clone()
+    g.state.live.ends = g.state.live.says.clone()
+    g.state.show_answer(dictation.kit.Answer { asked: "What was asked for, which is about as long as it can be here before it ends in dots", text: g.state.settled.clone(), types: true })
+    g.state.live.answer = .None
     g.state.mic_lost = "Headset Microphone (A Very Long Name From Its Maker)"
     g.state.microphones = ["Microphone Array (Another Very Long Name From Its Maker)"]
     g.state.app = "An app with a name that is much longer than most"
@@ -74,7 +94,13 @@ test "whatever the bar shows fits in it, and is on the screen wherever the bar i
             g.state.bar_placed = false
             let _ = g.state.move_bar(0.0, 0.0, 16u64)
             let (window_x, window_y) = dictation.bar_place(g)
-            for state in dictation.BAR {
+            // The second time around the bar is for voice control, with its face on.
+            for n in 0..2u64 * dictation.BAR.len {
+                let state = dictation.BAR[n % dictation.BAR.len]
+                let faced = n >= dictation.BAR.len
+                g.state.settings.to_control = faced
+                g.state.commanding = faced && (state.speaking() || state == .Finishing)
+                if g.state.commanding { g.state.phase = if state == .Finishing { .Finishing } else { .HandsFree } } else { g.state.phase = .Resting }
                 g.bar_state = state
                 g.state.spoke = if state.speaking() { state } else { .Held }
                 let scene = ui.Scene.open<dictation.state.Msg>(256, dictation.screens.BAR_W, dictation.screens.BAR_H)
@@ -86,11 +112,29 @@ test "whatever the bar shows fits in it, and is on the screen wherever the bar i
                 assert r.w > 0.0 && r.x >= 24.0 && r.y >= 24.0 && r.x + r.w <= dictation.screens.BAR_W - 24.0 && r.y + r.h <= dictation.screens.BAR_H - 24.0
                 assert window_x + r.x >= 0.0 && window_y + r.y >= 0.0 && window_x + r.x + r.w <= 1280.0 && window_y + r.y + r.h <= 680.0
                 // What it says fits in its shape, which is worked out beforehand.
-                let upright = stands && (state == .Held || state == .HandsFree)
-                let says = if upright { bar.child("sound-true").child("held").child("upright").child("sound") } else if state.speaking() { bar.child("sound-false").child("held").child("speaking").child("controls").child("sound") } else { bar.child("turn-$state").child("held").child("says") }
+                let face = g.state.bar_info(state).faces(state)
+                // At rest the bar is no more than its face.
+                if face && state == .Resting { continue }
+                let upright = stands && !face && (state == .Held || state == .HandsFree)
+                let turn = bar.child("turn-$state").child("held")
+                let said = turn.child("says")
+                let speaking = bar.child("sound-false").child("held").child("speaking")
+                let says = if !face { if upright { bar.child("sound-true").child("held").child("upright").child("sound") } else if state.speaking() { speaking.child("controls").child("sound") } else { said } } else {
+                    match state {
+                        .Held | .HandsFree | .LiveWords => speaking.child("words")
+                        .Answer => turn.child("card").child("foot").child("copy")
+                        .PointerOver => said.child("mode")
+                        .Working | .Finishing => said.child("stop")
+                        .Asking => said.child("answers")
+                        .Did => said.child("took")
+                        _ => said.child("lines")
+                    }
+                }
                 let .Some(inner) = scene.rect_of(says) else { assert false; return }
-                assert inner.x >= r.x + 7.0 && inner.x + inner.w <= r.x + r.w - 7.0
-                assert inner.y >= r.y + 4.0 && inner.y + inner.h <= r.y + r.h - 4.0
+                let edge: f32 = 4.0
+                assert inner.x >= r.x + edge && inner.x + inner.w <= r.x + r.w - edge
+                assert face || (inner.x >= r.x + 7.0 && inner.x + inner.w <= r.x + r.w - 7.0)
+                assert inner.y >= r.y + edge && inner.y + inner.h <= r.y + r.h - edge
             }
         }
     }

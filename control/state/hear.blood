@@ -1,0 +1,179 @@
+/// What becomes of words that are said while something is being done, and of a request that came in two halves.
+namespace control.state
+
+/// Whoever goes on this soon wasn't done: "open the" … "red one". It is taken for one sentence.
+const HALVES_MS: u64 = 1100u64
+
+/// Short words that mean something now, for the microphone to listen for.
+pub fn State.few(s: control.state.State, language: str) -> str { control.words.few(language, !s.numbered.is_empty(), s.plays()) }
+
+/// How the words so far stand. The microphone waits longer for the next word when some are missing, and no longer when none are.
+@derive(Copy, Eq, Show)
+pub enum Whole { Unknown, Yes, No }
+
+/// Whether what was heard so far says all there is to say.
+pub fn State.whole(s: control.state.State, said: str) -> control.state.Whole {
+    let text = s.without_ums(said)
+    if text.trim().is_empty() { return .Unknown }
+    if s.asking() { return if control.mind.yes(text) is .Some(_) { .Yes } else { .Unknown } }
+    if s.busy() && (control.words.halts(text) || control.words.holds(text)) { return .Yes }
+    if s.held() && control.words.goes_on(text) { return .Yes }
+    if s.about_numbers(text) { return .Yes }
+    if control.words.undone(text) { return .No }
+    let read = s.book.read(text, true)
+    if s.certain(read, text) {
+        // A search or a text to type may always go on.
+        for step in read.steps { match step.goal { .Search { .. } | .Change { .. } | .Type { .. } => return .Unknown, _ => {} } }
+        return .Yes
+    }
+    if s.known(text) is .Some(t) { for step in t.steps { match step { .Search { .. } | .Write { .. } | .Answer { .. } | .Play { .. } | .Look => return .Unknown, _ => {} } }; return .Yes }
+    if s.sight_known() { if s.by_name(text) is .Some(_) { return .Yes } }
+    if s.again(text) is .Some(_) { return .Yes }
+    .Unknown
+}
+
+/// Words come in while it works. After a "no" or a "wait" nothing new is begun until the sentence is over.
+pub fn State.flinch(mut s: control.state.State, words: str) { if s.talking && s.errand is .Some(_) && control.words.flinch(words) { s.flinched = true } }
+
+fn State.flinching(s: control.state.State) -> bool { s.flinched && (s.talking || !s.waits.is_empty()) }
+
+/// Takes care of a sentence that is only about what is being done now: "stop", "wait", "go on". True when it was one.
+fn State.meanwhile(mut s: control.state.State, text: str) -> bool {
+    // "Stop" itself is a command, which also stops the music. Not while a game or a page goes on by itself: then it's about that.
+    if s.busy() && control.words.halts(text) && (s.plays() || s.rolls() || !s.certain(s.book.read(text, true), text)) { s.stop("Stopped"); return true }
+    if s.errand is .None { return false }
+    if s.plays() && control.words.moves(text) { return s.redirect(text) }
+    // "No, send it to Karim" is an answer, too.
+    if s.asking() { return control.words.objects(text) && s.redirect(text) }
+    if control.words.holds(text) { s.pause(); return true }
+    if s.paused && control.words.goes_on(text) { s.go_on(); return true }
+    false
+}
+
+/// Who says "take a note" and then thinks for a moment is waited for this long.
+const NOTING_MS: u64 = 15000u64
+
+/// "Take a note." … "Buy milk." The second sentence is the note, and so is what follows it without a pause. True when it was
+/// written down. What is a command by itself stays one.
+fn State.notes_down(mut s: control.state.State, said: str) -> bool {
+    let text = said.trim().clone()
+    // A noise without words, such as a click of the keys, doesn't end the wait.
+    if text.is_empty() { return false }
+    let at = s.noting.take() ?? return false
+    if s.asking() || s.ms - at > control.state.NOTING_MS || (s.noted && !s.follows) || s.about_numbers(text) || s.certain(s.book.read(text, true), text) || s.known(text) is .Some(_) { return false }
+    let step: control.mind.Step = .Write { text: if s.noted { " ${control.mind.sentence(text)}" } else { control.mind.sentence(text) } }
+    if s.errand.take() is .Some(e) {
+        // Notepad is still opening.
+        let waits = e.goal == control.mind.TAKES_NOTE && e.at < e.steps.len()
+        if waits { let last = e.steps.len() - 1u64; e.steps[last] = step; e.steps.push(.Done) }
+        s.errand = .Some(e)
+        if !waits { return false }
+    } else {
+        s.add(.Wish { words: text.clone() }, .Waiting, "")
+        s.errand = .Some(control.state.Errand { number: s.last_number, words: text, began: s.ms, goal: control.mind.TAKES_NOTE, steps: [step, .Done], phase: .Acting, looks: 1u64 })
+    }
+    s.noting = .Some(s.ms)
+    s.noted = true
+    s.used_at = .Some(s.ms)
+    s.half_at = s.ms
+    true
+}
+
+/// Keeps what was said without a key, in case the rest of it is still to come. What was clear needs no rest.
+fn State.keep_half(mut s: control.state.State, text: str) {
+    let whole = !s.open || s.certain(s.book.read(text, true), text) || s.clear(text) || s.about_numbers(text) || s.again(text) is .Some(_) || (s.sight_known() && s.by_name(text) is .Some(_))
+    s.half = if whole { "" } else { text.clone() }
+    s.half_at = s.spoke_at ?? s.ms
+}
+
+/// Puts the two halves of a request together. Empty when these words stand for themselves.
+fn State.joined(s: control.state.State, text: str) -> str {
+    if !s.open || !s.follows || s.half.is_empty() || text.trim().is_empty() || control.mind.wrong(text) || s.about_numbers(text) { return "" }
+    // "Scroll down" is a request, whatever came before it. "For cats" isn't.
+    if s.about_numbers(text) { return "" } // a number on the screen is said alone
+    if !control.words.undone(s.half) && s.certain(s.book.read(text, true), text) { return "" }
+    let first = s.half.trim().clone()
+    for end in [".", ",", "،", "؟", "?"] { if first.ends_with(end) { first = first[0u64..first.len() - end.len()].clone() } }
+    "$first ${text.trim()}"
+}
+
+/// The first half of a request was begun already. As long as nothing was done, it can be as if it never was. False when it's too
+/// late for that.
+fn State.take_back(mut s: control.state.State) -> bool {
+    if s.errand is .Some(e) {
+        if !e.done.is_empty() || !e.past.is_empty() || e.turned || (s.now == .Some(e.number) && e.phase == .Acting) || !control.words.begins(s.half, e.words) { return false }
+        let number = e.number
+        s.end(number, false, "")
+        s.list.retain { one => one.number != number }
+    }
+    true
+}
+
+/// "And then …" is kept until what is being done is over. True when it was that.
+fn State.puts_off(mut s: control.state.State, text: str) -> bool {
+    if s.errand is .None || s.asking() || !control.words.later(text) { return false }
+    s.later = if s.later.is_empty() { text.clone() } else { "${s.later}, $text" }
+    true
+}
+
+/// A request that takes more than a known command. While another is being worked on it changes that one, unless it says that it is
+/// for afterwards, or can be done at once.
+fn State.request(mut s: control.state.State, text: str, did: Vec<str>) {
+    // Something else than an answer lets go of what was asked.
+    if s.errand is .Some(_) && !s.asking() {
+        if s.puts_off(text) { return }
+        // "Play it faster" while the song is still being looked for is for when it plays.
+        if s.errand is .Some(e) { if e.goal.starts_with("Play “") && e.goal.ends_with(" on YouTube") && control.mind.about_video(text) { s.later = text.clone(); return } }
+        let known = s.clear(text) || s.about_numbers(text) || (s.sight_known() && s.by_name(text) is .Some(_)) || !did.is_empty()
+        if !known {
+            if control.mind.wrong(text) { s.learn = .Some(.Wrong); s.unlearn(text) }
+            let _ = s.redirect(text)
+            return
+        }
+    }
+    s.wish(text, did)
+}
+
+/// So long the start of a sentence has to stay the same before it is acted on.
+const BEGIN_MS: u64 = 240u64
+
+/// "Open Notepad and …": what is to be opened is opened while the rest is still being said. YouTube and Google aren't, because a
+/// search there opens its own page.
+pub fn State.begin(mut s: control.state.State, words: str) {
+    if !s.talking || s.busy() || s.asking() || !s.early.is_empty() { return }
+    let first: Option<control.words.Goal> = .None
+    if control.words.first_part(words) is .Some(part) {
+        let read = s.book.read(part, true)
+        if read.steps.len() == 1u64 && read.steps[0u64].exact {
+            match read.steps[0u64].goal {
+                .App { .. } => first = .Some(read.steps[0u64].goal.clone())
+                .Page { name, .. } => if name != "YouTube" && name != "Google" { first = .Some(read.steps[0u64].goal.clone()) }
+                _ => {}
+            }
+        }
+    }
+    if first != s.first { s.first = first; s.first_at = s.ms; return }
+    if s.ms - s.first_at < control.state.BEGIN_MS { return }
+    if s.first.take() is .Some(goal) { s.early.push(goal.clone()); s.take(goal) }
+}
+
+/// What isn't a search or something to type when it comes first: "search my room", "type of thing".
+const OWNED: [str; 27] = ["my", "your", "his", "her", "our", "their", "me", "him", "them", "us", "it", "that", "this", "someone", "the", "every", "everywhere", "a", "at", "to", "of", "up", "one", "two", "o", "b", "ab"]
+/// Said about keys, jobs and dogs at least as often as to a computer.
+const SEEKS: [str; 5] = ["find", "look for", "look up", "دور", "دوري"]
+
+/// Whether somebody who isn't talking to the computer may well say this, though it is a known command: "maybe later" sounds like
+/// "make it louder", "find my phone" isn't about a video, and "اكتب الواجب" is said to a child.
+fn State.doubtful(s: control.state.State, read: control.words.Reading, text: str) -> bool {
+    if !s.open { return false }
+    let said = control.words.plain(text)
+    if control.mind.among(said, ["help me up", "help me down", "help me back"]) { return true }
+    for step in read.steps {
+        if step.doubt { return true }
+        let words = match step.goal { .Type { words } => words.clone(), .Search { site, words, .. } => if site == .Here { words.clone() } else { "" }, _ => "" }
+        if words.is_empty() || !s.tells_whom() { continue }
+        if control.mind.among(control.words.plain(words).split(" ")[0u64], control.state.OWNED) || said.starts_with("اكتب") { return true }
+        if step.goal is .Search { .. } { for seeks in control.state.SEEKS { if control.words.after(said, seeks) is .Some(_) { return true } } }
+    }
+    false
+}

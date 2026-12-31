@@ -1,0 +1,544 @@
+/// Everyday requests that are always the same few keys, however they are put: "go to tab 3", "put this window on the left".
+namespace control.mind
+
+/// In any program.
+const ALWAYS: [(str, str); 465] = [
+    ("minimize all other windows", "win+home"), ("minimize all the other windows", "win+home"), ("minimize the other windows", "win+home"), ("minimize other windows", "win+home"), ("minimize every other window", "win+home"), ("minimize everything else", "win+home"), ("hide the other windows", "win+home"), ("hide all other windows", "win+home"), ("صغر الويندوز التانيه", "win+home"), ("صغر الشبابيك التانيه", "win+home"),
+    ("paste the last thing i copied", "ctrl+v"), ("paste what i copied", "ctrl+v"), ("paste what i just copied", "ctrl+v"), ("paste from my clipboard", "ctrl+v"), ("الصق اللي نسخته", "ctrl+v"), ("insert an emoji", "win+dot"), ("insert a smiley", "win+dot"), ("add an emoji", "win+dot"), ("add a smiley", "win+dot"), ("insert emoji", "win+dot"), ("pick an emoji", "win+dot"), ("choose an emoji", "win+dot"),
+    ("علم علي كله", "ctrl+a"), ("علم علي كل حاجه", "ctrl+a"), ("علم علي الكل", "ctrl+a"), ("ظلل كله", "ctrl+a"), ("ظلل الكل", "ctrl+a"), ("اختار كله", "ctrl+a"),
+    ("اقفل الشباك ده", "alt+f4"), ("اقفل الشباك دا", "alt+f4"), ("اقفل الشباك دي", "alt+f4"), ("اقفل النافذه ده", "alt+f4"),
+    ("open the clipboard history", "win+v"), ("restore the window", "win+down"), ("turn on the on screen keyboard", "win+ctrl+o"), ("open the on screen keyboard", "win+ctrl+o"), ("show the on screen keyboard", "win+ctrl+o"), ("open the virtual keyboard", "win+ctrl+o"), ("افتح الكيبورد اللي علي الشاشه", "win+ctrl+o"),
+    ("افتح الحافظه", "win+v"), ("وريني الحافظه", "win+v"), 
+    ("show my clipboard", "win+v"), ("open the clipboard", "win+v"), ("open clipboard", "win+v"), ("open my clipboard", "win+v"), ("show the clipboard", "win+v"), ("show the emoji panel", "win+dot"), ("highlight this line", "home shift+end"), ("zoom in more", "ctrl+plus"), ("zoom out more", "ctrl+minus"), 
+    ("escape", "escape"), ("esc", "escape"), ("hit escape", "escape"), ("اسكيب", "escape"), ("cut", "ctrl+x"), 
+    ("switch window", "alt+tab"), ("change the window", "alt+tab"), ("change window", "alt+tab"), ("switch the window", "alt+tab"), ("take screenshot", "win+printscreen"), ("make screenshot", "win+printscreen"), ("make a screenshot", "win+printscreen"), ("take a screenshot", "win+printscreen"), ("change the tab", "ctrl+tab"), ("change tab", "ctrl+tab"), ("switch tab", "ctrl+tab"), ("switch tabs", "ctrl+tab"), ("switch the tab", "ctrl+tab"), ("open another tab", "ctrl+t"), ("return back", "alt+left"), ("return to the previous page", "alt+left"), ("back to the previous page", "alt+left"),  
+    ("نقلني علي الشباك التاني", "alt+tab"), ("انقلني علي الشباك التاني", "alt+tab"), ("روح علي الشباك التاني", "alt+tab"), ("وديني علي الشباك التاني", "alt+tab"), 
+    ("make the window smaller", "win+down"), ("make this window smaller", "win+down"), ("make the window small", "win+down"), ("add this page to my favorites", "ctrl+d"), ("add this to my favorites", "ctrl+d"), ("add this to my bookmarks", "ctrl+d"), ("add this page to my bookmarks", "ctrl+d"), ("add to favorites", "ctrl+d"), ("add it to my favorites", "ctrl+d"), ("go back to the first tab", "ctrl+1"), ("take me back to the first tab", "ctrl+1"), ("back to the first tab", "ctrl+1"), ("go back to the last tab", "ctrl+9"), ("امسح الكلمه دي", "ctrl+backspace"), ("شيل الكلمه دي", "ctrl+backspace"), 
+    ("maximize this", "win+up"), ("maximise this", "win+up"), ("alt tab", "alt+tab"), ("press alt tab", "alt+tab"), ("make it full size", "win+up"),
+    ("قص ده", "ctrl+x"), ("قص دي", "ctrl+x"), 
+    ("بدل للشباك التاني", "alt+tab"), ("روح للشباك التاني", "alt+tab"), ("هات الشباك التاني", "alt+tab"),
+    ("take a screenshot of this window", "alt+printscreen"), ("screenshot this window", "alt+printscreen"), ("take a picture of this window", "alt+printscreen"), ("take a screenshot of the window", "alt+printscreen"), ("copy a picture of this window", "alt+printscreen"), ("صور الشباك ده", "alt+printscreen"), ("صور النافذه دي", "alt+printscreen"),
+    ("switch between windows", "alt+tab"), ("switch between my windows", "alt+tab"), ("switch between the windows", "alt+tab"), ("switch between apps", "alt+tab"), ("بدل بين الشبابيك", "alt+tab"),
+    ("switch to arabic keyboard", "win+space"), ("switch to the arabic keyboard", "win+space"), ("switch the keyboard to arabic", "win+space"), ("change the keyboard to arabic", "win+space"), ("switch to english keyboard", "win+space"), ("switch to the english keyboard", "win+space"), ("switch the keyboard to english", "win+space"), ("change the keyboard to english", "win+space"), ("change the language of the keyboard", "win+space"), ("switch the language of the keyboard", "win+space"), ("switch the input language", "win+space"), ("غير اللغه", "win+space"), ("حول الكيبورد عربي", "win+space"), ("حول الكيبورد انجليزي", "win+space"), ("خلي الكيبورد عربي", "win+space"), ("خلي الكيبورد انجليزي", "win+space"), ("غير الكيبورد لعربي", "win+space"), ("غير الكيبورد لانجليزي", "win+space"),
+    ("بدل الشباك", "alt+tab"), ("الشباك اللي قبله", "alt+tab"), ("الشباك التاني", "alt+tab"), ("ارجع للشباك اللي قبله", "alt+tab"), ("بدل البرنامج", "alt+tab"),
+    ("صغر كل الشبابيك", "win+d"), ("صغر الشبابيك", "win+d"), ("صغر كل البرامج", "win+d"), ("نزل كل الشبابيك", "win+d"), ("اخفي كل الشبابيك", "win+d"), ("اخفي كل حاجه", "win+d"), ("رجع كل حاجه", "win+shift+m"), ("رجعلي الشبابيك", "win+shift+m"),
+    ("get rid of this window", "alt+f4"), ("shut this window", "alt+f4"), ("shut the window", "alt+f4"), ("switch back", "alt+tab"), ("select all the text", "ctrl+a"), ("select all of the text", "ctrl+a"), ("cut everything", "ctrl+a ctrl+x"), ("cut all of it", "ctrl+a ctrl+x"),
+    ("undo the last thing", "ctrl+z"), ("undo the last change", "ctrl+z"), ("undo what i just did", "ctrl+z"), ("undo my last change", "ctrl+z"),
+    ("وريني الديسكتوب", "win+d"), ("اعرض الديسكتوب", "win+d"),
+    ("رجع اللي مسحته", "ctrl+z"), ("رجع اللي اتمسح", "ctrl+z"), ("الغي اللي عملته", "ctrl+z"), ("الغي اخر حاجه عملتها", "ctrl+z"), ("احفظ الصفحه", "ctrl+s"),
+    ("cut this", "ctrl+x"), ("cut that", "ctrl+x"), ("cut it", "ctrl+x"), ("take a picture of my screen", "win+printscreen"), ("take a picture of the screen", "win+printscreen"), ("screenshot", "win+printscreen"), ("screenshot this", "win+printscreen"), ("capture my screen", "win+printscreen"), ("capture the screen", "win+printscreen"), ("select the whole line", "home shift+end"), ("select this whole line", "home shift+end"), ("switch to the other window", "alt+tab"), ("go to the other window", "alt+tab"), ("go back to the other window", "alt+tab"), ("switch to my other window", "alt+tab"), ("switch back to the other window", "alt+tab"),
+    ("show my windows again", "win+shift+m"), ("bring my windows back", "win+shift+m"), ("bring back my windows", "win+shift+m"), ("bring everything back", "win+shift+m"), ("restore my windows", "win+shift+m"), ("restore all windows", "win+shift+m"), ("رجع الشبابيك", "win+shift+m"),
+    ("وريني كل الشبابيك", "win+tab"), ("وريني كل النوافذ", "win+tab"),
+    ("delete that word", "ctrl+backspace"), ("delete this word", "ctrl+backspace"), ("delete the word", "ctrl+backspace"), ("delete the previous word", "ctrl+backspace"), ("erase the last word", "ctrl+backspace"), ("امسح الكلمه", "ctrl+backspace"), ("امسح اخر كلمه", "ctrl+backspace"), ("delete this line", "home shift+end backspace"), ("delete that line", "home shift+end backspace"), ("delete the line", "home shift+end backspace"), ("delete the last line", "home shift+end backspace"), ("delete the current line", "home shift+end backspace"), ("erase this line", "home shift+end backspace"), ("امسح السطر", "home shift+end backspace"), ("امسح السطر ده", "home shift+end backspace"), ("select the last word", "ctrl+shift+left"), ("select that word", "ctrl+shift+left"), ("select the previous word", "ctrl+shift+left"), ("select this word", "ctrl+left ctrl+shift+right"), ("select the word", "ctrl+left ctrl+shift+right"), ("select this paragraph", "ctrl+up ctrl+shift+down"), ("select the paragraph", "ctrl+up ctrl+shift+down"), ("select the whole paragraph", "ctrl+up ctrl+shift+down"), ("move this window to the second monitor", "win+shift+right"), ("move it to the other screen", "win+shift+right"), ("move it to the second screen", "win+shift+right"), ("move it to the other monitor", "win+shift+right"), ("move it to the second monitor", "win+shift+right"), ("move this to the second monitor", "win+shift+right"), ("put it on the other screen", "win+shift+right"), ("put this window on the other screen", "win+shift+right"), ("new desktop", "win+ctrl+d"), ("create a new desktop", "win+ctrl+d"), ("open a new desktop", "win+ctrl+d"), ("make a new desktop", "win+ctrl+d"), ("add a desktop", "win+ctrl+d"), ("next desktop", "win+ctrl+right"), ("go to the next desktop", "win+ctrl+right"), ("switch to the next desktop", "win+ctrl+right"), ("switch desktops", "win+ctrl+right"), ("previous desktop", "win+ctrl+left"), ("go to the previous desktop", "win+ctrl+left"), ("go back to the first desktop", "win+ctrl+left"), ("switch to the previous desktop", "win+ctrl+left"), ("close this desktop", "win+ctrl+f4"), ("close the desktop", "win+ctrl+f4"), ("remove this desktop", "win+ctrl+f4"), ("open the emoji panel", "win+dot"), ("open the emoji keyboard", "win+dot"), ("open the emojis", "win+dot"), ("show me the emojis", "win+dot"), ("show the emojis", "win+dot"), ("emoji panel", "win+dot"), ("افتح الايموجي", "win+dot"), ("وريني الايموجي", "win+dot"), ("paste from history", "win+v"), ("show the clipboard history", "win+v"), ("show me what i copied", "win+v"), ("take a screenshot of this area", "win+shift+s"), ("take a screenshot of a part of the screen", "win+shift+s"), ("screenshot a part of the screen", "win+shift+s"), ("capture a part of the screen", "win+shift+s"), ("stop recording", "win+alt+r"), ("stop the recording", "win+alt+r"), ("open the run box", "win+r"), ("open run", "win+r"), ("open the run window", "win+r"), ("open the run dialog", "win+r"), ("show notifications", "win+n"), ("show me my notifications", "win+n"), ("open the notifications", "win+n"), ("open the action center", "win+n"), ("open the notification center", "win+n"), ("check my notifications", "win+n"), ("وريني الاشعارات", "win+n"), ("افتح الاشعارات", "win+n"), ("show quick settings", "win+a"), ("project my screen", "win+p"), ("project the screen", "win+p"), ("duplicate my screen", "win+p"), ("extend my screen", "win+p"), ("change the display mode", "win+p"), ("cast my screen", "win+k"), ("cast the screen", "win+k"), ("cast to a device", "win+k"), ("connect to a wireless display", "win+k"), ("share my screen with the tv", "win+k"), ("cast to the tv", "win+k"), ("switch user", "win+l"), ("switch users", "win+l"), ("change the user", "win+l"), ("turn on the magnifier", "win+plus"), ("turn on magnifier", "win+plus"), ("open the magnifier", "win+plus"), ("start the magnifier", "win+plus"), ("magnify the screen", "win+plus"), ("turn off the magnifier", "win+escape"), ("turn off magnifier", "win+escape"), ("close the magnifier", "win+escape"), ("stop the magnifier", "win+escape"), ("turn on the narrator", "win+ctrl+enter"), ("turn on narrator", "win+ctrl+enter"), ("turn off the narrator", "win+ctrl+enter"), ("turn off narrator", "win+ctrl+enter"), ("start the narrator", "win+ctrl+enter"), ("stop the narrator", "win+ctrl+enter"), ("open the power menu", "win+x"), ("open the admin menu", "win+x"),
+    ("اقفل البرنامج", "alt+f4"), ("اقفل البرنامج ده", "alt+f4"), ("قص", "ctrl+x"), ("قصه", "ctrl+x"), ("قصها", "ctrl+x"), ("اعمل كوبي", "ctrl+c"), ("اعمل بيست", "ctrl+v"), ("بيست", "ctrl+v"), ("كوبي", "ctrl+c"), ("سيف", "ctrl+s"), ("اعمل سيف", "ctrl+s"), ("بدل النافذه", "alt+tab"), ("النافذه اللي بعدها", "alt+tab"),
+    ("save this file", "ctrl+s"), ("save the file", "ctrl+s"), ("save my work", "ctrl+s"), ("save this document", "ctrl+s"), ("save the document", "ctrl+s"), ("go to the end of the document", "ctrl+end"), ("go to the end of the file", "ctrl+end"), ("go to the beginning of the document", "ctrl+home"), ("go to the start of the document", "ctrl+home"), ("go to the beginning of the file", "ctrl+home"), ("go to the end of the line", "end"), ("go to the beginning of the line", "home"),
+    ("let me see my desktop", "win+d"), ("let me see the desktop", "win+d"),
+    ("go to the next window", "alt+tab"), ("next window", "alt+tab"),
+    ("make this window full screen", "win+up"), ("make the window full screen", "win+up"), ("make this window fullscreen", "win+up"), ("make the window fullscreen", "win+up"), ("make this window as big as possible", "win+up"), ("restore this window", "win+down"),
+    ("go to the desktop", "win+d"), ("go to my desktop", "win+d"), ("show me my desktop", "win+d"), ("show me the desktop", "win+d"), ("show the desktop", "win+d"), ("show my desktop", "win+d"), ("take me to the desktop", "win+d"), ("take me to my desktop", "win+d"),
+    ("maximize this window", "win+up"), ("maximize the window", "win+up"), ("maximize it", "win+up"), ("make this window bigger", "win+up"), ("make the window bigger", "win+up"), ("maximize", "win+up"), ("كبر النافذه", "win+up"),
+    ("copy everything", "ctrl+a ctrl+c"), ("copy all of it", "ctrl+a ctrl+c"), ("copy all of this", "ctrl+a ctrl+c"), ("copy the whole thing", "ctrl+a ctrl+c"),
+    ("minimize everything", "win+d"), ("minimize all", "win+d"), ("minimize all windows", "win+d"), ("minimize all the windows", "win+d"), ("hide everything", "win+d"), ("hide all windows", "win+d"),
+    ("clipboard history", "win+v"), ("show clipboard history", "win+v"), ("show my clipboard history", "win+v"), ("open clipboard history", "win+v"), ("open my clipboard history", "win+v"),
+    ("start menu", "win"), ("open start", "win"), ("open start menu", "win"), ("open the start menu", "win"), ("show the start menu", "win"), ("close the start menu", "escape"), ("close start", "escape"), ("close the search", "escape"), ("close task view", "escape"),
+    ("open the emoji picker", "win+dot"), ("show emojis", "win+dot"), ("open emojis", "win+dot"), ("show all windows", "win+tab"), ("show me all windows", "win+tab"), ("show me all my windows", "win+tab"), ("show all my windows", "win+tab"),
+    ("take a screenshot and save it", "win+printscreen"), ("print this page", "ctrl+p"), ("print the page", "ctrl+p"), ("print it", "ctrl+p"),
+    ("صغر كل حاجه", "win+d"), ("صغر كل النوافذ", "win+d"), ("وريني سطح المكتب", "win+d"), ("سطح المكتب", "win+d"), ("انسخ كل حاجه", "ctrl+a ctrl+c"), ("انسخ الكل", "ctrl+a ctrl+c"), ("قايمه ابدا", "win"), ("اطبع الصفحه", "ctrl+p"), ("اطبع", "ctrl+p"),
+    ("اقفل النافذه دي", "alt+f4"), ("اقفل النافذه", "alt+f4"), ("اقفل الشباك", "alt+f4"), ("انسخ ده", "ctrl+c"), ("انسخ دي", "ctrl+c"), ("انسخها", "ctrl+c"), ("انسخه", "ctrl+c"), ("الصق هنا", "ctrl+v"), ("الصقها", "ctrl+v"), ("الصقه", "ctrl+v"),
+    ("احفظ الملف", "ctrl+s"), ("احفظه", "ctrl+s"), ("احفظها", "ctrl+s"), ("حدد الكل", "ctrl+a"), ("حدد كل حاجه", "ctrl+a"), ("صور الشاشه", "win+printscreen"), ("خد سكرين شوت", "win+printscreen"), ("سكرين شوت", "win+printscreen"),
+    ("paste as plain text", "ctrl+shift+v"), ("paste it as plain text", "ctrl+shift+v"), ("paste without formatting", "ctrl+shift+v"), ("make it bold", "ctrl+b"), ("make this bold", "ctrl+b"), ("make that bold", "ctrl+b"), ("bold this", "ctrl+b"), ("bold it", "ctrl+b"),
+    ("make it italic", "ctrl+i"), ("make this italic", "ctrl+i"), ("make that italic", "ctrl+i"), ("delete the last word", "ctrl+backspace"), ("remove the last word", "ctrl+backspace"), ("new line", "shift+enter"), ("next line", "shift+enter"), ("new paragraph", "shift+enter shift+enter"),
+    ("select this line", "home shift+end"), ("select the line", "home shift+end"), ("switch to the last window", "alt+tab"), ("go to the last window", "alt+tab"), ("switch to the previous window", "alt+tab"), ("go to the previous window", "alt+tab"), ("go back to the previous window", "alt+tab"), ("go back to the last window", "alt+tab"), ("last window", "alt+tab"), ("previous window", "alt+tab"),
+    ("move this window to the other screen", "win+shift+right"), ("move the window to the other screen", "win+shift+right"), ("move this window to my other screen", "win+shift+right"), ("move this window to the other monitor", "win+shift+right"), ("move this to the other screen", "win+shift+right"), ("move this window to the second screen", "win+shift+right"),
+    ("record my screen", "win+alt+r"), ("record the screen", "win+alt+r"), ("start recording my screen", "win+alt+r"), ("start recording the screen", "win+alt+r"), ("stop recording my screen", "win+alt+r"), ("stop recording the screen", "win+alt+r"), ("stop the screen recording", "win+alt+r"),
+    ("open quick settings", "win+a"), ("quick settings", "win+a"), ("open the quick settings", "win+a"), ("show my notifications", "win+n"), ("open my notifications", "win+n"), ("open notifications", "win+n"), ("show the notifications", "win+n"), ("notifications", "win+n"), ("open the calendar on the taskbar", "win+n"),
+    ("change the keyboard language", "win+space"), ("switch the keyboard language", "win+space"), ("change keyboard language", "win+space"), ("switch keyboard language", "win+space"), ("غير لغه الكيبورد", "win+space"),
+    ("open the snipping tool", "win+shift+s"), ("snip the screen", "win+shift+s"), ("take a screenshot of part of the screen", "win+shift+s"), ("take a screenshot of an area", "win+shift+s"),
+]
+/// Only where pages are.
+const IN_BROWSER: [(str, str); 203] = [
+    ("hard refresh the page", "ctrl+shift+r"), ("do a hard refresh", "ctrl+shift+r"), ("hard reload", "ctrl+shift+r"), ("hard reload the page", "ctrl+shift+r"), ("refresh without cache", "ctrl+shift+r"), ("inspect this element", "ctrl+shift+c"), ("inspect element", "ctrl+shift+c"), ("inspect an element", "ctrl+shift+c"), ("inspect this", "ctrl+shift+c"),
+    ("رجع اللي قفلته", "ctrl+shift+t"), ("افتح اللي قفلته", "ctrl+shift+t"), ("رجع اللي قفلتها", "ctrl+shift+t"), ("رجعلي اللي قفلته", "ctrl+shift+t"), ("هات اللي قفلته", "ctrl+shift+t"), ("رجع الصفحه اللي قفلتها", "ctrl+shift+t"), ("افتح الصفحه اللي قفلتها", "ctrl+shift+t"),
+    ("delete my browsing history", "ctrl+shift+delete"), ("clear browsing history", "ctrl+shift+delete"), ("delete browsing history", "ctrl+shift+delete"), ("clear my cache", "ctrl+shift+delete"), ("clear my cookies", "ctrl+shift+delete"), ("delete my cookies", "ctrl+shift+delete"), ("clear browsing data", "ctrl+shift+delete"), ("delete browsing data", "ctrl+shift+delete"), ("امسح السجل", "ctrl+shift+delete"), ("امسح الهيستوري", "ctrl+shift+delete"),
+    ("find in page", "ctrl+f"), ("find on page", "ctrl+f"), ("search in page", "ctrl+f"), ("find in the page", "ctrl+f"), ("find on this page", "ctrl+f"), ("find something on this page", "ctrl+f"),
+    ("حط ده في المفضله", "ctrl+d"), ("حط الصفحه في المفضله", "ctrl+d"), ("حط الصفحه دي في المفضله", "ctrl+d"), ("احفظ الصفحه في المفضله", "ctrl+d"), ("ضيف ده للمفضله", "ctrl+d"), 
+    ("افتح شباك جديد", "ctrl+n"), ("شباك جديد", "ctrl+n"), ("افتح نافذه جديده", "ctrl+n"),
+    ("search this page", "ctrl+f"), ("search the page", "ctrl+f"), ("search in this page", "ctrl+f"), ("search on this page", "ctrl+f"), ("search in the page", "ctrl+f"), ("ابحث في الصفحه", "ctrl+f"), ("ابحث في الصفحه دي", "ctrl+f"), ("دور في الصفحه", "ctrl+f"), ("دور في الصفحه دي", "ctrl+f"),
+    ("reopen the window i just closed", "ctrl+shift+t"), ("reopen the window i closed", "ctrl+shift+t"), ("open the window i just closed", "ctrl+shift+t"), ("bring back the window i closed", "ctrl+shift+t"), ("bring back the window i just closed", "ctrl+shift+t"),
+    ("go to the other tab", "ctrl+tab"), ("switch to the other tab", "ctrl+tab"), ("i closed a tab by mistake", "ctrl+shift+t"), ("i closed the wrong tab", "ctrl+shift+t"), ("i closed that tab by mistake", "ctrl+shift+t"), ("get my tab back", "ctrl+shift+t"),
+    ("open the next tab", "ctrl+tab"), ("open the previous tab", "ctrl+shift+tab"), ("show me the next tab", "ctrl+tab"), ("show me the previous tab", "ctrl+shift+tab"), ("go one tab back", "ctrl+shift+tab"), ("go back a tab", "ctrl+shift+tab"), ("one tab to the right", "ctrl+tab"), ("one tab to the left", "ctrl+shift+tab"),
+    ("حط علامه علي الصفحه دي", "ctrl+d"), ("ضيف الصفحه للمفضله", "ctrl+d"), ("رجعني للصفحه اللي فاتت", "alt+left"), ("رجعني ورا", "alt+left"),
+    ("save this page", "ctrl+s"), ("save the page", "ctrl+s"),
+    ("duplicate this tab", "alt+d alt+enter"), ("duplicate the tab", "alt+d alt+enter"), ("duplicate tab", "alt+d alt+enter"), ("open this page again in a new tab", "alt+d alt+enter"), ("افتح نفس الصفحه في تاب جديد", "alt+d alt+enter"), ("go back to the previous page", "alt+left"), ("go back a page", "alt+left"), ("go back one page", "alt+left"), ("back to the last page", "alt+left"), ("go back to the last page", "alt+left"), ("go to the previous page", "alt+left"), ("previous page", "alt+left"), ("go back to the page before", "alt+left"), ("go back to the results", "alt+left"), ("go back to the search results", "alt+left"), ("ارجع للصفحه اللي فاتت", "alt+left"), ("stop loading", "escape"), ("stop loading the page", "escape"), ("stop loading this page", "escape"), ("zoom to 100 percent", "ctrl+0"), ("zoom to 100", "ctrl+0"), ("set the zoom to 100 percent", "ctrl+0"), ("normal zoom", "ctrl+0"), ("go back to normal zoom", "ctrl+0"), ("next match", "ctrl+g"), ("go to the next match", "ctrl+g"), ("find the next one", "ctrl+g"), ("find next", "ctrl+g"), ("previous match", "ctrl+shift+g"), ("go to the previous match", "ctrl+shift+g"), ("find the previous one", "ctrl+shift+g"), ("view the source", "ctrl+u"), ("view the page source", "ctrl+u"), ("show the source", "ctrl+u"), ("view source", "ctrl+u"), ("clear my history", "ctrl+shift+delete"), ("clear the history", "ctrl+shift+delete"), ("delete my history", "ctrl+shift+delete"), ("clear my browsing history", "ctrl+shift+delete"), ("clear my browsing data", "ctrl+shift+delete"), ("clear the cache", "ctrl+shift+delete"), ("open the downloads page", "ctrl+j"), ("show my downloads in the browser", "ctrl+j"), ("save this page as pdf", "ctrl+p"), ("save this page as a pdf", "ctrl+p"), ("save this as pdf", "ctrl+p"), ("save this as a pdf", "ctrl+p"),
+    ("كبر الصفحه", "ctrl+plus"), ("صغر الصفحه", "ctrl+minus"), ("كبر الكلام", "ctrl+plus"), ("كبر الخط", "ctrl+plus"), ("صغر الخط", "ctrl+minus"), ("اعمل زووم", "ctrl+plus"), ("زووم", "ctrl+plus"),
+    ("open two tabs", "ctrl+t ctrl+t"), ("open two new tabs", "ctrl+t ctrl+t"), ("open three tabs", "ctrl+t ctrl+t ctrl+t"), ("open three new tabs", "ctrl+t ctrl+t ctrl+t"), ("close these two tabs", "ctrl+w ctrl+w"), ("close two tabs", "ctrl+w ctrl+w"),
+    ("make the text bigger", "ctrl+plus"), ("make the page bigger", "ctrl+plus"), ("make the text smaller", "ctrl+minus"), ("make the page smaller", "ctrl+minus"), ("reset the zoom", "ctrl+0"), ("normal size", "ctrl+0"),
+    ("last tab", "ctrl+9"), ("go to the last tab", "ctrl+9"), ("open the last tab", "ctrl+9"), ("switch to the last tab", "ctrl+9"),
+    ("open the last tab i closed", "ctrl+shift+t"), ("open the tab i closed", "ctrl+shift+t"), ("open the tab i just closed", "ctrl+shift+t"), ("bring back the last tab", "ctrl+shift+t"), ("bring back the tab i closed", "ctrl+shift+t"), ("reopen the tab i closed", "ctrl+shift+t"), ("reopen the closed tab", "ctrl+shift+t"), ("restore the last tab", "ctrl+shift+t"),
+    ("open a new window", "ctrl+n"), ("new window", "ctrl+n"), ("bookmark this page", "ctrl+d"), ("bookmark this", "ctrl+d"), ("save this page to my bookmarks", "ctrl+d"),
+    ("open history", "ctrl+h"), ("open my history", "ctrl+h"), ("show my history", "ctrl+h"), ("show me my history", "ctrl+h"), ("show history", "ctrl+h"), ("افتح التاب اللي قفلته", "ctrl+shift+t"), ("رجع التاب", "ctrl+shift+t"),
+    ("open my bookmarks", "ctrl+shift+o"), ("show my bookmarks", "ctrl+shift+o"), ("open bookmarks", "ctrl+shift+o"), ("show bookmarks", "ctrl+shift+o"), ("open the bookmarks", "ctrl+shift+o"), ("go to the address bar", "ctrl+l"), ("click the address bar", "ctrl+l"), ("open the last closed tab", "ctrl+shift+t"), ("open the closed tab", "ctrl+shift+t"),
+    ("copy the link of this page", "ctrl+l ctrl+c escape"), ("copy the link to this page", "ctrl+l ctrl+c escape"), ("copy the page link", "ctrl+l ctrl+c escape"), ("copy the address of this page", "ctrl+l ctrl+c escape"), ("copy the url", "ctrl+l ctrl+c escape"), ("copy this url", "ctrl+l ctrl+c escape"), ("copy the address", "ctrl+l ctrl+c escape"), ("انسخ لينك الصفحه", "ctrl+l ctrl+c escape"), ("انسخ اللينك", "ctrl+l ctrl+c escape"),
+    ("go to the end of the page", "ctrl+end"), ("scroll to the end", "ctrl+end"), ("scroll to the end of the page", "ctrl+end"), ("go to the bottom of the page", "ctrl+end"), ("scroll to the bottom of the page", "ctrl+end"), ("go to the top of the page", "ctrl+home"), ("scroll to the top of the page", "ctrl+home"), ("go to the beginning of the page", "ctrl+home"), ("scroll all the way down", "ctrl+end"), ("scroll all the way up", "ctrl+home"),
+    ("view the source of this page", "ctrl+u"), ("open the console", "ctrl+shift+j"), ("open console", "ctrl+shift+j"), ("show the console", "ctrl+shift+j"), ("open the browser console", "ctrl+shift+j"), ("open the javascript console", "ctrl+shift+j"), ("open the developer tools", "ctrl+shift+i"), ("open developer tools", "ctrl+shift+i"), ("open dev tools", "ctrl+shift+i"), ("hard refresh", "ctrl+shift+r"), ("open the downloads of the browser", "ctrl+j"),
+]
+const PRIVATE: [str; 25] = ["افتح نافذه خفيه", "افتح تاب خفي", "افتح شباك خفي", "open a new private window", "open a new incognito", "افتح تاب متخفي", "افتح شباك متخفي", "افتح نافذه متخفيه", "افتح التصفح المتخفي", "افتح انكوجنيتو", "open a private window", "new private window", "open private window", "open incognito", "open an incognito window", "open incognito window", "open a new incognito window", "open incognito mode", "go incognito", "open an incognito tab", "open incognito tab", "new incognito tab", "open a new incognito tab", "open a private tab", "new private tab"]
+/// What closes a program, for the one in front.
+const CLOSES: [str; 11] = ["kill", "قفل", "قفلي", "سكر", "اغلق", "close down", "close", "quit", "exit", "اقفل", "اقفلي"]
+const TO_LEFT: [str; 9] = ["on the left", "to the left", "on the left side", "to the left side", "on the left half", "to the left half", "left", "علي الشمال", "شمال"]
+const TO_RIGHT: [str; 9] = ["on the right", "to the right", "on the right side", "to the right side", "on the right half", "to the right half", "right", "علي اليمين", "يمين"]
+const TO_TAB: [str; 11] = ["go to", "switch to", "open", "show me", "show", "jump to", "take me to", "افتح", "روح علي", "روح", "ارجع"]
+/// What is looked for in a place of its own.
+const WEATHER: [str; 33] = ["شوفلي الجو", "وريني الجو", "شوف الجو", "what the weather", "what is weather", "how the weather is", "whats the temperature", "what is the temperature", "temperature", "درجه الحراره كام", "كام درجه الحراره", "درجه الحراره", "اخبار الجو ايه", "اخبار الجو", "ازي الجو", "whats the weather", "whats the weather like", "what is the weather", "what is the weather like", "hows the weather", "how is the weather", "show me the weather", "check the weather", "weather", "the weather", "whats the weather going to be", "weather forecast", "show me the weather forecast", "الجو عامل ايه", "الجو ايه", "الطقس", "حاله الطقس", "الجو"]
+const IMAGES: [str; 14] = ["show me pictures of", "show me photos of", "show me images of", "show pictures of", "find pictures of", "find me pictures of", "find photos of", "find images of", "search for pictures of", "search for images of", "pictures of", "وريني صور", "هات صور", "دور علي صور"]
+const WAYS: [str; 17] = ["how far is", "how long does it take to get to", "how do i get to", "how can i get to", "navigate to", "take me the way to", "ازاي اروح", "عايز اروح", "وديني", "show me directions to", "get directions to", "get me directions to", "give me directions to", "find directions to", "directions to", "show me the way to", "الطريق الي"]
+const IN_PC: [str; 30] = ["search for a file called", "search for the file called", "search for a file named", "search for the file named", "search for a folder called", "search for the folder called", "look for a folder called", "find a folder called", "find a file named", "look for the file named", "find the file called", "find a file called", "find my file called", "find the file named", "find the document called", "find the folder called", "where is the file called", "where is my file called", "look for the file called", "look for a file called", "search my computer for", "search this computer for", "search my pc for", "search this pc for", "search the computer for", "search windows for", "search my files for", "search on my computer for", "look on my computer for", "دور في الكمبيوتر علي"]
+const SKIPS: [str; 12] = ["skip ad", "skip ads", "skip the ad", "skip the ads", "skip this ad", "skip the advert", "skip intro", "skip the intro", "skip recap", "skip the recap", "تخطي الاعلان", "عدي الاعلان"]
+/// Only in a folder's window.
+const IN_FOLDER: [(str, str); 35] = [
+    ("properties", "alt+enter"), ("show properties", "alt+enter"), ("open the properties", "alt+enter"), ("properties of this file", "alt+enter"), ("show me the properties", "alt+enter"), ("go up", "alt+up"), ("go up a folder", "alt+up"), ("go one folder up", "alt+up"), ("one folder up", "alt+up"), ("go back up", "alt+up"), ("اطلع فولدر", "alt+up"), ("copy the path", "ctrl+shift+c"), ("copy as path", "ctrl+shift+c"), ("copy the path of this file", "ctrl+shift+c"), ("copy the file path", "ctrl+shift+c"), ("copy this path", "ctrl+shift+c"), ("rename the file", "f2"), ("rename the folder", "f2"), ("rename this one", "f2"), ("غير الاسم", "f2"), ("غير اسم الملف", "f2"),
+    ("create a new folder", "ctrl+shift+n"), ("make a new folder", "ctrl+shift+n"), ("create a folder", "ctrl+shift+n"), ("new folder", "ctrl+shift+n"), ("add a new folder", "ctrl+shift+n"), ("اعمل فولدر جديد", "ctrl+shift+n"), ("rename this file", "f2"), ("rename this folder", "f2"), ("rename it", "f2"), ("rename this", "f2"),
+    ("show the properties", "alt+enter"), ("show its properties", "alt+enter"), ("go up one folder", "alt+up"), ("go to the parent folder", "alt+up"),
+]
+/// "Keep scrolling": a little at a time until they say stop, at the pace of somebody who reads.
+const ROLLS: [(str, i32); 28] = [
+    ("keep scrolling", 3), ("keep scrolling down", 3), ("scroll until i say stop", 3), ("scroll down until i say stop", 3), ("scroll until i tell you to stop", 3), ("keep scrolling until i say stop", 3), ("auto scroll", 3), ("autoscroll", 3), ("start scrolling", 3), ("scroll by yourself", 3), ("keep going down", 3),
+    ("keep scrolling up", -3), ("scroll up until i say stop", -3), ("scroll slowly", 4), ("scroll down slowly", 4), ("slowly scroll down", 4), ("keep scrolling slowly", 4), ("scroll slowly down", 4), ("scroll the page slowly", 4), ("scroll up slowly", -4),
+    ("خليك نازل", 3), ("كمل نزول", 3), ("افضل انزل", 3), ("فضل نازل", 3), ("انزل بالراحه", 4), ("انزل شويه شويه", 4), ("انزل ببطء", 4), ("نزل الصفحه بالراحه", 4),
+]
+const ROLL_STEPS: i32 = 90i32
+
+/// What a page of the settings is for.
+const PAGES: [(str, str); 89] = [
+    ("free up some space", "storage settings"), ("free up space", "storage settings"), ("clean up my computer", "storage settings"), ("clean up my pc", "storage settings"), ("clean up my disk", "storage settings"), ("فضيلي مساحه", "storage settings"), ("نضف الجهاز", "storage settings"), ("is my pc up to date", "windows update settings"), ("is my computer up to date", "windows update settings"), ("is windows up to date", "windows update settings"), ("are there any updates", "windows update settings"), ("any updates for windows", "windows update settings"), ("what windows version do i have", "about settings"), ("which windows version do i have", "about settings"), ("what version of windows do i have", "about settings"), ("which version of windows do i have", "about settings"), ("how much ram do i have", "about settings"), ("how much memory do i have", "about settings"), ("what processor do i have", "about settings"), ("what are my pc specs", "about settings"), ("what are my computer specs", "about settings"), ("show my pc specs", "about settings"), ("show my computer specs", "about settings"), ("show me my pc specs", "about settings"), ("my pc specs", "about settings"), ("what are the specs of my computer", "about settings"), ("what are the specs of my pc", "about settings"), ("مواصفات الجهاز", "about settings"), ("مواصفات الكمبيوتر", "about settings"), ("ايه مواصفات الجهاز", "about settings"),
+    ("change the theme", "themes settings"), ("change my theme", "themes settings"), ("change the windows theme", "themes settings"), ("change the microphone", "sound settings"), ("change my microphone", "sound settings"), ("switch the sound to my headphones", "sound settings"), ("change the sound output", "sound settings"), ("change the output device", "sound settings"), ("change the speakers", "sound settings"), ("change the time zone", "time settings"), ("change the keyboard language", "language settings"), ("change the display language", "language settings"), ("show me my recent files", "recent files"), ("open recent files", "recent files"), ("show my recent files", "recent files"), ("show recent files", "recent files"), ("وريني الملفات الاخيره", "recent files"), ("غير الثيم", "themes settings"), ("غير المايك", "sound settings"),
+    ("where are my downloads", "downloads"), ("where are my downloaded files", "downloads"), ("show me my downloads", "downloads"), ("find my last download", "downloads"), ("where did my download go", "downloads"), ("whats on my desktop", "desktop"), ("show me whats on my desktop", "desktop"), ("where are my documents", "documents"), ("where are my pictures", "pictures"), ("where are my photos", "pictures"), ("where are my screenshots", "pictures"), ("i need a calculator", "calculator"), ("i need the calculator", "calculator"),
+    ("connect to wifi", "wifi settings"), ("connect to the wifi", "wifi settings"), ("connect to wi fi", "wifi settings"), ("connect me to wifi", "wifi settings"), ("change my wallpaper", "wallpaper settings"), ("change the wallpaper", "wallpaper settings"), ("change my background", "wallpaper settings"),
+    ("change my desktop background", "wallpaper settings"), ("check for updates", "windows update settings"), ("check for windows updates", "windows update settings"), ("update windows", "windows update settings"), ("how much storage do i have", "storage settings"), ("how much storage do i have left", "storage settings"),
+    ("how much space do i have left", "storage settings"), ("how much space is left", "storage settings"), ("open the volume mixer", "volume mixer settings"), ("volume mixer", "volume mixer settings"), ("connect my headphones", "bluetooth settings"), ("connect a bluetooth device", "bluetooth settings"), ("pair a bluetooth device", "bluetooth settings"),
+    ("change the resolution", "display settings"), ("change my resolution", "display settings"), ("change the screen resolution", "display settings"), ("change my mouse speed", "mouse settings"), ("change the mouse speed", "mouse settings"), ("change my default browser", "default apps settings"), ("غير الخلفيه", "wallpaper settings"),
+]
+const ON_PAGE: [str; 11] = ["in this document", "in the document", "in this file", "on this page", "on the page", "in this page", "in the page", "in here", "في الصفحه", "في الصفحه دي", "في الصفحه هنا"]
+
+/// Whether a page is in front, and not another program.
+pub fn Sight.browses(s: control.mind.Sight) -> bool { for t in s.things { if control.mind.says(t.name, control.mind.BARS) && t.kind == "edit" { return true } }; false }
+
+fn typed_keys(goal: str, keys: str) -> control.mind.Thought {
+    let steps: Vec<control.mind.Step> = []
+    for one in keys.split(" ") { steps.push(.Keys { keys: one.clone() }) }
+    steps.push(.Done)
+    control.mind.Thought { goal: goal.clone(), steps }
+}
+
+fn always(said: str) -> Option<control.mind.Thought> {
+    for (say, keys) in control.mind.ALWAYS { if said == say { return .Some(control.mind.typed_keys(control.mind.sentence(said), keys)) } }
+    // "الثاني" is how the books write "التاني".
+    if said.contains("الثاني") { control.mind.always(said.replace("الثاني", "التاني")) } else { .None }
+}
+
+/// The steps for such a request, or none when it is none of them.
+pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    let said = control.mind.asked_plainly(text)
+    let goal = control.mind.sentence(said)
+    if control.mind.always(said) is .Some(t) { return .Some(t) }
+    // What enters or takes away something depends on where that is.
+    if control.mind.pressed_key(text) is .Some(keys) { if keys.contains("+") || keys.starts_with("f") || control.mind.among(keys, ["escape", "tab", "up", "down", "left", "right", "pageup", "pagedown", "home", "end"]) { if !keys.contains("enter") && !keys.contains("delete") && s.only(control.mind.past(said, control.mind.PRESSES) ?? said, "", false) == 0i32 { return .Some(control.mind.typed_keys(goal, keys)) } } }
+    if control.mind.sits_down(text, s) is .Some(t) { return .Some(t) }
+    for (say, n) in control.mind.ROLLS { if said == say {
+        let steps: Vec<control.mind.Step> = []
+        for _ in 0i32..control.mind.ROLL_STEPS { steps.push(.Scroll { n }) }
+        steps.push(.Done)
+        return .Some(control.mind.Thought { goal, steps })
+    } }
+    for (say, page) in control.mind.PAGES { if said == say { return .Some(control.mind.Thought { goal, steps: [.Open { name: page.clone() }, .Done] }) } }
+    if control.mind.switches(said) is .Some(t) { return .Some(t) }
+    if control.mind.player(said, s) is .Some(t) { return .Some(t) }
+    if control.mind.buttons(said, s) is .Some(t) { return .Some(t) }
+    let asks = control.mind.past(said, ["عايز اعرف", "عاوز اعرف", "قولي", "قوللي", "tell me", "i want to know"]) ?? said
+    for start in control.mind.WEATHER {
+        if control.words.after(asks, start) is .Some(when) {
+            when = control.words.before(when, "ايه") ?? when
+            when = control.words.after(when, "like") ?? control.words.after(when, "going to be like") ?? control.words.after(when, "going to be") ?? when
+            // "Weather" alone may begin anything: only the time and the place may follow.
+            let fits = when.is_empty()
+            for more in ["in", "today", "tomorrow", "now", "for", "this", "right now", "outside", "النهارده", "بكره", "في", "بره", "برا", "دلوقتي"] { if control.words.after(when, more) is .Some(_) { fits = true } }
+            if fits { return .Some(control.mind.Thought { goal: "The weather", steps: [.Search { site: "google", words: "weather ${if control.mind.among(when, ["outside", "بره", "برا", "now", "right now", "دلوقتي"]) { "" } else { when }}".trim().clone() }, .Done] }) }
+        }
+    }
+    if control.mind.looked_up(if text.contains("$$") || text.contains("€") || text.contains("£") { control.mind.asked_plainly(control.mind.spelled(text)) } else { said }) is .Some(words) { return .Some(control.mind.Thought { goal, steps: [.Search { site: "google", words }, .Done] }) }
+    for (say, address) in control.mind.OWN_PAGES { if control.mind.one_of(control.mind.past(said, ["open", "show me", "show", "go to", "افتح"]) ?? said, say) || control.mind.one_of(said, say) { return .Some(control.mind.Thought { goal, steps: [.Web { address: address.clone() }, .Done] }) } }
+    if control.mind.videos_of(said) is .Some(words) { return .Some(control.mind.Thought { goal: "Videos: $words", steps: [.Search { site: "youtube", words }, .Done] }) }
+    if control.mind.past(said, control.mind.IMAGES) is .Some(what) { if !what.starts_with("my ") && !what.starts_with("me ") && what != "me" && !what.contains(" on ") { return .Some(control.mind.Thought { goal: "Pictures of $what", steps: [.Search { site: "images", words: what }, .Done] }) } }
+    // "Open localhost 3000"
+    if control.mind.past(control.mind.past(said, ["open", "go to", "show me", "take me to", "افتح"]) ?? "", ["localhost port", "local host port", "localhost", "local host"]) is .Some(port) { if control.mind.count_of(port) is .Some(n) { if n > 0i32 && n < 65536i32 { return .Some(control.mind.Thought { goal, steps: [.Web { address: "http://localhost:$n/" }, .Done] }) } } }
+    // "Take a note: buy milk"
+    let noted = control.mind.past(said, control.mind.NOTES)
+    if noted is .None && control.mind.among(said, control.mind.NOTES) && !said.ends_with("down") { noted = .Some("") }
+    if noted is .Some(note) {
+        let bare = control.mind.past(note, ["that", "saying", "which says", "says", "ان", "اني"]) ?? note
+        let vague = false
+        for one in ["of", "about", "for", "in", "on", "to", "with", "this", "it", "عن", "في"] { if control.words.after(bare, one) is .Some(_) { vague = true } }
+        if !vague && !control.mind.among(control.mind.app_of(s.title), ["OneNote", "Notion", "Obsidian", "Evernote", "Google Keep", "Sticky Notes"]) {
+            let steps: Vec<control.mind.Step> = [.Open { name: "Notepad" }, .Keys { keys: "ctrl+shift+n" }]
+            if !bare.is_empty() { steps.push(.Write { text: control.mind.sentence(control.mind.as_said(text, bare)) }) }
+            steps.push(.Done)
+            return .Some(control.mind.Thought { goal: control.mind.TAKES_NOTE, steps })
+        }
+    }
+    // "Where is the nearest pharmacy"
+    let near = control.mind.past(said, ["where is the", "wheres the", "find the", "find me the", "show me the", "take me to the", "what is the", "whats the", "فين", "في", "عايز", "عاوز", "محتاج", "وديني", "وريني"]) ?? said
+    if near.starts_with("nearest ") || near.starts_with("closest ") || near.starts_with("اقرب ") { if near.split(" ").len() <= 5u64 && !control.mind.among(near.split(" ")[1u64], ["button", "tab", "window", "link", "one"]) { return .Some(control.mind.Thought { goal: control.mind.sentence(near), steps: [.Search { site: "google maps", words: near.clone() }, .Done] }) } }
+    // "Show me Cairo on the map"
+    for end in ["on the map", "on a map", "on maps", "علي الخريطه"] { if control.words.before(said, end) is .Some(ask) { if control.mind.past(ask, ["show me", "show", "find", "where is", "whereis", "look up", "وريني", "فين"]) is .Some(where) { if where != "me" && where != "this" && where != "it" { return .Some(control.mind.Thought { goal: "$where on the map", steps: [.Search { site: "google maps", words: where }, .Done] }) } } } }
+    if control.mind.past(said, ["map of", "a map of", "the map of", "show me a map of", "show me the map of", "show me map of", "open a map of", "open the map of", "خريطه", "وريني خريطه", "افتح خريطه"]) is .Some(where) { return .Some(control.mind.Thought { goal: "$where on the map", steps: [.Search { site: "google maps", words: where }, .Done] }) }
+    if control.words.after(said, "الطريق") is .Some(to) { if to.starts_with("لل") { let where = "ال${to["لل".len()..to.len()]}"; return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) } }
+    // "How far is Alexandria from Cairo", "directions from Cairo to Alexandria"
+    if control.mind.past(said, ["how far is", "how long does it take", "how long does it take to get", "how long is the drive", "how do i get", "how can i get", "how do i go", "how can i go", "what is the way", "whats the way", "what s the way", "show me the way", "directions", "show me directions", "get directions", "get me directions", "give me directions", "المسافه", "الطريق"]) is .Some(way) {
+        // "How do I get my money from the bank" is about no way at all.
+        if (said.starts_with("how do i") || said.starts_with("how can i")) && !way.starts_with("from ") && !way.starts_with("to ") { return .None }
+        if way.ends_with(" from here") { way = way[0u64..way.len() - 10u64].clone() }
+        let between: Option<(str, str)> = .None
+        for (a, b) in [("from ", " to "), ("من ", " ل"), ("من ", " الي ")] {
+            let rest = control.words.after(way, "it") ?? way
+            if rest.starts_with(a) { let at = rest.find(b) ?? 0u64; if at > a.len() { between = .Some((rest[a.len()..at].clone(), rest[at + b.len()..rest.len()].trim().clone())) } }
+        }
+        if between is .None { let at = way.find(" from ") ?? 0u64; if at > 0u64 && !way.starts_with("it ") { between = .Some((way[at + 6u64..way.len()].trim().clone(), (control.mind.past(way[0u64..at], ["to"]) ?? way[0u64..at].clone()))) } }
+        if between is .Some((from, to)) { if !from.is_empty() && !to.is_empty() && from != "here" { return .Some(control.mind.Thought { goal: "From $from to $to", steps: [.Web { address: "https://www.google.com/maps/dir/${control.words.encoded(from)}/${control.words.encoded(to)}" }, .Done] }) } }
+    }
+    // "وديني لاخر الصفحه" is no place either.
+    if control.words.after(said, "وديني") is .Some(to) { if to.starts_with("لاخر") || to.starts_with("لاول") || to.starts_with("اخر ") || to.starts_with("اول ") { return .None }; for one in ["صفحه", "تاب", "شباك", "فيديو", "برنامج"] { if to.contains(one) { return .None } } }
+    // "وديني على جوجل" is no place.
+    if control.mind.past(said, control.mind.WAYS) is .Some(to) { if !to.is_ascii() && control.words.after(control.words.english("افتح ${control.mind.past(to, ["علي", "الي"]) ?? to}"), "open") is .Some(site) { if site.is_ascii() { return .None } } }
+    if control.mind.past(said, control.mind.WAYS) is .Some(to) { let there = control.words.before(to, "from here") ?? to; let where = control.mind.past(there, ["علي", "الي"]) ?? there; return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) }
+    if control.mind.past(said, control.mind.IN_PC) is .Some(what) { return .Some(control.mind.Thought { goal: "Look for “$what” on this computer", steps: [.Keys { keys: "win+s" }, .Write { text: what }, .Done] }) }
+    for say in control.mind.SKIPS {
+        if said != say { continue }
+        for t in s.things { if t.number > 0i32 && t.how != "greyed out" && control.mind.is_button(t.kind) && control.mind.skips(said, control.words.letters(t.name)) { return .Some(control.mind.Thought { goal, steps: [.Press { n: t.number }, .Done] }) } }
+    }
+    // "Put this window on the left"
+    let rest = said.clone()
+    let asked = false
+    for word in ["put", "move", "snap", "dock", "حط", "انقل"] { if control.words.after(rest, word) is .Some(more) { rest = more; asked = true; break } }
+    if asked {
+        for what in ["this window", "the window", "window", "it", "النافذه دي", "النافذه", "الشباك"] {
+            if control.words.after(rest, what) is .Some(where) {
+                if what == "it" && !where.contains("half") && !where.contains("side") { continue }
+                for to in control.mind.TO_LEFT { if where == to { return .Some(control.mind.typed_keys(goal, "win+left")) } }
+                for to in control.mind.TO_RIGHT { if where == to { return .Some(control.mind.typed_keys(goal, "win+right")) } }
+            }
+        }
+    }
+    // "Close Notepad", when that is what is in front. The model finds another one's window first.
+    if control.mind.past(said, control.mind.CLOSES) is .Some(what) {
+        let name = control.mind.past(what, ["the", "my"]) ?? what
+        let app = control.words.letters(control.mind.app_of(s.title))
+        if name.len() > 2u64 && (app == name || app.ends_with(" $name")) && !name.contains("tab") { return .Some(control.mind.typed_keys(goal, "alt+f4")) }
+    }
+    if control.mind.what_is_open(said, s) is .Some(t) { return .Some(t) }
+    if s.title.ends_with("File Explorer") { if control.mind.names_it(text, said) is .Some(t) { return .Some(t) } }
+    if s.title.ends_with("File Explorer") { for (say, keys) in control.mind.IN_FOLDER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } } }
+    if s.title.ends_with("Discord") { for (says, keys) in control.mind.IN_DISCORD { if control.mind.one_of(said, says) { return .Some(control.mind.typed_keys(goal, keys)) } } }
+    if !s.browses() { return .None }
+    for (say, keys) in control.mind.IN_BROWSER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
+    if control.mind.on_tab(said, s) is .Some(t) { return .Some(t) }
+    // Brave and Edge open their own page at Chrome's address too.
+    if !s.title.contains("Firefox") { for (says, address) in control.mind.OF_BROWSER { if control.mind.one_of(said, says) { return .Some(control.mind.Thought { goal, steps: [.Keys { keys: "ctrl+l" }, .Write { text: address.clone() }, .Keys { keys: "enter" }, .Done] }) } } }
+    // "Zoom to 150 percent": the steps a browser has between its sizes.
+    if control.mind.past(said, ["zoom to", "zoom in to", "zoom out to", "set the zoom to", "make the zoom", "خلي الزوم", "كبر الصفحه ل", "الزوم"]) is .Some(size) {
+        let much = control.words.before(size, "percent") ?? size
+        for (say, steps) in control.mind.ZOOMS { if much == say { let keys = "ctrl+0"; for _ in 0i32..steps.abs() { keys = "$keys ${if steps > 0i32 { "ctrl+plus" } else { "ctrl+minus" }}" }; return .Some(control.mind.typed_keys(goal, keys)) } }
+    }
+    // That of the page, when there isn't a button for another one.
+    if (said == "copy the link" || said == "copy link" || said == "انسخ اللينك" || said == "انسخ الرابط") && !s.any("copy link") { return .Some(control.mind.typed_keys(goal, "ctrl+l ctrl+c escape")) }
+    // Firefox has another key for it.
+    if !s.title.contains("Firefox") { for say in control.mind.PRIVATE { if said == say { return .Some(control.mind.typed_keys(goal, "ctrl+shift+n")) } } }
+    // "Go to tab 3", "the third tab"
+    let tab = (control.mind.past(said, control.mind.TO_TAB) ?? said).replace("للتاب ", "التاب ")
+    tab = control.mind.past(tab, ["the", "my"]) ?? tab
+    let n = 0i32
+    if control.mind.past(tab, ["tab number", "tab", "تاب رقم", "تاب"]) is .Some(which) { n = control.mind.count_of(which) ?? 0i32 }
+    if control.words.before(tab, "tab") is .Some(which) { if control.mind.place_named(which) is .Some(place) { n = place.to_i32() } }
+    if control.words.after(tab, "التاب") is .Some(which) { if control.mind.place_named(which) is .Some(place) { n = place.to_i32() } }
+    // "روح لاول تاب", "تاني تاب", "اخر تاب"
+    let last = false
+    if control.words.before(tab, "تاب") is .Some(which) {
+        if which.starts_with("لا") || which.starts_with("لت") { which = which["ل".len()..which.len()].clone() }
+        if which == "اخر" { last = true } else if control.mind.place_named(which) is .Some(place) { n = place.to_i32() }
+    }
+    if tab == "التاب الاخير" || tab == "التاب الاخيره" { last = true }
+    if last { return .Some(control.mind.typed_keys(goal, "ctrl+9")) }
+    if n >= 1i32 && n <= 8i32 { return .Some(control.mind.typed_keys(goal, "ctrl+$n")) }
+    if control.mind.past(said, ["ابحث في الصفحه عن", "ابحث في الصفحه دي عن", "دور في الصفحه عن", "دور في الصفحه علي", "دور في الصفحه دي علي"]) is .Some(words) { if words.split(" ").len() <= 3u64 { return .Some(control.mind.Thought { goal, steps: [.Keys { keys: "ctrl+f" }, .Write { text: words }, .Keys { keys: "enter" }, .Done] }) } }
+    // "Find the word panda on this page"
+    for start in ["search this page for", "search the page for", "look on this page for", "search in this page for"] {
+        if control.words.after(said, start) is .Some(words) { if !words.is_empty() && words.split(" ").len() <= 3u64 { return .Some(control.mind.Thought { goal, steps: [.Keys { keys: "ctrl+f" }, .Write { text: words }, .Keys { keys: "enter" }, .Done] }) } }
+    }
+    for end in control.mind.ON_PAGE {
+        if control.words.before(said, end) is .Some(ask) {
+            if control.mind.past(ask, ["find the word", "find the words", "search for the word", "look for the word", "find", "search for", "look for", "دور علي كلمه", "دور علي", "ابحث عن كلمه", "ابحث عن", "هات كلمه"]) is .Some(words) {
+                if words.is_empty() || words.split(" ").len() > 3u64 { return .None }
+                return .Some(control.mind.Thought { goal, steps: [.Keys { keys: "ctrl+f" }, .Write { text: words }, .Keys { keys: "enter" }, .Done] })
+            }
+        }
+    }
+    .None
+}
+
+const ASK_WINDOWS: [str; 17] = ["which windows are open", "what windows are open", "how many windows are open", "how many windows do i have open", "what programs are open", "which programs are open", "which apps are open", "what apps are open", "what do i have open", "what is open", "whats open", "what is running", "ايه البرامج المفتوحه", "ايه اللي مفتوح", "كام برنامج مفتوح", "كام شباك مفتوح", "ايه الشبابيك المفتوحه"]
+const ASK_TABS: [str; 15] = ["كام تاب مفتوحا", "how many tabs do i have open", "how many tabs are open", "how many tabs do i have", "how many tabs have i got open", "which tabs are open", "what tabs are open", "which tabs do i have open", "what tabs do i have open", "read my tabs", "list my tabs", "كام تاب مفتوح", "كام تاب مفتوحه", "عندي كام تاب مفتوح", "ايه التابات المفتوحه"]
+
+/// "How many tabs do I have open?" is on the screen already, so nobody has to be asked.
+fn what_is_open(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    let names: Vec<str> = []
+    let kind = ""
+    if control.mind.among(said, control.mind.ASK_TABS) { if !s.browses() { return .None }; kind = "tab"; for t in s.things { if t.kind == "tab" { names.push(t.name.clone()) } } }
+    if control.mind.among(said, control.mind.ASK_WINDOWS) { kind = "window"; if !s.title.is_empty() { names.push(control.mind.window_name(s.title)) }; for one in s.windows { if one != s.title && !one.is_empty() { names.push(control.mind.window_name(one)) } } }
+    if names.is_empty() { return .None }
+    let some: Vec<str> = []
+    for name in names { if some.len() < 6u64 { some.push(if kind == "tab" { control.mind.shorter(name) } else { name.clone() }) } }
+    let more = if names.len() > some.len() { ", and ${names.len() - some.len()} more" } else { "" }
+    let is = if names.len() == 1u64 { "One $kind is open" } else { "${names.len()} ${kind}s are open" }
+    let answer = "$is: ${std.text.join(some, ", ")}$more."
+    .Some(control.mind.Thought { goal: answer.clone(), steps: [.Answer { text: answer }] })
+}
+
+/// "Notepad with “Untitled”" for "Untitled - Notepad".
+fn window_name(title: str) -> str {
+    let app = control.mind.app_of(title)
+    if app == title.trim() { return control.mind.shorter(title) }
+    let page = title.split(" - ")[0u64].clone()
+    let more = page.find(" and ") ?? page.len()
+    if more < page.len() && page.contains(" more page") { page = page[0u64..page.rfind(" and ") ?? more].clone() }
+    "$app with “${control.mind.shorter(page)}”"
+}
+
+/// The first words of a long name.
+fn shorter(name: str) -> str {
+    let out = ""
+    for word in name.split(" ") { if out.len() + word.len() > 40u64 && !out.is_empty() { return "$out…" }; out = if out.is_empty() { word.clone() } else { "$out $word" } }
+    out
+}
+
+const IN_DISCORD: [(str, str); 2] = [("mute me|unmute me|mute my mic|unmute my mic|mute my microphone|unmute my microphone|turn off my mic|turn on my mic|mute my self|mute myself|unmute myself|اقفل المايك|افتح المايك|اكتم المايك", "ctrl+shift+m"), ("deafen me|undeafen me|deafen|undeafen|deafen myself", "ctrl+shift+d")]
+const OF_BROWSER: [(str, str); 2] = [
+    ("open chrome settings|open the chrome settings|open brave settings|open the brave settings|open edge settings|open the edge settings|open browser settings|open the browser settings|open the settings of the browser|افتح اعدادات المتصفح|افتح اعدادات كروم|افتح اعدادات برايف", "chrome://settings"),
+    ("open my extensions|open extensions|open the extensions|show my extensions|manage my extensions|manage extensions|open chrome extensions|افتح الاضافات", "chrome://extensions"),
+]
+const ZOOMS: [(str, i32); 12] = [("110", 1), ("125", 2), ("150", 3), ("175", 4), ("200", 5), ("250", 6), ("300", 7), ("90", -1), ("80", -2), ("75", -3), ("67", -4), ("50", -5)]
+
+/// What only the menu of a tab has: how people ask for it, and what it's called there.
+const TAB_MENU: [(str, str); 6] = [
+    ("close all tabs except this one|close all the tabs except this one|close all other tabs|close all the other tabs|close the other tabs|close other tabs|close every other tab|close all tabs but this one|close all tabs except this|close everything except this tab|اقفل كل التابات الا دي|اقفل كل التابات الا ده|اقفل التابات التانيه|اقفل كل التابات التانيه|اقفل باقي التابات", "Close other tabs"),
+    ("close the tabs to the right|close tabs to the right|close all tabs to the right|close all the tabs to the right|اقفل التابات اللي علي اليمين", "Close tabs to the right"),
+    ("pin this tab|pin the tab|pin tab|ثبت التاب|ثبت التاب ده|ثبت التاب دي", "Pin"),
+    ("unpin this tab|unpin the tab|unpin tab|الغي تثبيت التاب", "Unpin"),
+    ("mute this tab|mute the tab|mute this site|اكتم التاب ده|اكتم التاب دي|اكتم التاب", "Mute site"),
+    ("unmute this tab|unmute the tab|unmute this site", "Unmute site"),
+]
+
+/// The name of a tab without what the browser says about it: "Inbox - Pinned", "Lofi - YouTube - Audio playing".
+fn tab_name(name: str) -> str {
+    let out = name.clone()
+    for mark in [" - Pinned", " - Audio", " - Muted", " - Memory usage", " - High memory", " - Part of", " - Crashed", " - Camera", " - Microphone"] { let at = out.find(mark) ?? 0u64; if at > 0u64 { out = out[0u64..at].clone() } }
+    out
+}
+
+/// "Close the other tabs" has no keys of its own. The menu of the tab in front has it.
+fn on_tab(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    let title = control.words.letters(s.title)
+    for (says, name) in control.mind.TAB_MENU {
+        for say in says.split("|") {
+            if said != say { continue }
+            let (at, what, seen) = (0i32, "", 0u64)
+            for t in s.things { if t.kind == "tab" && t.number > 0i32 { let one = control.words.letters(control.mind.tab_name(t.name)); if !one.is_empty() && title.starts_with(one) { at = t.number; what = t.name.clone(); seen += 1u64 } } }
+            // Two with the same name can't be told apart.
+            if seen != 1u64 { return .None }
+            // Edge calls some of them otherwise.
+            let there = if s.title.contains("Edge") { control.mind.in_edge(name) } else { name.clone() }
+            return .Some(control.mind.Thought { goal: "$name", steps: [.Grip { how: .Right, at, to: 0i32, much: 0i32, what, sure: true }, .Then { line: "click \"$there\"" }, .Done] })
+        }
+    }
+    .None
+}
+
+fn in_edge(name: str) -> str { match name { "Pin" => "Pin tab", "Unpin" => "Unpin tab", "Mute site" => "Mute tab", "Unmute site" => "Unmute tab", _ => name.clone() } }
+
+const OF_VIDEOS: [str; 28] = [
+    "show me videos about", "show me videos of", "show me some videos about", "show me some videos of", "show me a video about", "find videos about", "find videos of", "find me videos about", "find me videos of", "find me a video about", "find a video about", "search for videos about", "search for videos of",
+    "look for videos about", "look for videos of", "watch videos about", "watch videos of", "watch some videos about", "watch a video about", "videos about", "وريني فيديوهات عن", "هات فيديوهات عن", "دور علي فيديوهات عن", "عايز اتفرج علي فيديوهات عن", "اتفرج علي فيديوهات عن",
+    "اتفرج علي فيديوهات", "وريني فيديوهات", "هات فيديوهات",
+]
+
+/// What somebody wants to see videos of, wherever those are: "show me videos about space", "watch some funny cat videos".
+fn videos_of(said: str) -> Option<str> {
+    if said.contains(" on ") || said.contains(" my ") || said.contains(" from ") { return .None }
+    if control.mind.past(said, control.mind.OF_VIDEOS) is .Some(what) { return .Some(what) }
+    let what = control.mind.past(said, ["watch some", "watch", "show me some", "find me some", "find some"])?
+    let words = control.words.before(what, "videos")?
+    if words.is_empty() || words.split(" ").len() > 4u64 || control.mind.among(words, ["the", "these", "those", "some", "more", "other", "of the", "all", "all the"]) { .None } else { .Some("$words videos") }
+}
+
+/// Pages of their own that people have on a site.
+const OWN_PAGES: [(str, str); 16] = [
+    ("youtube studio|my youtube studio|يوتيوب ستوديو|يوتيوب استوديو", "https://studio.youtube.com/"), ("youtube shorts|shorts on youtube|يوتيوب شورتس|شورتس", "https://www.youtube.com/shorts"),
+    ("my github notifications|github notifications|my notifications on github", "https://github.com/notifications"), ("my pull requests|my github pull requests|my pull requests on github", "https://github.com/pulls"),
+    ("my github issues|my issues on github", "https://github.com/issues"), ("linkedin jobs|jobs on linkedin", "https://www.linkedin.com/jobs/"), ("google ai studio|ai studio", "https://aistudio.google.com/"),
+    ("whats the news|what is the news|whats the news today|whats in the news|what is in the news|whats on the news|whats happening in the world|show me the news|show me the latest news|open the news|read me the news|افتح الاخبار|وريني الاخبار|عايز اشوف الاخبار|اشوف الاخبار|وريني اخر الاخبار", "https://news.google.com/"),
+    ("check my internet speed|test my internet speed|internet speed test|run a speed test|do a speed test|how fast is my internet|speed test|قيس سرعه النت|اختبر سرعه النت|سرعه النت كام", "https://www.google.com/search?q=internet+speed+test"),
+    ("my ip address|my ip|what is my ip|whats my ip|what is my ip address|whats my ip address", "https://www.google.com/search?q=what+is+my+ip+address"),
+    ("my youtube history|youtube history|my watch history|my history on youtube", "https://www.youtube.com/feed/history"),
+    ("my subscriptions|my youtube subscriptions|youtube subscriptions|my subscriptions on youtube", "https://www.youtube.com/feed/subscriptions"),
+    ("my watch later|watch later|my watch later list|my watch later playlist|the watch later list", "https://www.youtube.com/playlist?list=WL"),
+    ("my liked videos|liked videos|the videos i liked", "https://www.youtube.com/playlist?list=LL"),
+    ("my playlists|my youtube playlists|my playlists on youtube", "https://www.youtube.com/feed/playlists"),
+    ("my orders on amazon|my amazon orders", "https://www.amazon.com/your-orders"),
+]
+const MONEY: [str; 24] = ["dollars", "dollar", "us dollars", "usd", "euros", "euro", "eur", "pounds", "pound", "british pounds", "egyptian pounds", "egp", "saudi riyals", "riyals", "sar", "dirhams", "aed", "yen", "lira", "rupees", "francs", "دولار", "يورو", "جنيه"]
+const RAINS: [str; 16] = ["الدنيا هتمطر", "الدنيا بتمطر", "do i need an umbrella", "should i take an umbrella", "هتمطر", "هيمطر", "الجو حر", "الجو برد", "is it going to rain", "will it rain", "is it raining", "does it rain", "is it cold", "is it hot", "how hot is it", "how cold is it"]
+
+/// "$100" is "100 dollars".
+fn spelled(text: str) -> str {
+    let out: Vec<str> = []
+    for word in text.split(" ") {
+        let whole = word.clone()
+        for (sign, name) in [("$$", "dollars"), ("€", "euros"), ("£", "pounds")] { if word.starts_with(sign) && word.len() > sign.len() { whole = "${word[sign.len()..word.len()]} $name" } }
+        out.push(whole)
+    }
+    std.text.join(out, " ")
+}
+
+/// What has a price that everybody asks for.
+const PRICED: [str; 28] = ["gold", "silver", "oil", "dollar", "us dollar", "euro", "pound", "bitcoin", "ethereum", "ounce of gold", "gram of gold", "saudi riyal", "الدولار", "اليورو", "الدهب", "الذهب", "الفضه", "الريال", "الريال السعودي", "الدرهم", "الاسترليني", "الجنيه", "البيتكوين", "بيتكوين", "دهب", "الدهب عيار 21", "الدينار", "البترول"]
+
+/// Who begins like this wants to see what there is of it, and says no more than what.
+const TO_FIND: [str; 46] = [
+    "cheap flights to", "cheap flights from", "flights to", "flights from", "a flight to", "flight to", "hotels in", "hotels near", "a hotel in", "hotel in", "restaurants in", "restaurants near", "cafes in", "cafes near", "coffee shops in", "coffee shops near", "jobs in", "score of", "lyrics of", "lyrics to",
+    "a recipe for", "recipe for", "recipes for", "reviews of", "تذاكر طيران", "تذاكر سفر", "طيران", "رحلات", "فنادق في", "فندق في", "مطاعم في", "كافيهات في", "وظايف في", "شقق في", "نتيجه ماتش", "نتيجه مباراه", "ماتشات", "ماتش", "مباريات", "مباراه", "وصفه", "طريقه عمل", "طريقه", "كلمات اغنيه", "مواعيد", "اسعار",
+]
+const LEADS: [str; 20] = ["show me", "find me", "find", "get me", "look up", "look for", "i need", "check", "whats", "what is", "what are", "وريني", "هاتلي", "هات", "دورلي علي", "دور علي", "عايز اعرف", "عايز", "عاوز", "محتاج"]
+const SCORES: [str; 7] = ["score", "score today", "match score", "match today", "game today", "لعب كام", "كسب كام"]
+
+/// "Flights to Dubai", "وريني ماتشات النهارده", "what's the Liverpool score".
+fn finds(said: str) -> Option<str> {
+    let ask = control.mind.past(said, control.mind.LEADS) ?? said
+    ask = control.words.after(ask, "the") ?? ask
+    if ask.split(" ").len() > 8u64 { return .None }
+    for word in ask.split(" ") { if control.mind.among(word, ["my", "this", "that", "here", "it", "and", "ده", "دي", "هنا"]) { return .None } }
+    if control.mind.past(ask, control.mind.TO_FIND) is .Some(what) { if !what.is_empty() { return .Some(ask) } }
+    for end in control.mind.SCORES { if control.words.before(ask, end) is .Some(who) { if !who.is_empty() && who != "a" { return .Some(ask) } } }
+    .None
+}
+
+const PRAYERS: [str; 14] = ["fajr", "dhuhr", "duhr", "zuhr", "asr", "maghrib", "isha", "الفجر", "الظهر", "العصر", "المغرب", "العشا", "العشاء", "الجمعه"]
+
+/// "When is maghrib today", "what's the prayer time in Cairo", "امتى اذان المغرب".
+fn prays(said: str) -> bool {
+    if said.split(" ").len() > 9u64 { return false }
+    for one in ["prayer time", "prayer times", "مواعيد الصلاه", "مواقيت الصلاه", "ميعاد الصلاه", "معاد الصلاه"] { if " $said ".contains(" $one ") { return true } }
+    // "العصر امتى"
+    for end in ["امتي", "امتى", "الساعه كام"] { if control.words.before(said, end) is .Some(what) { let prayer = control.mind.past(what, ["اذان", "صلاه", "ادان"]) ?? what; if control.mind.among(prayer, control.mind.PRAYERS) { return true } } }
+    let when = control.mind.past(said, ["when is", "whens", "when s", "what time is", "whats the time of", "how long until", "امتي", "امتى", "الساعه كام", "كام ساعه علي", "فاضل كام علي", "ميعاد", "معاد"]) ?? return false
+    when = control.mind.past(when, ["the", "اذان", "صلاه", "ادان"]) ?? when
+    control.mind.among(when.split(" ")[0u64], control.mind.PRAYERS)
+}
+
+/// Days that fall on another date every year, and matches: only a search knows them.
+const FEASTS: [str; 24] = ["ramadan", "eid", "eid al fitr", "eid al adha", "easter", "sham el nessim", "mothers day", "fathers day", "thanksgiving", "chinese new year", "diwali", "hanukkah", "black friday", "the world cup", "رمضان", "العيد", "عيد الفطر", "العيد الكبير", "العيد الصغير", "عيد الاضحي", "شم النسيم", "عيد الام", "المولد النبوي", "كاس العالم"]
+const WHEN_IS: [str; 27] = ["when is", "whens", "when does", "when will", "what day is", "what date is", "how many days until", "how many days till", "how many days to", "how many days left until", "how many days are left until", "how long until", "days until", "امتي", "امتى", "كام يوم فاضل علي", "فاضل كام يوم علي", "فاضل كام علي", "كام يوم لحد", "كام يوم علي", "باقي كام يوم علي", "كام باقي علي", "كم يوم باقي علي", "فاضل قد ايه علي", "ميعاد", "معاد", "موعد"]
+const WON: [str; 16] = ["who won the match", "who won the game", "who won yesterday", "who won last night", "who won today", "who won the champions league", "who won the world cup", "who is playing today", "whos playing today", "who is playing tonight", "whos playing tonight", "مين كسب ماتش", "مين كسب الماتش", "مين كسب امبارح", "مين بيلعب النهارده", "مين هيلعب النهارده"]
+
+fn moves_about(said: str) -> bool {
+    if said.split(" ").len() > 9u64 { return false }
+    if control.mind.past(said, control.mind.WON) is .Some(_) || control.mind.among(said, control.mind.WON) { return true }
+    if said.contains("سعر") && (said.contains("الدهب عيار") || said.contains("الذهب عيار")) { return true }
+    let day = control.mind.past(said, control.mind.WHEN_IS) ?? control.words.before(said, "امتي") ?? control.words.before(said, "امتى") ?? control.words.before(said, "فاضل عليه كام يوم") ?? return false
+    for tail in ["this year", "next year", "start", "begin", "السنه دي", "السنه الجايه", "هيبدا", "يبدا"] { day = control.words.before(day, tail) ?? day }
+    control.mind.among(day, control.mind.FEASTS)
+}
+
+const NEWS: [str; 24] = ["check the news", "check the latest news", "tell me the latest news", "read the news", "الاخبار", "اخر الاخبار", "todays news", "whats in the news", "what s in the news", "whats new in the world", "read me the news", "tell me the news", "whats happening in the world", "اخبار النهارده", "هات الاخبار", "هات اخبار النهارده", "وريني الاخبار", "وريني اخبار النهارده", "ايه الاخبار النهارده", "ايه اخبار النهارده", "ايه اخر الاخبار", "اخر الاخبار", "هاتلي الاخبار", "قولي الاخبار"]
+
+/// What changes from day to day, and stands in the first line of a search: "how much is 200 dollars in euros", "is it going to rain".
+fn looked_up(asks: str) -> Option<str> {
+    // "هي هتمطر بكره؟"
+    let said = control.mind.past(asks, ["هي", "هو"]) ?? asks
+    // "شوفلي سعر الدهب"
+    if control.mind.past(said, ["شوفلي", "شوف لي", "شفلي", "بصلي علي", "tell me", "check"]) is .Some(what) { if control.mind.looked_up(what) is .Some(words) { return .Some(words) } }
+    if control.mind.among(said, control.mind.NEWS) { return .Some(if control.words.is_arabic(said) { "اخبار النهارده" } else { "news today" }) }
+    if control.words.before(said, "الساعه كام") is .Some(what) { if what.contains("ماتش") || what.contains("مباراه") { return .Some(said.clone()) } }
+    if control.mind.prays(said) || control.mind.moves_about(said) { return .Some(said.clone()) }
+    // "I'm looking for a cheap hotel in Dubai", and not for something of their own or on this computer.
+    if control.mind.past(said, ["i m looking for", "im looking for", "i am looking for"]) is .Some(what) {
+        let own = false
+        for one in what.split(" ") { if control.mind.among(one, ["my", "the", "this", "that", "you", "file", "folder", "someone", "somebody", "something", "it", "him", "her", "them"]) { own = true } }
+        return if own || what.split(" ").len() < 2u64 || what.split(" ").len() > 8u64 { .None } else { .Some(what) }
+    }
+    if control.mind.finds(said) is .Some(what) { return .Some(what) }
+    for start in control.mind.RAINS {
+        if control.words.after(said, start) is .Some(when) {
+            let fits = when.is_empty()
+            for more in ["in", "today", "tomorrow", "now", "this", "right now", "outside", "tonight", "النهارده", "بكره", "دلوقتي", "في"] { if control.words.after(when, more) is .Some(_) { fits = true } }
+            if fits { return .Some(said.clone()) }
+        }
+    }
+    // "What's the price of gold", "الدولار بكام النهارده"
+    let asked = control.mind.past(said, ["عايز اعرف", "عاوز اعرف", "اعرف", "قولي", "قول لي", "tell me", "i want to know"]) ?? said
+    asked = control.words.before(asked, "النهارده كام") ?? control.words.before(asked, "النهارده كان") ?? control.words.before(asked, "دلوقتي كام") ?? control.words.before(asked, "كام النهارده") ?? control.words.before(asked, "كام دلوقتي") ?? control.words.before(asked, "كام") ?? asked
+    let price = control.words.before(asked, "today") ?? control.words.before(asked, "right now") ?? control.words.before(asked, "النهارده") ?? control.words.before(asked, "دلوقتي") ?? asked
+    let priced = control.mind.past(price, ["whats the price of", "what is the price of", "how much is", "how much is one", "price of", "the price of", "سعر", "كام سعر", "بكام"]) ?? control.words.before(price, "price") ?? control.words.before(price, "بكام") ?? control.words.before(price, "بكام دلوقتي") ?? ""
+    if control.mind.among(control.mind.past(priced, ["a", "one", "an", "the"]) ?? priced, control.mind.PRICED) { return .Some(said.clone()) }
+    // "What's the dollar to pound rate"
+    let rate = control.mind.past(asked, ["whats the", "what is the", "whats", "what is", "the", "show me the", "check the", "how is the", "hows the"]) ?? asked
+    if rate.ends_with(" rate") || rate.ends_with(" exchange rate") || rate.starts_with("exchange rate ") || rate.ends_with(" exchange rate today") || rate.ends_with(" rate today") {
+        for word in rate.split(" ") { if control.mind.among(word, control.mind.MONEY) { return .Some(rate) } }
+    }
+    // Somewhere else it's another time.
+    for start in ["what time is it in", "whats the time in", "what is the time in", "time in", "الساعه كم في", "الوقت كام في", "الوقت في", "what time is it now in", "whats the time now in", "الساعه كام في"] { if control.words.after(said, start) is .Some(place) { if !place.is_empty() && place.split(" ").len() <= 3u64 { return .Some("time in $place") } } }
+    // "How many Egyptian pounds is 100 dollars"
+    if control.mind.past(said, ["how many", "how much", "كام"]) is .Some(asks) { for middle in [" is ", " are ", " for ", " in ", " في "] {
+        let at = asks.find(middle) ?? continue
+        let (into, sum) = (asks[0u64..at].clone(), asks[at + middle.len()..asks.len()].trim().clone())
+        if control.mind.among(into, control.mind.MONEY) && sum.split(" ").len() > 1u64 { return control.mind.looked_up("$sum in $into") }
+    } }
+    // "How much is $100 in euros"
+    let sum = control.mind.past(said, ["how much is", "how much are", "convert", "change", "what is", "whats", "كام", "حول"]) ?? said
+    for middle in [" in ", " to ", " into ", " كام ", " بكام ", " بال", " لل", " ل"] {
+        let at = sum.find(middle) ?? 0u64
+        if at == 0u64 { continue }
+        let (left, right) = (sum[0u64..at].clone(), sum[at + middle.len()..sum.len()].trim().clone())
+        // "One hundred dollars" has two words before the money.
+        for (few, digits) in [("a hundred ", "100 "), ("one hundred ", "100 "), ("two hundred ", "200 "), ("five hundred ", "500 "), ("a thousand ", "1000 "), ("one thousand ", "1000 "), ("two thousand ", "2000 "), ("five thousand ", "5000 "), ("ten thousand ", "10000 "), ("الف ", "1000 "), ("ميت ", "100 "), ("ميه ", "100 "), ("خمسميه ", "500 ")] { if left.starts_with(few) { left = "$digits${left[few.len()..left.len()]}"; break } }
+        if middle == " بال" && right == "مصري" { right = "جنيه" }
+        if middle == " بال" && control.mind.among(left, control.mind.MONEY) { left = "1 $left" }
+        let space = left.find(" ") ?? 0u64
+        if space == 0u64 || control.mind.count_of(left[0u64..space]) is .None { continue }
+        if control.mind.among(left[space + 1u64..left.len()], control.mind.MONEY) && control.mind.among(right, control.mind.MONEY) { return .Some("$left in $right") }
+    }
+    .None
+}
+
+/// How somebody begins who wants something written down, wherever they are.
+pub const TAKES_NOTE: str = "Take a note"
+
+/// Whether a note is begun and nothing is said yet that belongs in it.
+pub fn empty_note(t: control.mind.Thought) -> bool { t.goal == control.mind.TAKES_NOTE && t.steps.len() == 3u64 }
+
+const NOTES: [str; 16] = ["take a note", "take note", "take a quick note", "make a note", "make a quick note", "write a note", "write down a note", "note down", "write this down", "jot this down", "jot down", "add a note", "اكتب ملاحظه", "سجل ملاحظه", "خد ملاحظه", "اكتب نوت"]
+
+
+const NEW_FOLDER: [str; 14] = ["create a folder called", "create a folder named", "create a new folder called", "create a new folder named", "make a folder called", "make a folder named", "make a new folder called", "make a new folder named", "new folder called", "new folder named", "add a folder called", "اعمل فولدر اسمه", "اعمل فولدر جديد اسمه", "اعمل مجلد اسمه"]
+const NEW_NAME: [str; 12] = ["rename this file to", "rename this folder to", "rename this to", "rename it to", "rename the file to", "rename the folder to", "call this file", "call this folder", "change the name to", "change the name of this file to", "غير الاسم الى", "سمي الملف ده"]
+
+/// A folder is made and named, or what is chosen gets another name.
+fn names_it(text: str, said: str) -> Option<control.mind.Thought> {
+    let (name, keys) = ("", "ctrl+shift+n")
+    if control.mind.past(said, control.mind.NEW_FOLDER) is .Some(n) { name = n } else if control.mind.past(said, control.mind.NEW_NAME) is .Some(n) { name = n; keys = "f2" }
+    if name.is_empty() || name.split(" ").len() > 6u64 { return .None }
+    .Some(control.mind.Thought { goal: control.mind.sentence(said), steps: [.Keys { keys }, .Write { text: control.mind.as_said(text, name) }, .Keys { keys: "enter" }, .Done] })
+}
+
+/// Whether the button with this name skips what was asked for.
+fn skips(said: str, name: str) -> bool { if said.contains("intro") || said.contains("recap") { name.starts_with("skip intro") || name.starts_with("skip recap") || name == "skip" } else { name == "skip" || name.starts_with("skip ad") } }
+
+/// With a large first letter, as it stands on the bar.
+fn sentence(s: str) -> str { if s.is_empty() || s.byte(0u64) >= 128u8 { s.clone() } else { "${s[0u64..1u64].upper()}${s[1u64..s.len()]}" } }

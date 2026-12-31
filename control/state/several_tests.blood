@@ -1,0 +1,828 @@
+namespace control.state
+
+const FOUND: str = "lofi - YouTube\nlofi - YouTube\nlink\tHome\t\t\nlink\tLofi to study to 1 hour, 2 minutes\t\t\nlink\tLofi to study to 1 hour, 2 minutes\t\t\nlink\tGo to channel Lofi\t\t\nbutton\tAction menu\t\t\nlink\tRain and lofi 45 minutes\t\t\nlink\tGo to channel Rain\t\t\nbutton\tAction menu\t\t"
+
+/// What is done for these words before anything has to be thought about.
+fn done_for(words: str) -> str {
+    let s = control.state.thinking()
+    s.book = control.words.book(["Notepad", "Calculator", "Paint"])
+    s.ask(words)
+    let out: Vec<str> = []
+    for _ in 0u64..8u64 {
+        let did = s.does()
+        if did.starts_with("Look 2") { out.push("think"); break }
+        if did != "nothing" { out.push(did.clone()) }
+        if did.starts_with("Look") { break }
+        s.finish(.Done)
+    }
+    std.text.join(out, " ; ")
+}
+
+test "who wants to hear something on YouTube gets the first video, without a model" {
+    let page = "Page 0 https://www.youtube.com/results?search_query="
+    let only = "&sp=EgIQAQ%253D%253D"
+    for words in ["play lofi on YouTube", "Search lofi on YouTube and play the first video", "Go to YouTube and play some lofi", "open youtube and play lofi", "search youtube for lofi and open the first one"] { assert control.state.done_for(words) == "${page}lofi$only ; Look 1 Action menu" }
+    assert control.state.done_for("play rock and roll on youtube") == "${page}rock+and+roll$only ; Look 1 Action menu"
+    assert control.state.done_for("Open YouTube and play the second video") == "Page 0 https://www.youtube.com/ ; Look 1 Action menu"
+    assert control.state.done_for("افتح يوتيوب وشغل اول فيديو") == "Page 0 https://www.youtube.com/ ; Look 1 Action menu"
+    assert control.state.done_for("شغل lofi على اليوتيوب") == "${page}lofi$only ; Look 1 Action menu"
+    assert control.state.done_for("ابحث في يوتيوب عن lofi وشغل تاني فيديو") == "${page}lofi$only ; Look 1 Action menu"
+    // More than that has to be thought about, and so does what doesn’t say where.
+    for words in ["play lofi on youtube and send it to Sara", "play lofi"] { assert control.state.done_for(words) == "think" }
+}
+
+test "the first video is waited for while the page is still empty" {
+    let s = control.state.thinking()
+    s.ask("play lofi on YouTube")
+    let _ = s.does()
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.does() == "Look 1 Action menu"
+    s.finish(.Done)
+    for _ in 0..2 {
+        s.ms += 2100u64
+        s.see("lofi - YouTube\nlofi - YouTube\nbutton\tSearch\t\t\nbutton\tSearch with your voice\t\t")
+        assert s.ask_mind is .None && s.does().starts_with("Look")
+        s.finish(.Done)
+    }
+    s.see(control.state.FOUND)
+    let press = s.does()
+    if press.starts_with("Look") { s.finish(.Done); s.see(control.state.FOUND); press = s.does() }
+    assert press.starts_with("Press")
+}
+
+test "the video in that place is pressed when the list is there" {
+    let s = control.state.thinking()
+    s.ask("search lofi on youtube and play the second video")
+    let _ = s.does()
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.does() == "Look 1 Action menu"
+    s.finish(.Done)
+    // Only the first row is there yet.
+    s.see("lofi - YouTube\nlofi - YouTube\nlink\tHome\t\t\nlink\tLofi to study to 1 hour, 2 minutes\t\t\nbutton\tAction menu\t\t")
+    assert s.ask_mind is .None && s.does() == "Look 3"
+    s.finish(.Done)
+    s.see(control.state.FOUND)
+    assert s.does() == "Press 6 Rain and lofi 45 minutes"
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.list[0].stage == .Done && s.ask_mind is .None
+}
+
+test "several things that are known one by one are known together" {
+    assert control.state.done_for("select all and copy") == "Keys 0 ctrl+a ; Keys 0 ctrl+c"
+    assert control.state.done_for("Open the calculator and Notepad") == "App 0 Calculatorcalc ; App 0 Notepadnotepad"
+    assert control.state.done_for("take a screenshot, then open Paint") == "Keys 0 win+printscreen ; App 0 Paintmspaint"
+    assert control.state.done_for("turn on dark mode and set the volume to 30%") == "App 0 theme:dark ; App 0 volume:30"
+    assert control.state.done_for("set the volume to 20 percent and play some lofi on YouTube") == "App 0 volume:20 ; Page 0 https://www.youtube.com/results?search_query=lofi&sp=EgIQAQ%253D%253D ; Look 1 Action menu"
+    assert control.state.done_for("open Notepad and bookmark this page") == "think"
+    assert control.state.done_for("copy this and send it to Sara") == "think"
+    assert control.state.done_for("open Notepad and the third file") == "think"
+}
+
+test "a part may be done again and again, or be about what was opened before it" {
+    let cases: [(str, str); 24] = [
+        ("scroll down three times", "Scroll 1 ; Scroll 1 ; Scroll 1"), ("press down twice and enter", "Keys 0 down ; Keys 0 down ; Keys 0 enter"), ("go back two pages", "Keys 0 alt+left ; Keys 0 alt+left"), ("turn up the volume twice", "Sound 2 ; Sound 2"),
+        ("scroll down 50 times", "think"), ("open Notepad three times", "think"),
+        ("open Notepad and put it on the left", "App 0 Notepadnotepad ; Keys 0 win+left"), ("open the calculator and close it", "App 0 Calculatorcalc ; App 0 Calculatorclose:"), ("close Notepad and open Paint", "App 0 Notepadclose: ; App 0 Paintmspaint"),
+        ("open my downloads and create a new folder", "App 0 shell:Downloads ; Keys 0 ctrl+shift+n"), ("copy everything and paste it into Notepad", "Keys 0 ctrl+a ; Keys 0 ctrl+c ; App 0 Notepadnotepad ; Keys 0 ctrl+v"),
+        ("open settings and click bluetooth", "App 0 ms-settings:bluetooth"), ("go to github.com and press the sign in button", "Page 0 https://github.com/ ; Look 1 sign in"), ("open settings and click the first one", "think"), ("open settings and click find my device", "App 0 ms-settings: ; Look 1 find my device"),
+        ("open a new tab and go to github.com", "Page 0 https://github.com/"), ("open a new tab and search for lofi", "NewTab 0 ; Replace 0 https://www.google.com/search?q=lofi*"),
+        ("open Notepad and type hello and press enter", "App 0 Notepadnotepad ; Type 0 hello ; Keys 0 enter"),
+        ("type hello and press enter", "Type 0 hello ; Keys 0 enter"), ("type bread and butter", "Type 0 bread and butter"), ("print this page and close it", "think"),
+        ("افتح يوتيوب ودور على قطط", "Page 0 https://www.youtube.com/results?search_query=%D9%82%D8%B7%D8%B7"), ("انزل تحت مرتين", "Scroll 1 ; Scroll 1"), ("اقفل نوتباد وافتح الحاسبة", "App 0 Notepadclose: ; App 0 Calculatorcalc"),
+    ]
+    for (words, want) in cases { assert "$words: ${control.state.done_for(words)}" == "$words: $want" }
+}
+
+test "pages of the settings, and words that only make a request softer" {
+    let cases: [(str, str); 9] = [
+        ("I want to change my wallpaper", "App 0 ms-settings:personalization-background"), ("check for updates", "App 0 ms-settings:windowsupdate"), ("how much storage do I have", "App 0 ms-settings:storagesense"), ("open my browser", "App 0 the browserbrowser:"),
+        ("scroll down a little", "Scroll 1"), ("press escape again", "Keys 0 escape"), ("go to the next window", "Keys 0 alt+tab"), ("turn down the volume a bit", "Sound 3"), ("make it a bit nicer", "think"),
+    ]
+    for (words, want) in cases { assert "$words: ${control.state.done_for(words)}" == "$words: $want" }
+}
+
+test "again means what they asked for before it, for a while" {
+    let s = control.state.thinking()
+    s.ask("scroll down twice")
+    assert s.does() == "Scroll 1"
+    s.finish(.Done)
+    assert s.does() == "Scroll 1"
+    s.finish(.Done)
+    let _ = s.does()
+    s.ask("three more times")
+    for _ in 0u64..6u64 { assert s.does() == "Scroll 1"; s.finish(.Done) }
+    assert s.does() == "nothing" && !s.busy()
+    // What was sent, bought or searched isn't done over just like that.
+    s.ask("type hello")
+    assert s.known("do that again") is .None
+    s.ask("mute the sound")
+    assert s.known("do that again") is .Some(_)
+    s.ms += 200000u64
+    assert s.known("do that again") is .None
+}
+
+test "closing a tab by its name leaves the others alone" {
+    let s = control.state.thinking()
+    s.book = control.words.book(["Notepad"])
+    s.sight = control.mind.sight("Red pandas - YouTube - Brave\nRed pandas - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com\t\ntab\tRed pandas - YouTube\t\t\ntab\tInbox - Gmail\t\t\ntab\tGmail help\t\t")
+    for said in ["close YouTube", "اقفل يوتيوب", "اقفل تاب اليوتيوب"] { if s.closes(said, s.sight) is .Some(t) { assert t.steps[0u64] == .Press { n: 2i32 } && t.steps[1u64] == .Keys { keys: "ctrl+w" } } else { assert said == "" } }
+    // Two of them, so somebody has to say which.
+    assert s.closes("close gmail", s.sight) is .None && s.closes("close this tab", s.sight) is .None && s.closes("close the window", s.sight) is .None
+    // Unless they are looking at one of them.
+    s.sight = control.mind.sight("Red pandas - YouTube - Brave\nRed pandas - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com\t\ntab\tRed pandas - YouTube\t\t\ntab\tYouTube\t\t\ntab\tInbox - Gmail\t\t")
+    if s.closes("close YouTube", s.sight) is .Some(t) { assert t.steps[0u64] == .Keys { keys: "ctrl+w" } } else { assert false }
+}
+
+const NARROW: str = "YouTube - Brave\nYouTube - Brave\nedit\tAddress and search bar\tyoutube.com\t\nbutton\tSearch\t\t\nbutton\tSearch with your voice\t\t"
+
+test "a page without a field to search in shows one once its sign is pressed" {
+    let s = control.state.speaking(control.state.NARROW)
+    s.ask("Type Lofi Girl in the search bar and press enter")
+    assert s.does() == "Press 2 Search"
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    let looked = s.does()
+    assert "${looked.starts_with("Look")} $looked" == "true $looked"
+    s.finish(.Done)
+    s.see("${control.state.NARROW}\nedit\tSearch\t\t")
+    let filled = s.does()
+    assert "$filled" == "Fill 4 Lofi Girl"
+    s.finish(.Done)
+    assert s.does() == "Keys 0 enter" && s.ask_mind is .None
+}
+
+test "a page that is still coming is given a moment before its search is looked for" {
+    let s = control.state.thinking()
+    s.ask("search here for red pandas")
+    assert !s.looks("Wikipedia - Brave\nWikipedia - Brave\nedit\tAddress and search bar\twikipedia.org\t")
+    assert !s.looks("Wikipedia - Brave\nWikipedia - Brave\nedit\tAddress and search bar\twikipedia.org\t\nedit\tSearch Wikipedia\t\t")
+    let filled = s.does()
+    assert "$filled" == "Fill 2 red pandas"
+}
+
+fn steps_for(words: str) -> str {
+    let s = control.state.thinking()
+    s.book = control.words.book(["Notepad", "Calculator"])
+    let out: Vec<str> = []
+    if s.several(words) is .Some(t) { for step in t.steps { if !(step is .Done) { out.push(control.mind.told(step, s.sight)) } } }
+    std.text.join(out, " ; ")
+}
+
+test "keys after a then are pressed, and the rest is typed" {
+    assert control.state.steps_for("Type one line, then select all and copy.") == "write “one line” ; key ctrl+a ; key ctrl+c"
+    assert control.state.steps_for("open the calculator and close it.") == "open “Calculator” ; open “close Calculator”"
+    assert control.state.steps_for("type bread and butter") == "" && control.state.steps_for("type first this then that") == ""
+}
+
+test "what was opened while they were still talking isn't opened again" {
+    let s = control.state.thinking()
+    s.book = control.words.book(["Notepad", "Calculator"])
+    if s.rest_of("open the calculator and work out the tip", ["open Calculator"]) is .Some(_) { assert false }
+    if s.rest_of("open Notepad and select all and copy", ["open Notepad"]) is .Some(t) { assert t.steps.len() == 3u64 } else { assert false }
+    if s.rest_of("scroll down three times", ["Scroll down"]) is .Some(t) { assert t.steps.len() == 3u64 } else { assert false }
+    if s.rest_of("open settings and click display", ["Open Settings"]) is .Some(t) { assert t.steps == [.Open { name: "display settings" }, .Done] } else { assert false }
+    if s.rest_of("open Notepad and select all and copy", ["open Calculator"]) is .Some(_) { assert false }
+}
+
+test "two links with one name lead to the same place, and capitals tell two names apart" {
+    let s = control.mind.sight("A\nA\nlink\tView history\t\t\nlink\ttalk\t\t\nlink\tTalk\t\t\nlink\ttalk\t\t\nlink\tView history\t\t\nbutton\tAdd\t\t\nbutton\tAdd\t\t")
+    assert control.mind.came_true("click \"Talk\"", s) == .Some(.Press { n: 3i32 })
+    assert control.mind.came_true("click \"View history\"", s) == .Some(.Press { n: 1i32 })
+    assert control.mind.came_true("click \"Add\"", s) is .None
+}
+
+test "a key can have a name in any letters" {
+    assert control.state.on_keyboard("ctrl+t") == "Ctrl + T" && control.state.on_keyboard("ctrl+ص") == "Ctrl + ص"
+}
+
+test "the first page of a search is opened once the list is there" {
+    let page = "Page 0 https://www.google.com/search?q="
+    for words in ["search for red pandas and open the first result", "Google red pandas, then click on the first link.", "look up red pandas on google and open the first one"] { let did = control.state.done_for(words); assert "$words: $did" == "$words: ${page}red+pandas ; Look 1 https" }
+    let arabic = control.state.done_for("ابحث عن القطط وافتح اول نتيجة")
+    assert "$arabic" == "${page}%D8%A7%D9%84%D9%82%D8%B7%D8%B7 ; Look 1 https"
+    let tab = control.state.done_for("open a new tab and search for cats and open the first result")
+    assert "$tab" == "Keys 0 ctrl+t ; Replace 0 https://www.google.com/search?q=cats* ; Look 1 https"
+}
+
+test "a tab that is open is gone back to by its name" {
+    let s = control.state.thinking()
+    s.sight = control.mind.sight("Red pandas - Wikipedia - Brave\nRed pandas - Wikipedia - Brave\nedit\tAddress and search bar\twikipedia.org\t\ntab\tRed pandas - Wikipedia\t\t\ntab\tLofi - YouTube\t\t\ntab\tInbox - Gmail\t\t")
+    let turn = s.turns("Go back to YouTube.", s.sight) ?? control.mind.Thought {}
+    assert turn.steps == [.Press { n: 3i32 }, .Done] && turn.goal == "Go to YouTube"
+    for words in ["switch to youtube", "go to the youtube tab", "switch to my lofi tab"] { let t = s.turns(words, s.sight) ?? control.mind.Thought {}; assert "$words ${t.steps == [.Press { n: 3i32 }, .Done]}" == "$words true" }
+    for words in ["go to youtube", "open youtube", "go back", "switch to spotify", "go to the second tab"] { assert "$words ${s.turns(words, s.sight) is .Some(_)}" == "$words false" }
+    assert !s.certain(s.book.read("switch to youtube", true), "switch to youtube")
+}
+
+test "what is written into the search of a page doesn't go into the browser's own bar while the page is still coming" {
+    let s = control.state.thinking()
+    let empty = "YouTube - Brave\nYouTube - Brave\nedit\tAddress and search bar\tyoutube.com\t"
+    s.ask("Type «Lofi Girl». in the search bar and press enter")
+    assert !s.looks(empty) && !s.looks("$empty\nedit\tSearch\t\t")
+    let filled = s.does()
+    assert "$filled" == "Fill 2 Lofi Girl"
+    // A page that has none leaves only that one.
+    let t = control.state.thinking()
+    t.ask("type cats in the search bar")
+    for _ in 0u64..3u64 { assert !t.looks(empty) }
+    assert t.does() == "Fill 1 cats"
+}
+
+test "Arabic says these just as quickly" {
+    let cases: [(str, str); 8] = [
+        ("حدد الكل وانسخ", "Keys 0 ctrl+a ; Keys 0 ctrl+c"), ("اكتب مرحبا", "Type 0 مرحبا"), ("اكتب السلام عليكم ودوس انتر", "Type 0 السلام عليكم ; Keys 0 enter"), ("انزل تلات مرات", "Scroll 1 ; Scroll 1 ; Scroll 1"), ("انزل تحت خالص", "Scroll 2"),
+        ("خلي الصوت على النص", "App 0 volume:50"), ("سطر جديد", "Keys 0 shift+enter"), ("شغل الوضع الليلي", "App 0 theme:dark"),
+    ]
+    for (words, want) in cases { let did = control.state.done_for(words); assert "$words: $did" == "$words: $want" }
+    // A letter has to be thought up first.
+    for words in ["اكتب ايميل لسارة", "اكتب قصيدة عن البحر", "اكتبلي رد عليه"] { let did = control.state.done_for(words); assert "$words: $did" == "$words: think" }
+    let s = control.state.thinking()
+    s.sight = control.mind.sight("Red pandas - Wikipedia - Brave\nRed pandas - Wikipedia - Brave\nedit\tAddress and search bar\twikipedia.org\t\ntab\tRed pandas - Wikipedia\t\t\ntab\tLofi - YouTube\t\t\ntab\tInbox - Gmail\t\t")
+    for (words, n) in [("ارجع لليوتيوب", 3i32), ("روح على تاب الجيميل", 4i32)] { let t = s.turns(words, s.sight) ?? control.mind.Thought {}; assert "$words ${t.steps == [.Press { n }, .Done]}" == "$words true" }
+}
+
+test "a request that was done while it was being said is over" {
+    let s = control.state.thinking()
+    s.sight = control.mind.sight("Red pandas - Brave\nRed pandas - Brave\nedit\tAddress and search bar\twikipedia.org\t\nbutton\tShare\t\t")
+    for (words, did) in [("go back to the previous page", "Go back"), ("scroll down a bit", "Scroll down")] { if s.rest_of(words, [did.clone()]) is .Some(t) { assert "$words ${t.steps == [.Done]}" == "$words true" } else { assert words == "" } }
+    s.says(["Go back", "Go back to the previous page."])
+    assert s.wishes() == "“Go back to the previous page.”"
+    // Many requests begin with these, and none of them is done before the end of the sentence.
+    for (early, whole) in [("Play", "Play some lofi on YouTube."), ("Mute", "Mute my mic."), ("Go back", "Go back to YouTube."), ("Skip", "Skip the intro.")] {
+        let one = control.state.thinking()
+        one.says([early.clone(), whole.clone()])
+        assert one.wishes() == "“$whole”"
+    }
+    // "Tab" may still follow.
+    let t = control.state.thinking()
+    t.says(["Switch to the Google", "Switch to the Google tab."])
+    assert t.wishes() == "“Switch to the Google tab.”"
+}
+
+test "delete that takes out what is selected in a text, and nothing in a folder" {
+    for (title, want) in [("*note.txt - Notepad", "Keys 0 delete"), ("Downloads - File Explorer", "Look 2"), ("Inbox - Gmail - Brave", "Look 2")] {
+        let s = control.state.thinking()
+        s.see("$title\n$title\nedit\tText editor\t\t")
+        s.ask("delete that")
+        assert "$title: ${s.does()}" == "$title: $want"
+    }
+}
+
+test "two programs are put side by side" {
+    let cases: [(str, str); 6] = [
+        ("put Notepad on the left and the calculator on the right", "App 0 Notepadnotepad ; Keys 0 win+left ; App 0 Calculatorcalc ; Keys 0 win+right"),
+        ("Put the browser on the right and notepad on the left.", "App 0 Notepadnotepad ; Keys 0 win+left ; App 0 the browserbrowser: ; Keys 0 win+right"),
+        ("open the calculator and notepad side by side", "App 0 Calculatorcalc ; Keys 0 win+left ; App 0 Notepadnotepad ; Keys 0 win+right"),
+        ("put notepad on the left and the calculator on the left", "think"), ("put the kettle on the left and notepad on the right", "think"), ("حط المفكرة على الشمال والآلة الحاسبة على اليمين", "App 0 Notepadnotepad ; Keys 0 win+left ; App 0 Calculatorcalc ; Keys 0 win+right"),
+    ]
+    for (words, want) in cases { let did = control.state.done_for(words); assert "$words: $did" == "$words: $want" }
+}
+
+test "the second video is found on the screen, whoever said it and how long it took" {
+    let s = control.state.thinking()
+    s.see("cats - YouTube - Brave\ncats - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com\t\nlink\tOne cat 3 minutes, 2 seconds\t\t\nbutton\tAction menu\t\t\nlink\tTwo cats 5 minutes\t\t\nbutton\tAction menu\t\t")
+    s.says(["Open the second", "Open the second video.", "Open the second video."])
+    assert s.wishes() == "“Open the second video.”"
+    let does = s.does()
+    assert does == "Press 4 Two cats 5 minutes"
+}
+
+test "a new tab and a page are one tab" {
+    let did = control.state.done_for("Open a new tab and go to Wikipedia.")
+    assert did == "Page 0 https://www.wikipedia.org/"
+    let t = control.state.fresh()
+    t.talk()
+    t.listen("Open a new tab.", .Steady)
+    t.peek = false
+    assert t.does() == "NewTab 0"
+    t.finish(.Done)
+    t.listen("Open a new tab. Go to Wikipedia.", .Last)
+    assert t.does() == "Replace 0 https://www.wikipedia.org/*"
+}
+
+test "the first page of a search is looked for farther down when an answer stands above it" {
+    let s = control.state.thinking()
+    s.ask("search for red pandas and open the first result")
+    assert s.does().starts_with("Page 0")
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.does() == "Look 1 https"
+    s.finish(.Done)
+    let head = "red pandas - Google Search - Brave\nred pandas - Google Search - Brave\nedit\tAddress and search bar\tgoogle.com/search\t"
+    let answer = head
+    for i in 0..24 { answer.push("\ntext\tRed pandas eat bamboo, part $i\t\t") }
+    s.see(answer)
+    let went = s.does()
+    if went.starts_with("Look 3") { s.finish(.Done); s.see(answer); went = s.does() }
+    assert "$went" == "Scroll 1"
+    s.finish(.Done)
+    let look = s.does()
+    if look == "nothing" { look = s.does() }
+    assert "${look.starts_with("Look")} ${look.contains("https")}" == "true true"
+    s.finish(.Done)
+    s.see("$answer\nlink\tRed panda - Wikipedia https://en.wikipedia.org › wiki\t\t")
+    let press = s.does()
+    assert press == "Press 2 Red panda - Wikipedia https://en.wikipedia.org › wiki"
+}
+
+test "a page of a search that is already there is looked for farther down, too" {
+    let s = control.state.thinking()
+    let answer = "red pandas - Google Search - Brave\nred pandas - Google Search - Brave\nedit\tAddress and search bar\tgoogle.com/search\t"
+    for i in 0..24 { answer.push("\ntext\tRed pandas eat bamboo, part $i\t\t") }
+    s.see(answer)
+    s.untouched = true
+    s.ask("open the first result")
+    assert s.does() == "Scroll 1"
+    s.finish(.Done)
+    let look = s.does()
+    if look == "nothing" { look = s.does() }
+    assert "${look.starts_with("Look")} ${look.contains("https")}" == "true true"
+    s.finish(.Done)
+    s.see("$answer\nlink\tRed panda - Wikipedia https://en.wikipedia.org › wiki\t\t")
+    assert s.does() == "Press 2 Red panda - Wikipedia https://en.wikipedia.org › wiki"
+}
+
+test "a video of a list that is still on its way is waited for" {
+    for ask in ["play the first video", "open the second one", "شغل اول فيديو"] {
+        let s = control.state.with_chatgpt(false)
+        s.see(control.mind.NOTE)
+        s.ask("search YouTube for lofi")
+        assert s.does().contains("youtube.com/results?search_query=lofi")
+        s.finish(.Done)
+        let _ = s.does()
+        s.ms += 2000u64
+        s.see("Untitled - Brave\nUntitled - Brave\nedit\tAddress and search bar\t\t")
+        s.untouched = true
+        s.ask(ask)
+        let look = s.does()
+        if look == "nothing" { look = s.does() }
+        assert "$ask ${look.starts_with("Look")} ${look.contains("Action menu")}" == "$ask true true"
+        s.finish(.Done)
+        s.see(control.state.FOUND)
+        let press = s.does()
+        if press.starts_with("Look") { s.finish(.Done); s.see(control.state.FOUND); press = s.does() }
+        assert "$ask ${press.starts_with("Press")}" == "$ask true"
+    }
+}
+
+test "a page without a name yet is waited for longer than one that is there" {
+    for (title, waits) in [("youtube.com/results?search_query=lofi - Brave", true), ("lofi - YouTube - Brave", false)] {
+        let s = control.state.with_chatgpt(false)
+        s.ms = 100000u64
+        s.see("$title\n$title\nedit\tAddress and search bar\t\t")
+        assert "$title ${s.list_comes(86000u64)}" == "$title $waits"
+        assert "$title ${s.list_comes(95000u64)}" == "$title true"
+        assert !s.list_comes(70000u64) && !s.list_comes(0u64)
+    }
+}
+
+test "a page of a search that is still on its way is waited for" {
+    for search in ["Search Google for red pandas.", "find flights to Rome"] {
+        let s = control.state.with_chatgpt(false)
+        s.see(control.mind.NOTE)
+        s.ask(search)
+        assert s.does().contains("google.com/search?q=")
+        s.finish(.Done)
+        let _ = s.does()
+        s.ms += 2000u64
+        s.see("Untitled - Brave\nUntitled - Brave\nedit\tAddress and search bar\t\t")
+        s.untouched = true
+        s.ask("open the first result")
+        let look = s.does()
+        if look == "nothing" { look = s.does() }
+        assert "$search ${look.starts_with("Look")} ${look.contains("https")}" == "$search true true"
+        s.finish(.Done)
+        // The page may be white for some seconds more.
+        s.ms += 1500u64
+        s.see("Google Search - Brave\nGoogle Search - Brave\nedit\tAddress and search bar\tgoogle.com/search\t")
+        look = s.does()
+        if look == "nothing" { look = s.does() }
+        assert "$search ${look.starts_with("Look")} ${look.contains("https")}" == "$search true true"
+        s.finish(.Done)
+        s.see("red pandas - Google Search - Brave\nred pandas - Google Search - Brave\nedit\tAddress and search bar\tgoogle.com/search\t\nlink\tRed panda - Wikipedia https://en.wikipedia.org › wiki\t\t")
+        assert s.does() == "Press 2 Red panda - Wikipedia https://en.wikipedia.org › wiki"
+    }
+}
+
+test "pages that went by are counted, too" {
+    let s = control.state.thinking()
+    s.ask("search google for the nile and open the second result")
+    let _ = s.does(); s.finish(.Done)
+    let _ = s.does(); let _ = s.does(); s.finish(.Done)
+    let head = "the nile - Google Search - Brave\nthe nile - Google Search - Brave\nedit\tAddress and search bar\tgoogle.com/search\t\nlink\tThe Nile Theater https://www.theniletheater.com\t\t"
+    for i in 0..24 { head.push("\ntext\tShows and coffee, part $i\t\t") }
+    s.see(head)
+    let went = s.does()
+    if went.starts_with("Look 3") { s.finish(.Done); s.see(head); went = s.does() }
+    assert "$went" == "Scroll 1"
+    s.finish(.Done)
+    if s.does() == "nothing" { let _ = s.does() }
+    s.finish(.Done)
+    s.see("$head\nlink\tNile - Wikipedia https://en.wikipedia.org › wiki\t\t\nlink\tNile - Britannica https://www.britannica.com\t\t")
+    let press = s.does()
+    assert "$press" == "Press 3 Nile - Wikipedia https://en.wikipedia.org › wiki"
+}
+
+test "Arabic looks for things on a site, and asks for prices, without a model" {
+    let amazon = "Page 0 https://www.amazon.com/s?k=%D8%B3%D9%85%D8%A7%D8%B9%D8%A7%D8%AA"
+    for words in ["افتح امازون ودور على سماعات", "دور على سماعات في امازون"] { let did = control.state.done_for(words); assert "$words: $did" == "$words: $amazon" }
+    assert control.state.done_for("رجع اللي مسحته") == "Keys 0 ctrl+z"
+    assert control.state.done_for("سعر الدولار").starts_with("Page 0 https://www.google.com/search?q=") && control.state.done_for("what's the price of gold").starts_with("Page 0 https://www.google.com/search?q=")
+    assert control.state.done_for("ده بكام") == "think" && control.state.done_for("how much is this") == "think"
+}
+
+test "a switch in the settings is one page of them" {
+    assert control.state.done_for("open settings and turn on night light") == "App 0 ms-settings:display ; Look 1 Night light"
+}
+
+test "what was copied before isn't pasted when nothing could be copied" {
+    let s = control.state.thinking()
+    s.ask("copy this and open notepad and paste it")
+    assert s.does() == "Keys 0 ctrl+c"
+    s.finish(.NotThere)
+    assert s.does() == "nothing" && !s.busy() && s.note() == "There was nothing to copy"
+    let t = control.state.thinking()
+    t.ask("set the volume to 30%")
+    assert t.does() == "App 0 volume:30"
+    t.finish(.Failed)
+    assert !t.busy() && t.note() == "I can’t find a speaker to set"
+}
+
+test "what is said about a video together with playing it waits for that video" {
+    let s = control.state.thinking()
+    for (said, key) in [("play lofi on youtube in full screen", "f"), ("Open YouTube and play lofi in full screen.", "f"), ("Play lofi on YouTube and make it full screen.", "f"), ("play some jazz on youtube with subtitles", "c"), ("play lofi on youtube and mute it", "m"), ("شغل لوفاي على يوتيوب وخليه فول سكرين", "f")] {
+        let t = s.known(said) ?? control.mind.Thought {}
+        assert "$said: ${t.steps.len()}" == "$said: 4"
+        assert t.steps[1u64] is .Then { .. }
+        assert t.steps[2u64] == (control.mind.Step.Keys { keys: key.clone() })
+        assert !s.certain(s.book.read(said, true), said)
+    }
+    // Where it is searched stays the same with a second part.
+    assert !s.certain(s.book.read("search amazon for a gaming mouse and sort by price", true), "search amazon for a gaming mouse and sort by price")
+    for said in ["search wikipedia for the pyramids and scroll down", "search amazon for headphones, then scroll down"] {
+        assert !s.certain(s.book.read(said, true), said)
+        let t = s.several(said) ?? control.mind.Thought {}
+        assert t.steps.len() == 3u64 && t.steps[0u64] is .Search { .. } && t.steps[1u64] is .Scroll { .. }
+    }
+    assert s.several("play rock and roll on youtube") is .None
+}
+
+test "liking and subscribing are two buttons" {
+    let s = control.state.thinking()
+    s.sight = control.mind.sight("A walk in Cairo - YouTube - Brave\nA walk in Cairo - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com/watch\t\nbutton\tSubscribe\t\t\nbutton\tlike this video along with 12 other people\t\t")
+    for said in ["like and subscribe", "اعمل لايك واشترك", "اعمل لايك وسبسكرايب", "Like this video and subscribe."] {
+        let t = s.several(said) ?? control.mind.Thought {}
+        assert "$said: ${t.steps.len()}" == "$said: 3"
+        assert t.steps[0u64] is .Press { .. } && t.steps[1u64] is .Press { .. } && t.steps[0u64] != t.steps[1u64]
+    }
+}
+
+test "Arabic parts are told apart by more verbs, and a browser that was named is searched in" {
+    let s = control.state.thinking()
+    for (said, first, second) in [("اعمل سيليكت أول وكوبي", "ctrl+a", "ctrl+c"), ("حدد الكل واعمل نسخ", "ctrl+a", "ctrl+c")] {
+        let t = s.several(said) ?? control.mind.Thought {}
+        assert "$said: ${t.steps.len()}" == "$said: 3"
+        assert t.steps[0u64] == (control.mind.Step.Keys { keys: first.clone() }) && t.steps[1u64] == (control.mind.Step.Keys { keys: second.clone() })
+    }
+    assert control.words.english("افتح كروم وابحث عن مطاعم") == "open chrome and search for مطاعم"
+    assert control.words.english("افتح برايف واعمل سيرش على مطاعم") == "open brave and search for مطاعم"
+}
+
+test "a search may have a place in it, and one that says where to look is thought about" {
+    let s = control.state.thinking()
+    let wrong: Vec<str> = []
+    for said in ["Search for the tallest building in the world.", "search for restaurants in Cairo", "search for how to boil eggs in the oven", "search for life on Mars", "google the best places to visit in Egypt"] { if !s.certain(s.book.read(said, true), said) { wrong.push(said.clone()) } }
+    for said in ["search for invoices in Outlook", "search for John in my contacts", "search for cats in this folder", "search for tree houses on this site", "search for the file I was working on yesterday", "search for notes in calculator", "search for headphones on Amazon"] { if s.certain(s.book.read(said, true), said) { wrong.push(said.clone()) } }
+    assert std.text.join(wrong, " | ") == ""
+}
+
+test "a song that is named is played without a word about where" {
+    let wrong: Vec<str> = []
+    for (said, words) in [("Play Despacito.", "despacito"), ("play some lofi", "lofi"), ("listen to Adele", "adele"), ("play Bohemian Rhapsody by Queen", "bohemian+rhapsody+by+queen"), ("play the Beatles", "the+beatles"), ("شغل قرآن", "%D9%82%D8%B1%D8%A7%D9%86")] {
+        let s = control.state.thinking()
+        s.ask(said)
+        let first = s.does()
+        if first.starts_with("Look") { s.see(control.mind.NOTE); s.finish(.Done); first = s.does() }
+        if !first.contains("youtube.com/results?search_query=$words&") { wrong.push("$said: $first") }
+    }
+    let there = control.mind.sight("Spotify Premium\nSpotify Premium\nbutton\tPlay\t\t")
+    let away = control.mind.sight(control.mind.NOTE)
+    for said in ["play it", "play the first one", "play the next episode", "play music", "play a game", "play something", "play chess", "play it cool with him", "play along", "شغل الغسالة", "شغل البلوتوث", "play a song on spotify"] { if control.mind.plays_named(said, away) is .Some(_) { wrong.push("$said is a song") } }
+    if control.mind.plays_named("play despacito", there) is .Some(_) { wrong.push("not in Spotify") }
+    for said in ["شغل اغنية تملي معاك", "عايز اسمع اغاني فيروز", "شغل سورة البقرة"] { if control.mind.plays_named(said, away) is .None { wrong.push(said.clone()) } }
+    assert std.text.join(wrong, " | ") == ""
+}
+
+test "a song by its name isn't asked about when the screen is known already" {
+    let s = control.state.with_chatgpt(true)
+    s.open = false
+    s.ms = 5000u64
+    s.ask("press the brush")
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.mind.NOTE)
+    s.stop("Stopped")
+    s.untouched = true
+    s.look_at = false
+    let _ = s.ask_mind.take()
+    assert "${s.sight_known()}" == "true"
+    s.think_ahead("play despacito")
+    assert s.ask_mind.take() is .None
+    s.ask("play despacito")
+    let first = s.does()
+    assert first == "Page 0 https://www.youtube.com/results?search_query=despacito&sp=EgIQAQ%253D%253D" && s.ask_mind.take() is .None
+}
+
+test "what somebody says to a friend around a request isn't a part of it" {
+    let wrong: Vec<str> = []
+    for (said, does) in [("yo open youtube real quick", "Page 0 https://www.youtube.com/"), ("Hey man, open YouTube.", "Page 0 https://www.youtube.com/"), ("open youtube man", "Page 0 https://www.youtube.com/"), ("open notepad bro", "App 0 Notepad"), ("can u open notepad", "App 0 Notepad"), ("gimme my downloads", "App 0 shell:Downloads"),
+        ("يا معلم افتح يوتيوب", "Page 0 https://www.youtube.com/"), ("افتح يوتيوب يا صاحبي", "Page 0 https://www.youtube.com/"), ("open vercel", "Page 0 https://vercel.com/"), ("when is maghrib today", "Page 0 https://www.google.com/search?q=when+is+maghrib+today"), ("How many Egyptian pounds is 100 dollars?", "Page 0 https://www.google.com/search?q=100+dollars+in+egyptian+pounds"),
+        ("start the video from the beginning", "Keys 0 0"), ("switch the keyboard to Arabic", "Keys 0 win+space"), ("type see you later bro", "Type 0 see you later bro")] {
+        let s = control.state.with_chatgpt(false)
+        s.book = control.words.book(["Notepad", "Google Chrome"])
+        s.see("Red pandas - YouTube - Brave\nRed pandas - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com/watch\t\nbutton\tPause\t\t")
+        s.ask(said)
+        let first = s.does()
+        if first != does && !first.starts_with(does) { wrong.push("$said: $first") }
+    }
+    assert std.text.join(wrong, " | ") == ""
+}
+
+test "a song is known as one when its first word was misheard" {
+    let s = control.state.with_chatgpt(true)
+    s.see("YouTube - Edge\nYouTube - Edge\nedit\tAddress and search bar\tyoutube.com\t\nedit\tSearch\t\t")
+    assert s.as_meant("شل سورة البقرة.") == "شغل سوره البقره"
+    assert s.as_meant("شل ده من هنا.") == "شل ده من هنا."
+}
+
+test "a page of the settings is opened right after the settings" {
+    let s = control.state.thinking()
+    s.see(control.mind.NOTE)
+    s.ask("open settings and go to bluetooth")
+    assert s.does().contains("ms-settings:bluetooth")
+}
+
+fn searched_at(address: str, title: str) -> str {
+    let s = control.state.fresh()
+    let front = control.platform.Front { title: title.clone(), app: "Brave" }
+    s.see("$title\n$title\nedit\tAddress and search bar\t$address\t\nlink\tHome\t\t")
+    s.ask("search for red pandas")
+    if s.next(front) is .Some(t) { "${t.a} in ${t.b}" } else { "" }
+}
+
+test "searching while a shop or an encyclopedia is in front searches there" {
+    for (address, title, at) in [("https://www.amazon.com/dp/B0", "A tent - Amazon.com", "https://www.amazon.com/s?k=red+pandas in Amazon"), ("wikipedia.org", "Wikipedia", "https://en.wikipedia.org/w/index.php?search=red+pandas in Wikipedia"), ("https://github.com", "GitHub", "https://github.com/search?q=red+pandas in GitHub")] {
+        assert control.state.searched_at(address, title) == at
+    }
+    // An article is left for the web, and so is a page that only talks about a shop.
+    for (address, title) in [("https://en.wikipedia.org/wiki/Rome", "Rome - Wikipedia"), ("https://blog.example.com/amazon.com", "Selling on Amazon")] { assert control.state.searched_at(address, title).starts_with("https://www.google.com/search?q=red+pandas") }
+    // YouTube was opened while they still spoke, and the window has the old page's name.
+    let early = control.state.fresh()
+    early.ask("open youtube")
+    let _ = early.does()
+    early.finish(.Done)
+    early.ask("search for music")
+    if early.next(control.platform.Front { title: "red pandas - Google Search", app: "Brave" }) is .Some(t) { assert t.a.starts_with("https://www.youtube.com/results") } else { assert false }
+    // Right after it was opened nobody has read it yet.
+    let s = control.state.fresh()
+    s.ask("open amazon")
+    assert s.next(control.state.page()) is .Some(_)
+    s.finish(.Done)
+    s.ms += 3000u64
+    s.ask("search for headphones")
+    if s.next(control.state.page()) is .Some(t) { assert "${t.a} in ${t.b}" == "https://www.amazon.com/s?k=headphones in Amazon" } else { assert false }
+    s.finish(.Done)
+    s.ask("no, make that earphones")
+    if s.next(control.state.page()) is .Some(t) { assert t.a == "https://www.amazon.com/s?k=earphones" } else { assert false }
+}
+
+test "close it closes the tab that was gone to, and never the window with the others" {
+    for (said, last) in [("next tab and close it", "ctrl+w"), ("go to the first tab and close it", "ctrl+w"), ("open a new tab and close it", "ctrl+w"), ("go to gmail and close it", "ctrl+w"), ("close this and open notepad", "ctrl+w")] {
+        let s = control.state.thinking()
+        s.see("Red pandas - YouTube - Brave\nRed pandas - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com/watch\t\ntab\tInbox - Gmail\t\t\nlink\tHome\t\t")
+        s.ask(said)
+        let keys = ""
+        for _ in 0u64..4u64 { let does = s.does(); if does.starts_with("Keys") || does.starts_with("CloseTab") { keys = if does.starts_with("CloseTab") { "ctrl+w" } else { does.replace("Keys 0 ", "") }; if keys == last { break } }; s.finish(.Done) }
+        assert "$said: $keys" == "$said: $last"
+    }
+}
+
+test "what is said about a song that is still being looked for is done when it plays" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    s.ask("play lofi on youtube")
+    assert s.does().starts_with("Page 0 https://www.youtube.com/results")
+    s.finish(.Done)
+    s.ask("play it faster")
+    assert s.later == "play it faster" && s.busy()
+    s.stop("Stopped")
+    assert s.later.is_empty()
+}
+
+test "what is looked for after YouTube was opened is looked for there, in Arabic as well" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    s.ask("افتح يوتيوب ودور على ماتش الاهلي")
+    assert s.does().starts_with("Page 0 https://www.youtube.com/results?search_query=")
+}
+
+test "two programs can be opened with one word in Arabic, and one put on a side" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    s.ask("افتح الالة الحاسبة وجيميل")
+    assert s.does().starts_with("App 0 ")
+    s.finish(.Done)
+    assert s.does().starts_with("Page 0 https://mail.google.com")
+    s.finish(.Done)
+    s.finish(.Done)
+    let t = s.known("put notepad on the left") ?? control.mind.Thought {}
+    assert t.steps.len() == 3u64
+    assert s.known("put it on the left on top") is .None
+}
+
+test "what comes after an and in Arabic isn't searched for" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    let text = "دور على سماعات في امازون وافتح اول واحدة"
+    assert !s.certain(s.book.read(text, true), text)
+    let plain = "دور على سماعات"
+    assert s.certain(s.book.read(plain, true), plain)
+}
+
+test "words that nobody has to make up are written down" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    s.ask("write good morning everyone")
+    assert s.does().starts_with("Type 0 good morning everyone")
+    let read = s.book.read("write hello to sara", true)
+    assert !s.certain(read, "write hello to sara")
+    assert !s.certain(s.book.read("write a poem about cats", true), "write a poem about cats")
+}
+
+test "what people say whose first language is another is understood as well" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    for (said, does) in [
+        ("Low the volume.", "Sound 3"), ("Make the sound higher.", "Sound 2"), ("Return back.", "Back 0"), ("Change the window.", "Keys 0 alt+tab"), ("Change the tab.", "NextTab 0"),
+        ("Search in Google about cats.", "Replace 0 https://www.google.com/search?q=cats"), ("Search about cats in YouTube.", "Replace 0 https://www.youtube.com/results?search_query=cats"),
+        ("Okay, can you open for me YouTube?", "Page 0 https://www.youtube.com/"), ("I need to open Gmail.", "Page 0 https://mail.google.com/"), ("Go inside the settings.", "App 0 Settings"), ("Go down a little.", "Scroll 1"),
+    ] {
+        s.ask(said)
+        let did = s.does()
+        assert if did.starts_with(does) { "" } else { "$said $did" } == ""
+        s.stop("Stopped")
+    }
+}
+
+test "a sentence that begins with an um is over as soon as the rest of it is" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    assert s.whole("open a new tab") == .Yes
+    assert s.whole("Uh, open a new tab.") == .Yes
+    assert s.whole("Would you mind opening Notepad?") == .Yes
+    assert s.whole("Can you please open for me YouTube?") == .Yes
+    assert s.whole("Would you mind") != .Yes
+    s.talk()
+    s.listen("Uh, minimize this window", .Steady)
+    s.peek = false
+    assert s.does() == "FullScreen 2"
+}
+
+test "an okay to nobody is no request, and a polite question in Arabic is one" {
+    let s = control.state.with_chatgpt(true)
+    s.ms = 5000u64
+    s.untouched = true
+    s.see(control.mind.NOTE)
+    s.look_at = false
+    s.talk()
+    s.listen("Okay.", .Last)
+    assert !s.busy()
+    s.talk()
+    s.listen("خلاص", .Last)
+    assert !s.busy()
+    s.talk()
+    s.listen("ممكن تقفل التاب ده", .Last)
+    assert s.busy()
+    s.stop("Stopped")
+    assert control.words.thought_over("ممكن تعلي الصوت") == "علي الصوت"
+}
+
+test "close this closes the window where there are no tabs" {
+    for (said, does) in [("close this", "Keys 0 alt+f4"), ("can you close this", "Keys 0 alt+f4"), ("اقفل ده", "Keys 0 alt+f4")] {
+        let s = control.state.with_chatgpt(true)
+        s.ms = 5000u64
+        s.untouched = true
+        s.see(control.mind.NOTE)
+        s.look_at = false
+        s.ask(said)
+        assert s.does() == does
+    }
+}
+
+test "a song and what is to be done with it follow each other after YouTube" {
+    for said in ["Open YouTube then play Umm Kulthum then make it full screen", "Open YouTube, play Umm Kulthum and make it full screen"] {
+        let s = control.state.with_chatgpt(true)
+        s.see(control.mind.NOTE)
+        let t = s.known(said) ?? control.mind.Thought {}
+        assert t.steps == [.Search { site: "youtube videos", words: "umm kulthum" }, .Then { line: "row 1" }, .Keys { keys: "f" }, .Done]
+    }
+}
+
+test "a search goes on when its page was opened while they spoke" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    let t = s.rest_of("Open Google and search for the pyramids.", ["Open Google"]) ?? control.mind.Thought {}
+    assert t.steps == [.Search { site: "google", words: "the pyramids" }, .Done]
+}
+
+test "what the films heard a little wrong is understood" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    for (said, is) in [
+        ("Can you open for me, YouTube?", "open YouTube?"), ("Right, good morning, everyone.", "write good morning, everyone."),
+        ("افتح يوتيوب ودور علاماتش الأهل.", "افتح يوتيوب، دور علي ماتش الاهل"), ("وديني لآخر الصحة.", "وديني لاخر الصفحه"), ("وطي الصوتي.", "وطي الصوتي."),
+    ] { let did = s.as_meant(said); assert "$did ${s.surely_known(did)}" == "$is true" }
+}
+
+test "a search in a new tab is not for a new tab" {
+    for (said, address) in [
+        ("Search Amazon for a blender in a new tab.", "https://www.amazon.com/s?k=a+blender"), ("Find a blender on Amazon in a new tab.", "https://www.amazon.com/s?k=a+blender"),
+        ("Search Amazon Egypt for a keyboard.", "https://www.amazon.eg/s?k=a+keyboard"), ("افتح جوميا ودور على blender.", "https://www.jumia.com.eg/catalog/?q=blender"),
+    ] {
+        let s = control.state.with_chatgpt(true)
+        s.ms = 5000u64
+        s.untouched = true
+        s.see(control.mind.NOTE)
+        s.look_at = false
+        s.ask(said)
+        assert s.does() == "Page 0 $address"
+    }
+}
+
+test "play the video means the first one of a list" {
+    let list = "lofi - YouTube - Brave\nlofi - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com/results?search_query=lofi\t\nlink\tLofi beats 4 minutes, 12 seconds\t\t\nbutton\tAction menu\t\t"
+    for (said, does) in [("Play the video.", "Press 2 Lofi beats 4 minutes, 12 seconds"), ("شغل الفيديو.", "Press 2 Lofi beats 4 minutes, 12 seconds")] {
+        let s = control.state.with_chatgpt(true)
+        s.ms = 5000u64
+        s.untouched = true
+        s.see(list)
+        s.look_at = false
+        s.ask(said)
+        assert s.does() == does
+        // The same while it is still being said, and with the running time in Arabic.
+        let t = control.state.with_chatgpt(true)
+        t.ms = 5000u64
+        t.untouched = true
+        let same = list.replace("4 minutes, 12 seconds", "4 دقائق، و12 ثانية")
+        t.see(same)
+        t.talk()
+        for _ in 0u64..2u64 {
+            t.listen(said, .Steady)
+            assert !t.does().starts_with("Media")
+            t.finish(.Done)
+            t.see(same)
+            t.look_at = false
+        }
+        t.listen(said, .Last)
+        assert t.does() == does.replace("4 minutes, 12 seconds", "4 دقائق، و12 ثانية")
+    }
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    assert s.surely_known(s.as_meant("وطي صوتي.")) && s.surely_known("روح على الشباك الثاني.") && s.surely_known(s.as_meant("كان تاب مفتوحا.")) == false && s.surely_known(s.as_meant("العصر أمتع."))
+}
+
+test "a page moves on by itself until they say stop, or want something else" {
+    for (said, does, then) in [("Keep scrolling.", "Scroll 3", "stop"), ("Scroll slowly.", "Scroll 4", "open notepad"), ("انزل بالراحة.", "Scroll 4", "وقف")] {
+        let s = control.state.with_chatgpt(true)
+        s.ms = 5000u64
+        s.untouched = true
+        s.see("Tea - Brave\nTea - Brave\nedit\tAddress and search bar\ttea.shop\t\nlink\tGreen tea\t\t")
+        s.look_at = false
+        s.ask(said)
+        for _ in 0u64..3u64 {
+            assert s.does() == does
+            s.hear(.Finished { number: s.now ?? 0u32, answer: .Done, ms: 5u64, app: "" })
+        }
+        s.talk()
+        s.listen(then, .Last)
+        assert !s.rolls()
+        if then == "open notepad" {
+            s.peek = false
+            assert s.does() == "App 0 Notepadnotepad"
+        } else {
+            assert !s.busy()
+        }
+    }
+}
+
+test "a new document is begun at once, in the browser and in Office" {
+    for (words, first) in [("Create a new Google Doc.", "https://docs.google.com/document/create"), ("New Google Sheet", "https://docs.google.com/spreadsheets/create"), ("Create an Excel sheet.", "Blank workbook"), ("افتح ملف وورد جديد.", "Blank document")] {
+        let s = control.state.thinking()
+        let t = s.fresh_paper(words) ?? control.mind.Thought { goal: "", steps: [] }
+        let found = false
+        for step in t.steps { if step is .Web { address } { if address == first { found = true } } else if step is .Then { line } { if line == "click \"$first\"" { found = true } } }
+        assert found
+    }
+    // What it is about needs a model, and one that exists already is opened by name.
+    let s = control.state.thinking()
+    for words in ["Make a PowerPoint presentation about cats.", "Open Google Docs.", "Open a new window."] { assert s.fresh_paper(words) is .None }
+}

@@ -14,6 +14,12 @@ pub struct Entry {
     /// The language model's own words for what a free request was after, once that is done.
     pub plan: str = ""
     pub ms: u64 = 0u64
+    /// How much of that went into waiting for a model, and how often one was asked.
+    pub thought_ms: u64 = 0u64
+    pub thoughts: u64 = 0u64
+    /// What was done for it, for the next request to be understood by.
+    did: str = ""
+    ended_at: u64 = 0u64
 }
 
 /// Something to hand to the computer.
@@ -40,10 +46,16 @@ pub struct State {
     pub ready: bool = false
     /// The last search, for "make that redstone".
     searched: Option<(control.words.Site, str)> = .None
+    /// When a list of pages was asked for at Google. It may still be on its way when they ask for the first of them.
+    lists_at: u64 = 0u64
+    /// The same for videos on YouTube.
+    videos_at: u64 = 0u64
     /// The site opened last and when, because a page that is still loading has no title.
     site: control.words.Site = .Here
     site_at: u64 = 0u64
     pub ms: u64 = 0u64
+    /// The local time in seconds since 1970, or 0 when nobody told.
+    pub clock: i64 = 0i64
     /// Esc, or a spoken "stop": the computer has to let go of what it does.
     pub halt: bool = false
     /// Somebody is speaking to it.
@@ -52,21 +64,77 @@ pub struct State {
     open: bool = false
     /// What they asked for without a key while something else was being done. It comes next.
     waits: str = ""
+    /// The same as it was said the last time, when that is only the second half of it.
+    half_two: str = ""
+    /// What of it was done while it was still being said.
+    waits_did: Vec<str> = []
+    /// "And then …": begun once this is done.
+    later: str = ""
+    /// What was said last without a key when more may belong to it, when that was, and whether what is said now came right after.
+    half: str = ""
+    /// What was asked for last, and when, for "do that again".
+    last: str = ""
+    last_at: u64 = 0u64
+    half_at: u64 = 0u64
+    /// When "take a note" was said, or the last sentence of one, and whether something was written since. What is said next goes there.
+    noting: Option<u64> = .None
+    noted: bool = false
+    follows: bool = false
+    /// "No …", "wait …": nothing new is begun until it is known what they mean.
+    flinched: bool = false
+    /// What a sentence that goes on begins with, and since when it does.
+    first: Option<control.words.Goal> = .None
+    first_at: u64 = 0u64
     /// The words the model was asked about: whether they are for the computer. And what it said.
     judged: str = ""
+    heard: str = ""
     meant: Option<bool> = .None
+    /// What was heard goes on from words that were for the computer.
+    starts_so: bool = false
     pub ask_who: Option<str> = .None
+    /// The program in front and the title of its window, while somebody speaks. That is known at once, what is in the window isn't.
+    pub ahead: str = ""
     /// The last command whose outcome was told.
     told: u32 = 0u32
     /// What was carried out while the key was still held.
     early: Vec<control.words.Goal> = []
+    /// A plain order that was begun before the sentence was over, and what it does (`begins_plain`).
+    begun: str = ""
+    begun_does: Vec<control.mind.Step> = []
     pub mind: control.state.Mind = .Missing
+    /// The model on this computer came with its eyes.
+    own_eyes: bool = false
+    /// The person wants a model in their ChatGPT account to do the thinking, and how that one is getting on.
+    pub far: bool = false
+    pub cloud: control.cloud.Cloud = control.cloud.Cloud {}
+    /// The last question of each kind went there.
+    went_far: bool = false
+    who_far: bool = false
+    eyes_far: bool = false
+    /// The question is the next step of the last one, and it is worth thinking before it's answered.
+    goes_on: bool = false
+    thinks_first: bool = false
     /// News about fetching it.
     pub got: Option<control.platform.Got> = .None
     /// The request the language model is working on.
     pub errand: Option<control.state.Errand> = .None
     /// What to ask the model next. Empty calls off what it was asked before.
     pub ask_mind: Option<str> = .None
+    /// What to ask the model on this computer while ChatGPT thinks (`State.ask_first`), the request that is about, the screen it has
+    /// read for it, when it read along last, and what it said.
+    pub ask_quick: Option<str> = .None
+    rules: control.state.Rules = .Unread
+    quick_for: str = ""
+    quick_read: str = ""
+    quick_at: u64 = 0u64
+    quick_step: Option<control.mind.Step> = .None
+    quick_sight: control.mind.Sight = control.mind.Sight {}
+    quick_title: str = ""
+    /// The words that this was asked about before it was known whom they were meant for, and the screen then.
+    first_of: str = ""
+    first_saw: str = ""
+    /// The question for all of it, which the model on this computer gets after that one.
+    then_all: Option<str> = .None
     /// The last question it was really asked, for tests to keep.
     pub asked: str = ""
     /// The same for its eyes.
@@ -74,10 +142,21 @@ pub struct State {
     pub eyes: control.state.Eyes = .None
     /// They have taken in the last picture.
     watched: bool = false
+    /// When the last picture was taken. 0 once something was done since.
+    shot_at: u64 = 0u64
+    /// The question goes out with a picture of the whole screen.
+    pub shows: bool = false
+    /// What is being said is about what can be seen, and it is asked about as soon as there is a picture.
+    sees_first: str = ""
+    /// How requests were done that worked, and whether that changed since it was written down.
+    pub learned: Vec<control.mind.Learned> = []
+    pub learned_new: bool = false
     /// What becomes of what was found in pictures.
     pub learn: Option<control.platform.Learn> = .None
     /// The computer has looked at the screen, and what it saw has to be fetched.
     pub look_at: bool = false
+    /// The same for what can be pressed, to put numbers on it.
+    pub count_at: bool = false
     /// What the last look saw, when that was, and whether nothing was done since.
     sight: control.mind.Sight = control.mind.Sight {}
     saw: str = ""
@@ -93,16 +172,52 @@ pub struct State {
     pub watching: control.state.Watch = .Off
     /// The screen the model has read, and when it read ahead last.
     read: str = ""
+    read_sight: control.mind.Sight = control.mind.Sight {}
     read_at: u64 = 0u64
     reading: bool = false
     /// The request as it was heard before the last word was sure, and what the model already said to it.
     guess: str = ""
     guessed: Option<str> = .None
+    /// The whole lines of an answer that is still being written.
+    start: str = ""
     /// The last request was typed into the program's own window. That window comes back for the next one.
     pub typed: bool = false
     /// What the computer was handed last, in a few words, and where it does it. The place is news until somebody takes it.
     label: str = ""
     pub touch: Option<control.state.Touch> = .None
+    /// What was heard so far, only to be shown (`State.live`).
+    heard_so: str = ""
+    hears_so: str = ""
+    /// It waits: because it was told to, or because the person moves the mouse themselves.
+    paused: bool = false
+    person: bool = false
+    /// When the last word was over, until something is done about it. And how long that took the last time.
+    spoke_at: Option<u64> = .None
+    /// Where in the picture the last spot was found.
+    spot: Option<(i32, i32)> = .None
+    pub react_ms: Option<u64> = .None
+    pub marks: Vec<control.state.Mark> = []
+    /// What the numbers on the screen stand for, and since when they are there (`numbers.blood`).
+    numbered: Vec<control.mind.Numbered> = []
+    numbered_at: u64 = 0u64
+    /// The answer to the last question (`control/state/answer.blood`).
+    pub reply: Option<control.state.Reply> = .None
+    /// For the app, which can write into the box where somebody began to talk: keep the box that has the cursor now or let go of
+    /// it, write this there, copy this. `can_put`: there is an app that does so.
+    pub can_put: bool = false
+    pub aims: Option<bool> = .None
+    pub puts: Option<str> = .None
+    pub copies: Option<str> = .None
+    aimed: bool = false
+    talked: bool = false
+    /// The request whose text is on its way, and since when. 0 when there is none.
+    putting: u32 = 0u32
+    /// The answer before this request, for one that goes on from it.
+    before: str = ""
+    put_at: u64 = 0u64
+    /// What the frames in `marks` are around, by number, and the part of the screen that the last picture shows.
+    shown: Vec<i32> = []
+    pub room: control.mind.Place = control.mind.Place {}
 }
 
 /// How closely the screen is followed: not at all, only noting that something changed, or looking again after every change.
@@ -120,11 +235,12 @@ const READ_ON_MS: u64 = 60000u64
 
 /// How closely the screen should be followed now. Looking on its own must not get in the way of what is being done.
 pub fn State.watch(s: control.state.State) -> control.state.Watch {
-    if s.mind != .Ready { return .Off }
-    if s.busy() { return .Notes }
+    if !s.thinks() { return .Off }
+    if s.plays() { return .Off } // it has pictures
+    if s.busy() { return if s.waits_for_mind() { .Looks } else { .Notes } }
     if s.talking { return .Looks }
     if s.used_at is .Some(at) { if s.ms - at < control.state.FOLLOW_MS { return .Looks } }
-    .Off
+    .Notes
 }
 
 /// Where voice control does something, for its pointer.
@@ -140,7 +256,7 @@ pub struct Touch {
 /// The keys as they are written on a keyboard: "Ctrl + T".
 fn on_keyboard(keys: str) -> str {
     let names: Vec<str> = []
-    for key in keys.split("+") { let k = key.trim(); if !k.is_empty() { names.push("${k[0u64..1u64].upper()}${k[1u64..k.len()]}") } }
+    for key in keys.split("+") { let k = key.trim(); if !k.is_empty() { names.push(if k.byte(0u64) < 128u8 { "${k[0u64..1u64].upper()}${k[1u64..k.len()]}" } else { k.clone() }) } }
     std.text.join(names, " + ")
 }
 
@@ -162,6 +278,7 @@ fn label(t: control.state.Task) -> str {
 pub fn State.hand(mut s: control.state.State, t: control.state.Task) -> bool {
     s.label = control.state.label(t)
     if t.job != .Picture && t.job != .At { s.look_away() }
+    s.reacts(t.job)
     s.typed && s.errand is .None && t.job != .App && t.job != .Page && t.job != .Replace
 }
 
@@ -177,21 +294,107 @@ fn State.add(mut s: control.state.State, move goal: control.words.Goal, stage: c
     if s.list.len() > 60u64 && s.list[0].stage != .Waiting && s.list[0].stage != .Working { let _ = try s.list.remove(0u64) }
 }
 
-/// Whether every step of a request is known without the language model.
-fn State.clear(s: control.state.State, text: str) -> bool { if control.mind.direct(text) is .Some(t) { !t.steps.contains(.Look) } else { false } }
+/// Whether this is surely a known command. One that only sounds like it isn't, when the words are a key or a name on the screen.
+fn State.certain(s: control.state.State, read: control.words.Reading, text: str) -> bool {
+    if !read.sure(text) { return false }
+    // "Play some lofi" isn't "play some music".
+    if s.thinks() && control.mind.plays_named(text, s.sight) is .Some(_) { return false }
+    // Which one that is depends on what is on the screen.
+    if s.can_try(text) { for step in read.steps { if step.goal is .Result { .. } { return false } } }
+    for step in read.steps { if !step.exact { return !control.mind.presses(text) && s.known(text) is .None && s.by_name(text) is .None } }
+    // "Search Amazon for headphones" isn't about "Amazon for headphones", and "make it bold" doesn't change a search.
+    if control.mind.elsewhere(text) || (!text.is_ascii() && control.mind.elsewhere(control.words.english(text))) || control.mind.handy(text, s.sight) is .Some(_) || s.turns(text, s.sight) is .Some(_) { return false }
+    for step in read.steps { if step.goal is .Change { .. } { if s.known(text) is .Some(_) || (s.searched is .None && s.can_try(text)) { return false } } }
+    // "Type cats in the search bar": where it goes isn't to be typed either.
+    for step in read.steps { if step.goal is .Type { .. } | .Search { .. } { if control.mind.about_field(text) { return false } } }
+    // "اكتب تاريخ النهارده" is the date itself, and not these words.
+    if s.clock > 0i64 { if control.mind.writes_date(control.mind.asked_plainly(text), s.clock) is .Some(_) { return false } }
+    // "Search for this picture": which one that is stands on the screen.
+    for step in read.steps { if step.goal is .Search { words, .. } { if s.can_try(text) && control.mind.among(control.words.plain(words), ["this", "that", "it", "this image", "this picture", "this photo", "that picture", "this word", "this page", "this product", "this song", "this video", "ده", "دي", "الصوره دي", "الكلمه دي", "المنتج ده"]) { return false } } }
+    // "Type hello and press enter": the key isn't to be typed.
+    for step in read.steps { if step.goal is .Type { words } { if words.contains(" and ") || words.contains(" then ") || words.contains(" و") { if s.several(text) is .Some(_) { return false } } } }
+    for step in read.steps { if step.goal is .Search { words, .. } { if words.contains(" and ") || words.contains(" then ") || words.contains(" و") { if s.several(text) is .Some(_) { return false } } } }
+    // "سماعات في امازون وافتح اول واحده": what comes after the "and" is another thing to do.
+    for step in read.steps { if step.goal is .Search { words, .. } { if s.can_try(text) && control.state.joined(words).contains(" and ") && !words.contains(" and ") { return false } } }
+    // "Notes in Obsidian", which is a program here.
+    for step in read.steps { if step.goal is .Search { site, words, .. } { if site == .Here { let at = words.rfind(" in ") ?? words.len(); if at < words.len() { if s.program(words[at + 4u64..words.len()].trim()) is .Some(_) { return false } } } } }
+    // "And click buy now" isn't to be searched for.
+    for step in read.steps { if step.goal is .Search { words, .. } { if s.can_try(text) && control.mind.goes_on(words) { return false } } }
+    // Who says "play" doesn't only want to see what there is.
+    if s.thinks() && control.mind.on_youtube(text) is .Some(_) { return false }
+    if read.steps.len() > 1u64 { for part in control.state.joined(text.lower().replace(", ", " and ").replace(" then ", " and ")).split(" and ") { if control.mind.elsewhere(part.trim()) || (s.thinks() && control.mind.on_youtube(part.trim()) is .Some(_)) { return false } } }
+    true
+}
 
-fn State.unknown(s: control.state.State) -> str { if s.mind == .Missing { "I need the download for that one" } else { "I don’t know that one yet" } }
+/// Whether every step of a request is known without the language model.
+fn State.clear(s: control.state.State, text: str) -> bool { if s.known(text) is .Some(t) { !t.steps.contains(.Look) } else { false } }
+
+/// Whether there is something to try: a model can think about it, or it names a key or something on the screen, which needs none.
+fn State.can_try(s: control.state.State, text: str) -> bool { s.thinks() || s.clear(text) || control.mind.presses(text) || control.mind.about_field(text) || s.about_numbers(text) || control.mind.by_colour(text) is .Some(_) }
+
+fn State.unknown(s: control.state.State) -> str {
+    if s.far && !s.asks_far() { return s.far_trouble() }
+    if !s.far && s.mind == .Missing { "I need the download for that one" } else { "I don’t know that one yet" }
+}
 
 /// Takes in everything one sentence asked for.
-pub fn State.ask(mut s: control.state.State, text: str) {
+pub fn State.ask(mut s: control.state.State, words: str) {
+    let text = s.as_meant(words)
     s.typed = true
     s.used_at = .Some(s.ms)
-    if s.answered(text) { return }
+    s.spoke(0u64)
+    if s.answered(text) || s.about_reply(text) { return }
     let read = s.book.read(text, true)
-    if !read.sure(text) && (s.mind == .Ready || s.clear(text)) { s.wish(text, []); return }
+    if s.meanwhile(text) { return }
+    s.keep_last(text)
+    if !s.certain(read, text) && s.can_try(text) { s.request(text, []); return }
     for step in read.steps { s.take(step.goal.clone()) }
     if !read.lost.is_empty() { s.add(.Refused { words: read.lost }, .Failed, s.unknown()) }
 }
+
+/// Arabic words that the speech model wrote with other letters, as they were meant. Only when nothing else is known for them, and
+/// something is for what they may have been.
+fn State.as_meant(s: control.state.State, said: str) -> str {
+    let text = if s.noting is .Some(_) { said.clone() } else { control.words.friendly(said) }
+    text = s.without_ums(text)
+    // "Open YouTube man", but "play Spider-Man".
+    let less = control.words.plain(text)
+    if less.starts_with("open ") && less.ends_with(" man") { less = less[0u64..less.len() - 4u64].clone(); if s.book.exact(less) is .Some(_) { return less } }
+    if !control.words.is_arabic(text) || s.asking() || s.surely_known(text) { return text }
+    let led = control.words.led_to(text)
+    if led != text { return led }
+    let parts: Vec<str> = []
+    for part in control.state.joined(text.replace(" وأ", " وا").replace(" وإ", " وا")).split(" and ") { parts.push(control.words.as_meant(part.trim())) }
+    let meant = std.text.join(parts, "، ")
+    // A song by its name isn't sure, because a program for music may be there. It is surely more than what it was heard as.
+    if s.surely_known(meant) || meant != text && control.mind.plays_named(meant, s.sight) is .Some(_) { meant } else { text }
+}
+
+/// What people say to nobody, or once all is done.
+const IDLE: [str; 34] = [
+    "okay", "ok", "yes", "yeah", "yep", "alright", "all right", "fine", "cool", "i see", "hmm", "um", "uh", "wait", "wait a second", "wait a minute", "hold on", "one second", "one moment", "just a second", "hang on",
+    "خلاص", "ماشي", "بس كده", "ايوه", "اه", "طيب", "حاضر", "اوكي", "استني", "استنا", "ثانيه", "ثانيه واحده", "لحظه",
+]
+
+/// "Okay", with nothing asked and nothing going on. It is only meant when something in front is called that.
+fn State.says_nothing(s: control.state.State, text: str) -> bool {
+    if s.errand is .Some(_) || s.asking() || s.noting is .Some(_) || !s.sight_known() { return false }
+    let said = control.words.letters(text)
+    if !control.mind.among(said, control.state.IDLE) { return false }
+    for t in s.sight.things { if t.number > 0i32 && control.words.letters(t.name) == said { return false } }
+    true
+}
+
+/// "Uh, open a new tab" is "open a new tab", when that is something that is known.
+fn State.without_ums(s: control.state.State, text: str) -> str {
+    if s.noting is .Some(_) || s.asking() || s.surely_known(text) { return text.clone() }
+    // "Okay, can you open for me YouTube" begins three times.
+    let bare = text.clone()
+    for _ in 0..3 { let less = control.words.thought_over(bare); if less == bare { break }; bare = less; if s.surely_known(bare) { return bare } }
+    text.clone()
+}
+
+fn State.surely_known(s: control.state.State, text: str) -> bool { s.certain(s.book.read(text, true), text) || s.known(text) is .Some(_) }
 
 /// A yes or a no, when something was asked. Anything else is a new request, and what was asked is left alone.
 fn State.answered(mut s: control.state.State, text: str) -> bool {
@@ -206,10 +409,15 @@ pub fn State.talk(mut s: control.state.State) {
     s.used_at = .Some(s.ms)
     s.typed = false
     s.early = []
+    s.begun = ""
     s.guess = ""
     s.guessed = .None
+    s.sees_first = ""
     s.peek = true
     s.open = false
+    s.flinched = false
+    s.follows = false
+    s.first = .None
 }
 
 /// Somebody begins to speak, and nobody pressed a key. Nothing is looked at until there are words.
@@ -219,34 +427,59 @@ pub fn State.overhear(mut s: control.state.State) {
     s.used_at = used
     s.peek = false
     s.open = true
+    s.starts_so = false
+    s.follows = (!s.half.is_empty() || s.noted) && s.ms - s.half_at < control.state.HALVES_MS && (s.meant != .Some(false) || control.words.undone(s.half))
 }
 
 /// Whether words heard without a key are worth a thought. A single word is only ever a command, and while it waits for a yes
 /// nothing else counts.
 fn State.worth(s: control.state.State, text: str) -> bool {
-    !s.asking() && control.words.plain(text).split(" ").len() > 1u64 && (s.mind == .Ready || s.clear(text))
+    !s.asking() && s.about_numbers(text) || !s.asking() && control.words.plain(text).split(" ").len() > 1u64 && ((s.thinks() && s.tells_whom()) || s.clear(text))
 }
 
 /// What was said is of no interest after all.
-pub fn State.drop(mut s: control.state.State) { s.talking = false; s.early = [] }
+pub fn State.drop(mut s: control.state.State) { s.talking = false; s.early = []; s.begun = "" }
 
 /// Takes in what was heard so far, or all of it once the person is done. While somebody still talks, only a command that
 /// stands still and that no further word can change is carried out. Nothing is ever taken back.
-pub fn State.listen(mut s: control.state.State, text: str, how: control.platform.Words) {
+pub fn State.listen(mut s: control.state.State, said: str, how: control.platform.Words) {
     if !s.talking || how == .Changing { return }
     let last = how == .Last
-    if s.asking() { if !last { return }; if s.answered(text) { s.drop(); return } }
+    if s.asking() { if !last { return }; if s.answered(said) { s.drop(); return } }
+    // In a game "up" is a move, and nothing scrolls.
+    if !last && s.plays() && !control.words.halts(said) { return }
+    if last && s.meanwhile(said) { s.half = ""; s.noting = .None; s.drop(); return }
+    if last && s.notes_down(said) { s.half = ""; s.drop(); return }
+    let whole = s.joined(said)
+    let text = if whole.is_empty() { said.clone() } else { whole.clone() }
+    text = if last { s.as_meant(text) } else { s.without_ums(text) }
+    if last && s.says_nothing(text) { s.half = ""; s.drop(); return }
+    if last { s.keep_half(text) }
+    if last && s.early.is_empty() && s.about_reply(text) { s.drop(); return }
+    if last { s.keep_last(text) }
+    if last && s.was_begun(text) { s.drop(); return }
     let read = s.book.read(text, last)
-    if !last && s.open && s.worth(text) && !s.book.read(text, true).sure(text) {
+    let whole_read = s.book.read(text, true)
+    if !last && s.open && s.worth(text) && (!s.certain(whole_read, text) || s.doubtful(whole_read, text)) {
         s.judge(text)
-        if s.sight_old() && s.errand is .None { s.peek = true }
+        if s.sight_old() && s.errand is .None && !s.plain_order(text) { s.peek = true }
     }
     if !last { s.think_ahead(text) }
-    if last && s.open && !read.sure(text) {
-        if !s.worth(text) || !s.early.is_empty() { s.drop(); return }
+    if !last && (!s.begun.is_empty() || (whole.is_empty() && s.begins_plain(text))) { return }
+    // With nothing to stop, a "stop" may be how the start of something longer was heard: "اقفل الحاسبة" begins like "وقف".
+    if !last && !s.busy() && control.words.halts(text) { return }
+    // "Play the video" in a list of videos is one of the list, and not the key for whatever plays.
+    if !last && read.steps.len() == 1u64 && read.steps[0u64].goal is .Act { act } { if act == .Play && !s.certain(whole_read, text) { return } }
+    let doubt = s.doubtful(read, text)
+    if last && s.open && (!s.certain(read, text) || doubt) {
+        if !s.worth(text) && !s.plain_order(text) && !(doubt && s.tells_whom()) { s.drop(); return }
         // It waits for the model to say whom it was meant for.
         s.judge(text)
+        if !doubt && s.meant is .None && s.asks_far() && s.untouched && !s.look_at && s.now is .None { s.first_early(text) }
         s.waits = text.clone()
+        s.waits_did = []
+        for goal in s.early { s.waits_did.push(control.state.wish(goal)) }
+        s.half_two = if whole.is_empty() { "" } else { said.clone() }
         s.drop()
         return
     }
@@ -255,13 +488,14 @@ pub fn State.listen(mut s: control.state.State, text: str, how: control.platform
     for i in 0..read.steps.len() { if done < s.early.len() && read.steps[i].goal == s.early[done] { done += 1u64; from = i + 1u64 } }
     // The words of a command that was carried out may have changed since. What stands in its place isn't a new one.
     if done < s.early.len() { from = std.num.max(from, s.early.len()) }
-    if last && (s.mind == .Ready || s.clear(text)) && !text.trim().is_empty() && !read.sure(text) {
+    if last && s.can_try(text) && !text.trim().is_empty() && !s.certain(read, text) {
         let did: Vec<str> = []
         for goal in s.early { did.push(control.state.wish(goal)) }
-        s.wish(text, did)
+        s.request(text, did)
         s.drop()
         return
     }
+    if last && !whole.is_empty() { let _ = s.take_back() }
     for i in from..read.steps.len() {
         if !last { s.early.push(read.steps[i].goal.clone()) }
         s.take(read.steps[i].goal.clone())
@@ -277,8 +511,8 @@ fn State.take(mut s: control.state.State, move goal: control.words.Goal) {
             // Stopping can't wait for its turn.
             s.stop("Stopped")
         }
-        .Refused { .. } => { s.add(goal.clone(), .Failed, "I don’t send, buy, delete or close things yet"); return }
-        .Result { .. } => { s.add(goal.clone(), .Failed, "I can’t pick results yet. That comes next"); return }
+        .Refused { .. } => { s.add(goal.clone(), .Failed, s.unknown()); return }
+        .Result { .. } => { s.add(goal.clone(), .Failed, s.unknown()); return }
         .Change { words } => {
             if s.searched is .None && !s.search_waits() { s.add(goal.clone(), .Failed, "There is no search to change"); return }
             // "Search for redstone. No, make that stop motion": only the second one is worth doing.
@@ -291,7 +525,31 @@ fn State.take(mut s: control.state.State, move goal: control.words.Goal) {
         }
         _ => {}
     }
+    // A game may go on for minutes. Who asks for something else has had enough of it, unless it's only about the sound.
+    if (s.plays() || s.rolls()) && !control.state.sounds(goal) { if s.errand is .Some(e) { s.end(e.number, false, "You asked for something else") } }
     s.add(goal.clone(), .Waiting, "")
+}
+
+/// Whether it only changes what is heard, and touches nothing on the screen.
+fn sounds(goal: control.words.Goal) -> bool {
+    match goal { .Act { act } => match act { .Pause | .Play | .NextTrack | .PreviousTrack | .Mute | .Unmute | .Louder | .Quieter => true, _ => false }, _ => false }
+}
+
+/// "Louder" while a game is played: that is done beside it, and nobody waits for it.
+pub fn State.aside(mut s: control.state.State) -> Option<control.state.Task> {
+    if !s.plays() || s.now is .None { return .None }
+    for i in 0..s.list.len() {
+        if s.list[i].stage != .Waiting { continue }
+        if s.list[i].goal is .Act { act } {
+            if !control.state.sounds(s.list[i].goal) { return .None }
+            s.list[i].stage = .Done
+            s.list[i].note = "Done"
+            s.list[i].ended_at = s.ms
+            return .Some(control.state.act(s.list[i].number, act))
+        }
+        return .None
+    }
+    .None
 }
 
 fn State.search_waits(s: control.state.State) -> bool {
@@ -302,32 +560,164 @@ fn State.search_waits(s: control.state.State) -> bool {
 /// Whether the last look at the screen is too old to answer from.
 fn State.sight_old(s: control.state.State) -> bool { s.look_at || !s.untouched || s.seen_at == 0u64 || s.ms - s.seen_at >= control.state.FRESH_MS / 2u64 }
 
+/// Keys that close, send or take away something, or that a talk could set off by chance.
+const NOT_AT_ONCE: [str; 14] = ["alt+f4", "ctrl+w", "ctrl+shift+w", "ctrl+f4", "enter", "ctrl+enter", "delete", "shift+delete", "ctrl+delete", "backspace", "ctrl+backspace", "ctrl+x", "space", "tab"]
+
+/// Words that nobody says to somebody else, and that do no harm if they did: "minimize everything", "make this window full screen".
+/// Asking a model whom they were meant for would take longer than doing them.
+fn State.plain_order(s: control.state.State, text: str) -> bool {
+    if control.state.more_of(text) > 0u64 { return false }
+    if s.known(text) is .Some(t) {
+        if t.steps.is_empty() { return false }
+        // "Play 2048", but not "let's play chess".
+        if t.steps[0] is .Web { address } { let said = control.words.plain(text); return control.mind.is_table(address) && (said.starts_with("play ") || said.starts_with("العب ")) }
+        for step in t.steps { match step { .Keys { keys } => if keys.len() == 1u64 || control.mind.among(keys, control.state.NOT_AT_ONCE) { return false }, .Scroll { .. } | .Act { .. } | .Open { .. } | .Done => {}, _ => return false } }
+        return true
+    }
+    false
+}
+
+/// So soon after one thing was done for them, the next one that is known is meant for the computer as well.
+const ROW_MS: u64 = 12000u64
+
+/// Whether this is the next of several requests in a row. The model that says whom words are meant for may just be reading the
+/// screen that the last one brought, and what is known here needn't wait for that.
+fn State.in_a_row(s: control.state.State, text: str) -> bool {
+    let read = s.book.read(text, true)
+    if s.known(text) is .None || (s.certain(read, text) && s.doubtful(read, text)) { return false }
+    let i = s.list.len()
+    while i > 0u64 {
+        i -= 1u64
+        if s.list[i].stage == .Waiting || s.list[i].stage == .Working { continue }
+        return s.list[i].stage == .Done && s.list[i].ended_at != 0u64 && s.ms - s.list[i].ended_at < control.state.ROW_MS
+    }
+    false
+}
+
+const CHANGES: [str; 5] = ["ctrl+s", "ctrl+v", "ctrl+z", "ctrl+y", "ctrl+p"]
+
+/// Whether a plain order can begin while the last word is still being listened to, because nothing is lost when more comes after it:
+/// a window that moves, a folder that opens, the volume. Not what locks the computer, opens a page or changes what somebody wrote,
+/// and no single word: "undo the first button", "save it for later".
+fn State.begins_plain(mut s: control.state.State, text: str) -> bool {
+    if s.noting is .Some(_) || s.errand is .Some(_) || s.asking() || s.plays() || !s.early.is_empty() || s.held() || control.words.plain(text).split(" ").len() < 2u64 || !s.plain_order(text) { return false }
+    let t = s.known(text) ?? return false
+    for step in t.steps { match step {
+        .Keys { keys } => if control.mind.among(keys, control.state.CHANGES) { return false }
+        .Scroll { .. } | .Act { .. } | .Done => {}
+        .Open { name } => {
+            let to = control.mind.known(name) ?? ""
+            if !to.starts_with("shell:") && !to.starts_with("ms-settings:") && !to.starts_with("volume:") { return false }
+        }
+        _ => return false
+    } }
+    s.begun = control.words.plain(text)
+    s.begun_does = t.steps.clone()
+    s.wish(text.clone(), [])
+    true
+}
+
+/// Whether the whole sentence was that order. What comes after it with an "and" is done next.
+fn State.was_begun(mut s: control.state.State, text: str) -> bool {
+    if s.begun.is_empty() { return false }
+    let words = control.words.plain(text)
+    if words == s.begun { return true }
+    // The last word may come out a letter or two longer at the end: "الكومنتات", "الكومنتاتو".
+    if s.begun.len() > 10u64 && words.starts_with(s.begun) && words.len() <= s.begun.len() + 4u64 && !words[s.begun.len()..words.len()].contains(" ") { return true }
+    if s.known(text) is .Some(t) {
+        let same = t.steps.len() == s.begun_does.len()
+        // "Open my downloads folder" opens what "open my downloads" opened.
+        if same { for i in 0..t.steps.len() { let one = if t.steps[i] is .Open { name } { if s.begun_does[i] is .Open { name: was } { control.mind.known(name) is .Some(_) && control.mind.known(name) == control.mind.known(was) } else { false } } else { false }; if !one && t.steps[i] != s.begun_does[i] { same = false } } }
+        if same { return true }
+    }
+    let rest = control.words.after(words, s.begun) ?? return false
+    for link in ["and then", "and", "then", "وبعدين", "بعدين"] { if control.words.after(rest, link) is .Some(more) { if !more.is_empty() { s.later = more; return true } } }
+    if rest.starts_with("و") && rest.len() > 6u64 { s.later = rest["و".len()..rest.len()].trim().clone(); return true }
+    false
+}
+
 /// Asks the model whether this is meant for the computer.
 fn State.judge(mut s: control.state.State, text: str) {
     let words = control.words.plain(text)
     if words == s.judged { return }
+    s.starts_so = s.surely() && !s.judged.is_empty() && control.words.after(words, s.judged) is .Some(_)
     s.judged = words
-    // Without the model only what is certain gets here.
-    s.meant = if s.mind == .Ready { .None } else { .Some(true) }
-    if s.mind == .Ready { s.ask_who = .Some(control.mind.meant(text)) }
+    s.heard = text.clone()
+    // It was for the computer the last time, too.
+    if s.about_numbers(text) || s.again(text) is .Some(_) || s.plain_order(text) || s.in_a_row(text) { s.meant = .Some(true); return }
+    // Without a model only what is certain gets here.
+    s.meant = if s.tells_whom() { .None } else { .Some(true) }
+    // The model on this computer is asked when it is there, so that talk that isn't meant for the computer stays here.
+    s.who_far = s.mind != .Ready
+    if s.tells_whom() { s.ask_who = .Some(if s.who_far { control.mind.asked_whom(text) } else { control.mind.meant(text) }) }
 }
 
 /// The model said whom the words were meant for, or it couldn't.
 pub fn State.judge_said(mut s: control.state.State, body: Option<str>) {
+    if body is .Some(b) { if control.mind.only_watched(b) { return } } // it read what stands before every sentence
     s.meant = .Some(if body is .Some(b) { control.mind.is_meant(b) } else { false })
+    if s.meant == .Some(false) { s.starts_so = false; s.forget_first() }
     s.look_closer()
+    if s.meant == .Some(true) && s.talking && s.asks_far() { let heard = s.heard.clone(); s.think_ahead(heard) }
+}
+
+/// Whether nothing is being done but a look at the screen, or a picture of it, that nobody asked for.
+fn State.only_looks(s: control.state.State) -> bool { s.now == .Some(control.state.PEEK) || s.now == .Some(control.state.PICTURE) }
+
+/// Whether a step can be done while the screen is still being read, because it rests on nothing that is seen there.
+fn blind(step: control.mind.Step) -> bool {
+    match step { .Open { .. } | .Web { .. } | .Search { .. } | .Keys { .. } | .Write { .. } | .Act { .. } | .Scroll { .. } => true, _ => false }
+}
+
+/// Whether what was said can begin before the look that is going on is over.
+fn State.overtakes(s: control.state.State, text: str) -> bool {
+    if !s.only_looks() { return false }
+    for e in s.list { if e.stage == .Waiting { return false } }
+    if s.known(text) is .Some(t) { return t.steps.len() > 0u64 && control.state.blind(t.steps[0]) }
+    if s.thinks() && s.song_now(text) is .Some(_) { return true }
+    s.certain(s.book.read(text, true), text)
+}
+
+/// Lets go of a look that is still going on, when what comes next doesn't need it. It says something later, which nobody hears then.
+pub fn State.overtake(mut s: control.state.State) {
+    if !s.only_looks() || s.held() || s.flinching() { return }
+    let goes = false
+    for e in s.list { if e.stage == .Waiting && !(e.goal is .Wish { .. }) { goes = true } }
+    if s.errand is .Some(e) { if e.phase == .Acting && e.at < e.steps.len() && !s.plays() { goes = control.state.blind(e.steps[e.at]) } }
+    if !goes { return }
+    if s.now == .Some(control.state.PICTURE) { s.eyes = .Shut }
+    s.now = .None
+    s.untouched = false
 }
 
 /// Takes up what was heard without a key, once it is known to be for the computer. True when there was something.
 pub fn State.take_up(mut s: control.state.State) -> bool {
+    if s.waits.is_empty() && !s.later.is_empty() && !s.talking && !s.busy() {
+        let next = s.later.clone()
+        s.later = ""
+        let read = s.book.read(next, true)
+        if s.certain(read, next) { for step in read.steps { s.take(step.goal.clone()) } } else { s.wish(next, []) }
+        return true
+    }
     if s.waits.is_empty() || s.meant is .None { return false }
     if s.meant == .Some(false) { s.waits = ""; return false }
-    // What is being done goes on. Only "no, not that" is about it.
-    if s.talking || (s.busy() && !control.mind.wrong(s.waits)) { return false }
+    // A command that is being done right now is over in a moment. A look may take long, and what is known needs none.
+    if s.talking || (s.busy() && s.errand is .None && !control.mind.wrong(s.waits) && !s.overtakes(s.waits)) { return false }
     let words = s.waits.clone()
     s.waits = ""
     s.used_at = .Some(s.ms)
-    s.wish(words, [])
+    let two = s.half_two.clone()
+    s.half_two = ""
+    if s.puts_off(words) { return false }
+    // Both halves in one, or what the second one says to the first, when that is already being done.
+    let did = move s.waits_did
+    s.waits_did = []
+    // A known command that people may say to each other, too. Now it's known to be one.
+    if two.is_empty() && did.is_empty() && s.errand is .None {
+        let read = s.book.read(words, true)
+        if s.certain(read, words) { for step in read.steps { s.take(step.goal.clone()) }; return true }
+    }
+    if !two.is_empty() && !s.take_back() { s.request(two, []) } else { s.request(words, did) }
     true
 }
 
@@ -339,12 +729,17 @@ pub fn State.stop(mut s: control.state.State, note: str) {
     if s.errand is .Some(e) { s.end(e.number, false, note) }
     s.now = .None
     s.waits = ""
+    s.later = ""
+    s.half = ""
+    s.noting = .None
+    s.paused = false
     s.halt = true
+    s.hide_numbers()
     s.drop()
 }
 
 /// Whether it still looks at the screen or reads it, ahead of a request.
-pub fn State.reads(s: control.state.State) -> bool { s.peek || s.reading || s.now is .Some(_) || s.look_at || s.eyes == .Wanted || s.eyes == .Watching }
+pub fn State.reads(s: control.state.State) -> bool { s.peek || s.reading || s.rules == .Wanted || s.rules == .Reading || s.now is .Some(_) || s.look_at || s.eyes == .Wanted || s.eyes == .Watching }
 
 /// Whether anything is going on that Esc should stop.
 pub fn State.busy(s: control.state.State) -> bool {
@@ -378,6 +773,7 @@ pub fn State.doing(s: control.state.State) -> str {
 
 /// Lets a question go that nobody answers, so that a "yes" meant for somebody else never sends anything. True when it did.
 pub fn State.tidy(mut s: control.state.State) -> bool {
+    if !s.numbered.is_empty() && s.ms - s.numbered_at > control.state.NUMBERS_MS { s.hide_numbers(); return true }
     if s.errand is .Some(e) {
         if e.phase == .Asking && s.ms - e.asked > control.state.PATIENCE_MS { let number = e.number; s.end(number, true, "Left alone, because nobody said yes"); return true }
     }
@@ -398,9 +794,38 @@ fn mark_of(site: control.words.Site, front: control.platform.Front, fresh: bool)
     if site == .YouTube { "YouTube" } else if fresh || control.state.at_google(front) { "Google" } else { "Google Search" }
 }
 
+/// The site in front that has a search of its own, or the one that was opened a moment ago and isn't read yet.
+fn State.finds_here(s: control.state.State, front: control.platform.Front) -> Option<str> {
+    let address = s.sight.address()
+    if s.sight.title == front.title && !address.is_empty() { return control.mind.finds_there(address) }
+    let i = s.list.len()
+    while i > 0u64 {
+        i = i - 1u64
+        if s.list[i].stage == .Waiting || s.list[i].stage == .Working { continue }
+        // What was searched there a moment ago is still the same site.
+        if s.list[i].goal is .Search { site, .. } { if site == .Here { continue } }
+        if s.list[i].goal is .Page { url, .. } { if s.list[i].stage == .Done && s.ms - s.list[i].ended_at < 20000u64 { return control.mind.finds_there(url) } }
+        return .None
+    }
+    .None
+}
+
+fn State.search_there(mut s: control.state.State, i: u64, name: str, words: str) -> control.state.Task {
+    s.searched = .Some((.Here, words.clone()))
+    s.site = .Here
+    s.site_at = s.ms
+    s.lists_at = 0u64
+    s.videos_at = 0u64
+    s.list[i].stage = .Working
+    s.now = .Some(s.list[i].number)
+    control.state.Task { number: s.list[i].number, job: .Replace, n: 1i32, a: control.mind.results(name, words), b: name.clone() }
+}
+
 /// The site a search goes to: the one named, the one in front, or the one that was opened a moment ago.
 fn State.site_for(s: control.state.State, asked: control.words.Site, front: control.platform.Front) -> control.words.Site {
     if asked != .Here { return asked }
+    // "Open YouTube", and then "and search for music": the window still has the name of the page before it.
+    if s.site != .Here && s.site_at != 0u64 && s.ms - s.site_at < 2500u64 { return s.site }
     if front.title.contains("YouTube") { return .YouTube }
     if front.title.contains("Google Search") || control.state.at_google(front) { return .Google }
     if s.site == .YouTube && s.ms - s.site_at < 20000u64 { return .YouTube }
@@ -409,18 +834,19 @@ fn State.site_for(s: control.state.State, asked: control.words.Site, front: cont
 
 /// The next thing for the computer, when it has nothing to do. `front` is the window in front now.
 pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> Option<control.state.Task> {
-    if s.now is .Some(_) { return .None }
+    if s.now is .Some(_) || ((s.held() || s.flinching()) && !s.peek) { return .None }
     // A look while the person still speaks. The request itself is then answered sooner.
     if s.peek {
         s.peek = false
-        if s.errand is .None && s.mind == .Ready { s.now = .Some(control.state.PEEK); s.untouched = true; return .Some(control.state.Task { number: control.state.PEEK, job: .Look, n: 2i32 }) }
+        if s.errand is .None { s.now = .Some(control.state.PEEK); s.untouched = true; return .Some(control.state.Task { number: control.state.PEEK, job: .Look, n: 2i32 }) }
     }
-    if s.eyes == .Wanted { s.now = .Some(control.state.PICTURE); return .Some(control.state.Task { number: control.state.PICTURE, job: .Picture, n: if s.watched { 1i32 } else { 0i32 } }) }
+    if s.eyes == .Wanted { s.now = .Some(control.state.PICTURE); return .Some(control.state.Task { number: control.state.PICTURE, job: .Picture, n: if s.plays() { 0i32 } else if s.asks_far() { 2i32 } else if s.watched { 1i32 } else { 0i32 } }) }
     for i in 0..s.list.len() {
         if s.list[i].stage != .Waiting { continue }
         // Everything before it is done, so it's its turn.
         if s.list[i].goal is .Wish { .. } { s.list[i].stage = .Working; break }
         s.untouched = false
+        s.shot_at = 0u64
         let number = s.list[i].number
         let goal = s.list[i].goal.clone()
         // Opening a site only to search it right away shows two pages for one wish.
@@ -436,24 +862,37 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
                 }
             }
         }
+        // A page that is opened gets a tab of its own anyway.
+        if goal == (control.words.Goal.Act { act: .NewTab }) && i + 1u64 < s.list.len() && s.list[i + 1u64].stage == .Waiting {
+            if s.list[i + 1u64].goal is .Page { .. } { s.list[i].stage = .Done; s.list[i].note = "Went straight to the page"; continue }
+        }
+        // The empty tab they asked for a moment ago is where it belongs.
+        let empty = i > 0u64 && s.list[i - 1u64].goal == (control.words.Goal.Act { act: .NewTab }) && s.list[i - 1u64].stage == .Done && s.list[i - 1u64].ended_at != 0u64 && s.ms - s.list[i - 1u64].ended_at < 6000u64
         let fresh = if s.ms - s.site_at < 6000u64 { 1i32 } else { 0i32 }
         let task = match goal {
             .App { name, run } => control.state.Task { number, job: .App, a: name, b: run }
-            .Page { name, url } => { s.site = if name == "YouTube" { .YouTube } else if name == "Google" { .Google } else { .Here }; s.site_at = s.ms; control.state.Task { number, job: .Page, a: url } }
+            .Page { name, url } => { s.site = if name == "YouTube" { .YouTube } else if name == "Google" { .Google } else { .Here }; s.site_at = s.ms; if empty { control.state.Task { number, job: .Replace, a: url, b: "*" } } else { control.state.Task { number, job: .Page, a: url } } }
             .Search { site, words, tab } => {
+                // "Open Amazon." … "Search for headphones."
+                if site == .Here && !tab { if s.finds_here(front) is .Some(name) { return .Some(s.search_there(i, name, words)) } }
                 let to = s.site_for(site, front)
                 s.searched = .Some((to, words.clone()))
                 s.list[i].goal = .Search { site: to, words: words.clone(), tab }
                 let same = to == s.site
                 s.site = to
                 s.site_at = s.ms
-                control.state.Task { number, job: if tab { .Page } else { .Replace }, n: if same && !tab { fresh } else { 0i32 }, a: control.state.address(to, words), b: if tab { "" } else { control.state.mark_of(to, front, same && fresh == 1i32) } }
+                s.lists_at = if to == .Google { s.ms } else { 0u64 }
+                s.videos_at = if to == .YouTube { s.ms } else { 0u64 }
+                if empty { control.state.Task { number, job: .Replace, a: control.state.address(to, words), b: "*" } } else { control.state.Task { number, job: if tab { .Page } else { .Replace }, n: if same && !tab { fresh } else { 0i32 }, a: control.state.address(to, words), b: if tab { "" } else { control.state.mark_of(to, front, same && fresh == 1i32) } } }
             }
             .Change { words } => {
+                if s.searched is .Some((site, _)) { if site == .Here { if s.finds_here(front) is .Some(name) { return .Some(s.search_there(i, name, words)) } } }
                 let to = if s.searched is .Some((site, _)) { site } else { control.words.Site.Google }
                 s.searched = .Some((to, words.clone()))
                 s.site = to
                 s.site_at = s.ms
+                s.lists_at = if to == .Google { s.ms } else { 0u64 }
+                s.videos_at = if to == .YouTube { s.ms } else { 0u64 }
                 control.state.Task { number, job: .Replace, n: fresh, a: control.state.address(to, words), b: control.state.mark_of(to, front, fresh == 1i32) }
             }
             .Type { words } => control.state.Task { number, job: .Type, a: words }
@@ -490,6 +929,7 @@ fn act(number: u32, act: control.words.Act) -> control.state.Task {
         .Refresh => (.Refresh, 0i32)
         .FullScreen => (.FullScreen, 1i32)
         .LeaveFullScreen => (.FullScreen, 0i32)
+        .Minimize => (.FullScreen, 2i32)
     }
     control.state.Task { number, job, n }
 }
@@ -505,6 +945,7 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
             s.now = .None
             if s.entry(number) is .Some(i) {
                 s.list[i].ms = ms
+                s.list[i].ended_at = s.ms
                 s.list[i].stage = if answer == .Done { .Done } else { .Failed }
                 s.list[i].note = if answer == .Done { control.state.did(s.list[i].goal, app) } else { control.state.failed(s.list[i].goal, answer, app) }
             }
@@ -512,20 +953,32 @@ pub fn State.hear(mut s: control.state.State, event: control.platform.Event) {
             if answer != .Done { for i in 0..s.list.len() { if s.list[i].stage == .Waiting { s.list[i].stage = .Failed; s.list[i].note = "Skipped, because the one before didn’t work" } } }
         }
         .Apps => s.ready = true
-        .Mind { ready, eyes } => { s.mind = if ready { .Ready } else { .Missing }; s.eyes = if eyes { .Shut } else { .None }; if !ready { if s.errand is .Some(e) { s.end(e.number, false, "The language model stopped") } } }
-        .Thought { .. } | .Pointed { .. } | .Judged { .. } => {}
+        .Mind { ready, eyes } => {
+            s.mind = if ready { .Ready } else { .Missing }
+            s.own_eyes = eyes
+            s.eyes = .None
+            s.fit_eyes()
+            s.rules = .Unread
+            if ready && s.ask_who is .None { s.who_far = false; s.ask_who = .Some(control.mind.warm_whom()) }
+            if !ready && !s.went_far { if s.errand is .Some(e) { s.end(e.number, false, "The language model stopped") } }
+        }
+        .Writes | .Thought { .. } | .Pointed { .. } | .Judged { .. } => {}
         .Got { how } => s.got = .Some(how)
-        .Seen => if s.errand is .None && s.now is .None { s.look_at = true; s.untouched = true }
-        .Spot { x, y, hand } => s.touch = .Some(control.state.Touch { x, y, hand, words: s.label.clone() })
+        .Seen => if s.now is .None && (s.errand is .None || s.waits_for_mind()) { s.look_at = true; s.untouched = true }
+        .Spot { x, y, hand } => { s.spot = .Some((x, y)); s.touch = .Some(control.state.Touch { x, y, hand, words: s.label.clone() }) }
     }
 }
 
 /// Long words cut to what fits a line or two.
 fn short(words: str) -> str {
-    if words.len() <= 90u64 { return words.clone() }
-    let end = 80u64
-    while end > 0u64 && words.byte(end) >= 128u8 && words.byte(end) < 192u8 { end = end - 1u64 }
-    "${words[0u64..end].trim()}…"
+    let letters = 0u64
+    let end = 0u64
+    for i in 0u64..words.len() {
+        if words.byte(i) >= 128u8 && words.byte(i) < 192u8 { continue } // the rest of the letter before
+        if letters == 80u64 { end = i }
+        letters += 1u64
+    }
+    if letters <= 90u64 { words.clone() } else { "${words[0u64..end].trim()}…" }
 }
 
 /// What was asked for, in the program's own words.
@@ -546,7 +999,7 @@ pub fn wish(goal: control.words.Goal) -> str {
             .Pause => "Pause", .Play => "Play", .Stop => "Stop", .NextTrack => "Next video or song", .PreviousTrack => "Previous video or song"
             .Mute => "Mute", .Unmute => "Sound on", .Louder => "Volume up", .Quieter => "Volume down"
             .Back => "Go back", .Forward => "Go forward", .NextTab => "Next tab", .PreviousTab => "Previous tab", .NewTab => "New tab", .CloseTab => "Close this tab"
-            .Refresh => "Refresh the page", .FullScreen => "Full screen", .LeaveFullScreen => "Leave full screen"
+            .Refresh => "Refresh the page", .FullScreen => "Full screen", .LeaveFullScreen => "Leave full screen", .Minimize => "Put the window away"
         }
     }
 }

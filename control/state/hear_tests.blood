@@ -1,0 +1,393 @@
+namespace control.state
+
+test "every short word that is listened for means something" {
+    let s = control.state.thinking()
+    let unknown: Vec<str> = []
+    for language in ["en", "ar"] {
+        for word in control.words.few(language, true, false).split("\n") {
+            let known = s.certain(s.book.read(word, true), word) || s.clear(word) || control.mind.yes(word) is .Some(_) || control.words.halts(word) || control.words.holds(word) || control.words.goes_on(word) || control.mind.number_said(word) is .Some(_)
+            if !known { unknown.push(word.clone()) }
+        }
+    }
+    assert std.text.join(unknown, " ") == ""
+    assert control.words.few("de", true, true).is_empty()
+}
+
+test "the end comes sooner when nothing is missing, and later when a word is" {
+    let s = control.state.thinking()
+    assert s.whole("Scroll down.") == .Yes && s.whole("Open Notepad") == .Yes && s.whole("copy that") == .Yes
+    assert s.whole("open the") == .No && s.whole("افتح") == .No
+    // There may be more to come.
+    assert s.whole("search youtube for cats") == .Unknown && s.whole("show me the memes and mute me") == .Unknown && s.whole("") == .Unknown
+    s.ask("mute me and show me the memes")
+    assert s.whole("never mind") == .Yes
+}
+
+test "a name on the screen is all there is to say" {
+    let s = control.state.thinking()
+    s.ms = 5000u64
+    s.talk()
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.CHAT)
+    assert s.whole("click memes") == .Yes
+}
+
+test "the second half of a request belongs to the first" {
+    let s = control.state.thinking()
+    s.ms = 10000u64
+    s.overhear()
+    s.spoke(200u64)
+    s.listen("Open the", .Last)
+    s.judge_said(control.state.says("computer"))
+    assert s.take_up() && s.list.len() == 1u64
+    s.ms += 500u64
+    s.overhear()
+    assert !s.take_up()
+    s.ms += 700u64
+    s.spoke(200u64)
+    s.listen("red one over there", .Last)
+    assert (s.ask_who.take() ?? "").contains("Open the red one over there")
+    s.judge_said(control.state.says("computer"))
+    assert s.take_up() && s.list.len() == 1u64
+    assert s.list[0].goal == .Wish { words: "Open the red one over there" }
+    // Much later it is another request.
+    s.stop("Stopped")
+    s.ms += 5000u64
+    s.overhears("show me the blue memes", true)
+    assert s.take_up() && s.list[1u64].goal == .Wish { words: "show me the blue memes" }
+}
+
+test "when the first half is being done, the second one changes it" {
+    let s = control.state.thinking()
+    s.overhears("mute me and show me", true)
+    assert s.take_up() && s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Mute\"\nclick 3\nclick 1\ndone"))
+    assert s.does() == "Press 3 Mute"
+    s.overhear()
+    s.listen("the spotify channel", .Last)
+    s.judge_said(control.state.says("computer"))
+    assert s.take_up() && s.list.len() == 1u64
+    assert s.note() == "“the spotify channel”"
+}
+
+test "nobody's half is taken for the second one" {
+    let s = control.state.thinking()
+    s.overhears("mute me and show me the memes", true)
+    assert s.take_up()
+    s.overhear()
+    s.listen("so we went to the beach", .Last)
+    s.judge_said(control.state.says("people"))
+    assert !s.take_up() && s.busy()
+}
+
+test "a no keeps it still until it is known what it is about" {
+    let s = control.state.two_presses()
+    s.overhear()
+    s.flinch("no the")
+    assert s.does() == "nothing"
+    s.listen("no the spotify one", .Last)
+    assert s.does() == "nothing"
+    s.judge_said(control.state.says("computer"))
+    assert s.take_up() && s.list.len() == 1u64 && s.does() == "nothing" && s.does().starts_with("Look")
+    // This one was for somebody else.
+    let t = control.state.two_presses()
+    t.overhear()
+    t.flinch("no")
+    t.listen("no I told him on Sunday", .Last)
+    t.judge_said(control.state.says("people"))
+    assert !t.take_up() && t.does() == "Press 3 Mute"
+}
+
+test "wait, go on and never mind need nobody to think" {
+    let s = control.state.two_presses()
+    s.overhear()
+    s.listen("hold on", .Last)
+    assert s.does() == "nothing" && s.held()
+    s.overhear()
+    s.listen("go on", .Last)
+    assert !s.held() && s.does().starts_with("Look")
+    s.overhear()
+    s.listen("never mind", .Last)
+    assert !s.busy() && s.ask_who is .None
+}
+
+test "and then waits for its turn, also with a key" {
+    let s = control.state.two_presses()
+    s.talk()
+    s.listen("and then open the second one", .Last)
+    assert s.list.len() == 1u64 && !s.take_up()
+    assert s.does() == "Press 3 Mute"
+    s.finish(.Done)
+    assert s.does() == "Press 1 memes"
+    s.finish(.Done)
+    let _ = s.does()
+    assert !s.busy() && s.take_up() && s.list.len() == 2u64
+}
+
+test "a no with more behind it is an answer and a new wish" {
+    let s = control.state.thinking()
+    s.ask("mute me and show me the memes")
+    assert s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Mute\"\nask \"Mute you\""))
+    let _ = s.does()
+    assert s.asking()
+    s.overhear()
+    s.listen("no, only show me the memes", .Last)
+    assert !s.asking() && s.busy() && s.does() == "nothing" && s.does().starts_with("Look")
+}
+
+test "a word that only sounds like a short command isn't one" {
+    let s = control.state.thinking()
+    for word in ["done", "town", "app", "top", "own"] { assert !s.certain(s.book.read(word, true), word) }
+}
+
+test "what is to be opened is opened while the rest is still being said" {
+    let s = control.state.thinking()
+    s.ms = 1000u64
+    s.overhear()
+    s.begin("open notepad")
+    s.begin("open notepad and")
+    assert !s.busy()
+    s.ms += 300u64
+    s.begin("open notepad and write")
+    assert s.does() == "App 0 Notepadnotepad"
+    s.finish(.Done)
+    s.listen("Open Notepad and write a poem about the sea", .Last)
+    s.judge_said(control.state.says("computer"))
+    assert s.take_up() && s.list.len() == 2u64
+    let e = s.errand ?? control.state.Errand { number: 0u32, words: "" }
+    assert e.done == ["Open Notepad"]
+    // A search on YouTube opens YouTube by itself.
+    let t = control.state.thinking()
+    t.overhear()
+    t.begin("open youtube and")
+    t.ms += 300u64
+    t.begin("open youtube and find")
+    assert !t.busy()
+}
+
+test "in a game, one word is a move" {
+    let s = control.state.gaming()
+    s.plays_so("when something in 1 2 30 40 then key space\nthink")
+    let _ = s.does()
+    assert s.few("en").contains("jump") && !control.state.thinking().few("en").contains("jump")
+    s.overhear()
+    s.listen("Up.", .Steady)
+    s.listen("Up.", .Last)
+    assert s.plays() && s.list.len() == 1u64 && s.ask_who is .None
+    s.overhear()
+    s.listen("stop", .Last)
+    assert !s.plays()
+}
+
+test "a plain order needs nobody to say whom it was meant for" {
+    let wrong: Vec<str> = []
+    for (said, at_once) in [("Minimize everything.", true), ("Show my windows again.", true), ("Make this window full screen.", true), ("open my downloads", true), ("zoom in a bit", true), ("Play 2048.", true), ("play chess", true), ("العب شطرنج", true), ("العب شطراجا", true),
+        ("let’s play chess", false), ("show me pictures of red pandas", false),
+        ("close this window", false), ("a bit more", false), ("I am looking for a cheap hotel in Dubai.", false), ("take a note, buy milk", false), ("delete that word", false), ("so what did you do yesterday", false), ("we should minimize everything we spend", false)] {
+        let s = control.state.with_chatgpt(true)
+        s.overhear()
+        s.see(control.mind.NOTE)
+        s.listen(said, .Last)
+        let asked = s.ask_who.take() is .Some(_)
+        if asked == at_once { wrong.push("$said asked: $asked") }
+    }
+    assert std.text.join(wrong, " | ") == ""
+}
+
+test "the next of several requests needs nobody to say whom it was meant for either" {
+    let wrong: Vec<str> = []
+    for (said, later, at_once) in [("show me pictures of red pandas", 3000u64, true), ("close this window", 3000u64, true), ("what is 15% of 80", 3000u64, true), ("close this window", 20000u64, false), ("so what did you do yesterday", 3000u64, false), ("find my phone", 3000u64, false)] {
+        let s = control.state.with_chatgpt(true)
+        s.see(control.mind.NOTE)
+        s.overhear()
+        s.listen("Scroll down.", .Last)
+        assert s.does().starts_with("Scroll")
+        s.finish(.Done)
+        s.ms += later
+        s.overhear()
+        s.listen(said, .Last)
+        let asked = s.ask_who.take() is .Some(_)
+        if asked == at_once { wrong.push("$said asked: $asked") }
+    }
+    assert std.text.join(wrong, " | ") == ""
+}
+
+test "what is said after \"take a note\" is the note" {
+    for pause in [600u64, 6000u64] {
+        let s = control.state.thinking()
+        s.book = control.words.book(["Notepad", "Calculator"])
+        s.overhear()
+        s.listen("Take a note.", .Last)
+        assert s.take_up()
+        let out: Vec<str> = []
+        // The second sentence comes while Notepad is still opening, or long after that.
+        if pause > 1000u64 { for _ in 0u64..4u64 { let did = s.does(); if did != "nothing" { out.push(did); s.finish(.Done) } } }
+        s.ms += pause
+        s.overhear()
+        s.listen("Buy milk and you can do it.", .Last)
+        assert s.waits.is_empty()
+        for _ in 0u64..5u64 { let did = s.does(); if did != "nothing" { out.push(did); s.finish(.Done) } }
+        // It goes on without a pause.
+        s.ms += 500u64
+        s.overhear()
+        s.listen("Call Ahmed.", .Last)
+        for _ in 0u64..5u64 { let did = s.does(); if did != "nothing" { out.push(did); s.finish(.Done) } }
+        assert std.text.join(out, " ; ") == "App 0 Notepadnotepad ; Keys 0 ctrl+shift+n ; Type 0 Buy milk and you can do it. ; Type 0  Call Ahmed."
+        // After a pause it's for the computer again, and so is every command.
+        s.ms += 5000u64
+        s.overhear()
+        s.listen("What is this page about", .Last)
+        assert s.waits == "What is this page about"
+    }
+    let s = control.state.thinking()
+    s.overhear()
+    s.listen("Take a note.", .Last)
+    assert s.take_up()
+    s.overhear()
+    s.listen("Scroll down.", .Last)
+    assert s.list[s.list.len() - 1u64].goal is .Act { .. }
+}
+
+test "a note is written down though a look began while it was being said" {
+    for first in [true, false] {
+        let s = control.state.with_chatgpt(true)
+        s.book = control.words.book(["Notepad"])
+        s.overhear()
+        s.listen("Take a note.", .Last)
+        assert s.take_up()
+        for _ in 0u64..4u64 { if s.does() != "nothing" { s.finish(.Done) } }
+        s.ms += 4000u64
+        s.overhear()
+        s.listen("Buy milk and bread.", .Steady)
+        s.peek = true
+        assert s.does().starts_with("Look")
+        s.listen("Buy milk and bread.", .Last)
+        // The look may be over before the loop gets to let go of it.
+        if first { s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" }); s.see(control.mind.NOTE) } else { s.overtake() }
+        assert s.does() == "Type 0 Buy milk and bread."
+    }
+}
+
+test "a look that is still going on holds up nothing that is known" {
+    let out: Vec<str> = []
+    for said in ["Open Notepad.", "Take a note.", "Scroll down.", "Minimize everything.", "Search YouTube for red pandas.", "Press the red one."] {
+        let s = control.state.thinking()
+        s.book = control.words.book(["Notepad", "Calculator"])
+        s.overhear()
+        s.peek = true
+        assert s.does().starts_with("Look")
+        s.listen(said, .Last)
+        s.meant = .Some(true)
+        let _ = s.take_up()
+        s.overtake()
+        out.push(s.does().split(" ")[0u64].clone())
+        // The look says that it is over when nobody waits for it any more.
+        if out[out.len() - 1u64] != "nothing" { s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" }); assert !s.look_at; assert s.now is .Some(_) }
+    }
+    assert std.text.join(out, " ") == "App App Scroll Keys Replace nothing"
+}
+
+test "a plain order begins before the sentence is over, and only once" {
+    let wrong: Vec<str> = []
+    for (heard, said, before, after) in [("Open my downloads.", "Open my downloads.", "App", "nothing"), ("Open my downloads.", "Open my downloads folder.", "App", "nothing"), ("Maximize this window.", "Maximize this window.", "Keys", "nothing"),
+        ("Open my downloads.", "Open my downloads and scroll down.", "App", "Scroll"), ("Minimize everything.", "Minimize everything except Chrome.", "Keys", "nothing"), ("Set the volume to 30.", "Set the volume to 35.", "App", "App"),
+        ("Lock my PC.", "Lock my PC.", "nothing", "App"), ("Close this window.", "Close this window.", "Look", "nothing"), ("Play chess.", "Play chess.", "nothing", "Page"),
+        ("Undo.", "Undo.", "nothing", "Keys"), ("Undo.", "Undo the first button.", "nothing", "nothing"), ("Save.", "Save some for me.", "nothing", "nothing"), ("احفظ.", "احفظ.", "nothing", "Keys"), ("Save it.", "Save it for later.", "nothing", "nothing"), ("Paste it.", "Paste it.", "nothing", "Keys")] {
+        let s = control.state.with_chatgpt(true)
+        s.see(control.mind.NOTE)
+        s.overhear()
+        s.listen(heard, .Steady)
+        let _ = s.take_up()
+        let first = s.does().split(" ")[0u64].clone()
+        if first != "nothing" { s.finish(.Done); let _ = s.does() }
+        s.listen(said, .Last)
+        let _ = s.take_up()
+        let then = s.does().split(" ")[0u64].clone()
+        if first != before || then != after { wrong.push("$said: $first, $then") }
+    }
+    assert std.text.join(wrong, " | ") == ""
+}
+
+test "a song by its name begins while the page before it is still being read" {
+    let out: Vec<str> = []
+    for ahead in ["YouTube - Brave Brave", "Spotify Premium Spotify", ""] {
+        let s = control.state.with_chatgpt(true)
+        s.see(control.mind.NOTE)
+        s.overhear()
+        s.ahead = ahead.clone()
+        s.peek = true
+        assert s.does().starts_with("Look")
+        s.untouched = false
+        s.listen("Play Despacito.", .Last)
+        s.meant = .Some(true)
+        let _ = s.take_up()
+        s.overtake()
+        out.push(s.does().split(" ")[0u64].clone())
+    }
+    assert std.text.join(out, " ") == "Page nothing nothing"
+}
+
+test "what people say to each other isn't taken for a command, though it sounds like one" {
+    let wrong: Vec<str> = []
+    for (said, at_once) in [("maybe later", false), ("spell it", false), ("escape", false), ("decline the offer", false), ("type of thing I like", false), ("find my phone", false), ("search my room", false), ("look for a job", false), ("دور على المفتاح", false), ("اكتب الواجب", false), ("help me up", false),
+        ("make it louder", true), ("scroll dawn", true), ("next tub", true), ("go bag", true), ("type hello there", true), ("search for red pandas", true), ("search YouTube for my song", true)] {
+        let s = control.state.with_chatgpt(true)
+        s.overhear()
+        s.see(control.mind.NOTE)
+        s.listen(said, .Last)
+        let does = !s.list.is_empty() && s.waits.is_empty()
+        if does != at_once { wrong.push(said.clone()) }
+    }
+    assert std.text.join(wrong, " | ") == ""
+    // Once it is known to be for the computer, it's done as if it had been clear.
+    let s = control.state.with_chatgpt(true)
+    s.overhear()
+    s.listen("Find red pandas.", .Last)
+    assert s.waits == "Find red pandas."
+    s.meant = .Some(true)
+    assert s.take_up() && s.does().starts_with("Replace 0 https://www.google.com/search?q=red+pandas")
+    // Nobody who holds the key talks to somebody else.
+    let t = control.state.with_chatgpt(true)
+    t.begin("")
+    t.listen("Find my phone.", .Last)
+    assert t.waits.is_empty()
+}
+
+test "a stop with nothing to stop waits for the rest of the sentence" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    s.overhear()
+    s.listen("وقف.", .Steady)
+    assert s.list.is_empty()
+    s.listen("اقفل الحاسبة.", .Last)
+    let _ = s.take_up()
+    assert !s.does().starts_with("Media")
+    // Something is being done, so it can't wait.
+    let t = control.state.with_chatgpt(true)
+    t.see(control.mind.NOTE)
+    t.ask("search google for red pandas and open the first result")
+    t.overhear()
+    t.listen("Stop.", .Steady)
+    assert t.errand is .None
+}
+
+test "a request begins with what somebody says while they think" {
+    let s = control.state.thinking()
+    s.see(control.mind.NOTE)
+    for (said, meant) in [("Yeah, close this window.", "close this window."), ("can we go to github", "go to github"), ("Go to the first tab. t", "Go to the first tab."), ("Play chess. x", "Play chess."), ("press the letter x", "press the letter x"), ("Would you mind closing this window?", "close this window?"), ("show me what's in my documents", "open my documents"), ("خلاص اقفل الشباك", "اقفل الشباك"), ("yeah right", "yeah right"), ("maybe later", "maybe later"), ("yeah he said so", "yeah he said so")] {
+        assert "$said: ${s.as_meant(said)}" == "$said: $meant"
+    }
+}
+
+test "Arabic that names a site with a letter grown onto it goes there" {
+    let s = control.state.thinking()
+    s.see(control.mind.NOTE)
+    for (said, meant) in [("ارجع ليوتيوب", "ارجع علي يوتيوب"), ("روح لجيميل", "روح علي جيميل"), ("روح لليوتيوب", "روح علي اليوتيوب"), ("روح للنيكست تاب", "روح للنيكست تاب"), ("ارجع لورا", "ارجع لورا"), ("روح لاول تاب", "روح لاول تاب")] { assert "$said: ${s.as_meant(said)}" == "$said: $meant" }
+    s.ask("وديني على جوجل")
+    assert s.does() == "Page 0 https://www.google.com/"
+    s.finish(.Done)
+    s.ask("وديني المعادي")
+    assert s.does().starts_with("Page 0 https://www.google.com/maps/dir/")
+}

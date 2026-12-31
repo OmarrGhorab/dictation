@@ -1,0 +1,74 @@
+namespace dictation.state
+
+/// Voice control is on, and its page is open.
+fn on_its_page() -> dictation.state.State {
+    let s = dictation.state.with_control()
+    s.has_mind = true
+    dictation.state.send(mut s, .Go { page: .Control })
+    s.open = true
+    s.follow_chatgpt()
+    s
+}
+
+test "the page finds out whether Codex is signed in, and nothing is sent before the person chooses" {
+    let s = dictation.state.on_its_page()
+    assert s.control.cloud.wanted && s.control.cloud.looked_at && !s.control.far
+    s.control.cloud.stage = .Ready
+    assert s.thinker_note().contains("Codex is signed in")
+    // Nobody looks any more, and nobody uses it.
+    dictation.state.send(mut s, .Go { page: .Home })
+    s.follow_chatgpt()
+    assert !s.control.cloud.wanted
+}
+
+test "choosing ChatGPT says what goes to OpenAI, and is remembered" {
+    let s = dictation.state.on_its_page()
+    dictation.state.send(mut s, .Always { on: true })
+    s.jobs = []
+    dictation.state.send(mut s, .ThinkWith { chatgpt: true })
+    assert s.settings.chatgpt && s.control.far && s.jobs.contains(.SaveSettings) && s.jobs.contains(.Control)
+    // The model here still tells whom words are meant for.
+    assert s.needs_mind()
+    s.control.mind = .Ready
+    assert s.thinker_note().starts_with("Your request")
+    s.control.mind = .Missing
+    assert s.thinker_note().starts_with("What I hear")
+    // With a key there is nothing to tell apart, and its memory is given back.
+    dictation.state.send(mut s, .Always { on: false })
+    assert !s.needs_mind() && s.thinker_note().starts_with("Your request")
+    dictation.state.send(mut s, .Go { page: .Home })
+    s.follow_chatgpt()
+    assert s.control.cloud.wanted
+    dictation.state.send(mut s, .ThinkWith { chatgpt: false })
+    assert s.needs_mind() && !s.control.far
+}
+
+test "another model can be chosen, and what is wrong is said" {
+    let s = dictation.state.on_its_page()
+    dictation.state.send(mut s, .ThinkWith { chatgpt: true })
+    s.control.cloud.stage = .Ready
+    s.control.cloud.plan = "plus"
+    s.control.cloud.models = [control.cloud.Model { id: "a", name: "A" }, control.cloud.Model { id: "b", name: "B" }]
+    s.control.cloud.model = "a"
+    dictation.state.send(mut s, .ChooseModel)
+    assert s.choosing_model
+    dictation.state.send(mut s, .UseModel { ix: 1u64 })
+    assert !s.choosing_model && s.settings.chatgpt_model == "b" && s.account_note() == ("B", "Using your ChatGPT Plus plan", false)
+    s.control.cloud.models[1].fast = "priority"
+    let (_, before, _) = s.account_note()
+    assert before == "Using your ChatGPT Plus plan. Fast uses at least twice as much of it."
+    dictation.state.send(mut s, .Hurry { fast: true })
+    assert s.settings.chatgpt_fast && s.control.cloud.fast && s.jobs.contains(.SaveSettings)
+    let (_, after, _) = s.account_note()
+    assert after == "Fast uses at least twice as much of your ChatGPT Plus plan"
+    s.control.cloud.models[1].fast = ""
+    dictation.state.send(mut s, .UseModel { ix: 9u64 })
+    s.control.cloud.trouble = .Limit
+    assert s.account_note() == ("B", "Your plan is used up for now", true)
+    s.control.cloud.stage = .SignedOut
+    s.control.cloud.trouble = .None
+    dictation.state.send(mut s, .SignIn)
+    assert s.control.cloud.stage == .SigningIn
+    dictation.state.send(mut s, .StopSignIn)
+    assert s.control.cloud.stage == .SignedOut
+}

@@ -2,10 +2,24 @@
 namespace control.words
 
 /// Two spellings of one thing. The left one is what a speech model may write.
-const SAME: [(str, str); 17] = [
+const SAME: [(str, str); 138] = [
+    ("the inner mode", "theater mode"), ("theatre mode", "theater mode"), ("the enter mode", "theater mode"), ("theater mod", "theater mode"),
+    ("give me the volume up", "volume up"), ("give me the volume down", "volume down"), ("make the volume more", "volume up"), ("make the volume less", "volume down"), ("make the volume low", "volume down"), ("make the volume high", "volume up"), ("make the sound low", "volume down"), ("make the sound high", "volume up"), ("make the sound more", "volume up"), ("make the sound less", "volume down"), ("make the video stop", "pause the video"), ("stop to play", "stop playing"), ("go more down", "scroll down"), ("go more up", "scroll up"), ("make zoom in", "zoom in"), ("make zoom out", "zoom out"), ("take picture for the screen", "take a screenshot"), ("take a picture for the screen", "take a screenshot"), ("take picture of the screen", "take a screenshot"), ("take photo of the screen", "take a screenshot"), ("close the all windows", "close all windows"), ("close the all tabs", "close all tabs"), ("go back to the last page", "go back"), ("go back to last page", "go back"), ("go back to the page before", "go back"),
+    ("duck duck go", "duckduckgo"), ("opencon academy", "open khan academy"), ("con academy", "khan academy"), ("can academy", "khan academy"), ("cond academy", "khan academy"),
+    ("turn off the music", "stop the music"), ("turn the music off", "stop the music"), ("turn off the video", "stop the video"), ("turn the video off", "stop the video"), ("turn on the music", "play the music"), ("turn the music on", "play the music"), ("turn on the sound", "unmute the sound"), ("turn the sound on", "unmute the sound"), ("put the video on full screen", "full screen"), ("make this full screen", "full screen"), ("put it on full screen", "full screen"), 
+    ("go to down", "scroll down"), ("go to the down", "scroll down"), ("go to up", "scroll up"), ("go to the up", "scroll up"), ("go down a little", "scroll down"), ("go up a little", "scroll up"), ("go down a bit", "scroll down"), ("go up a bit", "scroll up"), ("go down more", "scroll down"), ("go up more", "scroll up"), 
+    ("low the volume", "lower the volume"), ("low the sound", "lower the volume"), ("make the sound higher", "louder"), ("make the sound lower", "quieter"), ("make the volume higher", "louder"), ("make the volume lower", "quieter"), ("up the volume", "raise the volume"), ("make the sound louder", "louder"), ("return back", "go back"), ("return to the previous page", "go back"),  ("make the video big", "full screen"), ("make the video bigger", "full screen"), ("make the screen full", "full screen"), ("stop the sound", "mute the sound"), ("make a screenshot", "take a screenshot"), ("make screenshot", "take a screenshot"), ("take screenshot", "take a screenshot"), ("change the window", "switch window"), ("change window", "switch window"), ("switch the window", "switch window"), ("change the tab", "next tab"), ("change tab", "next tab"), ("switch the tab", "next tab"), ("switch tab", "next tab"), ("switch tabs", "next tab"), ("open another tab", "new tab"), ("open me a new tab", "new tab"), 
+    ("a bit louder", "louder"), ("a little louder", "louder"), ("a bit quieter", "quieter"), ("a little quieter", "quieter"),
+    ("mute everything", "mute the sound"), ("go full screen", "full screen"),
+    // As they are written in Britain.
+    ("minimise", "minimize"), ("maximise", "maximize"), ("colour", "color"), ("favourite", "favorite"), ("favourites", "favorites"), ("centre", "center"),
+    // What the speech model writes for them.
+    ("logoff", "log off"), ("runbox", "run box"), ("note pay", "notepad"), ("note pair", "notepad"), ("notepair", "notepad"), ("note page", "notepad"), ("downloves", "downloads"), ("sea drive", "c drive"), ("see drive", "c drive"),
+    ("opening cognito", "open incognito"), ("lofy", "lofi"), ("low fi", "lofi"), ("lo fi", "lofi"), ("low fy", "lofi"), ("my scream", "my screen"), ("myscream", "my screen"), ("open clawed", "open claude"),
+    ("close yuzu", "close youtube"), ("open yuzu", "open youtube"), ("open yusu", "open youtube"), ("close yusu", "close youtube"), ("to yuzu", "to youtube"), ("to yusu", "to youtube"), ("on yuzu", "on youtube"), ("on yusu", "on youtube"),
     ("you two", "youtube"),     ("you tube", "youtube"), ("note pad", "notepad"), ("fullscreen", "full screen"), ("face book", "facebook"), ("git hub", "github"),
     ("chat gpt", "chatgpt"), ("power point", "powerpoint"), ("1st", "first"), ("2nd", "second"), ("3rd", "third"), ("4th", "fourth"),
-    ("forth", "fourth"), ("paws", "pause"), ("5th", "fifth"), ("yt", "youtube"), ("fb", "facebook"),
+    ("forth", "fourth"), ("paws", "pause"), ("5th", "fifth"), ("yt", "youtube"), ("nightlight", "night light"), ("يوتيو", "يوتيوب"), ("fb", "facebook"),
 ]
 
 /// Words that change nothing.
@@ -15,6 +29,8 @@ fn keeps(b: u8) -> bool { b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b >= 1
 
 /// Small letters and single spaces, without punctuation: "what's up?" is "whats up".
 pub fn plain(text: str) -> str {
+    // The marks around what the speech model takes for a name aren't a part of it: "turn on «Do Not Disturb»".
+    if !text.is_ascii() { for mark in ["«", "»", "“", "”", "„"] { if text.contains(mark) { return control.words.plain(text.replace("«", " ").replace("»", " ").replace("“", " ").replace("”", " ").replace("„", " ")) } } }
     let out: Vec<u8> = []
     for i in 0..text.len() {
         let b = std.text.ascii_lower(text.byte(i))
@@ -23,9 +39,19 @@ pub fn plain(text: str) -> str {
     let s = std.text.from_utf8_lossy(out[..])
     // A curly apostrophe is three bytes that all count as letters.
     s = s.replace("’", "").trim().clone()
-    for (from, to) in control.words.SAME { s = control.words.swap_words(s, from, to) }
+    // Every name on a page comes through here, and hardly any has one of these in it. Which letters follow each other tells most of them apart.
+    let pairs: u64 = 0u64
+    for i in 1u64..s.len() { pairs = pairs | control.words.pair_bit(s, i) }
+    for (from, to) in control.words.SAME {
+        if pairs & control.words.pair_bit(from, 1u64) == 0u64 || pairs & control.words.pair_bit(from, from.len() - 1u64) == 0u64 || !s.contains(from) { continue }
+        s = control.words.swap_words(s, from, to)
+        for i in 1u64..s.len() { pairs = pairs | control.words.pair_bit(s, i) }
+    }
     s
 }
+
+/// One of 64 bits for the letter at `i` and the one before it.
+fn pair_bit(s: str, i: u64) -> u64 { 1u64 << ((s.byte(i - 1u64).to_u64() * 5u64 + s.byte(i).to_u64()) & 63u64) }
 
 fn swap_words(s: str, from: str, to: str) -> str {
     let padded = " $s "
@@ -58,9 +84,16 @@ fn before(s: str, end: str) -> Option<str> {
 /// A command that never changes and the words for it.
 struct Known {
     core: str
+    /// As it is said.
+    say: str
+    /// Its first word.
+    verb: str
+    /// Empty where too much sounds like it: "done" is not "down".
     sound: str
     /// What comes after "open", as it sounds.
     opens: str
+    /// Only taken for what it is when every letter is right.
+    plain: bool = false
     goal: control.words.Goal
 }
 
@@ -72,14 +105,21 @@ fn Book.add(mut b: control.words.Book, say: str, move goal: control.words.Goal) 
     for k in b.known { if k.core == core { return } }
     let words = control.words.plain(say)
     let opens = control.words.sound(control.words.after(words, "open") ?? "")
-    b.known.push(control.words.Known { core, sound: control.words.sound(words), opens, goal: move goal })
+    b.known.push(control.words.Known { say: words.clone(), verb: control.words.first_of(words), sound: if core == "up" || core == "down" { "" } else { control.words.sound(words) }, core, opens, goal: move goal })
 }
 
 /// `installed` holds the names of the programs on this computer.
 pub fn book(installed: [str]) -> control.words.Book {
     let b = control.words.Book {}
     for p in control.words.PHRASES { b.add(p.say, .Act { act: p.act }) }
-    for t in control.words.THINGS { b.add("open ${t.say}", t.goal()) }
+    for t in control.words.THINGS {
+        // Somebody who has the program means that and not its site. YouTube and Google are searched, and their sites are known for it.
+        let here = false
+        if !t.url.is_empty() && t.name != "YouTube" && t.name != "Google" { for name in installed { if control.words.plain(name) == control.words.plain(t.name) { here = true } } }
+        let before = b.known.len()
+        if !here { b.add("open ${t.say}", t.goal()) }
+        if t.plain && b.known.len() > before { b.known[before].sound = ""; b.known[before].opens = ""; b.known[before].plain = true }
+    }
     for i in 0..control.words.ORDER.len() {
         for pick in control.words.PICK {
             for picked in control.words.PICKED { b.add("$pick the ${control.words.ORDER[i]} $picked", .Result { n: i + 1u64 }) }
@@ -95,15 +135,21 @@ pub fn book(installed: [str]) -> control.words.Book {
 const OPENERS: [str; 10] = ["launch", "start", "run", "open up", "go", "switch", "visit", "bring up", "show me", "take me"]
 
 /// The one goal these words name exactly.
-fn Book.exact(b: control.words.Book, text: str) -> Option<control.words.Goal> {
+pub fn Book.exact(b: control.words.Book, text: str) -> Option<control.words.Goal> {
     let core = control.words.core(text)
     for k in b.known { if k.core == core { return .Some(k.goal.clone()) } }
+    // "It is too loud" is "it's too loud".
+    if control.words.after(core, "it is") is .Some(rest) { return b.exact("its $rest") }
     for o in control.words.OPENERS {
         if control.words.after(core, o) is .Some(rest) {
+            // "Show me what's on my desktop" asks a question.
+            for ask in ["what", "whats", "how", "where", "who", "why", "when", "which"] { if control.words.after(rest, ask) is .Some(_) { return .None } }
             let open = "open $rest"
             for k in b.known { if k.core == open { return .Some(k.goal.clone()) } }
         }
     }
+    // "Claude desktop" is the program called "Claude".
+    if control.words.without_kind(core) is .Some(short) { if short.contains(" ") { return b.exact(short) } }
     .None
 }
 
@@ -112,15 +158,24 @@ fn Book.exact(b: control.words.Book, text: str) -> Option<control.words.Goal> {
 fn Book.grows_into(b: control.words.Book, text: str) -> Vec<control.words.Goal> {
     let start = control.words.core(text)
     let out: Vec<control.words.Goal> = []
-    for k in b.known { if k.core.starts_with(start) && k.core != start && !out.contains(k.goal) { out.push(k.goal.clone()) } }
+    // "Open Amazon" may still become "open Amazon Egypt", but half a word is nothing when the name is only known as a whole.
+    for k in b.known { if k.core.starts_with(start) && k.core != start && (!k.plain || k.core.byte(start.len()) == ' ') && !out.contains(k.goal) { out.push(k.goal.clone()) } }
     out
 }
 
 /// Whether more words could turn this into something else: "open google" may become "open google maps".
 fn Book.may_change(b: control.words.Book, text: str, goal: control.words.Goal) -> bool {
     for g in b.grows_into(text) { if g != goal { return true } }
+    for more in control.words.UNSURE { if control.words.core(text) == more { return true } }
+    // "Switch to the Google" may still become "tab".
+    if goal is .App { .. } || goal is .Page { .. } { let said = control.words.plain(text); for way in control.words.GOES { if control.words.after(said, way) is .Some(_) { return true } } }
     false
 }
+
+/// Whole commands that many others begin with: "play some lofi", "go back to YouTube", "mute my mic", "skip the intro".
+const UNSURE: [str; 10] = ["play", "play it", "skip", "mute", "unmute", "go back", "back", "go forward", "forward", "minimize"]
+/// Ways to go to something that may be open already.
+const GOES: [str; 7] = ["switch to", "switch back to", "go to the", "go back to", "back to", "jump to", "move to"]
 
 /// How far a phrase may be from a known command, and how much closer than the next one it has to be.
 const FAR: f32 = 0.36
@@ -137,19 +192,54 @@ const LEAD_FAR: f32 = 0.09
 @derive(Show)
 pub struct Closest { pub goal: Option<control.words.Goal>, pub far: f32, pub lead: f32 }
 
+/// Words that ask for something of their own. Who says one of these wasn't misheard, however much the rest sounds like a command:
+/// "close the calculator" doesn't open it, and "like this video" skips nothing.
+const VERBS: [str; 64] = ["loop", "star", 
+    "close", "quit", "exit", "end", "like", "dislike", "delete", "remove", "clear", "send", "reply", "set", "hide", "make", "read", "write", "copy", "save", "share", "download", "install", "uninstall",
+    "buy", "order", "call", "answer", "leave", "join", "add", "create", "book", "check", "lock", "print", "rename", "drag", "drop", "empty", "minimize", "maximize", "tell", "explain", "summarize",
+    "translate", "what", "whats", "where", "who", "why", "how", "when", "is", "are", "does", "do", "dont", "did", "never", "without", "sign", "log", "unsubscribe",
+]
+
+fn first_of(words: str) -> str { words.split(" ")[0u64].clone() }
+
+/// Farther apart than this it is something else: "turn it off" isn't "turn it up", but "next step" is "next tab".
+const REST: f32 = 0.45
+/// Nobody hears these in a command that is about one thing: "close all tabs", "close other windows".
+const MANY: [str; 5] = ["all", "every", "other", "others", "both"]
+
+/// How far apart these are after the words that both begin with, or 0 when there are none or nothing is left.
+fn rest_apart(a: str, b: str) -> f32 {
+    let x = a.split(" ")
+    let y = b.split(" ")
+    let same = 0u64
+    while same < x.len() && same < y.len() && x[same] == y[same] { same += 1u64 }
+    if same == 0u64 || same == x.len() || same == y.len() { return 0.0 }
+    control.words.apart(control.words.sound(std.text.join(x[same..x.len()].to_vec(), " ")), control.words.sound(std.text.join(y[same..y.len()].to_vec(), " ")))
+}
+
+/// As far apart as this nothing counts any more, and neither does by how much: `FAR` and `LEAD_FAR` together are less.
+const NOTHING_LIKE: f32 = 0.5
+
 /// The known command these words sound most like. After a clear "open" only what follows it is compared,
 /// so that "open dis" isn't close to every short name.
 pub fn Book.closest(b: control.words.Book, text: str) -> control.words.Closest {
     let words = control.words.plain(text)
     let opened = control.words.after(words, "open") ?? ""
     let sound = control.words.sound(if opened.is_empty() { words } else { opened })
-    let best = 9u64.to_f32()
+    let best = control.words.NOTHING_LIKE
     let second = best
     let goal: Option<control.words.Goal> = .None
     if sound.is_empty() { return control.words.Closest { goal, far: best, lead: 0.0 } }
+    let verb = control.words.first_of(words)
+    let own = false
+    for v in control.words.VERBS { if v == verb { own = true } }
+    for k in b.known { if k.verb == verb && verb.len() > 3u64 { own = true } }
     for k in b.known {
-        if !opened.is_empty() && k.opens.is_empty() { continue }
-        let d = control.words.apart(sound, if opened.is_empty() { k.sound } else { k.opens })
+        if own && k.verb != verb { continue }
+        if (if opened.is_empty() { k.sound.is_empty() } else { k.opens.is_empty() }) { continue }
+        let d = control.words.apart_within(sound, if opened.is_empty() { k.sound } else { k.opens }, second)
+        // "Go to sleep" begins like "go to the top", so the rest of it has to sound alike by itself.
+        if opened.is_empty() && d < best { if control.words.rest_apart(words, k.say) > control.words.REST { continue } }
         let same = if goal is .Some(g) { g == k.goal } else { false }
         if d < best {
             if !same { second = best }
@@ -160,19 +250,152 @@ pub fn Book.closest(b: control.words.Book, text: str) -> control.words.Closest {
     control.words.Closest { goal, far: best, lead: second - best }
 }
 
+/// Before an "and" that joins nothing.
+const EAGER: [str; 5] = ["go ahead and ", "go on and ", "hurry up and ", "go and ", "come on and "]
+
+/// What somebody says to a friend around a request, and what isn't a part of it: "yo open YouTube real quick".
+const HEY: [str; 27] = [
+    "yo ", "yo, ", "bro ", "bro, ", "dude ", "dude, ", "hey man ", "hey man, ", "hey bro ", "hey bro, ", "hey dude ", "hey dude, ", "buddy, ", "my friend, ", "hey buddy ", "hey buddy, ",
+    "يا معلم ", "يا باشا ", "يا ريس ", "يا عم ", "يا صاحبي ", "يا حبيبي ", "يا برو ", "يلا ", "بسرعة ", "طب ", "طيب ",
+]
+const BYE: [str; 16] = [" bro", ", bro", " dude", ", dude", ", man", " buddy", ", buddy", " real quick", " really quick", " quickly", " يا معلم", " يا باشا", " يا ريس", " يا صاحبي", " يا حبيبي", " بسرعة"]
+/// What comes after these is somebody's own text.
+const OWN_TEXT: [str; 18] = ["type", "write", "say", "tell", "send", "reply", "note", "take a note", "dictate", "insert", "message", "search", "google", "look up", "اكتب", "ابعت", "قول", "دور"]
+
+/// How people begin while they still think, or say the same more politely, and what is left of it.
+const THINKING: [(str, str); 127] = [
+    ("make open ", "open "), ("make close ", "close "), ("make play ", "play "), ("make search about ", "search for "), ("make search for ", "search for "), ("make search on ", "search on "), ("make a search about ", "search for "), ("make a search for ", "search for "), ("make a search on google about ", "search google for "), ("make a search on google for ", "search google for "), ("search me about ", "search for "), ("search me for ", "search for "), ("search for me about ", "search for "), ("search for me for ", "search for "), ("open to me ", "open "), ("close to me ", "close "), ("show to me ", "show me "), ("play to me ", "play "), ("put for me ", "play "), ("i want see ", "show me "), ("i want open ", "open "), ("i want watch ", "watch "), ("i want hear ", "play "), ("i want to hear ", "play "), ("i want listen to ", "play "), ("i want go to ", "go to "), ("i want search ", "search "), ("i want play ", "play "), ("i want close ", "close "), ("i want write ", "write "), ("i want you open ", "open "), ("i want you close ", "close "), ("enter on ", "open "), ("enter my ", "open my "), ("come back to ", "go back to "), ("return to ", "go back to "), ("return me to ", "go back to "),
+    // "Write" sounds like it.
+    ("right, good ", "write good "), ("right good ", "write good "), ("right, hello", "write hello"), ("right hello", "write hello"), ("right, my name", "write my name"), ("right my name", "write my name"), ("right, thank", "write thank"), ("right thank you ", "write thank you "),
+    ("can you ", ""), ("could you ", ""), ("i need you to ", ""), ("i want you to ", ""), ("i need to ", ""), ("i have to ", ""), ("i want to ", ""), ("please ", ""), ("open for me ", "open "), ("open me ", "open "), ("close for me ", "close "), ("close me ", "close "), ("play for me ", "play "), ("play me ", "play "), ("show for me ", "show me "), ("go inside ", "open "), ("go into ", "open "), ("enter to ", "open "), ("enter the ", "open the "), 
+    ("ah ", ""), ("oh ", ""), ("hmm ", ""), ("er ", ""), ("erm ", ""), ("well ", ""), ("so ", ""), ("right ", ""), ("alright ", ""), ("okay ", ""), ("ok ", ""), ("yup ", ""), 
+    ("محتاج ", "افتح "), ("عايز ", "افتح "), ("عاوز ", "افتح "), 
+    ("get me to ", "open "), ("pull up ", "open "), ("load up ", "open "), ("hop on ", "open "), ("hop over to ", "go to "),
+    ("yeah, ", ""), ("yeah ", ""), ("yep ", ""), ("yes, ", ""), ("uh, ", ""), ("uh ", ""), ("um, ", ""), ("um ", ""), ("ok so ", ""), ("okay so ", ""), ("and now ", ""), ("then ", ""), ("could you maybe ", ""), ("can you maybe ", ""), ("maybe ", ""), ("can we ", ""), ("could we ", ""),
+    ("would you mind closing ", "close "), ("would you mind opening ", "open "), ("would you mind turning ", "turn "), ("would you mind muting ", "mute "), ("would you mind pausing ", "pause "), ("would you mind playing ", "play "), ("do you mind closing ", "close "), ("do you mind opening ", "open "),
+    ("show me what's in my ", "open my "), ("show me what is in my ", "open my "), ("show me what's in the ", "open the "), ("let me see what's in my ", "open my "), ("what's in my ", "open my "),
+    ("خلاص ", ""), ("معلش ", ""), ("بعد كده ", ""), ("وبعدين ", ""), ("بعدين ", ""), ("ايوه ", ""), ("أيوه ", ""), ("أيوة ", ""), ("ياريت ", ""), ("يا ريت ", ""), ("دلوقتي ", ""), ("بص ", ""), ("كده ", ""),
+]
+
+const ASKED: [(str, str); 30] = [
+    ("تقفل ", "اقفل "), ("تشغل ", "شغل "), ("تعلي ", "علي "), ("توطي ", "وطي "), ("تكتب ", "اكتب "), ("تدور ", "دور "), ("توقف ", "وقف "), ("تكتم ", "اكتم "), ("تنزل ", "انزل "), ("تطلع ", "اطلع "), ("ترجع ", "ارجع "), ("تروح ", "روح "), ("تكبر ", "كبر "), ("تصغر ", "صغر "), ("تنسخ ", "انسخ "), ("تلصق ", "الصق "), ("تمسح ", "امسح "), ("تحفظ ", "احفظ "), ("تحدث ", "حدث "), ("تبحث ", "ابحث "), ("تلعب ", "العب "), ("تعمل ", "اعمل "), ("توريني ", "وريني "), ("تجيب ", "هات "), ("تحط ", "حط "), ("تخلي ", "خلي "), ("تفتح ", "افتح "), ("تطفي ", "طفي "), ("تبدل ", "بدل "), ("تصور ", "صور "),
+]
+
+/// How somebody asks for plain things who speaks another language at home, all of the sentence, and how it is said.
+const PLAIN_ASKS: [(str, str); 28] = [
+    ("snap this to the right half|snap this window to the right half|put this on the right half|put this window on the right half", "put this window on the right"),
+    ("close this tab and open a new one|close the tab and open a new one|close this one and open a new tab", "close this tab and open a new tab"),
+    ("snap this to the left half|snap this window to the left half|put this on the left half|put this window on the left half", "put this window on the left"),
+    ("make the video full|make video full|make it full|full the screen|make the screen full", "full screen"),
+    ("close this page|close the page|exit from this page|exit this page|exit the page|get out from this page|get out of this page|leave this page|delete this tab|remove this tab|delete the tab|remove the tab|exit this tab|exit from this tab|close me this tab|finish this tab", "close this tab"),
+    ("exit from the full screen|exit from full screen|get out from the full screen|get out from full screen|go out from full screen|go out of full screen|cancel the full screen|cancel full screen|remove the full screen|close the full screen|make it small screen", "exit full screen"),
+    ("turn back|page before|the page before|go page before|go to the page before|go to the last page before|back page|make back|do back|go for back", "go back"),
+    ("make refresh|do refresh|do a refresh|make a refresh|refresh to me the page|refresh me the page|make refresh for the page|make refresh to the page|make the page refresh|make reload|do reload|update the page|update this page", "refresh the page"),
+    ("make pause|do pause|do a pause|make a pause|make it pause|make it stop|make him stop|do stop|make stop the video|stop to me the video", "pause the video"),
+    ("make play|do play|make it continue|make continue|do continue|make it run|run the video", "resume the video"),
+    ("make mute|do mute|make it mute|make it silent|make silent|close the sound|close the voice|close the volume|cut the sound|remove the sound|without sound", "mute"),
+    ("open the sound|open the volume|return the sound|bring back the sound|give me the sound back", "unmute"),
+    ("raise volume up|raise up the volume|raise up the sound|increase the sound|increase the voice|make the voice high|make the voice higher|rise up the volume|rise the sound|up the sound|high the volume|high the sound|more loud|more louder|make it more loud|make it more louder|make volume up|make the volume up|make sound up|make the sound up", "volume up"),
+    ("lower volume down|lower down the volume|lower down the sound|decrease the sound|decrease the voice|make the voice low|make the voice lower|low the sound|down the volume|down the sound|less loud|make it less loud|make volume down|make the volume down|make sound down|make the sound down|make it low|make the voice down", "volume down"),
+    ("make new tab|do a new tab|do new tab|make a new tab|open other tab|open one more tab|open me a new tab|open to me a new tab|add new tab|add a tab|add a new tab|i want a new tab|i want new tab|one more tab", "open a new tab"),
+    ("make copy|do copy|do a copy|copy to me this|take copy|take a copy", "copy that"),
+    ("make paste|do paste|do a paste|make a paste|put what i copied|put what i copied here", "paste"),
+    ("do undo|make undo|make an undo|do an undo|make it undo|return what i did|cancel what i did|cancel the last thing", "undo"),
+    ("do redo|make redo|make a redo|do a redo", "redo"),
+    ("make select all|do select all|select everything here|choose all|choose everything|mark all|mark everything", "select all"),
+    ("make save|do save|do a save|make a save|make it save", "save this"),
+    ("make screen|take screen|take a screen|take me a screenshot|take to me a screenshot|do a screenshot|do screenshot|take screenshot for me|take shot of the screen|capture the screen|capture my screen", "take a screenshot"),
+    ("up up|more up|make scroll up|do scroll up|make it up|go up again|up again|more to up", "scroll up"),
+    ("down down|more down|make scroll down|do scroll down|make it down|go down again|down again|more to down", "scroll down"),
+    ("make zoom|do zoom|do zoom in|do a zoom|make it more big|make the page big|make the page bigger", "zoom in"),
+    ("do zoom out|make it more small|make the page small|make the page smaller", "zoom out"),
+    ("next one video|make next|do next|make it next|make next video|go next video|go to next video|bring the next video|give me the next video|the video after|the video after this|the video after it", "next video"),
+    ("bring the last video|the video before|the video before this|the video before it|go to the video before", "previous video"),
+]
+
+/// The request in such a sentence. Not for an answer to a question, because "yeah" is all of that.
+pub fn thought_over(text: str) -> str {
+    // "ممكن تقفل التاب ده" asks for "اقفل التاب ده".
+    if !text.is_ascii() { for ask in ["ممكن ", "عايزك ", "عاوزك ", "تقدر ", "ينفع "] { if text.starts_with(ask) {
+        for (asked, told) in control.words.ASKED { if text[ask.len()..text.len()].starts_with(asked) { return "$told${text[ask.len() + asked.len()..text.len()]}" } }
+    } } }
+    let low = text.lower()
+    if text.is_ascii() && text.len() < 48u64 {
+        let all = control.words.plain(text)
+        for (says, is) in control.words.PLAIN_ASKS { if says.contains(all) { for one in says.split("|") { if one == all { return is.clone() } } } }
+    }
+    if low.len() != text.len() || text.contains("’") && low.replace("’", "'").len() == low.len() { return text.clone() }
+    for (start, is) in control.words.THINKING {
+        let at = if low.starts_with(start) { start.len() } else if low.starts_with("${start[0u64..start.len() - 1u64]}, ") { start.len() + 1u64 } else if low.replace("’", "'").starts_with(start) { start.len() + 2u64 } else { continue }
+        // One word behind it says too little: "maybe later", "yeah right".
+        let rest = text[at..text.len()].trim().clone()
+        if is.is_empty() && control.words.plain(rest).split(" ").len() < 2u64 && !control.words.is_arabic(rest) { return text.clone() }
+        return if rest.is_empty() { text.clone() } else { "$is$rest" }
+    }
+    text.clone()
+}
+
+pub fn friendly(text: str) -> str {
+    let s = text.trim().clone()
+    if control.words.is_arabic(s) { for (mixed, is) in [("الـ volume", "الصوت"), ("ال volume", "الصوت"), ("على google", "على جوجل"), ("في google", "في جوجل"), ("على amazon", "على أمازون"), ("في amazon", "في أمازون"), ("على wikipedia", "على ويكيبيديا"), ("في wikipedia", "في ويكيبيديا"), ("على github", "على جيت هب")] { if s.contains(mixed) { s = s.replace(mixed, is) } } }
+    // A breath or a click after the sentence comes out as one letter: "Go to the first tab. t".
+    let n = s.len()
+    if n > 8u64 && s.byte(n - 2u64) == ' ' && s.byte(n - 1u64) >= 'a' && s.byte(n - 1u64) <= 'z' && (s.byte(n - 3u64) == '.' || s.byte(n - 3u64) == '?' || s.byte(n - 3u64) == '!') { s = s[0u64..n - 2u64].clone() }
+    if s.lower().len() != s.len() { return s }
+    for start in control.words.HEY { if s.lower().starts_with(start) && s.len() > start.len() + 3u64 { s = s[start.len()..s.len()].trim().clone(); break } }
+    for (short, long) in [("can u ", "can you "), ("could u ", "could you "), ("would u ", "would you "), ("u can ", "you can "), ("gimme ", "show me "), ("lemme see ", "show me "), ("i wanna ", "i want to "), ("i'm gonna need you to ", "i need you to ")] { if s.lower().starts_with(short) { s = "$long${s[short.len()..s.len()]}" } }
+    let low = " ${control.words.plain(s)} "
+    for own in control.words.OWN_TEXT { if low.contains(" $own ") { return s } }
+    let mark = ""
+    for one in [".", "!", "?"] { if s.ends_with(one) { mark = one.clone(); s = s[0u64..s.len() - 1u64].clone() } }
+    for end in control.words.BYE { if s.lower().ends_with(end) && s.len() > end.len() + 3u64 { s = s[0u64..s.len() - end.len()].trim().clone(); break } }
+    "$s$mark"
+}
+
+/// How a request may begin when the speech model misheard its first words.
+const STARTS: [(str, str); 25] = [
+    ("bill back", "go back"), ("phil back", "go back"), ("phil, back", "go back"), ("fill back", "go back"), ("feel back", "go back"), ("bill to", "go to"), ("phil to", "go to"), ("phil, to", "go to"), ("fill to", "go to"), ("boom in", "zoom in"),
+    ("boom out", "zoom out"), ("zoom outer little", "zoom out a little"), ("ray is the volume", "raise the volume"), ("paced from", "paste from"), ("rider", "redo"),
+    ("bo to", "go to"), ("lawler", "louder"), ("unmeared", "unmute"), ("open chord desktop", "open Claude desktop"), ("open cloud desktop", "open Claude desktop"), ("opencloud.ai", "open claude.ai"), ("open cloud.ai", "open claude.ai"),
+    ("photo local host", "go to local host"), ("photo local hosts", "go to local host"), ("press stabbed", "press tab"),
+]
+
+/// Names that the speech model writes as something that is no word, or that nobody says.
+const INSIDE: [(str, str); 11] = [("playtic tacto", "play tic tac toe"), ("tic tacto", "tic tac toe"), ("tick tack toe", "tic tac toe"), ("despecito", "Despacito"), ("nightlight", "night light"), ("carro", "Cairo"), ("zamilok", "Zamalek"), ("low feet", "lofi"), ("disposito", "Despacito"), ("us to egg", "USD to EGP"), ("usd to egg", "USD to EGP")]
+
+/// The request without what only urges to do it, "go ahead and close this tab", and with its first words as they were meant.
+pub fn urged(text: str) -> str {
+    let low = text.lower()
+    if low.len() != text.len() { return text.clone() }
+    for (heard, said) in control.words.INSIDE {
+        let at = low.find(heard) ?? low.len()
+        let end = at + heard.len()
+        if at == low.len() || at > 0u64 && control.words.keeps(low.byte(at - 1u64)) || end < low.len() && control.words.keeps(low.byte(end)) { continue }
+        return control.words.urged("${text[0u64..at]}$said${text[end..text.len()]}")
+    }
+    for start in control.words.EAGER { if low.starts_with(start) { return control.words.urged(text[start.len()..text.len()].clone()) } }
+    for (heard, said) in control.words.STARTS {
+        if !low.starts_with(heard) { continue }
+        let rest = text[heard.len()..text.len()].clone()
+        if rest.is_empty() || !control.words.keeps(low.byte(heard.len())) { return "$said$rest" }
+    }
+    text.clone()
+}
+
 /// What people say before a command. The first four take back what was said before.
-const FIRST: [str; 25] = [
+const FIRST: [str; 33] = [
     "actually", "no", "sorry", "wait", "now", "and", "please", "okay", "ok", "hey", "um", "uh", "so", "then", "can you", "could you", "would you", "will you",
     "i want you to", "i want to", "id like to", "i would like to", "lets", "just", "help me",
+    "alright", "all right", "yo", "i need you to", "id like you to", "i would like you to", "thanks", "thank you",
 ]
 const TAKES_BACK: u64 = 4u64
-const LAST: [str; 4] = ["please", "for me", "now", "instead"]
+const LAST: [str; 8] = ["please", "for me", "now", "instead", "a little bit", "a bit", "a little", "slightly"]
 /// The end of a command that asks for a tab of its own, also as a speech model may write it.
 const IN_TAB: [str; 8] = ["in a new tab", "in new tab", "in another tab", "in the new tab", "on a new tab", "on new tab", "in a new tap", "in new tap"]
 const CHANGE: [str; 8] = ["make that", "make it", "change that to", "change it to", "i mean", "i meant", "i said", "instead"]
-const SEARCH_YOUTUBE: [str; 7] = ["search youtube com for", "search in youtube com for", "search youtube for", "search on youtube for", "search in youtube for", "search youtube", "look on youtube for"]
-const SEARCH_GOOGLE: [str; 8] = ["search google com for", "search on google com for", "search in google for", "search google for", "search on google for", "search the web for", "search the internet for", "google"]
-const SEARCH_HERE: [str; 6] = ["search for", "search", "look up", "look for", "find me", "find"]
+const SEARCH_YOUTUBE: [str; 11] = ["search youtube about", "search in youtube about", "search on youtube about", "look in youtube for", "search youtube com for", "search in youtube com for", "search youtube for", "search on youtube for", "search in youtube for", "search youtube", "look on youtube for"]
+const SEARCH_GOOGLE: [str; 12] = ["search google about", "search in google about", "search on google about", "look on google for", "search google com for", "search on google com for", "search in google for", "search google for", "search on google for", "search the web for", "search the internet for", "google"]
+const SEARCH_HERE: [str; 9] = ["search me about", "search me for", "search about", "search for", "search", "look up", "look for", "find me", "find"]
 /// Where the words of a search may say they belong, at their end.
 const ON_YOUTUBE: [str; 4] = ["on youtube", "in youtube", "on youtube com", "from youtube"]
 const ON_GOOGLE: [str; 3] = ["on google", "in google", "on google com"]
@@ -188,7 +411,8 @@ const ENDS: [str; 34] = [
 ]
 
 /// What a speech model writes when somebody says one of these words at the start.
-const MISHEARD: [(str, str); 26] = [
+const MISHEARD: [(str, str); 28] = [
+    ("scroll out", "scroll up"), ("scroll app", "scroll up"),
     ("ive been", "open"), ("obin", "open"), ("obins", "open"), ("oben", "open"), ("oven", "open"), ("opens", "open"), ("opened", "open"),
     ("opening", "open"), ("often", "open"), ("happen", "open"), ("having", "open"), ("urban", "open"), ("auburn", "open"), ("abin", "open"),
     ("tide", "type"), ("tied", "type"), ("tight", "type"), ("typed", "type"), ("types", "type"), ("tie", "type"),
@@ -198,14 +422,14 @@ const MISHEARD: [(str, str); 26] = [
 /// The same words with a misheard start put right, or nothing.
 fn mended(s: str) -> Option<str> {
     for (heard, said) in control.words.MISHEARD {
-        if control.words.after(s, heard) is .Some(rest) { if !rest.is_empty() { return .Some("$said $rest") } }
+        if control.words.after(s, heard) is .Some(rest) { return .Some(if rest.is_empty() { said.clone() } else { "$said $rest" }) }
     }
     .None
 }
 
 /// The address in these words, when they are nothing but an address: "GitHub.com", "https://github.com/a/b", "github dot com".
 fn only_address(raw: str) -> Option<str> {
-    let s = std.text.ascii_lower_str(raw).trim().replace(" dot ", ".")
+    let s = std.text.ascii_lower_str(raw).trim().replace(" dot ", ".").replace(" slash ", "/")
     while s.ends_with(".") || s.ends_with(",") || s.ends_with("!") || s.ends_with("?") || s.ends_with("/") { s = s[0u64..s.len() - 1u64].trim().clone() }
     for start in ["https://", "http://", "www."] { if s.starts_with(start) { s = s[start.len()..s.len()].clone() } }
     // "Google com", when the dot got lost.
@@ -231,7 +455,7 @@ fn raw_after(raw: str, start: str) -> Option<str> {
 
 /// A site named by its address, or by nothing but its name: "open github.com", "search google.com", "search google", "YouTube".
 fn place(raw: str) -> Option<control.words.Goal> {
-    let s = std.text.ascii_lower_str(raw).trim().replace(" dot ", ".")
+    let s = std.text.ascii_lower_str(raw).trim().replace(" dot ", ".").replace(" slash ", "/")
     for i in 0..2u64 {
         let shorter: Option<str> = .None
         for f in control.words.FIRST { if control.words.raw_after(s, f) is .Some(rest) { shorter = .Some(rest) } }
@@ -248,6 +472,15 @@ fn place(raw: str) -> Option<control.words.Goal> {
         }
     }
     for end in ["website", "site", "page"] { if control.words.before(s, end) is .Some(rest) { s = rest } }
+    // "Blood lang dot org" is one word there.
+    let dot = s.find(".") ?? 0u64
+    let name = s[0u64..dot].clone()
+    if name.contains(" ") && name.split(" ").len() <= 3u64 && s != raw.trim() {
+        let small = false
+        for word in name.split(" ") { for one in ["the", "my", "a", "this", "that", "on", "in", "for", "and", "to", "up", "of"] { if word == one { small = true } } }
+        let whole = "${name.replace(" ", "")}${s[dot..s.len()]}"
+        if !small { if control.words.only_address(whole) is .Some(at) { return .Some(control.words.Goal.Page { name: at, url: "https://$at" }) } }
+    }
     if control.words.only_address(s) is .Some(at) { return .Some(control.words.site_of(at) ?? control.words.Goal.Page { name: at, url: "https://$at" }) }
     if s == raw.trim() || control.words.plain(s) == control.words.plain(raw) { return control.words.site_of(control.words.plain(s)) }
     .None
@@ -255,6 +488,10 @@ fn place(raw: str) -> Option<control.words.Goal> {
 
 /// A goal with words of its own: a search, a change or text to type. `raw` is what was heard, `s` the same made plain.
 fn free(raw: str, s: str) -> Option<control.words.Goal> {
+    // Nobody has to make up what begins like this. "Write a poem" is for a model.
+    // "Write hello to Sara" says where it goes, too.
+    let sent = s.contains(" to ") || s.contains(" on ") || s.contains(" in ") || s.contains(" for ")
+    if control.words.after(s, "write") is .Some(rest) { if !sent || rest.starts_with("i ") || rest.starts_with("i'") { for start in control.words.WRITTEN_SO { if rest == start || rest.starts_with("$start ") { return .Some(.Type { words: control.words.typed(raw) }) } } } }
     if control.words.after(s, "type") is .Some(rest) { if !rest.is_empty() { return .Some(.Type { words: control.words.typed(raw) }) } }
     for c in control.words.CHANGE { if control.words.after(s, c) is .Some(rest) { if !rest.is_empty() { return .Some(.Change { words: rest }) } } }
     for c in control.words.SEARCH_YOUTUBE { if control.words.after(s, c) is .Some(rest) { if !rest.is_empty() && rest != "for" { return .Some(.Search { site: .YouTube, words: rest, tab: false }) } } }
@@ -262,6 +499,7 @@ fn free(raw: str, s: str) -> Option<control.words.Goal> {
     for c in control.words.SEARCH_HERE {
         if control.words.after(s, c) is .Some(rest) {
             if rest.is_empty() || rest == "for" { continue }
+            if (c.starts_with("find") || c == "look for") && control.words.at_hand(rest) { return .None }
             for on in control.words.ON_YOUTUBE { if control.words.before(rest, on) is .Some(what) { return .Some(.Search { site: .YouTube, words: what, tab: false }) } }
             for on in control.words.ON_GOOGLE { if control.words.before(rest, on) is .Some(what) { return .Some(.Search { site: .Google, words: what, tab: false }) } }
             return .Some(.Search { site: .Here, words: rest, tab: false })
@@ -275,12 +513,42 @@ fn free(raw: str, s: str) -> Option<control.words.Goal> {
     .None
 }
 
+/// "Find the settings button", "find my report", "find the cheapest one": that is on this screen or on this computer, and no search of the web finds it.
+fn at_hand(what: str) -> bool {
+    let all = what.split(" ")
+    let first = all[0u64].clone()
+    let last = all[all.len() - 1u64].clone()
+    for own in ["my", "your", "his", "her", "our", "their", "out", "where", "who", "what", "how", "which", "this", "that", "these", "those", "whatever"] { if first == own { return true } }
+    if last == "one" || last == "ones" || what.starts_with("a way ") { return true }
+    if first != "the" { return false }
+    for w in all { for thing in ["button", "buttons", "link", "icon", "menu", "setting", "settings", "option", "tab", "window", "file", "folder", "document", "email", "mail", "message", "word", "words", "line", "section", "page"] { if w == thing { return true } } }
+    false
+}
+
 /// Whether this is "type" with something to type after it.
 fn begins_text(s: str) -> bool {
     let words = control.words.mended(s) ?? s.clone()
     let rest = control.words.after(words, "type") ?? ""
     !rest.is_empty()
 }
+
+/// Without the marks around what was heard as somebody's words: «Lofi hip hop». `end`: nor with a full stop.
+pub fn unquoted(text: str, end: bool) -> str {
+    let s = text.trim().clone()
+    let bare = s.clone()
+    while bare.ends_with(".") || bare.ends_with(",") || bare.ends_with("!") || bare.ends_with("?") { bare = bare[0u64..bare.len() - 1u64].clone() }
+    for (open, close) in [("«", "»"), ("\"", "\""), ("“", "”"), ("„", "“"), ("‘", "’")] {
+        if bare.len() > open.len() + close.len() && bare.starts_with(open) && bare.ends_with(close) {
+            let within = bare[open.len()..bare.len() - close.len()].trim().clone()
+            // "“Yes” and “no”" isn't one thing in marks.
+            if !within.contains(open) && !within.contains(close) { return within }
+        }
+    }
+    if end && !bare.is_empty() { bare } else { s }
+}
+
+/// What people begin with when they say the words that are to be written.
+const WRITTEN_SO: [str; 21] = ["hello", "hi", "hey", "dear", "good morning", "good evening", "good night", "good afternoon", "my name is", "thank you", "thanks", "i am", "i'm", "im", "i will", "i'll", "i have", "i want", "happy birthday", "happy new year", "see you"]
 
 /// The words to type, as they were heard: everything after "type", or after what "type" was taken for.
 fn typed(raw: str) -> str {
@@ -290,13 +558,24 @@ fn typed(raw: str) -> str {
         let from = at
         while at < raw.len() && control.words.keeps(std.text.ascii_lower(raw.byte(at))) { at += 1u64 }
         let word = std.text.ascii_lower_str(raw[from..at].clone())
-        let found = word == "type"
+        let found = word == "type" || word == "write"
         for (heard, said) in control.words.MISHEARD { if said == "type" && word == heard { found = true } }
         if found { break }
     }
     while at < raw.len() && !control.words.keeps(std.text.ascii_lower(raw.byte(at))) { at += 1u64 }
-    raw[at..raw.len()].trim().clone()
+    // A mark before the words belongs to them.
+    for open in ["«", "“", "„", "‘", "\""] { if at >= open.len() { if raw[0u64..at].ends_with(open) { at -= open.len(); break } } }
+    let words = control.words.unquoted(raw[at..raw.len()], false)
+    // A word or two is no sentence, and the stop behind them is only how it was heard.
+    if words.ends_with(".") && words.split(" ").len() <= 3u64 && (words.find(".") ?? 0u64) + 1u64 == words.len() { words[0u64..words.len() - 1u64].clone() } else { words }
 }
+
+/// Words that begin a request of their own. "Upload a photo" only sounds like "play a photo", and "load more" like "louder".
+const OWN: [str; 47] = [
+    "take", "maybe", "later",
+    "roll", "draw", "upload", "load", "pick", "write", "read", "rename", "rotate", "crop", "attach", "book", "call", "start", "join", "leave", "share", "like", "check", "sort", "filter", "apply", "expand", "collapse",
+    "hide", "add", "move", "find", "answer", "invite", "cancel", "track", "fill", "rate", "reply", "download", "install", "translate", "explain", "summarize", "tell", "remind", "flip", "sing",
+]
 
 /// The best guess at words that aren't exactly a command.
 fn Book.guess(b: control.words.Book, raw: str, s: str) -> Option<control.words.Goal> {
@@ -307,10 +586,15 @@ fn Book.guess(b: control.words.Book, raw: str, s: str) -> Option<control.words.G
         if control.words.free(raw, better) is .Some(goal) { return .Some(goal) }
         words = better
     }
+    for many in control.words.MANY { if words.split(" ").contains(many) { return .None } }
+    // An advert is no song.
+    for ad in ["ad", "ads", "advert", "adverts", "commercial"] { if control.words.before(s, ad) is .Some(_) { return .None } }
     // The start of only one command is that command: "open the first".
     let grown = b.grows_into(words)
     if grown.len() == 1u64 { return .Some(grown[0].clone()) }
     if grown.len() > 1u64 { return .None }
+    for own in control.words.OWN { if control.words.after(words, own) is .Some(_) { return .None } }
+    for own in ["turn it on", "turn it off", "turn this on", "turn this off", "turn that on", "turn that off", "next to", "take a note", "take note", "open the calendar", "open my calendar", "open calendar"] { if control.words.after(words, own) is .Some(_) { return .None } }
     let near = b.closest(words)
     let name = control.words.after(words, "open") ?? ""
     let heard = control.words.sound(if name.is_empty() { words } else { name })
@@ -436,7 +720,8 @@ pub fn Reading.sure(r: control.words.Reading, text: str) -> bool {
     for step in r.steps {
         match step.goal {
             .Refused { .. } | .Result { .. } => return false
-            .Search { site, words, .. } => if words.split(" ").len() > 6u64 || (site == .Here && control.words.elsewhere(words)) { return false }
+            // "Find and replace" is no search.
+            .Search { site, words, .. } => if control.words.too_long(words) || words.starts_with("and ") || (site == .Here && control.words.elsewhere(words)) || control.words.stands_for(words) { return false }
             _ => {}
         }
         // A short command that was misheard is still a command. In a longer sentence a likeness is chance.
@@ -445,9 +730,42 @@ pub fn Reading.sure(r: control.words.Reading, text: str) -> bool {
     true
 }
 
+/// Words that stand for something else, which has to be known first: "search for it on Amazon".
+pub const THAT: [str; 10] = ["it", "this", "that", "them", "these", "those", "him", "her", "this one", "that one"]
+
+fn stands_for(words: str) -> bool { for that in control.words.THAT { if words == that { return true } }; false }
+
+/// What a search may be in that isn't a part of it, as in "invoices in Outlook". "Restaurants in Cairo" is one search.
+const SEARCHED_IN: [str; 58] = [
+    "contacts", "settings", "files", "folder", "folders", "inbox", "mail", "email", "emails", "gmail", "outlook", "teams", "slack", "discord", "whatsapp", "telegram", "messenger", "notepad", "word", "excel", "powerpoint", "code", "vs code", "visual studio code", "chat", "chats",
+    "messages", "downloads", "documents", "pictures", "history", "bookmarks", "favorites", "spotify", "drive", "google drive", "onedrive", "notion", "store", "microsoft store", "document", "page", "text", "list", "table", "sheet", "spreadsheet", "video", "comments", "playlist",
+    "project", "repo", "terminal", "calendar", "photos", "maps", "google maps", "new tab",
+]
+const SEARCHED_ON: [str; 10] = ["earth", "mars", "moon", "tv", "sale", "weekends", "sundays", "fridays", "fire", "foot"]
+const OWN_WORDS: [str; 9] = ["i", "my", "we", "our", "me", "you", "file", "folder", "email"]
+
+/// More than somebody looks for with words alone. "How to boil an egg without breaking it" is still a search.
+fn too_long(words: str) -> bool {
+    let all = words.split(" ")
+    if all.len() <= 6u64 { return false }
+    for one in all { for own in control.words.OWN_WORDS { if one == own { return true } } }
+    all.len() > 10u64
+}
+
 /// Whether the words of a search say where to look, which only the model can sort out: "tree houses on this site".
 fn elsewhere(words: str) -> bool {
-    if words.contains(" on ") || words.contains(" in ") { return true }
+    for way in [" on ", " in "] {
+        let at = words.rfind(way) ?? words.len()
+        if at < words.len() {
+            let tail = words[at + way.len()..words.len()].trim().clone()
+            for one in ["this", "that", "my", "here", "your", "our"] { if tail == one || tail.starts_with("$one ") { return true } }
+            for article in ["the", "a"] { if control.words.after(tail, article) is .Some(rest) { tail = rest } }
+            let known = false
+            for place in if way == " in " { control.words.SEARCHED_IN[..] } else { control.words.SEARCHED_ON[..] } { if tail == place { known = true } }
+            if way == " in " { if known { return true } } else if !known && tail.split(" ").len() <= 2u64 { return true }
+        }
+    }
+    for place in ["my", "this computer", "this pc", "this page", "the page", "this site", "this channel", "this chat", "this folder"] { if control.words.after(words, place) is .Some(rest) { if rest.contains("for ") { return true } } }
     control.words.before(words, "here") is .Some(_)
 }
 
@@ -459,9 +777,10 @@ fn Reading.wants_more(r: control.words.Reading) -> bool {
 
 /// Everything asked for in what was heard. While the person still talks (`done` is false) only commands that are
 /// certain and complete count, because the end of a sentence can change its start.
-pub fn Book.read(b: control.words.Book, text: str, done: bool) -> control.words.Reading {
+pub fn Book.read(b: control.words.Book, said: str, done: bool) -> control.words.Reading {
+    let text = control.words.urged(said)
     let out = control.words.Reading {}
-    let all = b.commands_in(control.words.english(text))
+    let all = b.commands_in(control.words.borrowed(text) ?? b.opened_by_ear(text) ?? control.words.english(text))
     for i in 0..all.len() {
         let piece = all[i]
         let last = i + 1u64 == all.len()
@@ -481,6 +800,8 @@ pub fn Book.read(b: control.words.Book, text: str, done: bool) -> control.words.
         let step: Option<control.words.Step> = .None
         if b.exact(s) is .Some(goal) {
             if !done && last { if b.may_change(s, goal) { break } }
+            // Which one that is has to be seen on the screen first.
+            if !done && goal is .Result { .. } { break }
             step = .Some(control.words.Step { goal, exact: true })
         } else if !done { break } else if control.words.place(said) is .Some(goal) {
             step = .Some(control.words.Step { goal, exact: true })
@@ -488,7 +809,7 @@ pub fn Book.read(b: control.words.Book, text: str, done: bool) -> control.words.
             step = .Some(control.words.Step { goal, exact: true })
         } else if out.wants_more() && b.closest(s).far > control.words.SURE && control.words.mended(s) is .None {
             // The person paused in the middle of a search, which is written as a full stop.
-        } else if b.guess(piece, s) is .Some(goal) { step = .Some(control.words.Step { goal, exact: false }) }
+        } else if b.guess(piece, s) is .Some(goal) { step = .Some(control.words.Step { goal, exact: false, doubt: control.words.mended(s) is .None && b.closest(s).far > control.words.SURE }) }
         match step {
             .Some(one) => {
                 if tab { if one.goal is .Search { site, words, .. } { one.goal = .Search { site, words: words.clone(), tab: true } } }

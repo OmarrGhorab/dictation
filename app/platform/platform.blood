@@ -18,6 +18,8 @@ pub extern service System {
     fn names(names: [u8]) = "dict_names"
     fn listen(how: u32) = "dict_listen"
     fn commands(on: u32) = "dict_commands"
+    fn few(words: [u8]) = "dict_few"
+    fn whole(how: u32) = "dict_whole"
     fn sound(path: [u8]) = "dict_sound"
     fn finish() = "dict_finish"
     fn cancel() = "dict_cancel"
@@ -36,6 +38,7 @@ pub extern service System {
     fn window(action: u32) = "dict_window"
     fn bar(x: i32, y: i32, w: i32, h: i32) = "dict_bar"
     fn screen(mut x: i32, mut y: i32, mut w: i32, mut h: i32) = "dict_screen"
+    fn monitor(mut x: i32, mut y: i32, mut w: i32, mut h: i32) = "dict_monitor"
     fn points(mut x: i32, mut y: i32) = "dict_points"
     fn origin(y: i32, h: i32) -> i32 = "dict_origin"
     fn pointer(mut x: i32, mut y: i32) = "dict_pointer"
@@ -43,6 +46,8 @@ pub extern service System {
     fn autostart(on: u32) = "dict_autostart"
     fn open_settings(which: u32) = "dict_open_settings"
     fn trusted() -> u32 = "dict_trusted"
+    fn graphics() -> u32 = "dict_graphics"
+    fn in_front() -> u32 = "dict_in_front"
     fn system() -> u32 = "dict_system"
     fn now() -> i64 = "dict_now"
     fn utc_offset(at: i64) -> i64 = "dict_utc_offset"
@@ -63,7 +68,8 @@ pub enum Event {
     Reopened
     SpeechReady
     SpeechFailed
-    Text
+    /// `ago`: how many milliseconds ago the person was done speaking.
+    Text { ago: u64 }
     MicLost
     MicBlocked
     Typed { how: dictation.platform.Typed }
@@ -112,7 +118,7 @@ pub fn next_event() -> Option<dictation.platform.Event> needs { dictation.platfo
         4u32 => .Some(.Reopened)
         5u32 => .Some(.SpeechReady)
         6u32 => .Some(.SpeechFailed)
-        7u32 => .Some(.Text)
+        7u32 => .Some(.Text { ago: if a > 0i32 { a.to_u64() } else { 0u64 } })
         8u32 => .Some(.MicLost)
         9u32 => .Some(.MicBlocked)
         10u32 => .Some(.Typed { how: if a == 0i32 { .Done } else if a == 1i32 { .NoBox } else { .BoxGone } })

@@ -9,13 +9,34 @@ const LETTERS: [(str, str); 20] = [
 ]
 
 /// What may stand before a request and changes nothing.
-const POLITE: [str; 22] = [
+const POLITE: [str; 28] = [
+    "بص", "دلوقتي",
+    "ايوا", "ايوه", "لا", "نعم",
     "من فضلك", "لو سمحت", "لو سمحتي", "ممكن", "عايزك", "عاوزك", "عايز", "عاوز", "عايزه", "عاوزه", "اريد ان", "اريد", "اريدك ان", "ابغي", "ابي", "بدي", "يا ريت", "ياريت", "يلا", "طيب", "طب", "الان",
 ]
-const POLITE_LAST: [str; 7] = ["من فضلك", "لو سمحت", "لو سمحتي", "دلوقتي", "الان", "شويه", "قليلا"]
+const POLITE_LAST: [str; 10] = ["بسرعه", "حالا", "بعد اذنك", "من فضلك", "لو سمحت", "لو سمحتي", "دلوقتي", "الان", "شويه", "قليلا"]
 
 /// A few are how a speech model writes them.
-const SAID: [(str, str); 101] = [
+const SAID: [(str, str); 298] = [
+    ("روح للتاب اللي قبله", "previous tab"), ("نزل الصفحه تحت", "scroll down"), ("نزل الصفحه", "scroll down"), ("طلع الصفحه فوق", "scroll up"), ("طلع الصفحه", "scroll up"), ("افتح مجلد الصور", "open my pictures"), ("افتح فولدر الصور", "open my pictures"), ("افتح مجلد الفيديوهات", "open my videos"), ("افتح فولدر الفيديوهات", "open my videos"), ("افتح مجلد التنزيلات", "open my downloads"), ("افتح فولدر التنزيلات", "open my downloads"), ("افتح مجلد المستندات", "open my documents"), ("هات الشاشه اللي فاتت", "switch to the last window"), ("ارجع للشاشه اللي فاتت", "switch to the last window"), ("رجعني للشاشه اللي فاتت", "switch to the last window"),
+    ("خلي الشاشه كامله", "full screen"), ("خليها شاشه كامله", "full screen"), ("ملي الشاشه", "full screen"), ("قفل ده", "close this tab"), ("قفل دي", "close this tab"), ("قفلها", "close this tab"), ("قفله", "close this tab"), ("قفل الصفحه", "close this tab"), ("قفل الصفحه دي", "close this tab"), ("قفل التاب", "close this tab"), ("قفل التاب ده", "close this tab"),
+    ("رجع الويندوز تاني", "show my windows again"), ("رجع الويندوز", "show my windows again"), ("رجع الويندوز كلها", "show my windows again"), ("هات الويندوز تاني", "show my windows again"),
+    ("ارجع للاغنيه اللي فاتت", "previous song"), ("رجع الاغنيه اللي فاتت", "previous song"), ("هات الاغنيه اللي فاتت", "previous song"), ("شغل الاغنيه اللي فاتت", "previous song"), ("نزل الصفحه شويه", "scroll down a little"), ("طلع الصفحه شويه", "scroll up a little"), ("انزل بالصفحه شويه", "scroll down a little"), ("صغر الويندوز كلها", "minimize everything"), ("صغر كل الويندوز", "minimize everything"),
+    ("وطي الصوتي", "quieter"), ("علي الصوتي", "louder"), ("اكتم الصوتي", "mute"), ("روح للتاب اللون", "go to the first tab"), ("التاب اللون", "go to the first tab"), ("ارجع للتاب اللون", "go to the first tab"),
+    ("طفي الموسيقي", "stop the music"), ("اطفي الموسيقي", "stop the music"), ("طفي الاغنيه", "stop the music"), ("كبر شويه", "zoom in"), ("صغر شويه", "zoom out"),
+    ("وديني لاخر الصفحه", "scroll to the bottom"), ("وديني لاول الصفحه", "scroll to the top"), ("وديني اخر الصفحه", "scroll to the bottom"), ("وديني اول الصفحه", "scroll to the top"), ("حدث الصفحه تاني", "refresh the page"), ("خلي الفيديو فول سكرين", "full screen"), ("خلي الفيديو شاشه كامله", "full screen"), ("خلي الشاشه فول سكرين", "full screen"), ("خليها فول سكرين", "full screen"),
+    ("اطلع من الشاشه الكامله", "exit full screen"), ("اطلع من الفول سكرين", "exit full screen"),
+    ("انزل كتير", "scroll down a lot"), ("اطلع كتير", "scroll up a lot"), ("كمل نزول", "scroll down"), ("كمل طلوع", "scroll up"), ("اعلي", "volume up"), ("اوطي", "volume down"), ("اكتم كل حاجه", "mute"), ("اللي قبله", "previous song"), ("اللي قبلها", "previous song"),
+    ("توطي الصوت", "volume down"), ("توطي الصوت شويه", "volume down"), ("تعلي الصوت", "volume up"), ("تعلي الصوت شويه", "volume up"), ("تكتم الصوت", "mute"),
+    ("سكت الكمبيوتر", "mute"), ("سكت الجهاز", "mute"),
+    ("اعمل سكرول", "scroll down"), ("سكرول", "scroll down"), ("اعمل سكرول تحت", "scroll down"), ("اعمل سكرول فوق", "scroll up"), ("اعمل سكرول لتحت", "scroll down"), ("اعمل سكرول لفوق", "scroll up"), ("سكت الصوت", "mute"), ("اسكت الصوت", "mute"), ("بطل", "stop"), ("بس بطل", "stop"),
+    ("اقفل الصفحه دي", "close this tab"), ("اقفل الصفحه", "close this tab"), ("افتح لي تاب جديد", "new tab"), ("افتحلي تاب جديد", "new tab"), ("ارجع خطوه", "go back"), ("قدام", "go forward"), ("روح قدام", "go forward"), ("علي الصوت شويه كمان", "volume up"), ("علي الصوت كمان", "volume up"), ("وطي الصوت شويه كمان", "volume down"), ("وطي الصوت كمان", "volume down"), ("عدي الاغنيه دي", "next song"), ("عدي الاغنيه", "next song"), ("انسخ الكلام ده", "copy"), ("انسخ النص ده", "copy"), ("ارجع في اللي عملته", "undo"), ("خد صوره للشاشه", "take a screenshot"), ("خد صوره الشاشه", "take a screenshot"),
+    ("اخرج من الفول سكرين", "exit full screen"), ("اعمل اسكيب", "press escape"), ("اعمل كوبي للينك", "copy the link of this page"), ("اعمل كوبي للرابط", "copy the link of this page"),
+    ("اعمل لصق", "paste"), ("اعمل نسخ", "copy"), ("اعمل تحديث", "refresh"), ("اعمل تحديث للصفحه", "refresh"), ("اعمل حفظ", "save"), ("اعمل تحديد للكل", "select all"), ("اعمل تراجع", "undo"), ("اعمل تصغير", "minimize"), ("اعمل تكبير", "maximize"), ("اعمل كتم", "mute"), ("اعمل كتم للصوت", "mute"), ("اعمل ايقاف مؤقت", "pause"), ("اعمل طباعه", "print this page"), ("اعمل سيف للملف", "save"), ("اعمل سيف للصفحه", "save"), ("اعمل مينيمايز لكل حاجه", "minimize everything"), ("اعمل ريستارت للكمبيوتر", "restart the computer"), ("كوبي", "copy"), ("بيست", "paste"), ("سيليكت اول", "select all"), ("سكرول داون", "scroll down"), ("سكرول اب", "scroll up"),
+    ("انزل سكرول", "scroll down"), ("اطلع سكرول", "scroll up"), ("روح للنيكست تاب", "next tab"), ("النيكست تاب", "next tab"), ("روح للبريفيوس تاب", "previous tab"), ("وطي الفوليوم", "volume down"), ("علي الفوليوم", "volume up"), ("نزل الفوليوم", "volume down"), ("ارفع الفوليوم", "volume up"), ("زود الفوليوم", "volume up"), ("قلل الفوليوم", "volume down"), ("خد screenshot", "take a screenshot"), ("انزل scroll", "scroll down"), ("اطلع scroll", "scroll up"), ("وطي ال volume", "volume down"), ("علي ال volume", "volume up"),
+    ("ارجع للتاب اللي فات", "previous tab"), ("ارجع للتاب اللي قبله", "previous tab"), ("روح للتاب اللي بعده", "next tab"), ("التاب اللي فات", "previous tab"),
+    ("رجع التاب اللي قفلته", "reopen the closed tab"), ("رجع التاب", "reopen the closed tab"), ("افتح التاب اللي قفلته", "reopen the closed tab"), ("كبر الشباك", "maximize the window"), ("كبر النافذه", "maximize the window"), ("سطر جديد", "new line"), ("انزل سطر", "new line"), ("حدد الكل", "select all"), ("ظلل الكل", "select all"), ("اختار الكل", "select all"), ("حدد كله", "select all"), ("تراجع", "undo"), ("الغي اخر حاجه", "undo"), ("انزل تحت خالص", "scroll to the bottom"), ("انزل للاخر", "scroll to the bottom"), ("انزل اخر الصفحه", "scroll to the bottom"), ("اطلع فوق خالص", "scroll to the top"), ("اطلع اول الصفحه", "scroll to the top"), ("اسكت", "mute"), ("وطي الصوت خالص", "mute"),
+    ("انزل كمان", "scroll down"), ("انزل كمان شويه", "scroll down"), ("اطلع كمان", "scroll up"), ("الاغنيه الجايه", "next song"), ("الاغنيه اللي جايه", "next song"), ("هات اللي بعده", "next video"), ("هات اللي قبله", "previous video"), ("الفيديو الجاي", "next video"), ("الصوت عالي", "turn it down"), ("الصوت عالي اوي", "turn it down"), ("الصوت واطي", "turn it up"), ("الصوت واطي اوي", "turn it up"), ("مش سامع", "turn it up"), ("اعمل ريفريش", "refresh"), ("ريفريش", "refresh"), ("اعمل رفرش", "refresh"), ("شغل الاغنيه الجايه", "next song"), ("هات الاغنيه الجايه", "next song"), ("اقفل الفيديو", "pause the video"),
     ("انزل", "scroll down"), ("انزل تحت", "scroll down"), ("انزل لتحت", "scroll down"), ("انزل للاسفل", "scroll down"), ("مرر للاسفل", "scroll down"), ("ينزل تحت", "scroll down"), ("لتحت", "scroll down"),
     ("اطلع", "scroll up"), ("اطلع فوق", "scroll up"), ("اطلع لفوق", "scroll up"), ("اصعد", "scroll up"), ("اصعد للاعلي", "scroll up"), ("مرر للاعلي", "scroll up"),
     ("اول الصفحه", "scroll to the top"), ("روح لاول الصفحه", "scroll to the top"), ("اطلع لاول الصفحه", "scroll to the top"), ("اعلي الصفحه", "scroll to the top"),
@@ -23,11 +44,11 @@ const SAID: [(str, str); 101] = [
     ("وقف الفيديو", "pause the video"), ("اوقف الفيديو", "pause the video"), ("وقف الاغنيه", "pause the music"), ("اوقف الاغنيه", "pause the music"), ("وقف الموسيقي", "pause the music"),
     ("اوقف الموسيقي", "pause the music"), ("ايقاف مؤقت", "pause"), ("ايقاف موقت", "pause"),
     ("شغل الفيديو", "play the video"), ("كمل الفيديو", "play the video"), ("اكمل الفيديو", "play the video"), ("شغل الموسيقي", "play the music"), ("شغل الاغنيه", "play the music"), ("كمل الاغنيه", "play the music"),
-    ("توقف", "stop"), ("قف", "stop"),
+    ("شغل", "play"), ("كمل", "play"), ("وقف", "stop"), ("توقف", "stop"), ("قف", "stop"),
     ("الفيديو اللي بعده", "next video"), ("الفيديو التالي", "next video"), ("الاغنيه اللي بعدها", "next song"), ("الاغنيه التاليه", "next song"), ("اللي بعده", "next video"),
     ("الفيديو اللي قبله", "previous video"), ("الفيديو السابق", "previous video"), ("الاغنيه اللي قبلها", "previous song"), ("الاغنيه السابقه", "previous song"),
     ("اكتم الصوت", "mute"), ("اقفل الصوت", "mute"), ("كتم الصوت", "mute"), ("شغل الصوت", "unmute"), ("افتح الصوت", "unmute"), ("رجع الصوت", "unmute"), ("الغ كتم الصوت", "unmute"),
-    ("علي الصوت", "volume up"), ("عالي الصوت", "volume up"), ("ارفع الصوت", "volume up"), ("زود الصوت", "volume up"), ("يرفع الصوت", "volume up"),
+    ("علي الصوت", "volume up"), ("كبر الصوت", "volume up"), ("عالي الصوت", "volume up"), ("ارفع الصوت", "volume up"), ("زود الصوت", "volume up"), ("يرفع الصوت", "volume up"),
     ("وطي الصوت", "volume down"), ("اخفض الصوت", "volume down"), ("خفض الصوت", "volume down"), ("اخفض بالصوت", "volume down"), ("قلل الصوت", "volume down"), ("نزل الصوت", "volume down"),
     ("ارجع", "go back"), ("ارجع ورا", "go back"), ("ارجع لورا", "go back"), ("رجوع", "go back"), ("الصفحه السابقه", "go back"), ("الصفحه اللي قبلها", "go back"), ("ارجع للصفحه السابقه", "go back"),
     ("ارجع للصفحه اللي قبلها", "go back"), ("الصفحه التاليه", "go forward"), ("الصفحه اللي بعدها", "go forward"),
@@ -36,14 +57,28 @@ const SAID: [(str, str); 101] = [
     ("اقفل التبويب", "close the tab"), ("اغلق التبويب", "close the tab"), ("اقفل التبويب ده", "close the tab"), ("اغلق هذا التبويب", "close the tab"), ("اقفل التاب", "close the tab"), ("اقفل التاب ده", "close the tab"), ("اقفل التاب دي", "close the tab"),
     ("حدث الصفحه", "refresh the page"), ("اعد تحميل الصفحه", "refresh the page"), ("حمل الصفحه تاني", "refresh the page"), ("ريفرش", "refresh"),
     ("املا الشاشه", "full screen"), ("ملء الشاشه", "full screen"), ("شاشه كامله", "full screen"), ("كبر الشاشه", "full screen"),
+    ("صغر النافذه", "minimize the window"), ("صغر الشباك", "minimize the window"), ("نزل الشباك", "minimize the window"),
     ("اخرج من ملء الشاشه", "exit full screen"), ("اخرج من الشاشه الكامله", "exit full screen"), ("صغر الشاشه", "exit full screen"),
 ]
 
 /// What opens something, with its name behind it.
-const OPEN: [str; 14] = ["افتحلي", "افتح لي", "افتح", "روح علي", "روح الي", "روح", "اذهب الي", "ادخل علي", "ادخل الي", "ادخل", "وديني علي", "شغلي", "شغل", "انتقل الي"]
+const OPEN: [str; 24] = ["خش علي", "هات", "وريني", "هاتلي", "هات لي", "افتحلي", "افتح لي", "افتح", "تفتحلي", "تفتح لي", "تفتح", "يفتح", "فتح", "روح علي", "روح الي", "روح", "اذهب الي", "ادخل علي", "ادخل الي", "ادخل", "وديني علي", "شغلي", "شغل", "انتقل الي"]
 
-const NAMES: [(str, str); 59] = [
-    ("يوتيوب", "youtube"), ("اليوتيوب", "youtube"), ("جوجل", "google"), ("غوغل", "google"), ("قوقل", "google"), ("جي ميل", "gmail"), ("جيميل", "gmail"), ("خرائط جوجل", "google maps"), ("جوجل مابس", "google maps"),
+const NAMES: [(str, str); 145] = [
+    ("جيميني", "gemini"), ("جيمناي", "gemini"), ("جيميناي", "gemini"), ("جمناي", "gemini"), ("جمني", "gemini"),
+    ("كيرسر", "cursor"), ("كيرسور", "cursor"), ("كورسر", "cursor"), ("في اس كود", "vs code"), ("فيجوال ستوديو كود", "vs code"), ("فيجوال استوديو كود", "vs code"),
+    ("نون", "noon"), ("جوميا", "jumia"), ("يلا كوره", "yalla kora"), ("يلاكوره", "yalla kora"), ("قناه الجزيره", "al jazeera"), ("الجزيره نت", "al jazeera"), ("انغامي", "anghami"), ("امازون مصر", "amazon egypt"), ("سناب شات", "snapchat"), ("سناب", "snapchat"), ("اليوم السابع", "youm7"), ("في الجول", "filgoal"), ("كورسيرا", "coursera"), ("باي بال", "paypal"), ("موقع طلبات", "talabat"), ("موقع شاهد", "shahid"),
+    ("حجوجل", "google"), ("الحجوجل", "google"),
+    ("ملفاتي", "file explorer"), ("القرص دي", "drive d"), ("القرص سي", "drive c"), ("درايف دي", "drive d"), ("درايف سي", "drive c"), ("البارتشن دي", "drive d"),
+    ("اعدادات الشاشه", "display settings"), ("اعدادات الصوت", "sound settings"), ("اعدادات البلوتوث", "bluetooth settings"), ("اعدادات الواي فاي", "wifi settings"), ("اعدادات الشبكه", "network settings"), ("اعدادات الاشعارات", "notification settings"), ("اعدادات البطاريه", "battery settings"), ("اعدادات الماوس", "mouse settings"), ("اعدادات التحديثات", "update settings"),
+    ("برايف", "brave"), ("بريف", "brave"), ("متصفح برايف", "brave"),
+    ("الكلكوليتا", "calculator"), ("الكلكوليطه", "calculator"),
+    ("الدوكيومنتس", "documents"), ("الديسكتوب", "desktop"),
+    ("فولدر التنزيلات", "downloads"), ("فولدر الداونلودز", "downloads"), ("فولدر الصور", "pictures folder"), ("فولدر المستندات", "documents"), ("سطح المكتب", "desktop folder"),
+    ("الواتس", "whatsapp"), ("واتس", "whatsapp"), ("الانستا", "instagram"), ("التليجرام", "telegram"), ("الديسكورد", "discord"), ("ماسنجر", "messenger"), ("الماسنجر", "messenger"), ("المتصفح", "browser"),
+    ("الداونلودز", "downloads"), ("الداونلود", "downloads"), ("الداونود", "downloads"), ("التحميلات", "downloads"), ("التنزيلات", "downloads"), ("المستندات", "documents"), ("المستندات بتاعتي", "documents"), ("سله المهملات", "recycle bin"), ("الزباله", "recycle bin"), ("المتصفح", "my browser"), ("البراوزر", "my browser"), ("فيجما", "figma"), ("تليجرام", "telegram"), ("تيليجرام", "telegram"), ("لينكد ان", "linkedin"), ("امازون", "amazon"), ("التيرمنال", "terminal"),
+    ("نوشن", "notion"),
+    ("يوتيوب", "youtube"), ("اليوتيوب", "youtube"), ("جوجل", "google"), ("غوغل", "google"), ("قوقل", "google"), ("جي ميل", "gmail"), ("جيميل", "gmail"), ("خرايط جوجل", "google maps"), ("جوجل مابس", "google maps"), ("جوجل ماب", "google maps"), ("جوجل مابز", "google maps"), ("الخرايط", "google maps"), ("جوجل كالندر", "google calendar"),
     ("جيت هب", "github"), ("جيتهب", "github"), ("ويكيبيديا", "wikipedia"), ("ريديت", "reddit"), ("تويتش", "twitch"), ("نتفليكس", "netflix"), ("نتفلكس", "netflix"),
     ("فيسبوك", "facebook"), ("فيس بوك", "facebook"), ("الفيسبوك", "facebook"), ("الفيس بوك", "facebook"), ("الفيس", "facebook"), ("انستجرام", "instagram"), ("انستغرام", "instagram"), ("انستقرام", "instagram"), ("الانستجرام", "instagram"), ("انستا", "instagram"),
     ("تويتر", "twitter"), ("تيك توك", "tiktok"), ("التيك توك", "tiktok"), ("شات جي بي تي", "chatgpt"), ("كلود", "claude"), ("كروم", "chrome"), ("جوجل كروم", "chrome"), ("ايدج", "edge"), ("فايرفوكس", "firefox"),
@@ -53,16 +88,21 @@ const NAMES: [(str, str); 59] = [
 ]
 
 /// What begins a search, and the English for it.
-const SEEK: [(str, str); 15] = [
+const SEEK: [(str, str); 37] = [
+    ("اعمل سيرشعن", "search for"), ("سيرشعن", "search for"),
+    ("اعمل سيرش عن", "search for"), ("سيرش عن", "search for"), ("اعمللي سيرش علي", "search for"), ("اعمل بحث عن", "search for"), ("اعمل search علي", "search for"), ("اعمل search عن", "search for"),
     ("ابحث في يوتيوب عن", "search youtube for"), ("ابحث علي يوتيوب عن", "search youtube for"), ("ابحث في اليوتيوب عن", "search youtube for"), ("دور في يوتيوب علي", "search youtube for"), ("دور علي يوتيوب علي", "search youtube for"), ("دور في اليوتيوب علي", "search youtube for"),
     ("ابحث يوتيوب عن", "search youtube for"), ("ابحث في جوجل عن", "search google for"), ("ابحث علي جوجل عن", "search google for"), ("ابحث في غوغل عن", "search google for"), ("دور في جوجل علي", "search google for"), ("دور علي جوجل علي", "search google for"),
     ("سيرش في يوتيوب علي", "search youtube for"), ("سيرش في جوجل علي", "search google for"), ("ابحث في الانترنت عن", "search google for"),
+    ("ابحث لي عن", "search for"), ("ابحثلي عن", "search for"), ("ابحث عن", "search for"), ("دور لي علي", "search for"), ("دورلي علي", "search for"), ("دور علي", "search for"), ("سيرش علي", "search for"), ("اعمل سيرش علي", "search for"),
+    ("اكتب فيه", "type"), ("اكتب فيها", "type"), ("اكتب هنا", "type"), ("اكتب جواه", "type"), ("اكتب كلمه", "type"), ("اكتب", "type"),
 ]
 
 /// The same as `plain`, and Arabic words get one spelling each.
 pub fn letters(text: str) -> str {
+    if text.is_ascii() { return control.words.plain(text) }
     let s = text.clone()
-    for (from, to) in control.words.LETTERS { s = s.replace(from, to) }
+    for (from, to) in control.words.LETTERS { if s.contains(from) { s = s.replace(from, to) } }
     control.words.plain(s)
 }
 
@@ -70,6 +110,21 @@ pub fn letters(text: str) -> str {
 fn is_arabic(text: str) -> bool {
     for i in 0..text.len() { let b = text.byte(i); if b >= 0xD8u8 && b <= 0xDBu8 { return true } }
     false
+}
+
+/// "ارجع ليوتيوب": the "to" has grown into a name that is known. The same with it as a word of its own.
+pub fn led_to(text: str) -> str {
+    let s = control.words.letters(text)
+    for verb in ["ارجع", "روح", "ادخل", "رجعني", "وديني"] {
+        if control.words.after(s, verb) is .Some(to) {
+            if !to.starts_with("ل") { continue }
+            let name = to["ل".len()..to.len()].clone()
+            for (say, _) in control.words.NAMES { if name == say { return "$verb علي $name" } }
+            // "روح لليوتيوب": the article is in there too.
+            if name.starts_with("ل") { let bare = name["ل".len()..name.len()].clone(); for (say, _) in control.words.NAMES { if bare == say { return "$verb علي ال$bare" } } }
+        }
+    }
+    text.clone()
 }
 
 /// The last words of a text, as they were written.
@@ -84,18 +139,80 @@ fn last_words(text: str, count: u64) -> str {
     s
 }
 
+/// The request without what only makes it polite.
+fn bare_request(text: str) -> str {
+    let s = control.words.letters(text)
+    for turn in 0..2 { for word in control.words.POLITE { if control.words.after(s, word) is .Some(rest) { if !rest.is_empty() { s = rest.clone() } } } }
+    s
+}
+
+const SEEK_AT: [(str, str); 12] = [("في يوتيوب", "youtube"), ("علي يوتيوب", "youtube"), ("في اليوتيوب", "youtube"), ("علي اليوتيوب", "youtube"), ("في جوجل", "google"), ("علي جوجل", "google"), ("في النت", "google"), ("علي النت", "google"), ("علي الانترنت", "google"), ("في الانترنت", "google"), ("في غوغل", "google"), ("علي غوغل", "google")]
+
+/// Sites with a search of their own, other than those that are commands anyway.
+fn searches_itself(site: str) -> bool { for one in ["amazon", "wikipedia", "github", "reddit", "netflix", "spotify", "twitter", "linkedin", "tiktok", "facebook", "google maps", "gmail", "noon", "jumia", "amazon egypt", "aliexpress", "udemy", "coursera", "soundcloud"] { if site == one { return true } }; false }
+
+/// The site at the end of what is searched for, how many words stand before it, and how many name it.
+fn on_site(rest: str) -> Option<(str, u64, u64)> {
+    for at in [" في ", " علي "] {
+        for (say, to) in control.words.NAMES { if control.words.searches_itself(to) { if rest.ends_with("$at$say") {
+            let what = rest[0u64..rest.len() - at.len() - say.len()].clone()
+            if !what.is_empty() { return .Some((to.clone(), what.split(" ").len(), say.split(" ").len() + 1u64)) }
+        } } }
+    }
+    .None
+}
+
+/// So many words before the last few, as they were said.
+fn in_middle(text: str, count: u64, after: u64) -> str {
+    let words = text.trim().split(" ")
+    let out = ""
+    for i in 0u64..words.len() { if i + after < words.len() && i + after + count >= words.len() { if !out.is_empty() { out.push(" ") }; out.push(words[i]) } }
+    out
+}
+
 /// A request in English when it is one of these in Arabic. Otherwise the same as before.
+/// Arabic has one word for "type" and "write": only a few words that ask for nothing else are typed as they are.
+const TO_WRITE: [str; 42] = [
+    "ايميل", "الايميل", "رساله", "الرساله", "مقال", "مقاله", "قصيده", "قصه", "رد", "ردي", "تعليق", "كومنت", "بوست", "كود", "ليسته", "قائمه", "نص", "ملخص", "لي", "له", "لها", "جواب", "خطاب", "تقرير", "فقره", "شعر", "نكته", "برنامج", "سكريبت", "اي", "حاجه",
+    "كلام", "اسمي", "تغريده", "تويته", "ملاحظه", "نوته", "سي", "عنوان", "وصف", "ميل", "ماسدج",
+]
+fn writes_itself(what: str) -> bool {
+    let words = what.split(" ")
+    if words.len() > 8u64 { return false }
+    for no in control.words.TO_WRITE { if words[0u64] == no { return false } }
+    for word in words { if word == "عن" || word == "ليه" { return false } }
+    true
+}
+
 pub fn english(text: str) -> str {
     if !control.words.is_arabic(text) { return text.clone() }
-    let s = control.words.letters(text)
-    for word in control.words.POLITE { if control.words.after(s, word) is .Some(rest) { if !rest.is_empty() { s = rest.clone() } } }
+    let s = control.words.bare_request(text)
     for (say, to) in control.words.SEEK {
-        if control.words.after(s, say) is .Some(rest) { if !rest.is_empty() { return "$to ${control.words.last_words(text, rest.split(" ").len())}" } }
+        if control.words.after(s, say) is .Some(rest) {
+            if rest.is_empty() { continue }
+            // "Write a letter to Sara" isn't what is to be typed.
+            if to == "type" && !control.words.writes_itself(rest) { return text.clone() }
+            // "Search for headphones on Amazon"
+            if to == "search for" { if control.words.on_site(rest) is .Some((site, count, at)) { return "search $site for ${control.words.in_middle(text, count, at)}" } }
+            // "Search for cats on YouTube"
+            if to == "search for" { for (at, site) in control.words.SEEK_AT { if control.words.before(rest, at) is .Some(what) { if !what.is_empty() { return "search $site for ${control.words.in_middle(text, what.split(" ").len(), at.split(" ").len())}" } } } }
+            return "$to ${control.words.last_words(text, rest.split(" ").len())}"
+        }
     }
+    // "Open Amazon and search for headphones"
+    for word in control.words.OPEN { if control.words.after(s, word) is .Some(rest) { for (say, to) in control.words.NAMES { if control.words.after(rest, say) is .Some(more) { let browser = to == "chrome" || to == "google chrome" || to == "brave" || to == "edge" || to == "microsoft edge" || to == "firefox" || to == "browser"; if browser || control.words.searches_itself(to) {
+        for seek in ["ودور علي", "وابحث عن", "وسيرش علي", "دور علي", "ابحث عن", "واعمل سيرش علي", "واعمل سيرش عن", "واعمل بحث عن"] { if control.words.after(more, seek) is .Some(words) { if !words.is_empty() { let what = control.words.last_words(text, words.split(" ").len()); return if browser { "open $to and search for $what" } else { "search $to for $what" } } } }
+    } } } } }
     for turn in 0..2 {
         for (say, to) in control.words.SAID { if s == say { return to.clone() } }
         for word in control.words.OPEN {
-            if control.words.after(s, word) is .Some(rest) { for (say, to) in control.words.NAMES { if rest == say { return "open $to" } } }
+            if control.words.after(s, word) is .Some(all) {
+                let (rest, tab) = (all.clone(), "")
+                for end in ["في تاب جديد", "في تاب جديده", "في تاب تاني", "في تبويب جديد"] { if control.words.before(all, end) is .Some(site) { rest = site; tab = " in a new tab" } }
+                for (say, to) in control.words.NAMES { if rest == say { return "open $to$tab" } }
+                // "الجيميل" is "جيميل".
+                if rest.starts_with("ال") { let bare = rest["ال".len()..rest.len()].clone(); for (say, to) in control.words.NAMES { if bare == say { return "open $to$tab" } } }
+            }
         }
         if turn == 0 { for word in control.words.POLITE_LAST { if control.words.before(s, word) is .Some(rest) { if !rest.is_empty() { s = rest.clone() } } } }
     }

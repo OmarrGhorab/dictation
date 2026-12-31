@@ -18,7 +18,7 @@ test "the screen becomes a numbered list" {
     assert s.title == "#general - Discord"
     assert s.windows.len() == 2u64
     assert s.thing(2i32) == .Some(control.mind.Thing { number: 2i32, kind: "edit", name: "Message #general", value: "", how: "cursor here" })
-    assert s.show().ends_with("Controls:\n1 link memes\n- Karim: who is playing tonight\n2 edit Message #general (cursor here)\n3 button Send\n4 button Mute (on)\n5 button Close tab notes.txt. Unsaved changes")
+    assert s.show(false).ends_with("Controls:\n1 link memes\n- Karim: who is playing tonight\n2 edit Message #general (cursor here)\n3 button Send\n4 button Mute (on)\n5 button Close tab notes.txt. Unsaved changes")
     assert s.thing(9i32) is .None
 }
 
@@ -81,7 +81,7 @@ test "folders, settings and addresses" {
     assert control.mind.address("file:///c:/windows") is .None
     assert control.mind.address("javascript:alert(1)") is .None
     assert control.mind.results("YouTube", "red pandas") == "https://www.youtube.com/results?search_query=red+pandas"
-    assert control.mind.results("ebay", "mouse") == "https://www.google.com/search?q=mouse+ebay"
+    assert control.mind.results("ebay", "mouse") == "https://www.ebay.com/sch/i.html?_nkw=mouse"
 }
 
 test "what the server gives back" {
@@ -125,7 +125,7 @@ test "a place in a picture" {
 
 test "what a page says twice is said once" {
     let s = control.mind.sight("News\nNews\nedit\tAddress and search bar\tnews.com\t\nrow\t3.\t\t\nlink\tHow LLMs work\t\t\nrow\t18 points by jo | 1 comment\t\t\nlink\tjo\t\t\nlist item\tA Light in the ...£51.77 In stockAdd to basket\t\t\nlink\tA Light in the Attic\t\t\nlink\tA Light in the ...\t\t\ntext\t£51.77\nbutton\tAdd to basket\t\t\nlist item\tPosted 8 hours ago\t\t\nlink\tSport\t\t")
-    assert s.show() == "Open windows: News\nIn front: News\nControls:\n1 edit Address and search bar = news.com\n- 3.\n3 link How LLMs work\n- 18 points by jo | 1 comment\n5 link jo\n7 link A Light in the Attic\n- £51.77\n9 button Add to basket\n10 list item Posted 8 hours ago\n11 link Sport"
+    assert s.show(false) == "Open windows: News\nIn front: News\nControls:\n1 edit Address and search bar = news.com\n- 3.\n3 link How LLMs work\n- 18 points by jo | 1 comment\n5 link jo\n7 link A Light in the Attic\n- £51.77\n9 button Add to basket\n10 list item Posted 8 hours ago\n11 link Sport"
     assert control.mind.read("click \"3\" 3\ndone", s).steps == [.Press { n: 3i32 }, .Done]
     // In a program a row is there to be pressed.
     assert control.mind.sight("Mail\nMail\nrow\tSara, lunch\t\t\nlink\tSara\t\t").things.len() == 2u64
@@ -161,7 +161,7 @@ test "what needs no thinking gets none" {
     assert control.mind.at_once("open Wikipedia and look for red pandas") == "search “wikipedia” for “red pandas”"
     assert control.mind.at_once("go to amazon and find a lamp and put it in the basket") == "think"
     for hard in ["open the newest file", "open the second folder", "open a new document", "open the file from Sara", "open this folder", "open the folder"] { assert control.mind.at_once(hard) == "think" }
-    for hard in ["find the cheapest one", "look for tree houses on this site", "find a lamp and put it in the basket on amazon", "open the second video", "open chrome settings", "show me what I downloaded"] { assert control.mind.at_once(hard) == "think" }
+    for hard in ["find the cheapest one", "look for tree houses on this site", "find a lamp and put it in the basket on amazon", "open the second video", "open chrome settings", "show me what I downloaded", "Open play2048.co and play the game for me"] { assert control.mind.at_once(hard) == "think" }
 }
 
 test "searching the site in front uses the search it has" {
@@ -185,7 +185,7 @@ test "buttons and fields in Arabic need a yes too" {
 
 test "the question whom words are for is short and has its own place" {
     let q = control.mind.meant("say \"hi\" to Sara")
-    assert q.contains("\"id_slot\":1") && q.contains("say 'hi' to Sara") && q.contains("n_predict\":4")
+    assert q.contains("\"id_slot\":1") && q.contains("say 'hi' to Sara") && q.contains("n_predict\":1")
     assert control.mind.is_meant("{\"content\":\"computer\"}") && !control.mind.is_meant("{\"content\":\"people\"}") && !control.mind.is_meant("?")
 }
 
@@ -208,4 +208,153 @@ test "a project on GitHub has pages of its own" {
     assert control.mind.results("github.com", "ggml-org/llama.cpp") == "https://github.com/ggml-org/llama.cpp"
     assert control.mind.results("github", "fast json parser") == "https://github.com/search?q=fast+json+parser"
     assert control.mind.results("github", "and/or logic") == "https://github.com/search?q=and%2For+logic"
+}
+
+fn by_name(text: str, s: control.mind.Sight) -> str { if control.mind.on_screen(text, s) is .Some(t) { control.mind.told(t.steps[0], s) } else { "think" } }
+
+test "a name or a key that is said is found without a model" {
+    let s = control.mind.sight("Video\nVideo\nbutton\tSubscribe to Fireship\t\t\nedit\tSearch\t\t\nbutton\tSearch\t\t\ntab\tVideos\t\t\nlink\tMy first day at work\t\t\nbutton\tShow more\t\t\nlink\tCats\t\t\nlink\tCats\t\t\nbutton\tShare\t\tgreyed out\nlink\tHow Pistons Work 11 minutes\t\t\nbutton\tتسجيل الدخول\t\t")
+    for (say, does) in [
+        ("click subscribe", "click “Subscribe to Fireship”"), ("Click on the search bar.", "click “Search”"), ("press the search button", "click “Search”"), ("open the videos tab", "click “Videos”"), ("go to videos", "click “Videos”"),
+        ("show more", "click “Show more”"), ("play how pistons work", "click “How Pistons Work 11 minutes”"), ("اضغط على تسجيل الدخول", "click “تسجيل الدخول”"),
+        ("press enter", "key enter"), ("press the escape key", "key escape"), ("press control c", "key ctrl+c"), ("hit alt f4", "key alt+f4"), ("press f5", "key f5"), ("press down arrow", "key down"),
+    ] { assert control.mind.by_name(say, s) == does }
+    assert control.mind.on_screen("click on the search bar", s) == control.mind.on_screen("click the search box", s)
+    assert control.mind.by_name("click the first video", s) == "click “How Pistons Work 11 minutes”"
+    for hard in ["click cats", "click share", "open pistons", "play some music for me", "select the second one", "what is on the screen", "press on", "click"] { assert control.mind.by_name(hard, s) == "think" }
+    for (say, does) in [("Copy that.", "key ctrl+c"), ("undo", "key ctrl+z"), ("save the file please", "key ctrl+s"), ("احفظ", "key ctrl+s")] { assert control.mind.at_once(say) == does }
+}
+
+test "the same name twice is only trusted when nothing has moved" {
+    let old = control.mind.sight("Shop\nShop\nlink\tLamp\t\t\nbutton\tAdd to cart\t\t\nlink\tChair\t\t\nbutton\tAdd to cart\t\t")
+    let t = control.mind.read("goal \"Buy a chair\"\nclick \"Add to cart\" 4\ndone", old)
+    assert control.mind.moved(t, old, control.mind.sight("Shop\nShop\nlink\tLamp\t\t\nbutton\tAdd to cart\t\t\nlink\tChair\t\t\nbutton\tAdd to cart\t\t\ntext\t12:01")) is .None
+    assert control.mind.moved(t, old, control.mind.sight("Shop\nShop\nlink\tNew\t\t\nbutton\tAdd to cart\t\t\nlink\tLamp\t\t\nbutton\tAdd to cart\t\t\nlink\tChair\t\t\nbutton\tAdd to cart\t\t")) is .None
+    assert control.mind.moved(t, old, old) is .Some(_)
+}
+
+test "a long name of a tab isn't taken for the short one of a button" {
+    let title = "Red panda: Revision history - Wikipedia - Brave"
+    let before = "$title\n$title\ntab\tTalk:Red panda - Wikipedia\t\t\nwords\tW Talk:Red panda\t\t\ntab\tInbox - Gmail\t\t"
+    assert control.mind.came_true("click \"Talk\"", control.mind.sight(before)) is .None
+    assert control.mind.came_true("click \"Talk\"", control.mind.sight("$before\nlink\tTalk\t\t")) == .Some(.Press { n: 4i32 })
+    assert control.mind.came_true("click \"Gmail\"", control.mind.sight(before)) is .None && control.mind.came_true("click \"Inbox\"", control.mind.sight(before)) is .None
+}
+
+test "digits have two names" {
+    let s = control.mind.sight("Calculator\t000\nCalculator\nbutton\t7\t\t\nbutton\tEight\t\t")
+    assert s.only("seven", "", true) == 1i32 && s.only("8", "", true) == 2i32
+    assert s.only("nine", "", true) == 0i32
+    assert control.mind.on_screen("click seven", s) is .Some(_)
+}
+
+test "the taskbar comes last, and only for a model that can keep it apart" {
+    let s = control.mind.sight("News\t0\t0\nNews\nbutton\tShare\t\t\ntaskbar\tStart\t\t\ntaskbar\tClaude - 1 running window\t\t")
+    assert s.show(true).ends_with("Controls:\n1 button Share\nOn the taskbar, below every window:\n2 taskbar Start\n3 taskbar Claude - 1 running window")
+    assert !s.show(false).contains("Claude")
+    assert control.mind.read("goal \"Open Claude\"\nclick \"Claude\" 3\ndone", s).steps == [.Press { n: 3i32 }, .Done]
+    // A name said out loud means what is in the window.
+    assert control.mind.on_screen("click start", s) is .None
+}
+
+test "a place in the picture that came with the question is where to press" {
+    let s = control.mind.sight("Game\t0\t1\nGame\nbutton\tClose\t\t")
+    assert control.mind.read("point \"the red car\" 640 180\ndone", s).steps == [.Point { what: "the red car" }, .Done]
+    s.wide = 1280u32
+    s.high = 720u32
+    assert control.mind.read("point \"the red car\" 640 180\ndone", s).steps == [.Touch { spot: 500i32 * 1024i32 + 250i32, what: "the red car", sure: false }, .Done]
+    assert control.mind.read("point \"the red car\" (640, 180)\ndone", s).steps == [.Touch { spot: 500i32 * 1024i32 + 250i32, what: "the red car", sure: false }, .Done]
+    for wrong in ["", " 640", " 1280 10", " 4 720", " 1 2 3", " left 5"] { assert control.mind.read("point \"the red car\"$wrong\ndone", s).steps == [.Point { what: "the red car" }, .Done] }
+    // The picture is of the screen as it is now.
+    assert control.mind.mend(control.mind.read("click \"Close\" 1\npoint \"the red car\" 640 180\ndone", s), s).steps == [.Press { n: 1i32 }, .Look]
+    // What sends or buys is asked about first.
+    assert control.mind.guard(control.mind.read("goal \"Buy it\"\npoint \"Buy now\" 640 180\ndone", s), s).steps[0u64] is .Ask { .. }
+}
+
+test "words about what can be seen are told from the rest" {
+    for text in ["look at the sidebar", "press the red one", "what's on my screen", "open claude in the taskbar", "بص على الشريط اللي تحت", "إيه اللي على الشاشة", "دوس على الأيقونة الزرقا"] { assert control.mind.about_looks(text) }
+    for text in ["open youtube", "search for cats", "افتح يوتيوب", "tell sara i am late"] { assert !control.mind.about_looks(text) }
+    for text in ["Claude isn’t on the screen", "I can't find that", "كلود مش ظاهر عندي", "لا أرى ذلك"] { assert control.mind.gives_up(text) }
+    for text in ["62 percent", "It is Tuesday", "الساعة خمسة"] { assert !control.mind.gives_up(text) }
+    assert control.mind.much_alike("عاوزك تفتح كلود ديسكتوب", "أيوا، افتح كلود ديسكتوب")
+    assert !control.mind.much_alike("open youtube", "open the settings") && !control.mind.much_alike("search for cats", "scroll down")
+    assert control.mind.wrong("لا، افتح البرنامج نفسه")
+}
+
+test "an English name on the screen is found when it's said in Arabic" {
+    let s = control.mind.sight("Video\t0\t0\nVideo\nbutton\tSubscribe\t\t\nbutton\tShare\t\t\nbutton\tDownload\t\t\nlink\tSettings\t\t\nbutton\tLike\t\t\nbutton\tLike\t\t")
+    for (text, n) in [("دوس على سبسكرايب", 1i32), ("دوس على زرار شير", 2i32), ("اضغط على داونلود", 3i32), ("اضغط سيتنجز", 4i32)] { assert (if control.mind.on_screen(text, s) is .Some(t) { "$text: ${t.steps[0u64]}" } else { "$text: nothing" }) == "$text: ${control.mind.Step.Press { n }}" }
+    for text in ["دوس على لايك", "دوس على الصورة", "دوس على الاشتراك", "دوس على اول واحد"] { assert control.mind.on_screen(text, s) is .None }
+}
+
+const VIDEOS: str = "red pandas - YouTube\nred pandas - YouTube\nlink\tHome\t\t\nlink\tRed Pandas Playing in the Snow 4 minutes, 12 seconds\t\t\nlink\tRed Pandas Playing in the Snow 4 minutes, 12 seconds\t\t\nlink\tGo to channel Smithsonian Zoo\t\t\nbutton\tAction menu\t\t\nlink\tRed Panda Facts for Kids 7 minutes, 3 seconds\t\t\nbutton\tAction menu\t\t\nlink\tWhy They Are Disappearing 1 hour, 2 minutes\t\t\nbutton\tAction menu\t\t"
+
+test "what is only to be read can't touch anything, and several fields are filled one by one" {
+    let s = control.mind.sight("Quiz\nQuiz\nedit\tAnswer 1\t\t\nedit\tAnswer 2\t\t")
+    for only in ["translate this mail to Arabic", "please summarize this", "what does this mean", "ترجم الرسالة دي"] { assert !s.answer_shape(only).contains("{0,6}") && !s.answer_shape(only).contains("} last") }
+    for more in ["translate this and send it", "write a summary here", "what is the weather", "explain it in the chat", "what does she want"] { assert s.answer_shape(more).contains("{0,6} last") }
+    assert control.mind.wants_words("what should I answer her") && !control.mind.wants_words("what should I press") && !control.mind.wants_words("answer her")
+    assert !s.answer_shape("answer all the questions").contains("insert") && s.answer_shape("answer the first one").contains("insert")
+}
+
+test "the text that is selected is what “this” means" {
+    let s = control.mind.sight("Letter\nLetter\nedit\tText editor\t\tcursor here\nselected\tHey you,\x0bsend it now.\nplaces\t1 2 3 4")
+    assert s.chosen == "Hey you,\nsend it now." && s.things.len() == 1u64 && s.things[0].place.w == 3i32
+    assert control.mind.asked(s, "make this more polite", [], []).contains("in its place:\nHey you,\nsend it now.\n") && control.mind.question(s, "make this more polite", [], false).contains("send it now")
+    assert !s.answer_shape("please make this more polite").contains("answer") && s.answer_shape("what is wrong with it").contains("answer")
+    let t = control.mind.mend(control.mind.read("goal \"Make it shorter\"\nfill \"Text editor\" 1 \"Send it, please.\"\ndone", s), s)
+    assert t.steps.len() == 1u64 && t.steps[0] == .Insert { text: "Send it, please." }
+    assert !control.mind.asked(control.mind.sight("Letter\nLetter\nedit\tText editor\t\t"), "make this more polite", [], []).contains("selected")
+}
+
+test "enter is pressed once, unless they said how often" {
+    let s = control.mind.sight("Chat\nChat\nedit\tMessage\t\tcursor here")
+    let two = "write \"Hi\"\nkey enter\nkey enter\nkey enter\ndone"
+    assert control.mind.mend(control.mind.read("goal \"Say hi\"\n$two", s), s).steps.len() == 3u64
+    assert control.mind.mend(control.mind.read("goal \"Say hi and press enter three times\"\n$two", s), s).steps.len() == 5u64
+}
+
+test "a video is picked by its place in the list" {
+    let s = control.mind.sight(control.mind.VIDEOS)
+    for (say, name) in [("play the second video", "Red Panda Facts for Kids 7 minutes, 3 seconds"), ("open the first one", "Red Pandas Playing in the Snow 4 minutes, 12 seconds"), ("click on the third", "Why They Are Disappearing 1 hour, 2 minutes"), ("play the last video", "Why They Are Disappearing 1 hour, 2 minutes"), ("شغل الفيديو التاني", "Red Panda Facts for Kids 7 minutes, 3 seconds"), ("افتح التالت", "Why They Are Disappearing 1 hour, 2 minutes")] {
+        assert control.mind.by_name(say, s) == "click “$name”"
+    }
+    for hard in ["play the fourth video", "play the second video and mute it", "play the second song by sara", "open the first and the last"] { assert control.mind.by_name(hard, s) == "think" }
+    // A playlist has no running time, and then nobody can be sure which one they count as the second.
+    let mixed = control.mind.sight(control.mind.VIDEOS.replace("link\tRed Panda Facts for Kids 7 minutes, 3 seconds\t\t\n", "link\tMix - Red Pandas\t\t\n"))
+    assert control.mind.by_name("play the first video", mixed).contains("Snow") && control.mind.by_name("play the second video", mixed) == "think"
+}
+
+fn text_of(all: str) -> str { if control.mind.tail(all) is .Some(end) { end.text } else { "(none)" } }
+
+test "text at the end of an answer is only the text" {
+    assert control.mind.text_of("goal \"a\"\ninsert\nHi Mia,\n\nSee you.\n\nSaid: done") == "Hi Mia,\n\nSee you."
+    assert control.mind.text_of("insert\none\ntwo\ndone") == "one\ntwo"
+    assert control.mind.text_of("answer \"It’s 36.\"") == "It’s 36."
+    assert control.mind.text_of("answer\n## Tea\n* **green**\n* black") == "Tea\n- green\n- black"
+    assert control.mind.text_of("insert\n```python\ndef f(**k):\n    pass\n```") == "def f(**k):\n    pass"
+    assert control.mind.text_of("insert\nThe key point\nkey points are three\nkey enter\ndone") == "The key point\nkey points are three"
+    assert control.mind.text_of("answer\nI would love to.\ninsert\nI would love to.") == "I would love to."
+    let two = control.mind.tail("goal \"Answer both\"\ninsert\nCanberra\ninsert\nNile\nkey enter\nclick \"Submit\" 6\ndone")
+    assert (if two is .Some(t) { t.text == "Canberra\nNile" && !t.types } else { false })
+    assert control.mind.text_of("goal \"answer it\"\nfill \"Answer 1\" 5 \"Lima\"\ndone") == "(none)"
+}
+
+/// As YouTube showed it on Windows: what is live comes first and has no running time.
+const LIVE_FIRST: str = "lofi - YouTube\nlofi - YouTube\ntab\tLive\t\t\nbutton\tSearch filters\t\t\nlink\tDon Omar - Ball Arena\t\t\ntext\tSponsored·\nbutton\tMy Ad Center\t\t\nlink\tlofi hip hop radio 📚 beats to relax/study to\t\t\nbutton\tAction menu\t\t\ntext\t9.6K watching\nlink\tGo to channel Lofi Girl\t\t\nlink\tLofi Girl\t\t\nlink\tRain and lofi 45 minutes\t\t\nlink\tGo to channel Rain\t\t\nbutton\tAction menu\t\t"
+
+test "a live stream counts as a video, and anything else without a running time makes it uncertain" {
+    let s = control.mind.sight(control.mind.LIVE_FIRST)
+    for (place, name) in [(1u64, "lofi hip hop radio 📚 beats to relax/study to"), (2u64, "Rain and lofi 45 minutes")] { assert (s.video(place) is .Some(n)) && (s.thing(n) is .Some(t)) && t.name == name }
+    assert s.video(3u64) is .None
+    assert control.mind.sight(control.mind.LIVE_FIRST.replace("9.6K watching", "Playlist")).video(1u64) is .None
+    // Who only wants to hear something gets the first video, and not the advert before it.
+    let advert = control.mind.sight("lofi - YouTube\nlofi - YouTube\nlink\tWomens Solid Color 2 Piece Outfit\t\t\ntext\tSponsored\t\t\nbutton\tAction menu\t\t\nlink\tShop now\t\t\nlink\tlofi hip hop radio\t\t\nbutton\tAction menu\t\t\ntext\t5.1K watching\t\t\nlink\tBest of lofi 2021 6 hours\t\t")
+    assert advert.video(1u64) is .None
+    assert (advert.first_video() is .Some(n)) && (advert.thing(n) is .Some(t)) && t.name == "lofi hip hop radio"
+}
+
+test "a Short is a video of the list too" {
+    let list = control.mind.sight("cats - YouTube\ncats - YouTube\nlink\tCats loafing, 29 thousand views - play Short\t\t\nbutton\tAction menu\t\t\nlink\tCats getting better, 9.9 million views - play Short\t\t\nbutton\tAction menu\t\t\nlink\tAll about cats 4 minutes, 12 seconds\t\t\nlink\tCat channel\t\t\nbutton\tAction menu\t\t")
+    for (place, name) in [(1u64, "Cats loafing, 29 thousand views - play Short"), (3u64, "All about cats 4 minutes, 12 seconds")] { assert (list.video(place) is .Some(n)) && (list.thing(n) is .Some(t)) && t.name == name }
 }

@@ -19,6 +19,7 @@ fn State.go(mut s: dictation.state.State, page: dictation.state.Page) {
     if s.page == page { return }
     s.page = page
     s.all_languages = false
+    s.how_it_works = false
     s.fix = dictation.state.Fix {}
     s.draft = dictation.state.Draft {}
     s.search = ""
@@ -167,6 +168,13 @@ fn State.press_bar(mut s: dictation.state.State, act: dictation.kit.BarAct) {
             if clicked { s.press_bar(.Start) }
         }
         .PutDown => s.put_down()
+        .CloseAnswer => s.close_answer()
+        .CopyAnswer => if s.live.answer.take() is .Some(a) {
+            s.job(.Copy { text: a.text.clone() })
+            a.copied = true
+            s.show_answer(move a)
+        }
+        .TypeAnswer => s.control.type_reply()
     }
 }
 
@@ -221,14 +229,26 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         }
         .GetMind => s.get_mind()
         .StopMind => { s.mind = .Idle; s.job(.StopFetchMind) }
+        .ThinkWith { chatgpt } => s.think_with(chatgpt)
+        .SignIn => s.control.cloud.sign_in()
+        .StopSignIn => s.control.cloud.stop_sign_in()
+        .GetCodex => { s.control.cloud.open = .Some(dictation.state.CODEX_PAGE.clone()) }
+        .SeeUsage => { s.control.cloud.open = .Some(dictation.state.USAGE_PAGE.clone()) }
+        .ChooseModel => { s.choosing_model = !s.choosing_model }
+        .UseModel { ix } => s.choose_model(ix)
+        .Hurry { fast } => { s.settings.chatgpt_fast = fast; s.control.cloud.hurry(fast); s.job(.SaveSettings) }
         .AskDraft { text } => { s.ask = move text }
         .Ask => {
             let words = s.ask.trim().clone()
             s.ask = ""
-            if !words.is_empty() { s.command(words) }
+            // While something is being done, more words change that instead of waiting for its end.
+            if !words.is_empty() && !s.control.redirect(words) { s.command(words) }
         }
-        .AskThis { ix } => if ix < dictation.state.TRIES.len && s.can_command() { s.command(dictation.state.TRIES[ix]) }
+        .AskThis { ix } => if ix < dictation.state.IDEAS.len && s.can_command() { s.command(dictation.state.IDEAS[ix].ask) }
+        .AskAgain { ix } => if ix < s.control.list.len() && s.can_command() { let words = dictation.state.again_words(s.control.list[ix].goal); s.command(words) }
+        .HowItWorks { on } => { s.how_it_works = on; s.choosing_model = false }
 
+        .NameTeach => s.job(.Focus { place: .Name })
         .NameDraft { text } => { s.name_draft = move text }
         .NameAdd => {
             let word = s.name_draft.clone()
@@ -248,6 +268,10 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         }
 
         .SnippetNew => { s.draft = dictation.state.Draft { open: true }; s.job(.Focus { place: .SnippetSay }) }
+        .SnippetStart { ix } => if ix < dictation.state.STARTERS.len {
+            s.draft = dictation.state.Draft { open: true, say: dictation.state.STARTERS[ix].ask.clone() }
+            s.job(.Focus { place: .SnippetLine { line: 0u64 } })
+        }
         .SnippetEdit { ix } => if ix < s.settings.snippets.len() {
             let one = s.settings.snippets[ix].clone()
             s.draft = dictation.state.Draft { open: true, ix: .Some(ix), say: one.say, lines: one.types.split("\n") }
@@ -282,7 +306,7 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
 
         .Autostart => { s.settings.autostart = !s.settings.autostart; s.job(.Autostart); s.setting() }
         .Live => { s.settings.live = !s.settings.live; s.setting() }
-        .Keep => { s.settings.keep = !s.settings.keep; s.setting() }
+        .Keep => { s.settings.keep = !s.settings.keep; if !s.settings.keep { s.control.learned = []; s.control.learned_new = true }; s.setting() }
         .Sounds => { s.settings.sounds = !s.settings.sounds; s.setting() }
         .Dark => { s.settings.dark = !s.settings.dark; s.setting() }
         .Talk { press } => s.talk(press)
@@ -310,6 +334,7 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .Pause => {
             s.paused = if s.now < s.paused { 0i64 } else { s.now + 3600i64 }
             s.menu = false
+            s.hushed = false
             s.job(.KeysOff { off: s.paused != 0i64 })
         }
 

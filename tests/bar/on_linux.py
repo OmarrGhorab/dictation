@@ -12,7 +12,8 @@ def mouse(what, x, y):
 
 
 def middle_of_bar(pid):
-    for window in run("xdotool", "search", "--name", "^Dictation bar$").split():
+    # Before its first picture it is hidden, and not in its place yet.
+    for window in run("xdotool", "search", "--onlyvisible", "--name", "^Dictation bar$").split():
         x, y, w, h = map(int, re.findall(r"(?:X|Y|WIDTH|HEIGHT)=(-?\d+)", run("xdotool", "getwindowgeometry", "--shell", window)))
         return x + w // 2, y + h // 2
     return None

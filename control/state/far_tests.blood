@@ -1,0 +1,278 @@
+namespace control.state
+
+/// ChatGPT does the thinking. `own`: the model on this computer runs too.
+fn with_chatgpt(own: bool) -> control.state.State {
+    let s = control.state.fresh()
+    s.far = true
+    s.cloud.stage = .Ready
+    s.cloud.models = [control.cloud.Model { id: "m", name: "M" }]
+    s.cloud.model = "m"
+    s.fit_eyes()
+    if own { s.starts_mind(true) }
+    s
+}
+
+/// The question that would go out next, after a look at this screen.
+fn State.asks(mut s: control.state.State, screen: str) -> str {
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(screen)
+    s.ask_mind.take() ?? ""
+}
+
+test "a request goes to ChatGPT in plain words" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("mute me and show me the memes")
+    let q = s.asks(control.state.CHAT)
+    assert s.went_far && !q.contains("<|im_start|>") && q.contains("3 button Mute") && q.ends_with("The person said: mute me and show me the memes")
+    s.think(.Some(control.mind.as_reply("goal \"Mute\"\nnote \"-\"\nclick \"Mute\" 3\ndone")))
+    assert s.does() == "Press 3 Mute"
+}
+
+test "sending still needs a yes when ChatGPT wants it" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("tell them that I will be late")
+    let _ = s.asks(control.state.CHAT)
+    s.think(.Some(control.mind.as_reply("goal \"Send “I’ll be late”\"\nfill \"Message #general\" 2 \"I’ll be late\"\nkey enter\ndone")))
+    assert s.does().starts_with("Fill 2")
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.asking()
+}
+
+test "the model on this computer steps in when ChatGPT gives no answer" {
+    let s = control.state.with_chatgpt(true)
+    s.ask("mute me and show me the memes")
+    let _ = s.asks(control.state.CHAT)
+    assert s.went_far
+    s.cloud.trouble = .Limit
+    s.think(.None)
+    assert !s.went_far && s.busy() && (s.ask_mind.take() ?? "").contains("<|im_start|>")
+    // The next one isn't tried there for a while.
+    assert !s.asks_far() && s.thinks()
+    // Without it, it says why.
+    let t = control.state.with_chatgpt(false)
+    t.ask("mute me and show me the memes")
+    let _ = t.asks(control.state.CHAT)
+    t.cloud.trouble = .Limit
+    t.think(.None)
+    assert !t.busy() && t.note() == "Your ChatGPT plan is used up for now"
+}
+
+test "talk that nobody pressed a key for stays here when something here can tell what it is" {
+    let s = control.state.with_chatgpt(true)
+    s.overhear()
+    s.listen("could you mute me and show me the memes", .Steady)
+    assert (s.ask_who.take() ?? "").contains("<|im_start|>") && s.ask_mind is .None
+    // While that model still loads, nothing is sent instead.
+    let t = control.state.with_chatgpt(false)
+    t.mind = .Loading
+    t.overhear()
+    t.listen("could you mute me and show me the memes", .Steady)
+    t.listen("could you mute me and show me the memes", .Last)
+    assert t.ask_who is .None && t.ask_mind is .None && t.list.is_empty() && !t.shares_talk()
+}
+
+test "without it ChatGPT is asked about the words alone, and the screen only goes along once they are meant for the computer" {
+    let s = control.state.with_chatgpt(false)
+    assert s.shares_talk()
+    s.overhear()
+    s.listen("could you mute me and show me the memes", .Steady)
+    assert s.ask_who.take() == .Some("Sentence: \"could you mute me and show me the memes\"")
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.CHAT)
+    s.read_ahead()
+    s.think_ahead("could you mute me and show me the memes")
+    assert s.ask_mind is .None
+    s.judge_said(.Some(control.mind.as_reply("Computer.")))
+    assert (s.ask_mind.take() ?? "").contains("show me the memes")
+    // The answer is there before the person is done.
+    s.think(.Some(control.mind.as_reply("goal \"Mute\"\nclick \"Mute\" 3\ndone")))
+    s.listen("could you mute me and show me the memes", .Last)
+    assert s.take_up() && s.does() == "Press 3 Mute"
+}
+
+/// Takes the picture that is wanted, and says what is asked then.
+fn State.shoots(mut s: control.state.State, how: control.platform.Answer) -> str {
+    assert s.does() == "Picture 2"
+    s.finish(how)
+    let q = s.ask_mind.take() ?? ""
+    if s.shows { s.shown(q, 1280u32, 720u32) } else { q }
+}
+
+const GAME: str = "Game\t0\t1\nGame\nbutton\tClose\t\t"
+
+test "where the list says little, ChatGPT gets a picture of the whole screen with the question" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("press the car in the game")
+    assert s.asks(control.state.GAME).is_empty()
+    let q = s.shoots(.Done)
+    assert s.shows && q.starts_with("You also get a picture of the whole screen") && q.contains("1280 by 720") && q.ends_with("press the car in the game")
+    s.think(.Some(control.mind.as_reply("goal \"Press the car\"\npoint \"the car\" 640 180\nlook")))
+    let spot = 500i32 * 1024i32 + 250i32
+    assert s.does() == "At $spot the car"
+    s.hear(.Finished { number: 1u32, answer: .Done, ms: 5u64, app: "Car" })
+    assert s.does() == "Touch $spot the car"
+    s.finish(.Done)
+    // The next question gets a new one.
+    assert s.does() == "nothing" && s.asks("Game\t0\t0\nGame\nbutton\tClose\t\t").is_empty()
+    assert !s.shoots(.Done).is_empty() && s.shows
+}
+
+test "most requests go without a picture" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("mute me and show me the memes")
+    assert !s.asks(control.state.CHAT).is_empty() && !s.shows
+    let t = control.state.with_chatgpt(false)
+    t.ask("press the purple button and mute me")
+    assert t.asks(control.state.CHAT).is_empty() && t.shoots(.Done).contains("purple") && t.shows
+}
+
+test "a question about the world needs no picture, wherever it is asked" {
+    let wrong: Vec<str> = []
+    for (said, without) in [("How do you say good morning in Spanish?", true), ("Who won the last world cup?", true), ("Why is the sea salty?", true), ("When did the second world war end?", true), ("يعني ايه كلمة بنفسجي بالانجليزي", true), ("مين اللي اخترع التليفون", true),
+        ("What does this mean in Arabic?", false), ("Who is the man in the picture?", false), ("How many lives do I have left?", false), ("Why is he so angry?", false), ("What should I do now?", false), ("How do you say that in Spanish?", false), ("مين اللي في الصورة", false)] {
+        let s = control.state.with_chatgpt(false)
+        s.ask(said)
+        if s.asks(control.state.GAME).is_empty() == without { wrong.push(said.clone()) }
+    }
+    assert std.text.join(wrong, " | ") == ""
+}
+
+test "ChatGPT sees the screen before it says that something isn't there" {
+    for answer in ["goal \"Open Claude\"\nsee", "goal \"Open Claude\"\nsay \"كلود مش ظاهر عندي\""] {
+        let s = control.state.with_chatgpt(false)
+        s.ask("get claude for me and make it large")
+        assert !s.asks(control.state.CHAT).is_empty() && !s.shows
+        s.think(.Some(control.mind.as_reply(answer)))
+        assert s.does() == "nothing" && s.busy()
+        assert s.shoots(.Done).contains("get claude") && s.shows && s.goes_on
+        // Now it knows.
+        s.think(.Some(control.mind.as_reply("goal \"Open Claude\"\nsay \"I can't find Claude\"")))
+        assert s.does() == "nothing" && !s.busy() && s.note() == "I can't find Claude"
+    }
+}
+
+test "without a picture it asks all the same, and never goes round in circles" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("what is on my screen")
+    assert s.asks(control.state.CHAT).is_empty()
+    assert s.shoots(.Failed).contains("what is on my screen") && !s.shows
+    s.think(.Some(control.mind.as_reply("goal \"Tell\"\nsee")))
+    let turns = 0u64
+    while s.busy() && turns < 20u64 {
+        if s.ask_mind.take() is .Some(_) { s.think(.Some(control.mind.as_reply("goal \"Tell\"\nsee"))) }
+        if s.does().starts_with("Look") { s.finish(.Done); s.see(control.state.CHAT) }
+        turns += 1u64
+    }
+    assert !s.busy() && turns < 20u64
+}
+
+test "a request that is said once more comes with what was done before, and with a picture" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("get claude desktop for me")
+    let _ = s.asks(control.state.CHAT)
+    s.think(.Some(control.mind.as_reply("goal \"Open Claude\"\nweb \"claude.ai\"\ndone")))
+    assert s.does().starts_with("Page")
+    s.finish(.Done)
+    assert s.does() == "nothing" && !s.busy()
+    s.ask("no get the claude desktop application")
+    assert s.asks(control.state.CHAT).is_empty()
+    let q = s.shoots(.Done)
+    assert q.contains("Just before this:\n- “get claude desktop for me”: web “claude.ai”. Done")
+    // After a while it is forgotten.
+    let _ = s.think(.Some(control.mind.as_reply("goal \"Open Claude\"\ndone")))
+    let _ = s.does()
+    s.ms += 200000u64
+    s.ask("get claude desktop for me")
+    let later = s.asks(control.state.CHAT)
+    assert !later.is_empty() && !later.contains("Just before") && !s.shows
+}
+
+test "the picture is there before the person is done when they talk about what can be seen" {
+    let s = control.state.with_chatgpt(false)
+    s.talk()
+    assert s.does().starts_with("Look")
+    s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" })
+    s.see(control.state.CHAT)
+    s.listen("press the purple button", .Steady)
+    assert s.ask_mind is .None && s.shoots(.Done).ends_with("press the purple button") && s.shows
+    s.think(.Some(control.mind.as_reply("goal \"Press it\"\nclick \"Mute\" 3\ndone")))
+    s.listen("press the purple button", .Last)
+    assert s.does() == "Press 3 Mute"
+}
+
+test "ChatGPT is asked where something is when it gives no place" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("press the car in the game")
+    let _ = s.asks(control.state.GAME)
+    let _ = s.shoots(.Done)
+    s.think(.Some(control.mind.as_reply("goal \"Press the car\"\npoint \"the car\"\ndone")))
+    assert s.does() == "nothing" && s.ask_eyes.take() == .Some("the car")
+    s.found(.Some(control.mind.as_place("{\"point_2d\": [640, 180]}", 1280u32, 720u32)))
+    assert s.does() == "At ${500i32 * 1024i32 + 250i32} the car"
+}
+
+test "a model that can't see gets no pictures" {
+    let s = control.state.with_chatgpt(false)
+    s.cloud.models[0u64].sees = false
+    s.fit_eyes()
+    s.ask("press the purple button in the game")
+    assert !s.asks(control.state.GAME).is_empty() && !s.shows
+}
+
+test "what isn't in the picture is no place" {
+    for text in ["none", "[5]", "{\"point_2d\": [1, 2, 3]}", "[5000, 10]"] { assert control.mind.place(control.mind.as_place(text, 1280u32, 720u32)) is .None }
+    assert control.mind.place(control.mind.as_place("[10, 10]", 0u32, 0u32)) is .None
+}
+
+test "who isn't signed in is told so" {
+    let s = control.state.with_chatgpt(false)
+    s.cloud.stage = .SignedOut
+    s.ask("mute me and show me the memes")
+    assert s.note() == "Sign in to ChatGPT first"
+}
+
+test "the next step goes on where the last one was, and thinks when something went wrong" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("put on some jazz in the music app")
+    let _ = s.asks(control.state.CHAT)
+    assert !s.goes_on && !s.thinks_first
+    s.think(.Some(control.mind.as_reply("goal \"Play jazz\"\nclick \"memes\" 1\nlook")))
+    assert s.does() == "Press 1 memes"
+    s.finish(.Failed)
+    assert s.does() == "nothing"
+    // It gets to see the screen as well, because the list alone wasn't enough.
+    assert s.asks(control.state.CHAT).is_empty()
+    let q = s.shoots(.Done)
+    assert q.contains("which didn’t work") && s.goes_on && s.thinks_first
+    s.think(.Some(control.mind.as_reply("goal \"Play jazz\"\ndone")))
+    let _ = s.does()
+    assert s.list[0].thoughts == 2u64
+    s.ask("mute me and show me the memes")
+    let _ = s.asks(control.state.CHAT)
+    assert !s.goes_on && !s.thinks_first
+}
+
+test "the rest of a sentence is thought about while it is still judged, and done only after that" {
+    let s = control.state.with_chatgpt(true)
+    s.overhear()
+    s.listen("set up some jazz", .Steady)
+    let _ = s.does()
+    s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" })
+    s.see(control.state.CHAT)
+    assert !s.surely() && s.ask_mind is .None
+    s.judge_said(.Some(control.mind.as_reply("computer")))
+    assert (s.ask_mind.take() ?? "").ends_with("set up some jazz")
+    s.listen("set up some jazz in the music app", .Steady)
+    assert s.ask_who.take() is .Some(_) && (s.ask_mind.take() ?? "").ends_with("in the music app")
+    s.think(.Some(control.mind.as_reply("goal \"Play jazz\"\nclick \"memes\" 1\ndone")))
+    s.listen("set up some jazz in the music app", .Last)
+    assert !s.take_up() && !s.busy()
+    s.judge_said(.Some(control.mind.as_reply("people")))
+    assert !s.take_up() && !s.busy()
+    // The next sentence starts afresh.
+    s.overhear()
+    s.listen("dinner is ready in the kitchen", .Steady)
+    assert !s.surely()
+}

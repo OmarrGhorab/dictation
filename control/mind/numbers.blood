@@ -1,0 +1,119 @@
+/// Numbers on everything that can be pressed, for when nothing else is certain: "show numbers", and then only "fourteen".
+namespace control.mind
+
+const SHOWS_NUMBERS: [str; 26] = [
+    "show numbers", "show the numbers", "show me numbers", "show me the numbers", "numbers", "number everything", "show labels", "show the labels", "show me labels", "put numbers on it", "put numbers on everything", "show number", "show all numbers",
+    "وريني الارقام", "ورينى الارقام", "اظهر الارقام", "الارقام", "ارقام", "اعرض الارقام", "حط ارقام", "وريني ارقام", "هات الارقام", "شو الارقام", "ورني الارقام", "اظهار الارقام", "عرض الارقام",
+]
+const HIDES_NUMBERS: [str; 9] = ["hide numbers", "hide the numbers", "hide labels", "no numbers", "numbers off", "remove the numbers", "اخفي الارقام", "شيل الارقام", "اخفاء الارقام"]
+
+fn asked_plainly(text: str) -> str {
+    let s = control.words.letters(text)
+    while control.mind.past(s, control.mind.POLITE) is .Some(rest) { s = rest }
+    if s.ends_with(" please") { s = s[0u64..s.len() - 7u64].trim().clone() }
+    s
+}
+
+pub fn shows_numbers(text: str) -> bool { let s = control.mind.asked_plainly(text); for w in control.mind.SHOWS_NUMBERS { if s == w { return true } }; false }
+pub fn hides_numbers(text: str) -> bool { let s = control.mind.asked_plainly(text); for w in control.mind.HIDES_NUMBERS { if s == w { return true } }; false }
+
+/// Speech models write some of them as the word that sounds the same.
+const SMALL: [(str, i32); 68] = [
+    ("خمس", 5), ("عشر", 10),
+    ("one", 1), ("won", 1), ("two", 2), ("to", 2), ("too", 2), ("three", 3), ("four", 4), ("for", 4), ("five", 5), ("six", 6), ("seven", 7), ("eight", 8), ("ate", 8), ("eighth", 8), ("sixth", 6), ("nine", 9), ("ten", 10), ("eleven", 11), ("twelve", 12), ("thirteen", 13),
+    ("fourteen", 14), ("fifteen", 15), ("sixteen", 16), ("seventeen", 17), ("eighteen", 18), ("nineteen", 19),
+    ("واحد", 1), ("اتنين", 2), ("اثنين", 2), ("اثنان", 2), ("تلاته", 3), ("ثلاثه", 3), ("اربعه", 4), ("خمسه", 5), ("سته", 6), ("سبعه", 7), ("تمانيه", 8), ("تمنيه", 8), ("ثمانيه", 8), ("تسعه", 9), ("عشره", 10), ("حداشر", 11), ("احداشر", 11), ("اتناشر", 12), ("اطناشر", 12),
+    ("تلتاشر", 13), ("تلاتاشر", 13), ("اربعتاشر", 14), ("خمستاشر", 15), ("خمسطاشر", 15), ("ستاشر", 16), ("سطاشر", 16), ("سبعتاشر", 17), ("سبعطاشر", 17), ("تمنتاشر", 18), ("تمانتاشر", 18), ("تسعتاشر", 19), ("تسعطاشر", 19),
+    ("تلات", 3), ("ثلاث", 3), ("اربع", 4), ("ست", 6), ("سبع", 7), ("تمن", 8), ("ثمان", 8), ("تسع", 9),
+]
+const TENS: [(str, i32); 35] = [
+    ("تلتميه", 300), ("تلتمايه", 300), ("ثلاثميه", 300), ("ربعميه", 400), ("اربعميه", 400), ("خمسميه", 500), ("خمسمايه", 500), ("ستميه", 600), ("سبعميه", 700), ("تمنميه", 800), ("تمانميه", 800), ("تسعميه", 900),
+    ("twenty", 20), ("thirty", 30), ("forty", 40), ("fourty", 40), ("fifty", 50), ("sixty", 60), ("seventy", 70), ("eighty", 80), ("aiding", 80), ("eightie", 80), ("ninety", 90),
+    ("عشرين", 20), ("تلاتين", 30), ("ثلاثين", 30), ("اربعين", 40), ("خمسين", 50), ("ستين", 60), ("سبعين", 70), ("تمانين", 80), ("تسعين", 90),
+    ("ميتين", 200), ("متين", 200), ("مئتين", 200),
+]
+
+fn digits_of(s: str) -> Option<i32> {
+    if s.is_empty() || s.len() > 6u64 { return .None }
+    let n = 0i32
+    let i = 0u64
+    while i < s.len() {
+        let b = s.byte(i)
+        // The digits of Arabic take two bytes each: D9 A0 to D9 A9.
+        let d = if b >= '0' && b <= '9' { (b - '0').to_i32() } else if b == 217u8 && i + 1u64 < s.len() && s.byte(i + 1u64) >= 160u8 && s.byte(i + 1u64) <= 169u8 { i += 1u64; (s.byte(i) - 160u8).to_i32() } else { return .None }
+        n = n * 10i32 + d
+        i += 1u64
+    }
+    .Some(n)
+}
+
+/// "14", "fourteen", "twenty two", "a hundred and three", "اتنين وعشرين".
+fn count_of(said: str) -> Option<i32> {
+    let total = 0i32
+    let some = false
+    let small_one = false
+    for word in said.split(" ") {
+        if word.is_empty() || word == "and" || word == "a" { continue }
+        if word == "hundred" || word == "ميه" || word == "ميت" { total = if total == 0i32 { 100i32 } else { total * 100i32 }; some = true; small_one = false; continue }
+        let found: Option<i32> = control.mind.digits_of(word)
+        let ten = false
+        for bare in [word.clone(), if word.starts_with("و") { word[2u64..word.len()].clone() } else { word.clone() }] {
+            if found is .Some(_) { break }
+            for (say, n) in control.mind.SMALL { if say == bare { found = .Some(n) } }
+            for (say, n) in control.mind.TENS { if say == bare { found = .Some(n); ten = true } }
+        }
+        let n = found?
+        // "Two three" is no number. "Two and twenty" is one in Arabic.
+        if small_one && !(ten && word.starts_with("و")) { return .None }
+        total += n
+        some = true
+        small_one = !ten
+    }
+    if some && total > 0i32 { .Some(total) } else { .None }
+}
+
+/// What to do and how often, for "scroll down three times", "zoom in twice" and "go back two pages".
+pub fn times(text: str) -> Option<(str, u64)> {
+    let said = control.mind.asked_plainly(text)
+    for (end, n) in [("twice", 2u64), ("a couple of times", 2u64), ("a few times", 3u64), ("a lot", 3u64), ("a lot more", 3u64), ("جامد", 3u64), ("مرتين", 2u64)] { if control.words.before(said, end) is .Some(what) { return .Some((what, n)) } }
+    for end in ["times", "time", "pages", "tabs", "مرات"] {
+        if control.words.before(said, end) is .Some(rest) {
+            let words = rest.split(" ")
+            if words.len() < 2u64 { return .None }
+            let last = words[words.len() - 1u64].clone()
+            let what = rest[0u64..rest.len() - last.len()].trim().clone()
+            let n = control.mind.count_of(last) ?? 0i32
+            return if n >= 1i32 && n <= 20i32 { .Some((what, n.to_u64())) } else { .None }
+        }
+    }
+    .None
+}
+
+const HAND_WORDS: [(str, control.mind.Grip); 10] = [
+    ("right click on", .Right), ("right click", .Right), ("double click on", .Double), ("double click", .Double), ("hover over", .Hover), ("hover on", .Hover), ("hover", .Hover), ("hold", .Hold), ("middle click", .Middle), ("كليك يمين علي", .Right),
+]
+
+/// What to do with which number, when the words are only that: "14", "click number five", "right click twenty".
+pub fn number_said(text: str) -> Option<(control.mind.Grip, i32)> {
+    let s = control.mind.asked_plainly(text)
+    let how = control.mind.Grip.Press
+    for (say, grip) in control.mind.HAND_WORDS { if control.words.after(s, say) is .Some(rest) { s = rest; how = grip; break } }
+    if how == .Press { s = control.mind.past(s, control.mind.PRESSES) ?? s }
+    s = control.mind.past(s, ["the number", "number", "no", "رقم"]) ?? s
+    .Some((how, control.mind.count_of(s)?))
+}
+
+/// One of them: where it is and what the computer calls it, if anything.
+@derive(Eq, Show)
+pub struct Numbered { pub place: control.mind.Place, pub name: str, pub colour: i32 = -1i32 }
+
+/// Reads what `ctl_numbers` gives.
+pub fn numbered(text: str) -> Vec<control.mind.Numbered> {
+    let out: Vec<control.mind.Numbered> = []
+    for line in text.split("\n") {
+        let p = line.split("\t")
+        if p.len() < 5u64 { continue }
+        out.push(control.mind.Numbered { place: control.mind.Place { x: control.mind.number(p[0]), y: control.mind.number(p[1]), w: control.mind.number(p[2]), h: control.mind.number(p[3]) }, name: p[4].clone(), colour: if p.len() > 5u64 { (std.num.parse_i64(p[5]) ?? -1i64).to_i32() } else { -1i32 } })
+    }
+    out
+}

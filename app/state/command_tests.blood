@@ -242,11 +242,28 @@ test "the download says how far it is and how long the rest takes" {
     assert s.mind_percent() == "100%" && s.mind_left() == ""
 }
 
-test "the list says how long a thing took" {
-    let e = control.state.Entry { number: 1u32, goal: .Wish { words: "hi" }, stage: .Done, ms: 1849u64 }
-    assert dictation.state.took(e) == " · 1.8 s"
-    e.ms = 94u64
-    assert dictation.state.took(e) == " · 94 ms"
-    e.stage = .Failed
-    assert dictation.state.took(e) == ""
+test "told to stop listening it stops, until a key is pressed" {
+    let s = dictation.state.listening()
+    s.hear(.Voice { on: true })
+    s.unsettled = "stop listening"
+    s.hear(.Voice { on: false })
+    s.heard("Stop listening.")
+    s.pulse(1001i64, 1100u64)
+    assert !s.ear && s.paused != 0i64 && s.control.list.is_empty() && s.news.contains("stopped listening")
+    s.hear(.KeyDown { key: .Command })
+    assert s.phase == .Held && s.commanding && s.paused == 0i64
+}
+
+test "told to go back to dictation, the keys dictate again and it goes on listening" {
+    let s = dictation.state.listening()
+    s.settings.to_control = true
+    for words in ["Open Dictation.", "Switch to dictation."] {
+        s.hear(.Voice { on: true })
+        s.unsettled = words.clone()
+        s.hear(.Voice { on: false })
+        s.heard(words)
+        assert s.control.list.is_empty() && s.phase == .Resting
+    }
+    s.pulse(1001i64, 1100u64)
+    assert !s.for_control() && s.ear && s.news.contains("dictate again")
 }

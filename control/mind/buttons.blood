@@ -1,0 +1,85 @@
+/// Requests for a button that is called something else than people say, such as those of a call, and keys that only some programs have.
+namespace control.mind
+
+/// What people say, and what the buttons are called: the first of these that is there once.
+const INTENTS: [(str, str); 26] = [
+    ("compose a new email|compose an email|compose a message|new email|write a new email|write an email|start a new email|create a new email|new mail|اكتب ايميل جديد|ايميل جديد", "compose|new mail|new email|new message|write"),
+    ("reply to this email|reply to this|reply to it|reply|reply to him|reply to her|reply to them|رد علي الايميل|رد عليه", "reply"),
+    ("reply all|reply to all|reply to everyone|reply to everybody|رد علي الكل", "reply all|reply to all"),
+    ("forward this email|forward this|forward it|forward the email", "forward"),
+    ("archive this email|archive this|archive it|archive the email", "archive"),
+    ("mark it as read|mark this as read|mark as read|mark this email as read", "mark as read"),
+    ("mark it as unread|mark this as unread|mark as unread|mark this email as unread", "mark as unread"),
+    ("add this to my cart|add this to the cart|add it to my cart|add it to the cart|add to cart|ضيفه للسله|حطه في السله", "add to cart|add to basket|add to bag|add to trolley"),
+    ("follow this person|follow them|follow him|follow her|follow this account|follow this page|اعمل فولو", "follow"),
+    ("mute my mic|mute my microphone|turn off my mic|turn off my microphone|mute me|mute myself|turn my mic off|اكتم المايك|اقفل المايك", "mute my microphone|turn off microphone|turn microphone off|mute mic|mute"),
+    ("unmute my mic|unmute my microphone|turn on my mic|turn on my microphone|unmute me|unmute myself|turn my mic on|افتح المايك", "unmute my microphone|turn on microphone|turn microphone on|unmute mic|unmute"),
+    ("turn off my camera|turn my camera off|stop my video|turn off my video|camera off|اقفل الكاميرا", "turn off camera|turn camera off|stop video|stop my video|turn off my camera"),
+    ("turn on my camera|turn my camera on|start my video|turn on my video|camera on|افتح الكاميرا بتاعتي", "turn on camera|turn camera on|start video|start my video|turn on my camera"),
+    ("share my screen|start sharing my screen|present my screen|شير الشاشه", "share screen|present now|share your screen|share content|share"),
+    ("stop sharing my screen|stop sharing|stop presenting", "stop sharing|stop presenting|stop share"),
+    ("raise my hand|raise hand|lower my hand", "raise hand|raise your hand|raise|lower hand|lower your hand"),
+    ("leave the meeting|leave the call|leave this meeting|leave this call|hang up|end the call|end this call|اقفل المكالمه", "leave call|leave|leave meeting|hang up|end call|disconnect"),
+    ("answer the call|answer it|pick up|pick it up|accept the call|answer|رد علي المكالمه", "answer|accept|accept with audio|accept with voice|answer call|accept call"),
+    ("decline the call|reject the call|decline|don t answer|dont answer", "decline|reject|decline call|ignore"),
+    ("join the meeting|join the call|join this meeting|join now|ادخل الاجتماع", "join now|join|ask to join|join meeting|join call"),
+    ("next episode|play the next episode|watch the next episode|الحلقه الجايه", "next episode"),
+    ("accept the cookies|accept cookies|accept all cookies|allow all cookies|allow cookies|agree to the cookies|وافق علي الكوكيز", "accept all cookies|accept all|allow all cookies|allow all|accept cookies|accept|i agree|agree"),
+    ("reject the cookies|reject all cookies|reject cookies|decline the cookies|decline cookies|no cookies|refuse the cookies|ارفض الكوكيز", "reject all cookies|reject all|decline all|only necessary cookies|necessary cookies only|only necessary|use necessary cookies only|reject|decline"),
+    ("dismiss|dismiss this|dismiss it|not now|no thanks|maybe later", "dismiss|not now|no thanks|maybe later|skip for now"),
+    ("turn on shuffle|shuffle|shuffle it|shuffle this playlist|play it on shuffle", "enable shuffle|turn on shuffle|shuffle"),
+    ("play this on repeat|put this on repeat|repeat this song|turn on repeat|loop this song", "enable repeat|turn on repeat|repeat"),
+]
+
+/// Keys that mean this only in some programs: whose window it is, what people say, and the keys.
+const IN_PROGRAM: [(str, str, str); 15] = [
+    ("word|excel|powerpoint|notepad", "delete that|delete it|delete this|delete the selection|delete what is selected|remove that|erase that|امسح ده|امسحه|امسحها", "delete"),
+    ("word|excel|powerpoint|notepad", "open a new document|create a new document|new document|new file|open a new file|create a new file", "ctrl+n"),
+    ("word|excel|powerpoint|notepad", "find and replace|open find and replace", "ctrl+h"),
+    ("word|powerpoint", "center this|center it|center this text|center the text|align it to the center", "ctrl+e"),
+    ("word|powerpoint", "align left|align it to the left|align this to the left", "ctrl+l"),
+    ("word|powerpoint", "align right|align it to the right|align this to the right", "ctrl+r"),
+    ("word|powerpoint", "make the font bigger|make the text bigger|make it bigger|increase the font size|bigger font", "ctrl+shift+dot"),
+    ("word|powerpoint", "make the font smaller|make the text smaller|make it smaller|decrease the font size|smaller font", "ctrl+shift+comma"),
+    ("word|excel|powerpoint", "check the spelling|check my spelling|spell check|spell check this", "f7"),
+    ("word|excel|powerpoint", "save as|save it as|save this as", "f12"),
+    ("powerpoint", "next slide|go to the next slide|show the next slide|الشريحه الجايه", "pagedown"),
+    ("powerpoint", "previous slide|go to the previous slide|go back one slide|الشريحه اللي فاتت", "pageup"),
+    ("powerpoint", "start the presentation|start the slideshow|start the slide show|start presenting|present this|ابدا العرض", "f5"),
+    ("powerpoint", "end the presentation|end the slideshow|end the slide show|stop the presentation|stop presenting", "escape"),
+    ("powerpoint", "new slide|add a slide|add a new slide|insert a new slide", "ctrl+m"),
+]
+
+fn one_of(said: str, all: str) -> bool { for one in all.split("|") { if one == said { return true } }; false }
+
+/// The one button with this name, or whose name begins with it: "Mute (Ctrl+Shift+M)". 0 when there is none or more than one.
+fn Sight.button(s: control.mind.Sight, name: str) -> i32 {
+    let (same, sames, starts, start) = (0i32, 0u64, 0i32, 0u64)
+    for t in s.things {
+        if t.number <= 0i32 || t.how == "greyed out" || !(control.mind.is_button(t.kind) || t.kind == "checkbox") { continue }
+        let called = control.words.letters(t.name)
+        if called == name { same = t.number; sames += 1u64 } else if called.starts_with("$name ") && called.len() < 60u64 { starts = t.number; start += 1u64 }
+    }
+    if sames == 1u64 { same } else if sames == 0u64 && start == 1u64 { starts } else { 0i32 }
+}
+
+/// The keys for what somebody asks for in this program, or none.
+pub fn in_program(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    let said = control.mind.asked_plainly(text)
+    let app = control.words.letters(control.mind.app_of(s.title))
+    for (programs, says, keys) in control.mind.IN_PROGRAM { if control.mind.one_of(said, says) && control.mind.one_of(app, programs) { return .Some(control.mind.typed_keys(control.mind.sentence(said), keys)) } }
+    .None
+}
+
+/// The button for such a request on this screen, or none.
+fn buttons(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    for (says, names) in control.mind.INTENTS {
+        if !control.mind.one_of(said, says) { continue }
+        for name in names.split("|") {
+            let n = s.button(name)
+            if n != 0i32 { return .Some(control.mind.Thought { goal: control.mind.sentence(said), steps: [.Press { n }, .Done] }) }
+        }
+        return .None
+    }
+    .None
+}

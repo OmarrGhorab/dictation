@@ -45,38 +45,58 @@ fn length(sound: str) -> f32 {
     n
 }
 
-/// Pairs of sounds that are easily taken for each other.
-const NEAR: [str; 15] = ["bp", "dt", "gk", "sz", "fv", "vb", "sS", "SC", "tT", "dT", "sT", "fT", "mn", "lr", "jC"]
+/// Pairs of sounds that are easily taken for each other, the one whose byte is smaller first.
+fn near(a: u8, b: u8) -> bool {
+    match a {
+        'b' => b == 'p' || b == 'v'
+        'd' => b == 't'
+        'g' => b == 'k'
+        's' => b == 'z'
+        'f' => b == 'v'
+        'm' => b == 'n'
+        'l' => b == 'r'
+        'S' => b == 's'
+        'C' => b == 'S' || b == 'j'
+        'T' => b == 't' || b == 'd' || b == 's' || b == 'f'
+        _ => false
+    }
+}
 
 fn swap(a: u8, b: u8) -> f32 {
     if a == b { return 0.0 }
     if a == 'a' || b == 'a' { return 1.0 }
-    for pair in control.words.NEAR {
-        let x = pair.byte(0u64)
-        let y = pair.byte(1u64)
-        if a == x && b == y || a == y && b == x { return 0.35 }
-    }
-    1.0
+    if control.words.near(a, b) || control.words.near(b, a) { 0.35 } else { 1.0 }
 }
 
 /// How far apart two sounds-like texts are: 0 for the same, 1 for nothing in common.
-fn apart(a: str, b: str) -> f32 {
+fn apart(a: str, b: str) -> f32 { control.words.apart_within(a, b, 9.0) }
+
+/// The same, but as soon as it's clear that they are at least `limit` apart, any number from there on. Hundreds of commands are
+/// compared with every sentence, and nearly all of them are out of the question after a few sounds.
+fn apart_within(a: str, b: str, limit: f32) -> f32 {
     let row: Vec<f32> = [0.0]
     let total_b: f32 = 0.0
     for j in 0..b.len() { total_b = total_b + control.words.weight(b.byte(j)); row.push(total_b) }
     let total_a: f32 = 0.0
+    let whole = std.num.max(control.words.length(a), total_b)
+    if whole == 0.0 { return 1.0 }
+    // What one is longer than the other has to be left out at least.
+    if std.num.max(control.words.length(a) - total_b, total_b - control.words.length(a)) / whole >= limit { return limit }
     for i in 0..a.len() {
         let x = a.byte(i)
         let corner = row[0u64]
         total_a = total_a + control.words.weight(x)
         row[0u64] = total_a
+        let least = total_a
         for j in 0..b.len() {
             let y = b.byte(j)
             let best = std.num.min(corner + control.words.swap(x, y), std.num.min(row[j + 1u64] + control.words.weight(x), row[j] + control.words.weight(y)))
             corner = row[j + 1u64]
             row[j + 1u64] = best
+            if best < least { least = best }
         }
+        // It only gets more from one line to the next.
+        if least / whole >= limit { return limit }
     }
-    let most = std.num.max(total_a, total_b)
-    if most == 0.0 { 1.0 } else { row[b.len()] / most }
+    row[b.len()] / whole
 }

@@ -1,0 +1,116 @@
+namespace control.state
+
+const PLACED: str = "#general - Discord\n#general - Discord\tSpotify\nlink\tmemes\t\t\nlink\tspotify\t\t\nbutton\tMute\t\t\nplaces\t10 20 100 30\t10 60 300 30\t400 20 40 40"
+
+/// The steps as they are shown, in one line.
+fn State.shown_steps(s: control.state.State) -> str {
+    let out: Vec<str> = []
+    for bit in s.live().steps { out.push("${bit.stand} ${bit.words}".replace("Stand.", "")) }
+    std.text.join(out, ", ")
+}
+
+/// A request with two presses, once the model has answered.
+fn two_presses() -> control.state.State {
+    let s = control.state.thinking()
+    s.ask("mute me and show me the memes")
+    assert s.looks(control.state.PLACED)
+    s.think(control.state.says("goal \"Mute and open memes\"\nclick \"Mute\" 3\nclick \"memes\" 1\ndone"))
+    s
+}
+
+test "the live view says what is done, what comes next and where" {
+    let s = control.state.thinking()
+    assert s.live().mode == .Watching
+    s.ask("mute me and show me the memes")
+    assert s.live().mode == .Thinking
+    assert s.looks(control.state.PLACED)
+    assert s.live().mode == .Thinking
+    s.think(control.state.says("goal \"Mute and open memes\"\nclick \"Mute\" 3\nclick \"memes\" 1\ndone"))
+    let live = s.live()
+    assert live.mode == .Acting && live.doing == "Mute and open memes"
+    assert live.target == .Some(control.state.Target { place: control.mind.Place { x: 400i32, y: 20i32, w: 40i32, h: 40i32 }, name: "Mute", deed: .Press })
+    assert s.shown_steps() == "Now Press Mute, Next Press memes"
+    assert s.does() == "Press 3 Mute"
+    assert s.shown_steps() == "Now Press Mute, Next Press memes"
+    s.finish(.Done)
+    assert s.shown_steps() == "Done Press Mute, Now Press memes"
+    assert s.does() == "Press 1 memes"
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    assert s.live().mode == .Done
+    s.ms += 3000u64
+    assert s.live().mode == .Watching
+}
+
+test "it says how long it took from the last word to the first thing it did" {
+    let s = control.state.thinking()
+    s.ms = 5000u64
+    s.ask("scroll down")
+    s.spoke(400u64)
+    s.ms += 30u64
+    let task = s.next(control.state.page())
+    if task is .Some(t) { let _ = s.hand(t) }
+    assert s.react_ms == .Some(430u64)
+}
+
+test "the person's own mouse makes it wait, and it goes on where the screen still has what is left" {
+    let s = control.state.two_presses()
+    // A hand that still moves from before doesn't keep it from the first step.
+    s.follow_person(10u32)
+    assert s.does() == "Press 3 Mute"
+    s.finish(.Done)
+    s.ms += 500u64
+    s.follow_person(100u32)
+    assert s.does() == "nothing" && s.live().mode == .Yours
+    s.follow_person(1000u32)
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    // The list has moved meanwhile.
+    s.see("#general - Discord\n#general - Discord\tSpotify\nbutton\tInbox\t\t\nlink\tmemes\t\t\nbutton\tMute\t\t")
+    assert s.ask_mind is .None
+    assert s.does() == "Press 2 memes"
+}
+
+test "it waits when it is told to, and stopping ends that too" {
+    let s = control.state.two_presses()
+    s.pause()
+    assert s.does() == "nothing" && s.live().mode == .Yours
+    s.go_on()
+    assert s.does().starts_with("Look")
+    s.pause()
+    s.stop("Stopped")
+    assert !s.busy() && !s.held()
+    s.ask("scroll down")
+    assert s.does() == "Scroll 1"
+}
+
+test "what the person says meanwhile changes the course, and what was done stays done" {
+    let s = control.state.two_presses()
+    let idle = control.state.thinking()
+    assert !idle.redirect("the other one")
+    assert s.does() == "Press 3 Mute"
+    assert s.redirect("no, show me the spotify channel")
+    // The press can't be taken back. Its answer comes first.
+    assert s.does() == "nothing"
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.PLACED)
+    let asked = s.ask_mind.take() ?? ""
+    assert asked.contains("click “Mute”")
+    assert asked.contains("The person said: mute me and show me the memes\\nWhile you did that, the person said: no, show me the spotify channel")
+    s.think(control.state.says("goal \"Open Spotify\"\nclick \"Spotify\" 2\ndone"))
+    let next = s.does()
+    assert next == "Press 2 spotify"
+}
+
+test "a question that isn't worth its answer any more is called off" {
+    let s = control.state.thinking()
+    s.ask("mute me and show me the memes")
+    assert s.looks(control.state.CHAT)
+    assert s.redirect("just the memes")
+    assert s.ask_mind.take() == .Some("")
+    assert s.does() == "nothing"
+    assert s.does().starts_with("Look")
+}

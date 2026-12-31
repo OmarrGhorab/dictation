@@ -20,6 +20,7 @@ static void tell(uint32_t kind, int32_t a, int32_t b) {
 }
 
 void ctl_tell(uint32_t kind, int32_t a) { tell(kind, a, 0); }
+void ctl_wake(void) {} // the interface looks for news by itself here
 uint32_t ctl_works(void) { return 0; }
 uint32_t ctl_start(void) { return 0; }
 void ctl_quit(void) {}
@@ -46,11 +47,16 @@ void ctl_do(uint32_t number, uint32_t job, int32_t n, const uint8_t *a, size_t a
 }
 
 uint8_t *ctl_picture(size_t *size) { *size = 0; return NULL; }
+uint8_t *ctl_picture_small(size_t *size) { *size = 0; return NULL; }
+uint32_t ctl_picture_size(void) { return 0; }
+uint32_t ctl_picture_place(int32_t place[4]) { (void)place; return 0; }
 void ctl_get(const uint8_t *folder, size_t len) { (void)folder, (void)len; tell(CTL_EV_GOT, CTL_GOT_FAILED, 0); }
 void ctl_get_stop(void) {}
 uint64_t ctl_got(const uint8_t *folder, size_t len) { (void)folder, (void)len; return 0; }
 void ctl_halt(void) {}
 uint64_t ctl_apps(uint8_t *out, size_t cap) { (void)out, (void)cap; return 0; }
+uint32_t ctl_person(uint32_t follow) { (void)follow; return 0x7fffffff; }
 void ctl_watch(uint32_t how) { (void)how; }
+uint64_t ctl_numbers(uint8_t *out, size_t cap) { (void)out, (void)cap; return 0; }
 uint64_t ctl_sight(uint8_t *out, size_t cap) { (void)out, (void)cap; return 0; }
 uint64_t ctl_front(uint8_t *out, size_t cap) { (void)out, (void)cap; return 0; }

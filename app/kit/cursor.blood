@@ -33,3 +33,11 @@ pub fn bar_place<WinId: std.Eq, Msg>(mut r: ui.app.Runner<WinId, Msg>, win: WinI
     let at = rect?
     .Some((at.x, at.y, at.w, at.h))
 }
+
+/// Puts a window in front of the others that float.
+pub fn raise<WinId: std.Eq, Msg>(mut r: ui.app.Runner<WinId, Msg>, win: WinId) needs { ui.WindowHost } {
+    let _ = r.with_window(win) { mut w =>
+        let _ = w.set_window_level(.PopUp)
+        ()
+    }
+}

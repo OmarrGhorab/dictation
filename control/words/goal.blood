@@ -26,6 +26,8 @@ pub enum Act {
     Refresh
     FullScreen
     LeaveFullScreen
+    /// The window goes out of the way, down to the taskbar.
+    Minimize
 }
 
 /// Where to search.
@@ -62,19 +64,38 @@ pub struct Step {
     pub goal: control.words.Goal
     /// The words were exactly a known command, not only close to one.
     pub exact: bool
+    /// They only resemble it: "maybe later" and "make it louder". Among people that is chance.
+    pub doubt: bool = false
 }
 
 struct Phrase { say: str, act: control.words.Act }
 
 /// Every way to say a command that is always the same.
-const PHRASES: [control.words.Phrase; 77] = [
+const PHRASES: [control.words.Phrase; 148] = [
+    Phrase { say: "go to the end", act: .Bottom }
+    Phrase { say: "get out of full screen", act: .LeaveFullScreen }
+    Phrase { say: "get out of fullscreen", act: .LeaveFullScreen }
+    Phrase { say: "continue the video", act: .Play }
+    Phrase { say: "start the video", act: .Play }
+    Phrase { say: "hide this window", act: .Minimize }
+    Phrase { say: "hide the window", act: .Minimize }
+    Phrase { say: "scroll back up", act: .ScrollUp }
+    Phrase { say: "go back up", act: .ScrollUp }
+    Phrase { say: "scroll back down", act: .ScrollDown }
+    Phrase { say: "go back down", act: .ScrollDown }
+    Phrase { say: "go back to the top", act: .Top }
+    Phrase { say: "back to the top", act: .Top }
+    Phrase { say: "take me to the top", act: .Top }
+    Phrase { say: "take me to the bottom", act: .Bottom }
     Phrase { say: "scroll down", act: .ScrollDown }
+    Phrase { say: "down", act: .ScrollDown }
     Phrase { say: "page down", act: .ScrollDown }
     Phrase { say: "scroll a bit", act: .ScrollDown }
     Phrase { say: "scroll down a bit", act: .ScrollDown }
     Phrase { say: "scroll down a little", act: .ScrollDown }
     Phrase { say: "keep scrolling", act: .ScrollDown }
     Phrase { say: "scroll up", act: .ScrollUp }
+    Phrase { say: "up", act: .ScrollUp }
     Phrase { say: "page up", act: .ScrollUp }
     Phrase { say: "scroll up a bit", act: .ScrollUp }
     Phrase { say: "scroll up a little", act: .ScrollUp }
@@ -82,6 +103,11 @@ const PHRASES: [control.words.Phrase; 77] = [
     Phrase { say: "go to the top", act: .Top }
     Phrase { say: "scroll to the bottom", act: .Bottom }
     Phrase { say: "go to the bottom", act: .Bottom }
+    Phrase { say: "scroll to the very bottom", act: .Bottom }
+    Phrase { say: "scroll to the very end", act: .Bottom }
+    Phrase { say: "go to the very bottom", act: .Bottom }
+    Phrase { say: "scroll to the very top", act: .Top }
+    Phrase { say: "go to the very top", act: .Top }
     Phrase { say: "pause", act: .Pause }
     Phrase { say: "pause the video", act: .Pause }
     Phrase { say: "pause the music", act: .Pause }
@@ -111,6 +137,15 @@ const PHRASES: [control.words.Phrase; 77] = [
     Phrase { say: "previous track", act: .PreviousTrack }
     Phrase { say: "mute", act: .Mute }
     Phrase { say: "mute the sound", act: .Mute }
+    Phrase { say: "mute the computer", act: .Mute }
+    Phrase { say: "mute my computer", act: .Mute }
+    Phrase { say: "mute the volume", act: .Mute }
+    Phrase { say: "turn it up a notch", act: .Louder }
+    Phrase { say: "turn it down a notch", act: .Quieter }
+    Phrase { say: "turn it up a bit", act: .Louder }
+    Phrase { say: "turn it down a bit", act: .Quieter }
+    Phrase { say: "unmute the computer", act: .Unmute }
+    Phrase { say: "unmute my computer", act: .Unmute }
     Phrase { say: "unmute", act: .Unmute }
     Phrase { say: "sound on", act: .Unmute }
     Phrase { say: "volume up", act: .Louder }
@@ -121,6 +156,40 @@ const PHRASES: [control.words.Phrase; 77] = [
     Phrase { say: "volume down", act: .Quieter }
     Phrase { say: "turn the volume down", act: .Quieter }
     Phrase { say: "turn it down", act: .Quieter }
+    Phrase { say: "next song on spotify", act: .NextTrack }
+    Phrase { say: "previous song on spotify", act: .PreviousTrack }
+    Phrase { say: "pause spotify", act: .Pause }
+    Phrase { say: "play spotify", act: .Play }
+    Phrase { say: "resume the music", act: .Play }
+    Phrase { say: "resume the video", act: .Play }
+    Phrase { say: "pause the song", act: .Pause }
+    Phrase { say: "its too loud", act: .Quieter }
+    Phrase { say: "thats too loud", act: .Quieter }
+    Phrase { say: "this is too loud", act: .Quieter }
+    Phrase { say: "too loud", act: .Quieter }
+    Phrase { say: "its too quiet", act: .Louder }
+    Phrase { say: "i cant hear it", act: .Louder }
+    Phrase { say: "i cant hear anything", act: .Louder }
+    Phrase { say: "too quiet", act: .Louder }
+    Phrase { say: "make it a little louder", act: .Louder }
+    Phrase { say: "make it a bit louder", act: .Louder }
+    Phrase { say: "make it a little quieter", act: .Quieter }
+    Phrase { say: "make it a bit quieter", act: .Quieter }
+    Phrase { say: "play the next song", act: .NextTrack }
+    Phrase { say: "play the next video", act: .NextTrack }
+    Phrase { say: "play the next one", act: .NextTrack }
+    Phrase { say: "play the previous song", act: .PreviousTrack }
+    Phrase { say: "play the previous video", act: .PreviousTrack }
+    Phrase { say: "play the last song again", act: .PreviousTrack }
+    Phrase { say: "turn up the volume", act: .Louder }
+    Phrase { say: "turn up the sound", act: .Louder }
+    Phrase { say: "raise the volume", act: .Louder }
+    Phrase { say: "increase the volume", act: .Louder }
+    Phrase { say: "turn down the volume", act: .Quieter }
+    Phrase { say: "turn down the sound", act: .Quieter }
+    Phrase { say: "lower the volume", act: .Quieter }
+    Phrase { say: "decrease the volume", act: .Quieter }
+    Phrase { say: "reduce the volume", act: .Quieter }
     Phrase { say: "quieter", act: .Quieter }
     Phrase { say: "make it quieter", act: .Quieter }
     Phrase { say: "go back", act: .Back }
@@ -143,14 +212,24 @@ const PHRASES: [control.words.Phrase; 77] = [
     Phrase { say: "reload the page", act: .Refresh }
     Phrase { say: "full screen", act: .FullScreen }
     Phrase { say: "make it full screen", act: .FullScreen }
+    Phrase { say: "minimize", act: .Minimize }
+    Phrase { say: "minimize the window", act: .Minimize }
+    Phrase { say: "minimize this window", act: .Minimize }
+    Phrase { say: "turn off the sound", act: .Mute }
+    Phrase { say: "turn the sound off", act: .Mute }
+    Phrase { say: "turn the sound on", act: .Unmute }
     Phrase { say: "exit full screen", act: .LeaveFullScreen }
     Phrase { say: "leave full screen", act: .LeaveFullScreen }
 ]
 
 /// Things people open by name. Without an address it is a program.
-struct Thing { say: str, name: str, url: str = "", run: str = "" }
+/// `plain` names are only taken for what they are when every letter is right, so that "open Cursor" isn't taken for Vercel.
+struct Thing { say: str, name: str, url: str = "", run: str = "", plain: bool = false }
 
-const THINGS: [control.words.Thing; 40] = [
+const THINGS: [control.words.Thing; 138] = [
+    Thing { say: "x", name: "X", url: "https://x.com/" }
+    Thing { say: "youtube music", name: "YouTube Music", url: "https://music.youtube.com/" }
+    Thing { say: "google news", name: "Google News", url: "https://news.google.com/" }
     Thing { say: "youtube", name: "YouTube", url: "https://www.youtube.com/" }
     Thing { say: "google", name: "Google", url: "https://www.google.com/" }
     Thing { say: "gmail", name: "Gmail", url: "https://mail.google.com/" }
@@ -184,6 +263,12 @@ const THINGS: [control.words.Thing; 40] = [
     Thing { say: "the terminal", name: "Terminal", run: "wt" }
     Thing { say: "the task manager", name: "Task Manager", run: "taskmgr" }
     Thing { say: "task manager", name: "Task Manager", run: "taskmgr" }
+    Thing { say: "device manager", name: "Device Manager", run: "devmgmt.msc" }
+    Thing { say: "the device manager", name: "Device Manager", run: "devmgmt.msc" }
+    Thing { say: "control panel", name: "Control Panel", run: "control" }
+    Thing { say: "the control panel", name: "Control Panel", run: "control" }
+    Thing { say: "command prompt", name: "Command Prompt", run: "cmd" }
+    Thing { say: "the command prompt", name: "Command Prompt", run: "cmd" }
     Thing { say: "the camera", name: "Camera", run: "microsoft.windows.camera:" }
     Thing { say: "photos", name: "Photos", run: "ms-photos:" }
     Thing { say: "word", name: "Word", run: "winword" }
@@ -191,6 +276,95 @@ const THINGS: [control.words.Thing; 40] = [
     Thing { say: "powerpoint", name: "PowerPoint", run: "powerpnt" }
     Thing { say: "whatsapp", name: "WhatsApp", run: "whatsapp:" }
     Thing { say: "minecraft", name: "Minecraft Launcher" }
+    Thing { say: "linkedin", name: "LinkedIn", url: "https://www.linkedin.com/" }
+    Thing { say: "amazon", name: "Amazon", url: "https://www.amazon.com/" }
+    Thing { say: "google docs", name: "Google Docs", url: "https://docs.google.com/document/" }
+    Thing { say: "google sheets", name: "Google Sheets", url: "https://docs.google.com/spreadsheets/" }
+    Thing { say: "google slides", name: "Google Slides", url: "https://docs.google.com/presentation/" }
+    Thing { say: "google drive", name: "Google Drive", url: "https://drive.google.com/" }
+    Thing { say: "google calendar", name: "Google Calendar", url: "https://calendar.google.com/" }
+    Thing { say: "google photos", name: "Google Photos", url: "https://photos.google.com/" }
+    Thing { say: "google translate", name: "Google Translate", url: "https://translate.google.com/" }
+    Thing { say: "google meet", name: "Google Meet", url: "https://meet.google.com/" }
+    Thing { say: "gemini", name: "Gemini", url: "https://gemini.google.com/", plain: true }
+    Thing { say: "notion", name: "Notion", url: "https://www.notion.so/" }
+    Thing { say: "figma", name: "Figma", url: "https://www.figma.com/" }
+    Thing { say: "canva", name: "Canva", url: "https://www.canva.com/" }
+    Thing { say: "pinterest", name: "Pinterest", url: "https://www.pinterest.com/" }
+    Thing { say: "soundcloud", name: "SoundCloud", url: "https://soundcloud.com/" }
+    Thing { say: "vercel", name: "Vercel", url: "https://vercel.com/", plain: true }
+    Thing { say: "supabase", name: "Supabase", url: "https://supabase.com/", plain: true }
+    Thing { say: "cloudflare", name: "Cloudflare", url: "https://dash.cloudflare.com/", plain: true }
+    Thing { say: "netlify", name: "Netlify", url: "https://app.netlify.com/", plain: true }
+    Thing { say: "hugging face", name: "Hugging Face", url: "https://huggingface.co/", plain: true }
+    Thing { say: "bing", name: "Bing", url: "https://www.bing.com/", plain: true }
+    Thing { say: "ebay", name: "eBay", url: "https://www.ebay.com/", plain: true }
+    Thing { say: "aliexpress", name: "AliExpress", url: "https://www.aliexpress.com/", plain: true }
+    Thing { say: "perplexity", name: "Perplexity", url: "https://www.perplexity.ai/", plain: true }
+    Thing { say: "deepseek", name: "DeepSeek", url: "https://chat.deepseek.com/", plain: true }
+    Thing { say: "grok", name: "Grok", url: "https://grok.com/", plain: true }
+    Thing { say: "trello", name: "Trello", url: "https://trello.com/", plain: true }
+    Thing { say: "dropbox", name: "Dropbox", url: "https://www.dropbox.com/", plain: true }
+    Thing { say: "imdb", name: "IMDb", url: "https://www.imdb.com/", plain: true }
+    Thing { say: "chess com", name: "Chess.com", url: "https://www.chess.com/", plain: true }
+    Thing { say: "lichess", name: "Lichess", url: "https://lichess.org/", plain: true }
+    Thing { say: "udemy", name: "Udemy", url: "https://www.udemy.com/", plain: true }
+    Thing { say: "duolingo", name: "Duolingo", url: "https://www.duolingo.com/", plain: true }
+    Thing { say: "airbnb", name: "Airbnb", url: "https://www.airbnb.com/", plain: true }
+    Thing { say: "hacker news", name: "Hacker News", url: "https://news.ycombinator.com/", plain: true }
+    Thing { say: "product hunt", name: "Product Hunt", url: "https://www.producthunt.com/", plain: true }
+    Thing { say: "behance", name: "Behance", url: "https://www.behance.net/", plain: true }
+    Thing { say: "dribbble", name: "Dribbble", url: "https://dribbble.com/", plain: true }
+    Thing { say: "snapchat", name: "Snapchat", url: "https://www.snapchat.com/web/", plain: true }
+    Thing { say: "coursera", name: "Coursera", url: "https://www.coursera.org/", plain: true }
+    Thing { say: "yahoo", name: "Yahoo", url: "https://www.yahoo.com/", plain: true }
+    Thing { say: "duckduckgo", name: "DuckDuckGo", url: "https://duckduckgo.com/", plain: true }
+    Thing { say: "duck duck go", name: "DuckDuckGo", url: "https://duckduckgo.com/", plain: true }
+    Thing { say: "bbc news", name: "BBC News", url: "https://www.bbc.com/news", plain: true }
+    Thing { say: "bbc", name: "BBC", url: "https://www.bbc.com/", plain: true }
+    Thing { say: "cnn", name: "CNN", url: "https://www.cnn.com/", plain: true }
+    Thing { say: "al jazeera", name: "Al Jazeera", url: "https://www.aljazeera.com/", plain: true }
+    Thing { say: "aljazeera", name: "Al Jazeera", url: "https://www.aljazeera.com/", plain: true }
+    Thing { say: "yallakora", name: "Yallakora", url: "https://www.yallakora.com/", plain: true }
+    Thing { say: "yalla kora", name: "Yallakora", url: "https://www.yallakora.com/", plain: true }
+    Thing { say: "filgoal", name: "FilGoal", url: "https://www.filgoal.com/", plain: true }
+    Thing { say: "shahid", name: "Shahid", url: "https://shahid.mbc.net/", plain: true }
+    Thing { say: "anghami", name: "Anghami", url: "https://play.anghami.com/", plain: true }
+    Thing { say: "paypal", name: "PayPal", url: "https://www.paypal.com/", plain: true }
+    Thing { say: "messenger", name: "Messenger", url: "https://www.facebook.com/messages/", plain: true }
+    Thing { say: "quora", name: "Quora", url: "https://www.quora.com/", plain: true }
+    Thing { say: "khan academy", name: "Khan Academy", url: "https://www.khanacademy.org/", plain: true }
+    Thing { say: "fiverr", name: "Fiverr", url: "https://www.fiverr.com/", plain: true }
+    Thing { say: "upwork", name: "Upwork", url: "https://www.upwork.com/", plain: true }
+    Thing { say: "talabat", name: "Talabat", url: "https://www.talabat.com/egypt", plain: true }
+    Thing { say: "leetcode", name: "LeetCode", url: "https://leetcode.com/", plain: true }
+    Thing { say: "w3schools", name: "W3Schools", url: "https://www.w3schools.com/", plain: true }
+    Thing { say: "monkeytype", name: "Monkeytype", url: "https://monkeytype.com/", plain: true }
+    Thing { say: "booking com", name: "Booking.com", url: "https://www.booking.com/", plain: true }
+    Thing { say: "jumia", name: "Jumia", url: "https://www.jumia.com.eg/", plain: true }
+    Thing { say: "amazon egypt", name: "Amazon Egypt", url: "https://www.amazon.eg/", plain: true }
+    Thing { say: "youm7", name: "Youm7", url: "https://www.youm7.com/", plain: true }
+    Thing { say: "noon", name: "noon", url: "https://www.noon.com/egypt-en/", plain: true }
+    Thing { say: "disney plus", name: "Disney+", url: "https://www.disneyplus.com/", plain: true }
+    Thing { say: "stack overflow", name: "Stack Overflow", url: "https://stackoverflow.com/" }
+    Thing { say: "whatsapp web", name: "WhatsApp Web", url: "https://web.whatsapp.com/" }
+    Thing { say: "prime video", name: "Prime Video", url: "https://www.primevideo.com/" }
+    Thing { say: "vs code", name: "Visual Studio Code", run: "vscode:" }
+    Thing { say: "visual studio code", name: "Visual Studio Code", run: "vscode:" }
+    Thing { say: "brave", name: "Brave", run: "brave" }
+    Thing { say: "teams", name: "Microsoft Teams", run: "msteams:" }
+    Thing { say: "slack", name: "Slack", run: "slack:" }
+    Thing { say: "telegram", name: "Telegram", run: "tg:" }
+    Thing { say: "outlook", name: "Outlook", run: "outlook" }
+    Thing { say: "the store", name: "Microsoft Store", run: "ms-windows-store:", plain: true }
+    Thing { say: "the microsoft store", name: "Microsoft Store", run: "ms-windows-store:" }
+    Thing { say: "microsoft store", name: "Microsoft Store", run: "ms-windows-store:" }
+    Thing { say: "the clock", name: "Clock", run: "ms-clock:" }
+    Thing { say: "xbox", name: "Xbox", run: "xbox:" }
+    Thing { say: "epic games", name: "Epic Games Launcher", run: "com.epicgames.launcher:" }
+    Thing { say: "the browser", name: "the browser", run: "browser:" }
+    Thing { say: "my browser", name: "the browser", run: "browser:" }
+    Thing { say: "a browser", name: "the browser", run: "browser:" }
 ]
 
 fn Thing.goal(t: control.words.Thing) -> control.words.Goal {

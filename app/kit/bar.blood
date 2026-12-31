@@ -2,12 +2,12 @@
 namespace dictation.kit
 
 @derive(Copy, Eq, Show)
-pub enum BarState { Resting, PointerOver, Held, HandsFree, LiveWords, Finishing, Inserted, NoTextBox, BoxGone, NothingHeard, MicMissing, NotReady, Working, Asking, Did, DidNot }
+pub enum BarState { Resting, PointerOver, Held, HandsFree, LiveWords, Finishing, Inserted, NoTextBox, BoxGone, NothingHeard, MicMissing, NotReady, Working, Asking, Did, DidNot, Answer }
 
 /// What a press on the bar asks for. `Take`: the pointer moved with the button down. `LetGo`: the button came up, which is a
 /// click if nobody took the bar. `PutDown`: the press ended in another way.
 @derive(Copy, Eq, Show)
-pub enum BarAct { Start, Cancel, Finish, FixWord, CheckMicrophone, NextMicrophone, OpenApp, Menu, Yes, No, Switch, Take, LetGo, PutDown }
+pub enum BarAct { Start, Cancel, Finish, FixWord, CheckMicrophone, NextMicrophone, OpenApp, Menu, Yes, No, Switch, Take, LetGo, PutDown, CloseAnswer, CopyAnswer, TypeAnswer }
 
 /// The room around the small bar's middle that its larger shapes can use.
 @derive(Copy, Eq, Show)
@@ -47,6 +47,13 @@ pub struct BarInfo {
     /// The bar can be switched between dictation and voice control.
     pub modes: bool = false
     pub note: str = ""
+    /// Voice control's face, and what the bar says beside it.
+    pub look: dictation.kit.Look = dictation.kit.Look {}
+    pub does: dictation.kit.Does = dictation.kit.Does {}
+    /// The same for a question and for what came of a request. What the bar turns away from keeps its own words on the way.
+    pub asks: dictation.kit.Does = dictation.kit.Does {}
+    pub ends: dictation.kit.Does = dictation.kit.Does {}
+    pub answer: dictation.kit.Answer = dictation.kit.Answer {}
 }
 
 /// The widest and tallest the live words get inside the bar.
@@ -77,7 +84,9 @@ const GAP: f32 = 12.0
 const ROUND: f32 = 30.0
 const LEVEL_W: f32 = 86.0
 
-priv fn round_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, icon: dictation.kit.Icon, fill: ui.Color, tint: ui.Color, move msg: Msg) {
+/// Something round to press on the bar.
+/// Figma: Dictation bar
+fn round_button<Msg>(mut v: ui.View<Msg>, key: str, label: str, icon: dictation.kit.Icon, fill: ui.Color, tint: ui.Color, move msg: Msg) {
     let skin = v.style(ui.Style { radius: 15.0, bg: .Some(fill), hover_bg: .Some(fill.with_alpha(0.85)) })
     v.row(key, ui.Box { style: skin, w: dictation.kit.pt(dictation.kit.ROUND), h: dictation.kit.pt(dictation.kit.ROUND), align: .Center, justify: .Center }) { mut v =>
         v.on_click(move msg)
@@ -129,7 +138,8 @@ fn BarInfo.mode(info: dictation.kit.BarInfo) -> str { if info.command { "Voice c
 fn BarInfo.lock_icon(info: dictation.kit.BarInfo) -> dictation.kit.Icon { if info.command { .Mic } else if info.target.is_empty() { .Pencil } else { .Lock } }
 
 /// The tag that says what the words are for. A press on it switches between dictation and voice control.
-priv fn mode_tag<Msg>(mut v: ui.View<Msg>, key: str, info: dictation.kit.BarInfo, words: str, move msg: Msg) {
+/// Figma: Dictation bar
+fn mode_tag<Msg>(mut v: ui.View<Msg>, key: str, info: dictation.kit.BarInfo, words: str, move msg: Msg) {
     let skin = v.style(ui.Style {
         radius: 6.0, bg: .Some(dictation.kit.bar_raised()), hover_bg: .Some(if info.modes { dictation.kit.bar_border() } else { dictation.kit.bar_raised() })
         fade_enter: true, animate: true, transition: .Curve(dictation.kit.SMALL)
@@ -182,14 +192,12 @@ struct BarWords {
     act: dictation.kit.BarAct = .Start
     /// A tag that says whether the bar is for dictation or voice control.
     mode: str = ""
-    /// It waits for a yes or a no.
-    asks: bool = false
 }
 
 fn BarInfo.says(info: dictation.kit.BarInfo, state: dictation.kit.BarState) -> dictation.kit.BarWords {
     let blue = dictation.kit.cobalt()
     match state {
-        .Resting | .Held | .HandsFree | .LiveWords => dictation.kit.BarWords { dots: 6u64 }
+        .Resting | .Held | .HandsFree | .LiveWords | .Working | .Asking | .Did | .DidNot | .Answer => dictation.kit.BarWords { dots: 6u64 }
         .PointerOver => dictation.kit.BarWords { icon: .Some(.Mic), tint: dictation.kit.white(), words: if info.always { "I’m listening, just ask" } else { "${if info.press { "Press" } else { "Hold" }} ${info.keys} and ${if info.command { "ask" } else { "speak" }}" }, mode: if info.modes { info.mode() } else { "" } }
         .Finishing => dictation.kit.BarWords { dots: 14u64, words: if info.stands { "" } else { "Finishing" }, quiet: true }
         .Inserted => dictation.kit.BarWords { icon: .Some(.Check), tint: blue, words: if info.app.is_empty() { "Inserted" } else { "Inserted in ${info.app}" }, link: "Fix a word", act: .FixWord }
@@ -201,10 +209,6 @@ fn BarInfo.says(info: dictation.kit.BarInfo, state: dictation.kit.BarState) -> d
             words: if info.microphone.is_empty() { "No microphone found" } else { "${info.microphone} is unplugged" }
             link: if info.other_microphone.is_empty() { "" } else { "Use ${info.other_microphone}" }, act: .NextMicrophone
         }
-        .Working => dictation.kit.BarWords { dots: 6u64, words: if info.note.is_empty() { "Working it out" } else { info.note.clone() }, link: "Stop", act: .Cancel }
-        .Asking => dictation.kit.BarWords { words: "${info.note}?", asks: true }
-        .Did => dictation.kit.BarWords { icon: .Some(.Check), tint: blue, words: info.note.clone() }
-        .DidNot => dictation.kit.BarWords { icon: .Some(.Alert), tint: dictation.kit.bar_danger(), words: info.note.clone() }
         .NotReady => dictation.kit.BarWords { icon: .Some(.Download), tint: dictation.kit.sky(), words: "Your language isn’t ready yet", link: "Open", act: .OpenApp }
     }
 }
@@ -214,6 +218,7 @@ pub fn BarState.speaking(s: dictation.kit.BarState) -> bool { s == .Held || s ==
 /// How wide and how tall the bar is in this state. `lines` is how many lines of live words it holds.
 priv fn bar_shape<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state: dictation.kit.BarState, lines: u64) -> (f32, f32) {
     let gap = dictation.kit.GAP
+    if info.faces(state) { return dictation.kit.assistant_shape(mut v, info, state) }
     if info.stands && (state == .Held || state == .HandsFree) {
         let tall = dictation.kit.LEVEL_W + gap + 20.0
         if !info.language.is_empty() { tall = tall + gap + 22.0 }
@@ -234,7 +239,6 @@ priv fn bar_shape<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state: 
     let says = info.says(state)
     if says.words.is_empty() { return (44.0, says.dots.to_f32() * 6.0 - 3.0 + 2.0 * dictation.kit.SIDE) }
     let wide = v.measure_text(dictation.kit.seen(says.words), dictation.kit.Type.Body.font()) + gap + 2.0 * dictation.kit.SIDE
-    if says.asks { return (wide + gap + 2.0 * dictation.kit.ROUND - 18.0, 48.0) }
     wide = wide + (if says.dots > 0u64 { says.dots.to_f32() * 6.0 - 3.0 } else { 18.0 })
     if !says.mode.is_empty() { wide = wide + gap + 31.0 + v.measure_text(says.mode, dictation.kit.Type.Small.font()) }
     if !says.link.is_empty() { wide = wide + gap + 10.0 + v.measure_text(dictation.kit.seen(says.link), dictation.kit.Type.Label.font()) }
@@ -264,6 +268,13 @@ priv fn sprung<Msg>(mut v: ui.View<Msg>, name: str, to: dictation.kit.Edges) -> 
     }
 }
 
+/// The same for what stands beside the face. The face keeps to the bar's left edge, so the words do too and never slide over it.
+/// The bar uncovers them to the right.
+priv fn beside_face<Msg>(mut v: ui.View<Msg>, opacity: f32, now: dictation.kit.Edges, at: dictation.kit.Edges) -> (ui.Box, ui.Box) {
+    let (seen, held) = dictation.kit.still(mut v, opacity, now, at)
+    (ui.Box { align: .Start, ..seen }, ui.Box { w: dictation.kit.pt(at.right - at.left), pad: ui.Insets { left: 0.0, right: 0.0, ..held.pad }, ..held })
+}
+
 /// Two boxes, the second one inside the first, for something the bar holds: it has the place and the size it gets when the
 /// bar is `at`. The bar is `now` and uncovers it, so nothing in it is squeezed, breaks into lines or moves along while the
 /// bar opens.
@@ -280,8 +291,8 @@ priv fn still<Msg>(mut v: ui.View<Msg>, opacity: f32, now: dictation.kit.Edges, 
 struct WordLine { settled: str = "", open: str = "" }
 
 /// Breaks the live words into lines, keeping track of which words can still change.
-priv fn word_lines<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo) -> Vec<dictation.kit.WordLine> {
-    let font = dictation.kit.Type.Words.font()
+/// Figma: Dictation bar
+fn word_lines<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, font: ui.Font, most: f32) -> Vec<dictation.kit.WordLine> {
     let space = v.measure_text("a b", font) - v.measure_text("ab", font)
     let lines: Vec<dictation.kit.WordLine> = [dictation.kit.WordLine {}]
     let used: f32 = 0.0
@@ -291,7 +302,7 @@ priv fn word_lines<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo) -> Vec
             if word.is_empty() { continue }
             let wide = v.measure_text(dictation.kit.seen(word), font)
             let first = used == 0.0
-            if !first && used + space + wide > dictation.kit.WORDS_W {
+            if !first && used + space + wide > most {
                 lines.push(dictation.kit.WordLine {})
                 used = 0.0
             }
@@ -367,7 +378,6 @@ priv fn speaking_upright<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, 
 
 priv fn saying<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, says: dictation.kit.BarWords, large: bool, quarter: f32, act: |dictation.kit.BarAct| -> Msg) {
     v.row("says", ui.Box { w: .Hug, h: .Hug, gap: dictation.kit.GAP, align: .Center }) { mut v =>
-        if says.asks { dictation.kit.round_button(mut v, "no", "No", .X, dictation.kit.bar_raised(), dictation.kit.white(), act(.No)) }
         if says.dots > 0u64 { dictation.kit.dots(mut v, says.dots, large, quarter, large && info.always) }
         if says.icon is .Some(which) { dictation.kit.icon(mut v, "icon", which, says.tint) }
         if !says.words.is_empty() {
@@ -376,11 +386,10 @@ priv fn saying<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, says: dict
         }
         if !says.mode.is_empty() { dictation.kit.mode_tag(mut v, "mode", info, says.mode, act(.Switch)) }
         if !says.link.is_empty() { dictation.kit.bar_link(mut v, "link", says.link, act(says.act)) }
-        if says.asks { dictation.kit.round_button(mut v, "yes", "Yes", .Check, dictation.kit.cobalt(), dictation.kit.ink(), act(.Yes)) }
     }
 }
 
-const BAR_STATES: [dictation.kit.BarState; 13] = [.Resting, .PointerOver, .Finishing, .Inserted, .NoTextBox, .BoxGone, .NothingHeard, .MicMissing, .NotReady, .Working, .Asking, .Did, .DidNot]
+const BAR_STATES: [dictation.kit.BarState; 14] = [.Resting, .PointerOver, .Finishing, .Inserted, .NoTextBox, .BoxGone, .NothingHeard, .MicMissing, .NotReady, .Working, .Asking, .Did, .DidNot, .Answer]
 
 /// The dictation bar in any of its states, in a window of `w` by `h` that has the small bar in its middle. It never jumps
 /// from one state to the next: its edges move while what it said gives way to what it says. `open` is false while the bar
@@ -389,7 +398,7 @@ const BAR_STATES: [dictation.kit.BarState; 13] = [.Resting, .PointerOver, .Finis
 pub fn bar<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, w: f32, h: f32, open: bool, act: |dictation.kit.BarAct| -> Msg) {
     let state = info.state
     let words = v.spring("words", if state == .LiveWords { 1.0 } else { 0.0 }, dictation.kit.TURN)
-    let lines = if words > 0.01 || state == .LiveWords { dictation.kit.word_lines(mut v, info) } else { [] }
+    let lines = if !info.command && (words > 0.01 || state == .LiveWords) { dictation.kit.word_lines(mut v, info, dictation.kit.Type.Words.font(), dictation.kit.WORDS_W) } else { [] }
     let count = std.num.min(lines.len(), dictation.kit.WORDS_LINES)
     let (wide, tall) = dictation.kit.bar_shape(mut v, info, state, count)
     let now = dictation.kit.sprung(mut v, "edge", info.edges(wide, tall))
@@ -397,8 +406,16 @@ pub fn bar<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, w: f32, h: f32
     let here = v.spring("here", if open { 1.0 } else { 0.0 }, motion.SETTLE)
     let shape_w = now.right - now.left
     let shape_h = now.bottom - now.top
+    // With its face on, the bar is as round as the character.
+    let faced = v.spring("faced", if info.faces(state) { 1.0 } else { 0.0 }, dictation.kit.SHAPE)
+    // The face goes from the middle of the small bar to the left end of a larger one. The words are seen once it has left their place.
+    let small = v.spring("face-small", if state == .Resting { 1.0 } else { 0.0 }, dictation.kit.SHAPE)
+    let face_mid = (shape_w / 2.0) * small + dictation.kit.FACE_MID * (1.0 - small)
+    let clear = std.num.max(std.num.min(1.0 - (face_mid - dictation.kit.FACE_MID - 6.0) / 14.0, 1.0), 0.0)
+    let corner = dictation.kit.CORNER + (dictation.kit.ROUNDER - dictation.kit.CORNER) * faced
     let skin = v.style(ui.Style {
-        bg: .Some(dictation.kit.ink()), border_w: 1.0, border: .Some(dictation.kit.bar_border()), radius: std.num.min(dictation.kit.CORNER, std.num.min(shape_w, shape_h) / 2.0)
+        bg: .Some(dictation.kit.ink()), gradient: .Some(ui.Gradient { from: ui.Color.mix_srgb(dictation.kit.ink(), dictation.kit.shell(), faced), to: dictation.kit.ink(), vertical: true, rim_alpha: 0.0 })
+        border_w: 1.0, border: .Some(dictation.kit.bar_border()), radius: std.num.min(corner, std.num.min(shape_w, shape_h) / 2.0)
         shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.28 * here
         opacity: here, group_opacity: true, scale: 0.85 + 0.15 * here, anchor_x: -now.left / shape_w, anchor_y: -now.top / shape_h, clip_children: true
     })
@@ -416,29 +433,31 @@ pub fn bar<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, w: f32, h: f32
                 v.describe_click_label(if info.command { "Start voice control" } else { "Start dictating" })
             }
             let as_state = if state.speaking() { state } else { info.spoke }
-            let upright = info.stands && as_state != .LiveWords
+            let upright = info.stands && as_state != .LiveWords && !info.command
             for stands in [false, true] {
                 let loud = v.spring("loud-$stands", if state.speaking() && stands == upright { 1.0 } else { 0.0 }, dictation.kit.TURN)
-                if loud <= 0.35 { continue }
+                if loud <= 0.5 { continue }
                 let (one_w, one_h) = dictation.kit.bar_shape(mut v, info, as_state, count)
                 let at = dictation.kit.sprung(mut v, "sound-$stands", info.edges(one_w, one_h))
-                let (seen, held) = dictation.kit.still(mut v, dictation.kit.turned_in(loud), now, at)
+                let (seen, held) = if info.command { dictation.kit.beside_face(mut v, dictation.kit.turned_in(loud) * clear, now, at) } else { dictation.kit.still(mut v, dictation.kit.turned_in(loud), now, at) }
                 v.col("sound-$stands", seen) { mut v =>
-                    v.stack("held", held) { mut v => if stands { dictation.kit.speaking_upright(mut v, info, as_state, act) } else { dictation.kit.speaking(mut v, info, as_state, lines, words, act) } }
+                    v.stack("held", held) { mut v => if stands { dictation.kit.speaking_upright(mut v, info, as_state, act) } else if info.command { dictation.kit.hearing(mut v, info, as_state, act) } else { dictation.kit.speaking(mut v, info, as_state, lines, words, act) } }
                 }
             }
             for one in dictation.kit.BAR_STATES {
                 let part = v.spring("turn-$one", if one == state { 1.0 } else { 0.0 }, dictation.kit.TURN)
-                if part <= 0.35 { continue }
+                if part <= 0.5 { continue }
                 let (one_w, one_h) = dictation.kit.bar_shape(mut v, info, one, 0u64)
-                let (seen, held) = dictation.kit.still(mut v, dictation.kit.turned_in(part), now, info.edges(one_w, one_h))
+                let at = info.edges(one_w, one_h)
+                let (seen, held) = if info.faces(one) { dictation.kit.beside_face(mut v, dictation.kit.turned_in(part) * clear, now, at) } else { dictation.kit.still(mut v, dictation.kit.turned_in(part), now, at) }
                 v.col("turn-$one", seen) { mut v =>
-                    v.row("held", ui.Box { align: .Center, justify: .Center, ..held }) { mut v => dictation.kit.saying(mut v, info, info.says(one), one == .Resting, quarter, act) }
+                    v.row("held", ui.Box { align: .Center, justify: .Center, ..held }) { mut v => if one == .Answer { dictation.kit.answer_card(mut v, info.answer, info.look.beat, act) } else if info.faces(one) { dictation.kit.assistant(mut v, info, one, act) } else { dictation.kit.saying(mut v, info, info.says(one), one == .Resting, quarter, act) } }
                 }
             }
+            if faced > 0.02 { dictation.kit.bar_face(mut v, info, state, face_mid, small, shape_h, faced) }
         }
     }
 }
 
 /// How much of what the bar says can be seen when it is `part` of the way there. What goes is gone before what comes is seen.
-fn turned_in(part: f32) -> f32 { std.num.max(0.0, std.num.min((part - 0.35) / 0.65, 1.0)) }
+fn turned_in(part: f32) -> f32 { std.num.max(0.0, std.num.min((part - 0.5) / 0.5, 1.0)) }

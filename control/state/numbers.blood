@@ -1,0 +1,55 @@
+/// Numbers on everything in the window (`control.mind.shows_numbers`).
+namespace control.state
+
+/// How long they stay when nobody says one.
+const NUMBERS_MS: u64 = 45000u64
+/// How the computer counts them, to tell them from what is in the list.
+const FIRST_NUMBER: i32 = 1000i32
+
+/// Takes in what can be pressed, and shows a number on each.
+pub fn State.number(mut s: control.state.State, all: Vec<control.mind.Numbered>) {
+    if s.seeks(all) { return }
+    s.marks = []
+    s.shown = []
+    s.numbered = all.clone()
+    s.numbered_at = s.ms
+    for i in 0u64..all.len() { s.marks.push(control.state.Mark { place: all[i].place, words: "${i + 1u64}" }) }
+}
+
+pub fn State.hide_numbers(mut s: control.state.State) { if !s.numbered.is_empty() { s.marks = []; s.numbered = [] } }
+
+/// The steps for a number somebody said, while there are numbers to be seen. What sends, buys or deletes still asks first.
+fn State.by_number(s: control.state.State, words: str) -> Option<control.mind.Thought> {
+    if s.numbered.is_empty() { return .None }
+    let (how, n) = control.mind.number_said(words)?
+    if n < 1i32 || n.to_u64() > s.numbered.len() { return .None }
+    .Some(s.press_one(s.numbered[(n - 1i32).to_u64()].clone(), n, how))
+}
+
+fn State.press_one(s: control.state.State, one: control.mind.Numbered, n: i32, how: control.mind.Grip) -> control.mind.Thought {
+    let what = if one.name.is_empty() { "number $n" } else { one.name.clone() }
+    let step = control.mind.Step.Grip { how, at: control.state.FIRST_NUMBER + n - 1i32, to: 0i32, much: control.mind.HOLD_MS, what, sure: !one.name.is_empty() || how == .Right || how == .Hover }
+    let goal = if one.name.is_empty() { "Press number $n" } else { "Press “${one.name}”" }
+    control.mind.guard(control.mind.Thought { goal, steps: [step, .Done] }, s.sight)
+}
+
+/// Goes on with a request for something of a colour, now that it is known what there is. When it isn't certain which one they mean, a
+/// model gets to see the screen as with any other request. False when nobody asked for that.
+fn State.seeks(mut s: control.state.State, all: Vec<control.mind.Numbered>) -> bool {
+    let wanted = if s.errand is .Some(e) { if e.seeks { control.mind.by_colour(e.words) } else { return false } } else { return false }
+    let found: Option<u64> = if wanted is .Some(w) { w.among(all) } else { .None }
+    let t: Option<control.mind.Thought> = if found is .Some(i) { .Some(s.press_one(all[i].clone(), i.to_i32() + 1i32, .Press)) } else { .None }
+    if s.errand.take() is .Some(e) {
+        e.seeks = false
+        e.at = 0u64
+        if t is .Some(now) {
+            if !now.steps.is_empty() { e.goal = if all[found ?? 0u64].name.is_empty() { "Press what they asked for" } else { now.goal.clone() } }
+            e.steps = now.steps.clone()
+        } else { e.steps = []; e.phase = .Looking }
+        s.errand = .Some(move e)
+    }
+    true
+}
+
+/// Whether these words are about the numbers, so that nobody has to be asked whom they were for.
+fn State.about_numbers(s: control.state.State, words: str) -> bool { control.mind.shows_numbers(words) || (!s.numbered.is_empty() && (control.mind.hides_numbers(words) || s.by_number(words) is .Some(_))) }

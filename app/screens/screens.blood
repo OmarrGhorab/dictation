@@ -57,7 +57,7 @@ pub fn main_window(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State
     dictation.kit.window(mut v, dictation.screens.theme(s), dictation.screens.room(s)) { mut v =>
         if s.step == .Done { dictation.screens.app(mut v, s, p, lit) } else { dictation.screens.first_run(mut v, s, p, lit) }
     }
-    v.key(.Escape, ui.Mods {}, if s.draft.open { .SnippetClose } else if s.fix.open { .FixClose } else if s.all_languages { .AllLanguages { on: false } } else { .None })
+    v.key(.Escape, ui.Mods {}, if s.draft.open { .SnippetClose } else if s.fix.open { .FixClose } else if s.how_it_works { .HowItWorks { on: false } } else if s.all_languages { .AllLanguages { on: false } } else { .None })
 }
 
 fn app(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, lit: bool) {
@@ -77,6 +77,7 @@ fn app(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictati
     }
     dictation.screens.side(mut v, s, p, dy)
     dictation.screens.title_bar(mut v, s)
+    if s.controls { dictation.screens.how_it_works(mut v, s) }
     if s.page == .Languages && s.all_languages { dictation.screens.all_languages(mut v, s, p, (s.w - 820.0) / 2.0 + (if s.w < 1200.0 { 146.0 } else { 0.0 }), 92.0) }
 }
 

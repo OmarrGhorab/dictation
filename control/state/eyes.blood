@@ -35,12 +35,76 @@ fn State.look_closer(mut s: control.state.State) {
 }
 
 fn State.picture_taken(mut s: control.state.State, answer: control.platform.Answer) {
+    s.shot_at = if answer == .Done { s.ms } else { 0u64 }
+    if s.errand.take() is .Some(e) {
+        let waits = e.phase == .Showing
+        if waits { e.phase = .Thinking; e.blind = answer != .Done; s.eyes = if answer == .Done && s.asks_far() { .Open } else { .Shut } }
+        s.errand = .Some(move e)
+        if waits { s.put_errand(); return }
+    }
     match answer {
-        .Done => { s.eyes = .Watching; s.watched = false; s.ask_eyes = .Some(control.mind.watch()) }
+        // Another computer's model only gets the picture when it asks for something in it.
+        .Done => if s.asks_far() { s.eyes = .Open; s.watched = true; s.point_out(); let heard = s.sees_first.clone(); if s.talking && !heard.is_empty() { s.sees_first = ""; s.think_ahead(heard) } } else { s.eyes = .Watching; s.watched = false; s.eyes_far = false; s.ask_eyes = .Some(control.mind.watch()) }
         // The window looks as it did, and the model knows that picture.
         .Same => { s.eyes = .Open; s.point_out() }
         _ => { s.eyes = .Shut; s.missed() }
     }
+}
+
+/// Whether the last picture still shows the screen as it is.
+fn State.picture_new(s: control.state.State) -> bool { s.eyes == .Open && s.shot_at != 0u64 && s.ms - s.shot_at < control.state.SHOT_MS }
+const SHOT_MS: u64 = 5000u64
+
+/// Whether ChatGPT should see the screen for this, and not only read what is on it. A picture takes longer to answer, so most
+/// requests go without: only where the list says little, where the words are about what can be seen, or when something went wrong.
+fn State.worth_showing(s: control.state.State, words: str) -> bool {
+    if !s.asks_far() || s.eyes == .None { return false }
+    let first = true
+    if s.errand is .Some(e) {
+        if e.blind { return false }
+        if e.wants || e.slips > 0u64 || e.stuck { return true }
+        first = e.thoughts == 0u64
+    }
+    // What they want pressed isn't called that in the list, so the next answer would only be that it has to see.
+    let nameless = control.mind.presses(words) && s.by_name(words) is .None
+    (s.sight.poor && !(first && control.mind.of_the_world(words))) || (first && (nameless || control.mind.about_looks(words) || s.once_more(words)))
+}
+
+/// Whether this is about the request just before it, which didn't do what they wanted.
+fn State.once_more(s: control.state.State, words: str) -> bool {
+    if s.last_ended() is .Some(e) { e.stage == .Failed || control.mind.wrong(words) || control.mind.much_alike(words, if e.goal is .Wish { words: before } { before } else { control.state.wish(e.goal) }) } else { false }
+}
+
+/// The last thing they asked for, when that was a moment ago.
+fn State.last_ended(s: control.state.State) -> Option<control.state.Entry> {
+    let i = s.list.len()
+    while i > 0u64 {
+        i = i - 1u64
+        if s.list[i].stage == .Waiting || s.list[i].stage == .Working { continue }
+        return if s.list[i].ended_at != 0u64 && s.ms - s.list[i].ended_at < control.state.READ_ON_MS { .Some(s.list[i].clone()) } else { .None }
+    }
+    .None
+}
+
+/// The last few things they asked for within the last two minutes and what came of them, oldest first.
+fn State.just_before(s: control.state.State) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0u64..s.list.len() {
+        let e = s.list[i]
+        if e.stage == .Waiting || e.stage == .Working || e.ended_at == 0u64 || s.ms - e.ended_at > 2u64 * control.state.READ_ON_MS || i + 4u64 < s.list.len() { continue }
+        let did = if e.did.is_empty() { "" } else { " ${e.did}." }
+        out.push("- ${control.state.wish(e.goal)}:$did ${if e.stage == .Failed { "It didn’t work: " } else { "" }}${if did.contains(e.note) { "" } else { e.note }}")
+    }
+    out
+}
+
+/// The question as it goes out with a picture of this size. Without one it goes out as it is.
+pub fn State.shown(mut s: control.state.State, question: str, wide: u32, high: u32) -> str {
+    if wide == 0u32 || high == 0u32 { s.shows = false; return question.clone() }
+    s.read_sight.wide = wide
+    s.read_sight.high = high
+    if s.plays() { return control.mind.with_game(question, wide, high) }
+    control.mind.with_picture(question, wide, high)
 }
 
 /// Asks for the thing the errand wants pointed out, once the picture is there and taken in.
@@ -48,7 +112,7 @@ fn State.point_out(mut s: control.state.State) {
     let what = if s.errand is .Some(e) { if e.phase != .Pointing { return }; e.what.clone() } else { return }
     match s.eyes {
         .Shut => s.eyes = .Wanted
-        .Open => s.ask_eyes = .Some(control.mind.where_is(what))
+        .Open => { s.eyes_far = s.asks_far(); s.ask_eyes = .Some(if s.eyes_far { what } else { control.mind.where_is(what) }) }
         .None => s.missed()
         _ => {}
     }
@@ -73,6 +137,7 @@ fn State.missed(mut s: control.state.State) {
 
 /// Takes in what the model says about the picture.
 pub fn State.found(mut s: control.state.State, body: Option<str>) {
+    if s.plays() { if s.errand is .Some(e) { if e.phase == .Pointing { s.play_said(control.mind.words_of(body)) } }; return }
     if s.eyes == .Watching {
         s.watched = body is .Some(_)
         s.eyes = if s.watched { .Open } else { .Shut }
@@ -99,11 +164,12 @@ pub fn State.found(mut s: control.state.State, body: Option<str>) {
 fn Errand.sure(mut e: control.state.Errand, name: str) {
     if e.at == 0u64 { return }
     let i = e.at - 1u64
-    if e.steps[i] is .Touch { spot, what, .. } {
+    let step: Option<(str, control.mind.Step)> = match e.steps[i] { .Touch { spot, what, .. } => .Some((what.clone(), .Touch { spot, what: what.clone(), sure: true })), .Grip { how, at, to, much, what, .. } => .Some((what.clone(), .Grip { how, at, to, much, what: what.clone(), sure: true })), _ => .None }
+    if step is .Some((what, sure)) {
         let steps: Vec<control.mind.Step> = []
         for k in 0u64..i { steps.push(e.steps[k].clone()) }
         if !e.allowed && control.mind.touchy(name) { steps.push(.Ask { what: if e.goal.is_empty() { "Press “$name”" } else { e.goal.clone() } }) }
-        steps.push(.Touch { spot, what: what.clone(), sure: true })
+        steps.push(sure.clone())
         for k in e.at..e.steps.len() { steps.push(e.steps[k].clone()) }
         e.steps = move steps
         e.at = i

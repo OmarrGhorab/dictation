@@ -108,17 +108,33 @@ pub enum Msg {
     SwitchTo { control: bool }
     GetMind
     StopMind
+    /// Whether a model in the ChatGPT account does the thinking.
+    ThinkWith { chatgpt: bool }
+    SignIn
+    StopSignIn
+    GetCodex
+    SeeUsage
+    ChooseModel
+    UseModel { ix: u64 }
+    /// Whether ChatGPT answers at its fast speed.
+    Hurry { fast: bool }
     AskDraft { text: str }
     Ask
     AskThis { ix: u64 }
+    /// Asks for something in the list once more.
+    AskAgain { ix: u64 }
+    /// Opens or closes the panel that says how voice control works.
+    HowItWorks { on: bool }
     // Dictionary
     NameDraft { text: str }
     NameAdd
+    NameTeach
     NameChoose { ix: u64 }
     NameEdit
     NameRemove
     // Snippets
     SnippetNew
+    SnippetStart { ix: u64 }
     SnippetEdit { ix: u64 }
     SnippetRemove { ix: u64 }
     SnippetSay { text: str }
@@ -230,6 +246,8 @@ pub struct State {
     pub near_since: u64 = 0u64
     /// Until when the keys do nothing, on the `now` clock.
     pub paused: i64 = 0i64
+    /// Whether somebody only told it to stop listening. The keys go on, and end the pause.
+    pub hushed: bool = false
     pub levels: [f32; 14] = [0.0; 14]
     pub heard_ms: u64 = 0u64
     pub settled: str = ""
@@ -268,6 +286,7 @@ pub struct State {
     pub controls: bool = false
     pub control: control.state.State = control.state.State {}
     pub pointer: dictation.state.Pointer = dictation.state.Pointer {}
+    pub live: dictation.state.Live = dictation.state.Live {}
     /// The words being said are for voice control, and how long they have stood still.
     pub commanding: bool = false
     /// The microphone waits for somebody to speak, without a key.
@@ -284,6 +303,10 @@ pub struct State {
     /// What the bar says about it.
     pub news: str = ""
     pub ask: str = ""
+    /// The models in the ChatGPT account are shown, to choose one.
+    pub choosing_model: bool = false
+    /// The panel that says how voice control works is open.
+    pub how_it_works: bool = false
     /// Fetching its language model: what happens now, and how much is here.
     pub mind: dictation.state.Get = .Idle
     pub has_mind: bool = false
@@ -381,8 +404,13 @@ pub fn State.bar(s: dictation.state.State) -> Option<dictation.kit.BarState> {
         .Finishing => .Some(.Finishing)
         .Resting => {
             if s.control.asking() { return .Some(.Asking) }
+            // Something new was just said, so the old answer doesn't come back for a blink.
+            if !s.live.heard.is_empty() && s.ms < s.live.holds { return .Some(.Working) }
+            if s.live.answer is .Some(_) { return .Some(.Answer) }
             if s.control.busy() { return .Some(.Working) }
             if s.notice != .Resting { return .Some(s.notice) }
+            // It doesn't grow small only to grow again at once.
+            if s.ms < s.live.holds { return .Some(.Working) }
             if s.hidden { return .None }
             .Some(if s.over { .PointerOver } else { .Resting })
         }
@@ -403,7 +431,12 @@ pub fn State.bar_info(s: dictation.state.State, state: dictation.kit.BarState) -
         keys: s.spoken(.Hold)
         press: s.settings.press
         always: s.ear || s.by_ear
-        command: s.commanding || (s.phase == .Resting && (s.for_control() || s.ear))
+        command: s.shows_face()
+        look: s.look(state)
+        does: s.live.says.clone()
+        asks: s.live.asks.clone()
+        ends: s.live.ends.clone()
+        answer: s.live.last_answer.clone()
         modes: s.can_command() && s.step == .Done
         note: dictation.words.beginning(match state { .Asking => s.control.question(), .Working => s.control.doing(), _ => s.news.clone() }, 72u64)
         target: if s.away { dictation.words.beginning(s.app, 18u64) } else { "" }

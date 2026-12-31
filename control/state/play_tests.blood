@@ -1,0 +1,254 @@
+/// Playing, from the words to what the computer is handed, picture after picture.
+namespace control.state
+
+/// Lets the computer take the picture, and gives back what the model is asked with it.
+fn State.sees_game(mut s: control.state.State) -> str {
+    assert s.does() == "Picture 0"
+    s.finish(.Done)
+    let q = s.ask_mind.take() ?? ""
+    if s.shows { s.shown(q, 1000u32, 500u32) } else { q }
+}
+
+fn State.plays_so(mut s: control.state.State, answer: str) { s.think(.Some(control.mind.as_reply(answer))) }
+fn State.came(mut s: control.state.State, app: str) { s.hear(.Finished { number: s.now ?? 0u32, answer: .Done, ms: 5u64, app: app.clone() }) }
+
+fn gaming() -> control.state.State {
+    let s = control.state.with_chatgpt(false)
+    s.ask("play this game for me")
+    let q = s.sees_game()
+    assert s.went_far && s.shows && !s.goes_on && q.starts_with("The picture is 1000 by 500 pixels.") && q.ends_with("What they want: play this game for me\n(Play the game)")
+    s
+}
+
+test "it plays picture after picture until it is over" {
+    let s = control.state.gaming()
+    s.plays_so("plan \"Big numbers into the corner\"\nkey left x2\nkey down\nlook")
+    assert s.does() == "Play 0 picture 1000 500\nkey left x2\nkey down"
+    assert s.live().mode == .Acting && s.live().steps[0u64].words == "Big numbers into the corner"
+    s.came("")
+    let q = s.sees_game()
+    assert s.goes_on && q.ends_with("This is the game now.")
+    s.plays_so("when something in 1 2 30 40 then key space\nthink")
+    assert s.does().starts_with("Play 0 ")
+    s.came("rule 1 acted 7 times")
+    assert s.sees_game().ends_with("This is the game now. rule 1 acted 7 times.") && s.thinks_first
+    s.halt = false
+    s.plays_so("over \"You have 2048\"")
+    assert s.does() == "nothing" && !s.busy() && s.note() == "You have 2048" && s.halt
+}
+
+test "a model may ask for it itself, and rules get time" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("could you beat the dinosaur for me")
+    let _ = s.asks(control.state.CHAT)
+    s.plays_so("goal \"Beat the dinosaur\"\nplay \"the dinosaur game\"")
+    let q = s.sees_game()
+    assert q.contains("sixty times a second") && q.contains("(Beat the dinosaur)")
+    s.plays_so("when something in 1 2 30 40 then key space\nlook 4000")
+    assert s.does().starts_with("Play 4000 ")
+}
+
+test "what it would click is looked at first, and what costs something needs a yes" {
+    let s = control.state.gaming()
+    s.plays_so("click 500 250\nlook")
+    assert s.does() == "At ${500i32 * 1024i32 + 500i32}"
+    s.came("Buy now")
+    assert s.does() == "nothing" && s.asking() && s.question() == "Press “Buy now”"
+    s.agree(true)
+    assert s.does().starts_with("Play 0 ")
+    let t = control.state.gaming()
+    t.plays_so("click 500 250\nlook")
+    assert t.does().starts_with("At")
+    t.came("Red card")
+    assert t.does().starts_with("Play 0 ")
+}
+
+test "stop ends it, and other words change what it does" {
+    let s = control.state.gaming()
+    assert s.redirect("only use the left side")
+    assert s.ask_mind.take() == .Some("")
+    let q = s.sees_game()
+    assert !s.goes_on && q.contains("The person said: only use the left side")
+    s.plays_so("down w\nlook 500")
+    assert s.does().starts_with("Play 500 ")
+    s.halt = false
+    s.stop("Stopped")
+    assert s.halt && !s.busy()
+    s.came("")
+    assert s.does() == "nothing"
+}
+
+test "no answer is tried again, and after three it gives up" {
+    let s = control.state.gaming()
+    s.think(.None)
+    let _ = s.sees_game()
+    s.think(.None)
+    let _ = s.sees_game()
+    s.think(.None)
+    assert !s.busy()
+}
+
+test "the model on this computer plays with its own eyes" {
+    let s = control.state.thinking()
+    s.hear(.Mind { ready: true, eyes: true })
+    s.ask("play this game for me")
+    assert s.does() == "Picture 0"
+    s.finish(.Done)
+    assert (s.ask_eyes.take() ?? "").contains("1000 by 1000")
+    s.found(.Some(control.mind.as_reply("key up\nlook")))
+    assert s.does() == "Play 0 picture 1000 1000\nkey up"
+    let blind = control.state.thinking()
+    blind.ask("play this game for me")
+    assert blind.does() == "nothing" && !blind.busy()
+}
+
+test "moves are made while the answer is still being written" {
+    let s = control.state.gaming()
+    s.think_start("plan \"Go left\"\nkey left\n")
+    assert s.does() == "Play 1 picture 1000 500\nkeep\nkey left"
+    s.think_start("plan \"Go left\"\nkey left\nclick 500 250\nwhen change in 1 2 3 4 then key up\n")
+    s.came("")
+    assert s.does().starts_with("At")
+    s.came("a card")
+    assert s.does() == "Play 1 picture 1000 500\nkeep\nclick 500 250"
+    s.came("")
+    // The rest isn't there yet.
+    assert s.does() == "nothing" && s.busy()
+    s.plays_so("plan \"Go left\"\nkey left\nclick 500 250\nwhen change in 1 2 3 4 then key up\nlook 900")
+    assert s.does() == "Play 900 picture 1000 500\nwhen change in 1 2 3 4 then key up"
+    s.came("rule 1 acted 2 times")
+    assert s.sees_game().ends_with("rule 1 acted 2 times.")
+    // Words in the middle of an answer call it off.
+    s.think_start("key left\n")
+    assert s.does().starts_with("Play 1 ") && s.redirect("no, right") && s.ask_mind.take() == .Some("")
+    s.came("")
+    assert s.sees_game().contains("no, right")
+}
+
+test "chess is played to its end by this computer" {
+    let s = control.state.gaming()
+    s.think_start("plan \"Win\"\nclick 20 20\nchess white 8/P6k/8/8")
+    assert s.does().starts_with("At")
+    s.came("New game")
+    // The position is still being written.
+    assert s.does() == "Play 1 picture 1000 500\nkeep\nclick 20 20"
+    s.came("")
+    s.plays_so("plan \"Win\"\nclick 20 20\nchess\nlook")
+    assert s.does() == "Play 0 picture 1000 500\nchess"
+    // Over is over, and no model is asked about it.
+    s.came("The game is over: checkmate, you won")
+    assert s.does() == "nothing" && !s.busy() && s.note() == "Checkmate. You won"
+    assert control.mind.more_rounds("play three games of chess") && !control.mind.more_rounds("play this game for me")
+    assert control.mind.ending_of("The game is over: no move is left. The largest number is 512") == "No move is left. The largest number is 512" && control.mind.ending_of("I lost track").is_empty()
+}
+
+test "a small model needs no words for chess, and nobody else is played against" {
+    let s = control.state.thinking()
+    s.hear(.Mind { ready: true, eyes: true })
+    s.ask("play this chess game for me")
+    assert s.does() == "Picture 0"
+    s.finish(.Done)
+    let _ = s.ask_eyes.take()
+    s.found(.Some(control.mind.as_reply("click 260 20\nlook 4000")))
+    assert s.does() == "nothing" && s.asking() && s.note().contains("against another person")
+    s.ask("yes")
+    assert s.does().starts_with("At")
+    s.came("New game")
+    assert s.does() == "Play 4000 picture 1000 1000\nclick 260 20\nchess"
+    assert control.mind.against_computer("play chess against the bot") && !control.mind.against_computer("play chess for me")
+}
+
+test "games it can play by itself are known by many names" {
+    for (said, game) in [("play connect four for me", "four"), ("العب شطرنج بدالي", "chess"), ("win at Tic-Tac-Toe", "three"), ("play 2048", "2048"), ("play XO with the bot", "three"), ("play the exotic one", ""), ("play mario", "")] { assert control.mind.game_of(said) == game }
+    assert control.mind.play_of("three\nlook").lines == ["three"]
+    assert control.mind.play_of("click 1 2\n2048 2 0 0 0\nlook").moves_first().lines == ["click 1 2"]
+}
+
+test "a game that it knows needs no model at all when they say who plays" {
+    let s = control.state.thinking()
+    s.hear(.Mind { ready: true, eyes: true })
+    s.ask("play this chess game against the computer for me")
+    assert s.does() == "Picture 0"
+    s.finish(.Done)
+    assert s.ask_eyes.take() is .None && s.ask_mind.take() is .None
+    assert s.does() == "Play 0 picture 1000 1000\nchess"
+    // Without a board that it can read, the model has to help.
+    s.came("There is no chess board here that I can read")
+    assert s.does() == "Picture 0"
+    s.finish(.Done)
+    assert s.ask_eyes.take() is .Some(_)
+    assert control.mind.wants_play("play connect four here") && !control.mind.wants_play("play chess") && !control.mind.wants_play("play the 2048 song on spotify")
+}
+
+test "a game is opened when none is in front, and played there against the computer" {
+    let s = control.state.thinking()
+    s.eyes = .Open
+    s.ask("Play chess.")
+    assert s.does() == "Page 0 https://cardgames.io/chess/"
+    s.finish(.Done)
+    assert s.does() == "Picture 0"
+    s.finish(.Done)
+    assert s.ask_eyes.take() is .None && s.ask_mind.take() is .None && !s.asking()
+    assert s.does() == "Play 0 picture 1000 1000\nchess comes"
+    let away = control.mind.sight("Inbox - Gmail - Brave\nInbox - Gmail - Brave\nlink\tHome\t\t")
+    for said in ["play a game of chess against the computer for me", "العب شطرنج", "العب شطرنج ضد الكمبيوتر", "play tic tac toe", "play 2048", "let's play connect four"] { assert "$said: ${control.mind.sits_down(said, away) is .Some(_)}" == "$said: true" }
+    for said in ["play chess with me", "play the 2048 song", "play chess against Ahmed", "chess", "open chess.com", "العب معايا شطرنج"] { assert "$said: ${control.mind.sits_down(said, away) is .Some(_)}" == "$said: false" }
+    // One that is there already may have a person on the other side.
+    assert control.mind.sits_down("play chess", control.mind.sight("Play chess online - lichess.org - Brave\nPlay chess online - lichess.org - Brave\nlink\tHome\t\t")) is .None
+}
+
+test "four in a row says first who plays and who begins, and then plays" {
+    let s = control.state.with_chatgpt(true)
+    s.eyes = .Open
+    s.ask("Play connect four.")
+    let out: Vec<str> = []
+    let asks = ["1 Player\t\t\nbutton\t2 Players", "Human\t\t\nbutton\tMr. A.I.", "End Game"]
+    let at = 0u64
+    for _ in 0u64..14u64 {
+        if s.ask_mind.take() is .Some(_) { out.push("asked") }
+        let what = s.does()
+        if what == "nothing" { s.ms += 200u64; continue }
+        let looks = what.starts_with("Look")
+        s.finish(.Done)
+        if looks { s.see("Connect Four | Caleb Evans - Brave\nConnect Four | Caleb Evans - Brave\nbutton\t${asks[at]}\t\t") } else { if what.starts_with("Press") { at += 1u64 }; out.push(what.clone()); if what.starts_with("Play") { break } }
+    }
+    assert std.text.join(out, " ; ") == "Page 0 https://connectfour.calebevans.me/ ; Press 1 1 Player ; Press 1 Human ; Picture 0 ; Play 0 picture 1000 1000\nfour comes"
+}
+
+test "another request ends a game, but the sound is changed while it goes on" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    s.ask("play 2048")
+    assert s.does() == "Page 0 https://play2048.co/"
+    s.came("2048 - Chrome")
+    assert s.does() == "Picture 0"
+    s.came("2048 - Chrome")
+    assert s.does().starts_with("Play 0 picture") && s.plays()
+    s.overhear()
+    s.listen("Turn it up.", .Last)
+    assert s.plays() && !s.halt
+    if s.aside() is .Some(t) { assert t.job == .Sound && t.n == 2i32 } else { assert false }
+    assert s.aside() is .None && s.plays() && s.does() == "nothing"
+    s.overhear()
+    s.listen("Open Gmail.", .Last)
+    assert !s.plays() && s.halt
+    assert s.does() == "Page 0 https://mail.google.com/"
+}
+
+test "one more game is played on a fresh page" {
+    let table = "Chess | Play chess online, against the computer or online players. - Brave"
+    for said in ["Play again.", "Let's play another game", "العب تاني"] {
+        let s = control.state.with_chatgpt(true)
+        s.ms = 5000u64
+        s.untouched = true
+        s.see("$table\n$table\nlink\tHome\t\t")
+        s.look_at = false
+        s.ask(said)
+        assert s.does() == "Page 0 https://cardgames.io/chess/"
+        s.finish(.Done)
+        assert s.does() == "Picture 0"
+        s.finish(.Done)
+        assert s.does() == "Play 0 picture 1000 1000\nchess comes"
+    }
+    assert control.mind.once_more("play again", control.mind.sight("lofi - YouTube - Brave\nlofi - YouTube - Brave\nlink\tHome\t\t")) is .None
+}

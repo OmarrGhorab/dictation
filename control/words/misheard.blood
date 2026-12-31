@@ -1,0 +1,125 @@
+/// Arabic requests that the speech model wrote down with other letters: "اتبع الصفحة" for "اطبع الصفحة". They are compared by
+/// their consonants, because short vowels aren't written and the long ones are what is misheard most.
+namespace control.words
+
+/// What is left of each letter. Letters that sound alike in Arabic as it's spoken are the same here.
+const BONES: [(str, str); 32] = [
+    (" ", ""), ("ا", ""), ("و", ""), ("ي", ""), ("ع", ""), ("ه", ""), ("ح", ""), ("ء", ""), ("ط", "t"), ("ت", "t"), ("ض", "d"), ("ظ", "d"), ("ذ", "d"), ("د", "d"), ("ز", "z"), ("ص", "s"), ("ث", "s"), ("س", "s"),
+    ("غ", "q"), ("ق", "q"), ("خ", "x"), ("ك", "k"), ("ج", "j"), ("ش", "J"), ("ف", "f"), ("ڤ", "f"), ("ل", "l"), ("م", "m"), ("ن", "n"), ("ب", "b"), ("پ", "b"), ("ر", "r"),
+]
+
+/// Requests of the other folders, as they are said. Together with `SAID` this is what a whole sentence may have been.
+const WHOLE: [str; 97] = [
+    // English words as they are said in Egypt.
+    "اعمل ريفريش", "اعمل ريلود", "اعمل سيليكت اول", "اعمل سكرول داون", "اعمل سكرول اب", "اعمل سكرين شوت", "اعمل مينيمايز", "اعمل ماكسيمايز", "اعمل نيو تاب", "اعمل زوم ان", "اعمل زوم اوت", "اعمل بوكمارك", "اعمل برينت", "اعمل فول سكرين", "اعمل شات داون", "اعمل ميوت", "اعمل ستوب", "اعمل نيكست", "اعمل بريفيوس", "اعمل كوبي للينك", "روح للنيكست تاب",
+    "اعمل كوبي", "اعمل بيست", "الدولار بكام", "الدولار بكام النهارده", "سعر الدولار", "سعر الدهب", "رجع اللي مسحته", "الغي اللي عملته", "احفظ الصفحه", "امسح السطر",
+    "احفظ الملف", "اطبع الصفحه", "امسح اخر كلمه", "امسح السطر ده", "امسح الكلمه", "حدد كل حاجه", "انسخ الكل", "انسخ كل حاجه", "الصق هنا", "خد سكرين شوت", "صور الشاشه", "وريني سطح المكتب", "وريني كل الشبابيك", "وريني كل النوافذ", "صغر كل حاجه",
+    "اقفل البرنامج", "اقفل البرنامج ده", "اقفل النافذه", "اقفل الشباك", "اقفل الجهاز", "اقفل الكمبيوتر", "اقفل الشاشه", "اعمل ريستارت", "كبر الصفحه", "صغر الصفحه", "كبر الخط", "صغر الخط", "كبر الفيديو", "صغر الفيديو", "اعمل زووم",
+    "شغل الوضع الداكن", "فعل الوضع الداكن", "الغي الوضع الداكن", "شغل الوضع الليلي", "شغل الدارك مود", "خلي الشاشه ضلمه", "خلي الشاشه منوره", "خلي الصوت علي النص", "خلي الصوت علي الاخر",
+    "الساعه كام", "الساعه كام دلوقتي", "كام الساعه", "النهارده ايه", "بكره ايه", "الجو عامل ايه", "الجو عامل ايه النهارده", "الجو عامل ايه بكره",
+    "حط الشباك علي اليمين", "حط الشباك علي الشمال", "شغل الترجمه", "اقفل الترجمه", "سرع الفيديو", "بطء الفيديو", "اعمل لايك", "اعمل سبسكرايب", "اعمل اشتراك", "اشترك في القناه", "تخطي الاعلان",
+    "افتح نفس الصفحه في تاب جديد", "رجع الشبابيك", "رجع كل الشبابيك", "صغر كل الشبابيك", "صغر الشبابيك", "نزل الشبابيك", "غير لغه الكيبورد", "اعمل فولدر جديد",
+]
+
+/// How far apart they may be, and how much farther the next request has to be that means something else.
+const FAR_BONES: f32 = 0.15
+/// The same when the first word is what it was heard as.
+const FAR_BEGUN: f32 = 0.17
+const LEAD_BONES: f32 = 0.05
+/// What closes something has to be nearly the same.
+const FAR_CLOSING: f32 = 0.05
+/// Fewer consonants than these are in anything somebody says.
+const FEW_BONES: u64 = 4u64
+
+/// How a request may begin when its first words were misheard.
+const FIRST_HEARD: [(str, str); 106] = [
+    ("اغفلت تابات التانيه", "اقفل التابات التانيه"), ("اغفلت التابات التانيه", "اقفل التابات التانيه"), ("اغفل تابات التانيه", "اقفل التابات التانيه"), ("اقفلت تابات التانيه", "اقفل التابات التانيه"), ("اقفل تابات التانيه", "اقفل التابات التانيه"),
+    ("العب وتساو", "العب اكس او"), ("العب واكساو", "العب اكس او"), ("العصو عمتا", "العصر امتي"), ("العصر عمتا", "العصر امتي"), ("المغرب عمتا", "المغرب امتي"), ("الفجر عمتا", "الفجر امتي"), ("العشا عمتا", "العشا امتي"), ("وريني الكومنتاتو", "وريني الكومنتات"), ("كان تاب مفتوحا", "كام تاب مفتوح"), ("العبد تاني", "العب تاني"),
+    ("العصر امتع", "العصر امتي"), ("المغرب امتع", "المغرب امتي"), ("الفجر امتع", "الفجر امتي"), ("الظهر امتع", "الظهر امتي"), ("العشا امتع", "العشا امتي"),
+    ("كان تاب", "كام تاب"), ("كان شباك", "كام شباك"), ("العب والشوق", "العب اكس او"),
+    ("وطي صوتي", "وطي الصوت"), ("علي صوتي", "علي الصوت"), ("اكتم صوتي", "اكتم الصوت"),
+    ("الطب اللي", "التاب اللي"), ("الطاب اللي", "التاب اللي"), ("بدل شباك", "بدل الشباك"), 
+    ("ازاي روح", "ازاي اروح"), ("بكراتيه", "بكره ايه"), ("بكراتي", "بكره ايه"), ("اف للشباك", "اقفل الشباك"), ("اف للنافذه", "اقفل النافذه"), ("اف للتاب", "اقفل التاب"), 
+    ("امس حخر كلمته", "امسح اخر كلمه"), ("امس حخر كلمه", "امسح اخر كلمه"), ("كبر شاشتي", "كبر الشاشه"), ("صغر شاشتي", "صغر الشاشه"), ("امتي اذن", "امتي اذان"), ("امتى اذن", "امتى اذان"),
+    ("كفوا للنافذه", "اقفل النافذه"), ("كفوا النافذه", "اقفل النافذه"), ("انها رده ويه", "النهارده ايه"), ("انها رده ايه", "النهارده ايه"), ("روحه ولطاب", "روح اول تاب"), ("روحه ول تاب", "روح اول تاب"), ("روح ولطاب", "روح اول تاب"), ("افتحي وطيوب", "افتح يوتيوب"), ("افتح وطيوب", "افتح يوتيوب"), ("افتحي وتيوب", "افتح يوتيوب"), ("افتح وتيوب", "افتح يوتيوب"),
+    ("كب رشاشتي", "كبر الشاشه"), ("سر شاشتي", "صغر الشاشه"), ("امتي اذهن", "امتي اذان"), ("امتى اذهن", "امتى اذان"), ("سر شاشه", "صغر الشاشه"), ("كب رشاشه", "كبر الشاشه"), ("سيد رشاشتي", "صغر الشاشه"), ("سيد رشاشه", "صغر الشاشه"), ("سيف رشاشه", "صغر الشاشه"), ("سيف رشاشتي", "صغر الشاشه"),
+    ("صغر كل الشباب", "صغر كل الشبابيك"), ("صغر الشباب", "صغر الشبابيك"), ("نزل الشباب", "نزل الشبابيك"), ("رجع الشباب", "رجع الشبابيك"), ("رجع كل الشباب", "رجع كل الشبابيك"), ("فينا اقرب", "فين اقرب"), ("فيني اقرب", "فين اقرب"), ("في ناقرب", "فين اقرب"),
+    ("كان سعر", "كام سعر"), ("افتحي يا", "افتح"), ("افتحي", "افتح"), ("الصدق", "الصق"), ("انسخده", "انسخ ده"), ("اي طلع", "اطلع"), ("وقفوا", "وقف"),
+    ("عمل", "اعمل"), ("اعم", "اعمل"),
+    ("ازايي روح", "ازاي اروح"), ("جود الصوت", "زود الصوت"), ("صدر ال", "صغر ال"), ("يعمل", "اعمل"), ("افتحن", "افتح"),
+    ("خل", "خلي"), ("شل", "شغل"), ("وتي", "وطي"), ("اتبع", "اطبع"), ("اغفل", "اقفل"), ("اكفل", "اقفل"), ("اخفل", "اقفل"), ("افتحه", "افتح"), ("افتحو", "افتح"), ("افتحوا", "افتح"), ("افتح لي يا", "افتح"), ("صفر ال", "صغر ال"), ("كان كيلو", "كام كيلو"), ("كان متر", "كام متر"),
+    ("وريني سور", "وريني صور"), ("شغل غاني", "شغل اغاني"), ("ازي روح", "ازاي اروح"), ("ازي اروح", "ازاي اروح"), ("دوسوا انت", "دوس انتر"), ("دوس انت", "دوس انتر"), ("دوسوا", "دوس"), ("ابحس عن", "ابحث عن"),
+]
+
+fn bones(text: str) -> str {
+    let s = control.words.letters(text)
+    for (letter, is) in control.words.BONES { s = s.replace(letter, is) }
+    let out: Vec<u8> = []
+    for i in 0u64..s.len() { let b = s.byte(i); if out.is_empty() || out[out.len() - 1u64] != b { out.push(b) } }
+    std.text.from_utf8_lossy(out[..])
+}
+
+/// The one that sounds like this, of requests or names with what each of them means. None when it isn't surely one of them. A name of
+/// only three consonants has to sound the same.
+fn nearest(said: str, all: [(str, str)], names: bool) -> Option<u64> {
+    let s = control.words.bones(said)
+    if s.len() < control.words.FEW_BONES && !(names && s.len() + 1u64 == control.words.FEW_BONES) { return .None }
+    let best: f32 = 9.0
+    let next: f32 = 9.0
+    let which: Option<u64> = .None
+    for i in 0u64..all.len {
+        let (say, means) = all[i]
+        let d = control.words.apart(s, control.words.bones(say))
+        let same = if which is .Some(w) { all[w].1 == means } else { false }
+        if d < best { if !same { next = best }; best = d; which = .Some(i) } else if !same && d < next { next = d }
+    }
+    let far = if s.len() < control.words.FEW_BONES { control.words.FAR_CLOSING } else if !names && which is .Some(w) { if control.words.first_of(said) == control.words.first_of(all[w].0) { control.words.FAR_BEGUN } else { control.words.FAR_BONES } } else { control.words.FAR_BONES }
+    if best <= far && next - best >= control.words.LEAD_BONES { which } else { .None }
+}
+
+/// What may follow a "شغل" that isn't about switching something on. "شغل قران" sounds like other requests and is none of them.
+pub const SUNG: [str; 13] = ["اغنيه", "اغاني", "سوره", "مزيكا", "انشوده", "بودكاست", "فيديو", "غاني", "فيلم", "مسلسل", "حلقه", "غنوه", "موسيقي"]
+const WHICH_ONE: [str; 11] = ["اول", "الاول", "الاولاني", "تاني", "التاني", "ثاني", "الثاني", "تالت", "التالت", "رابع", "الرابع"]
+const HEARD_AS_SAID: [str; 7] = ["قران", "القران", "قرءان", "تلاوه", "اذان", "الاذان", "سوره"]
+
+/// The Arabic request that was probably said, or the same words. Whoever calls this tries the words as they are first.
+pub fn as_meant(text: str) -> str {
+    if !control.words.is_arabic(text) { return text.clone() }
+    let s = control.words.bare_request(text)
+    // "Again" is heard in the book's Arabic, and then looks like "the second".
+    if control.words.before(s, "ثاني") is .Some(rest) { s = "$rest تاني" }
+    // "X and O" comes out as one word that begins with "and": "العب وفشون", "العب وكساو".
+    if control.words.after(s, "العب") is .Some(what) { if !what.contains(" ") && what.starts_with("و") && what.len() >= "وفشو".len() { s = "العب اكس او" } }
+    for (heard, said) in control.words.FIRST_HEARD {
+        if heard.ends_with(" ال") { if s.starts_with(heard) { s = "$said${s[heard.len()..s.len()]}" } }
+        else if control.words.after(s, heard) is .Some(rest) { s = "$said $rest".trim().clone(); break }
+    }
+    // "دور علاماتش": the "for" and the first word came out as one.
+    if control.words.after(s, "دور") is .Some(what) {
+        let first = what.split(" ")[0u64].clone()
+        if first.starts_with("عل") && first != "علي" && first != "علي" && first.len() >= "علاما".len() {
+            let from = if first.starts_with("علال") || !(first.starts_with("علا") || first.starts_with("علي")) { "عل".len() } else { "علا".len() }
+            s = "دور علي ${what[from..what.len()]}"
+        }
+    }
+    if s.starts_with("كان ") && s.len() > 9u64 { let b = s.byte("كان ".len()); if b >= '0' && b <= '9' { s = "كام ${s["كان ".len()..s.len()]}" } }
+    if control.words.after(s, "شغل") is .Some(rest) { for one in control.words.HEARD_AS_SAID { if control.words.after(rest, one) is .Some(_) { return s } } }
+    // One of the requests that are known as a whole.
+    let all: Vec<(str, str)> = []
+    for one in control.words.SAID { all.push(one.clone()) }
+    for one in control.words.WHOLE { all.push((one.clone(), one.clone())) }
+    if control.words.nearest(s, all[..], false) is .Some(i) {
+        let (say, means) = all[i]
+        // "Play the first video" isn't "play the video".
+        for one in control.words.WHICH_ONE { if " $s ".contains(" $one ") && !" $say ".contains(" $one ") { return s } }
+        let closing = means.starts_with("close") || say.starts_with("اقفل") || say.starts_with("اغلق")
+        if !closing || control.words.apart(control.words.bones(s), control.words.bones(say)) <= control.words.FAR_CLOSING { return say.clone() }
+    }
+    // Something with a name: "أقفل نوت بعد".
+    for word in ["اقفل", "اغلق", "افتح", "شغل", "روح علي", "وريني"] {
+        if control.words.after(s, word) is .Some(rest) {
+            for name in [rest.clone(), if rest.starts_with("ال") { rest["ال".len()..rest.len()].clone() } else { rest.clone() }] { if control.words.nearest(name, control.words.NAMES[..], true) is .Some(i) { let (is, _) = control.words.NAMES[i]; return "$word $is" } }
+        }
+    }
+    s
+}

@@ -1,0 +1,31 @@
+namespace control.mind
+
+const WATCHING: str = "Red pandas - YouTube - Brave\nRed pandas - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com/watch\t\nedit\tSearch\t\t\nbutton\tSearch\t\t\nbutton\tSubscribe\t\t"
+const NOTES_PAGE: str = "Notes - Brave\nNotes - Brave\nedit\tAddress and search bar\tnotes.example\t\nedit\tTitle\t\t\nbutton\tSave\t\t"
+
+fn put(words: str, screen: str) -> str {
+    let s = control.mind.sight(screen)
+    let out: Vec<str> = []
+    if control.mind.on_field(words, s) is .Some(t) { for step in t.steps { if !(step is .Done) { out.push(control.mind.told(step, s)) } } }
+    std.text.join(out, " ; ")
+}
+
+test "the search bar is the one of the page, and only without one that of the browser" {
+    let cases: [(str, str); 12] = [
+        ("click on the search bar", "click “Search”"), ("go to the search box", "click “Search”"), ("Type Lofi Girl in the search bar and press enter", "fill “Search” with “Lofi Girl” ; key enter"), ("write cats in the search box", "fill “Search” with “cats”"),
+        ("put cats into the search field and search", "fill “Search” with “cats” ; key enter"), ("search for red pandas here", "fill “Search” with “red pandas” ; key enter"), ("search here for red pandas", "fill “Search” with “red pandas” ; key enter"),
+        ("اكتب مكتبة القاهرة في البحث", "fill “Search” with “مكتبة القاهرة”"), ("type cats", ""), ("type bread in the oven", ""), ("search for cats", ""), ("click subscribe", ""),
+    ]
+    for (words, want) in cases { assert "$words: ${control.mind.put(words, control.mind.WATCHING)}" == "$words: $want" }
+    assert control.mind.put("click the search bar", control.mind.NOTES_PAGE) == "click “Address and search bar”"
+    assert control.mind.put("search for cats here", control.mind.NOTES_PAGE) == ""
+    assert control.mind.put("write My day in the title field", control.mind.NOTES_PAGE) == "fill “Title” with “My day”"
+}
+
+test "a page that only shows a sign to search with gets that pressed first" {
+    let narrow: str = "YouTube - Brave\nYouTube - Brave\nedit\tAddress and search bar\tyoutube.com\t\nbutton\tSearch\t\t\nbutton\tSearch with your voice\t\t"
+    for words in ["search here for red pandas", "type red pandas in the search bar and press enter", "go to the search bar and type red pandas"] { assert "$words: ${control.mind.put(words, narrow)}" == "$words: click “Search” ; " }
+    assert control.mind.put("go to the search bar and type bread and butter", control.mind.WATCHING) == "fill “Search” with “bread and butter”"
+    for words in ["search here for red pandas", "type lofi in the search bar", "Write my day in the title field", "go to the search box and type bread and butter", "type cats in the search bar and press enter"] { assert "$words ${control.mind.about_field(words)}" == "$words true" }
+    for words in ["type cats", "type see you in the bar", "search for cats", "write a poem in the garden", "type hello and press enter"] { assert "$words ${control.mind.about_field(words)}" == "$words false" }
+}

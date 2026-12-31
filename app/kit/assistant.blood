@@ -1,0 +1,250 @@
+/// The dictation bar while it is for voice control: the character's face, and beside it what is heard, what is being done and
+/// what came of it. The bar itself, with its edges and its place on the screen, is in `bar.blood`.
+namespace dictation.kit
+
+/// What the bar says beside the face.
+@derive(Eq)
+pub struct Does {
+    /// In bold, and the quieter line under it.
+    pub title: str = ""
+    pub under: str = ""
+    /// How many steps are done, whether one is being done, and how many are known to come.
+    pub done: u64 = 0u64
+    pub now: bool = false
+    pub left: u64 = 0u64
+    /// How long it took.
+    pub took: str = ""
+    /// What the button says that agrees.
+    pub yes: str = "Yes"
+}
+
+/// How round the bar is with its face on.
+const ROUNDER: f32 = 24.0
+/// The room the face takes at the bar's left end, and what is kept free at the right one.
+const FACE_ROOM: f32 = 74.0
+const END: f32 = 13.0
+/// The middle of the face there.
+const FACE_MID: f32 = 41.0
+/// The widest a line gets before it ends in dots, and how wide and tall the words get while they are heard.
+const LINE_W: f32 = 400.0
+const HEARD_W: f32 = 440.0
+const HEARD_LINES: u64 = 3u64
+const HEARD_H: f32 = 26.0
+/// One step on the way, the one that is being done, and how many of them are shown at most.
+const PIP: f32 = 12.0
+const PIP_NOW: f32 = 24.0
+const PIP_GAP: f32 = 4.0
+const PIPS: u64 = 7u64
+
+/// Whether the face is on the bar in this state. Some states are voice control's alone, also when the bar is for dictation.
+/// What has to do with the microphone looks the same in both.
+fn BarInfo.faces(info: dictation.kit.BarInfo, state: dictation.kit.BarState) -> bool {
+    if state == .Working || state == .Asking || state == .Did || state == .DidNot || state == .Answer { return true }
+    info.command && (state.speaking() || state == .Resting || state == .PointerOver || state == .Finishing)
+}
+
+/// A line no wider than `most`. What doesn't fit ends in dots.
+/// Figma: Assistant bar
+fn fitted<Msg>(mut v: ui.View<Msg>, words: str, font: ui.Font, most: f32) -> str {
+    if v.measure_text(dictation.kit.seen(words), font) <= most { return words.clone() }
+    let kept = ""
+    for word in words.split(" ") {
+        let more = if kept.is_empty() { word.clone() } else { "$kept $word" }
+        if !kept.is_empty() && v.measure_text(dictation.kit.seen("$more…"), font) > most { break }
+        kept = move more
+    }
+    "$kept…"
+}
+
+/// What it says in this state.
+fn BarInfo.about(info: dictation.kit.BarInfo, state: dictation.kit.BarState) -> dictation.kit.Does {
+    match state { .Asking => info.asks.clone(), .Did | .DidNot => info.ends.clone(), _ => info.does.clone() }
+}
+
+/// A long line in two halves of about the same length, so that no single word is left over. The second is empty when one is enough.
+/// Figma: Assistant bar
+fn halves<Msg>(mut v: ui.View<Msg>, words: str, font: ui.Font, most: f32) -> (str, str) {
+    let all = v.measure_text(dictation.kit.seen(words), font)
+    if all <= most { return (words.clone(), "") }
+    let (first, rest) = ("", "")
+    for word in words.split(" ") {
+        let more = if first.is_empty() { word.clone() } else { "$first $word" }
+        if rest.is_empty() && (first.is_empty() || v.measure_text(dictation.kit.seen(more), font) <= std.num.min(all * 0.56, most)) { first = move more } else { rest = if rest.is_empty() { word.clone() } else { "$rest $word" } }
+    }
+    (dictation.kit.fitted(mut v, first, font, most), dictation.kit.fitted(mut v, rest, font, most))
+}
+
+/// The words on the bar, cut to what fits, and how wide they are together. A question and what came of a request are read to
+/// their end, so they get a second line where they need one.
+priv fn two_lines<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state: dictation.kit.BarState) -> (str, str, str, f32) {
+    let title = match state {
+        .PointerOver => if info.always { "Just ask. I’m listening." } else { "${if info.press { "Press" } else { "Hold" }} ${info.keys} and ask" }
+        _ => info.about(state).title.clone()
+    }
+    let under = match state {
+        .PointerOver | .Did => ""
+        .Asking => "Say yes or no"
+        _ => info.about(state).under.clone()
+    }
+    let font = dictation.kit.Type.Line.font()
+    let (a, more) = if state == .Asking || state == .Did || state == .DidNot { dictation.kit.halves(mut v, title, font, dictation.kit.LINE_W) } else { (dictation.kit.fitted(mut v, title, font, dictation.kit.LINE_W), "") }
+    let b = dictation.kit.fitted(mut v, under, dictation.kit.Type.Under.font(), dictation.kit.LINE_W)
+    let wide = std.num.max(std.num.max(v.measure_text(dictation.kit.seen(a), font), v.measure_text(dictation.kit.seen(more), font)), v.measure_text(dictation.kit.seen(b), dictation.kit.Type.Under.font()))
+    (a, more, b, wide)
+}
+
+/// How many steps are shown: done, being done and to come. The first ones go when there are too many.
+fn Does.pips(d: dictation.kit.Does) -> (u64, bool, u64) {
+    let now = if d.now { 1u64 } else { 0u64 }
+    let left = std.num.min(d.left, 3u64)
+    let done = std.num.min(d.done, dictation.kit.PIPS - now - left)
+    if done + now + left < 2u64 { (0u64, false, 0u64) } else { (done, d.now, left) }
+}
+
+fn Does.pips_w(d: dictation.kit.Does) -> f32 {
+    let (done, now, left) = d.pips()
+    let n = done + left + (if now { 1u64 } else { 0u64 })
+    if n == 0u64 { 0.0 } else { (done + left).to_f32() * dictation.kit.PIP + (if now { dictation.kit.PIP_NOW } else { 0.0 }) + (n - 1u64).to_f32() * dictation.kit.PIP_GAP }
+}
+
+/// The two buttons of a question: what they say, and how wide they are.
+/// Figma: Assistant bar
+fn button_w<Msg>(mut v: ui.View<Msg>, words: str) -> f32 { v.measure_text(dictation.kit.seen(words), dictation.kit.Type.Label.font()) + 32.0 }
+
+/// How wide and how tall the bar is with its face on.
+/// Figma: Assistant bar
+fn assistant_shape<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state: dictation.kit.BarState) -> (f32, f32) {
+    let gap = dictation.kit.GAP
+    let button = dictation.kit.ROUND + gap + 4.0
+    if state == .Resting { return dictation.kit.bar_rest(info.stands) }
+    if state == .Answer { return dictation.kit.card_shape(mut v, info.answer) }
+    if state.speaking() {
+        let flag = if info.language.is_empty() { 0.0 } else { 18.0 + gap }
+        let end = if state == .Held { 0.0 } else { button }
+        if state != .LiveWords { return (dictation.kit.FACE_ROOM + v.measure_text("Go ahead", dictation.kit.Type.Chat.font()) + flag + end + dictation.kit.END + 4.0, 60.0) }
+        let lines = dictation.kit.word_lines(mut v, info, dictation.kit.Type.Chat.font(), dictation.kit.HEARD_W)
+        let count = std.num.min(lines.len(), dictation.kit.HEARD_LINES)
+        // It gets wider a good piece at a time, so that it doesn't twitch with every word.
+        let wide: f32 = dictation.kit.HEARD_W
+        if lines.len() == 1u64 {
+            let need = v.measure_text(dictation.kit.seen("${lines[0u64].settled}${lines[0u64].open}"), dictation.kit.Type.Chat.font())
+            wide = std.num.min(std.num.max((need / 88.0 + 0.999).to_u64().to_f32() * 88.0, 176.0), dictation.kit.HEARD_W)
+        }
+        return (dictation.kit.FACE_ROOM + wide + flag + button + dictation.kit.END, 34.0 + count.to_f32() * dictation.kit.HEARD_H)
+    }
+    let (_, more, under, wide) = dictation.kit.two_lines(mut v, info, state)
+    let all = dictation.kit.FACE_ROOM + wide
+    let tall: f32 = if more.is_empty() { 0.0 } else { 20.0 }
+    match state {
+        .PointerOver => (all + gap + 31.0 + v.measure_text(info.mode(), dictation.kit.Type.Small.font()) + 16.0, 48.0)
+        .Asking => (all + 2.0 * gap + dictation.kit.button_w(mut v, "No") + 8.0 + dictation.kit.button_w(mut v, info.asks.yes) + dictation.kit.END + 3.0, 68.0 + tall)
+        .Did => (all + (if info.ends.took.is_empty() { 0.0 } else { gap + v.measure_text(info.ends.took, dictation.kit.Type.Mono.font()) }) + 22.0, 48.0 + tall)
+        .Working | .Finishing => {
+            let pips = info.does.pips_w()
+            (all + 2.0 * gap + (if pips > 0.0 { pips + gap } else { 0.0 }) + dictation.kit.ROUND + dictation.kit.END, 60.0)
+        }
+        _ => (all + 22.0, if under.is_empty() { 48.0 } else { 60.0 } + tall)
+    }
+}
+
+/// The face: in the middle of the small bar, and at the left end of every larger one.
+/// Figma: Face
+fn bar_face<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state: dictation.kit.BarState, mid: f32, small: f32, h: f32, seen: f32) {
+    let k = 1.0 - 0.36 * small
+    // A card has it at its upper end.
+    let up = v.spring("face-up", if state == .Answer { 1.0 } else { 0.0 }, dictation.kit.SHAPE)
+    let style = v.style(ui.Style { opacity: std.num.min(seen, 1.0) })
+    let left = std.num.max(mid - dictation.kit.FACE_W * k / 2.0, 0.0)
+    let top = std.num.max((h * (1.0 - up) + dictation.kit.CARD_TOP * up - dictation.kit.FACE_H * k) / 2.0, 0.0)
+    v.col("face-place", ui.Box { style, w: .Hug, h: .Hug, pad: ui.Insets { left, top } }) { mut v => dictation.kit.face(mut v, "face", info.look, info.levels, k) }
+}
+
+/// What is heard, large, while somebody speaks to voice control.
+/// Figma: Assistant bar
+fn hearing<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state: dictation.kit.BarState, act: |dictation.kit.BarAct| -> Msg) {
+    v.row("speaking", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: dictation.kit.GAP, pad: ui.Insets { left: dictation.kit.FACE_ROOM, right: dictation.kit.END } }) { mut v =>
+        if state == .LiveWords {
+            let font = dictation.kit.Type.Chat.font()
+            let lines = dictation.kit.word_lines(mut v, info, font, dictation.kit.HEARD_W)
+            let turn = dictation.kit.script.right_to_left("${info.settled} ${info.open}")
+            let from = if lines.len() > dictation.kit.HEARD_LINES { lines.len() - dictation.kit.HEARD_LINES } else { 0u64 }
+            v.col("words", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+                for i in from..lines.len() {
+                    let line = v.style(ui.Style { fade_enter: true, transition: .Curve(dictation.kit.SMALL) })
+                    v.row_ix(i, ui.Box { style: line, w: .Fill, h: dictation.kit.pt(dictation.kit.HEARD_H), align: .Center, justify: if turn { .End } else { .Start } }) { mut v =>
+                        if turn { dictation.kit.caption(mut v, "open", lines[i].open, .Chat, dictation.kit.bar_muted()) }
+                        dictation.kit.caption(mut v, "settled", lines[i].settled, .Chat, dictation.kit.bar_text())
+                        if !turn { dictation.kit.caption(mut v, "open", lines[i].open, .Chat, dictation.kit.bar_muted()) }
+                    }
+                }
+            }
+        } else {
+            v.row("words", ui.Box { w: .Fill, h: .Hug }) { mut v => dictation.kit.caption(mut v, "ready", "Go ahead", .Chat, dictation.kit.bar_muted()) }
+        }
+        if !info.language.is_empty() { dictation.kit.flag(mut v, "flag", info.flag, 18.0) }
+        if state != .Held { dictation.kit.round_button(mut v, "cancel", "Cancel", .X, dictation.kit.bar_raised(), dictation.kit.white(), act(.Cancel)) }
+    }
+}
+
+/// One line that gives way to the next one in the same place. The next one is there at once and only settles, because steps can
+/// follow each other faster than anything could fade in.
+priv fn turning<Msg>(mut v: ui.View<Msg>, key: str, words: str, kind: dictation.kit.Type, color: ui.Color) {
+    let soft = v.style(ui.Style { enter_dy: 5.0, transition: .Curve(dictation.kit.SMALL) })
+    v.stack(key, ui.Box { w: .Fill, h: .Hug }) { mut v =>
+        v.row("is-$words", ui.Box { style: soft, w: .Fill, h: .Hug, justify: if dictation.kit.script.right_to_left(words) { .End } else { .Start } }) { mut v => dictation.kit.caption(mut v, "words", words, kind, color) }
+    }
+}
+
+/// How far it is: a short line for each step, and a longer one for the step that is being done.
+/// Figma: Assistant bar
+pub fn pips<Msg>(mut v: ui.View<Msg>, key: str, does: dictation.kit.Does, beat: f32) {
+    let (done, now, left) = does.pips()
+    let n = done + left + (if now { 1u64 } else { 0u64 })
+    v.row(key, ui.Box { w: .Hug, h: .Hug, gap: dictation.kit.PIP_GAP, align: .Center }) { mut v =>
+        for i in 0..n {
+            let is_now = now && i == done
+            let wide = v.spring("wide-$i", if is_now { dictation.kit.PIP_NOW } else { dictation.kit.PIP }, motion.SETTLE)
+            let glow = 0.5 + 0.5 * std.f32.cos(beat * motion.TAU)
+            let color = if i < done { dictation.kit.cobalt() } else if is_now { ui.Color.mix_srgb(dictation.kit.sky(), dictation.kit.white(), 0.35 * glow) } else { dictation.kit.bar_border() }
+            let skin = v.style(ui.Style { radius: 2.0, animate: true, bg: .Some(color), fade_enter: true })
+            v.stack_ix(i, ui.Box { style: skin, w: dictation.kit.pt(wide), h: dictation.kit.pt(4.0) }) { mut _v => () }
+        }
+    }
+}
+
+priv fn answer<Msg>(mut v: ui.View<Msg>, key: str, words: str, fill: ui.Color, over: ui.Color, move msg: Msg) {
+    let style = v.style(ui.Style { font: dictation.kit.Type.Label.font(), color: .Some(dictation.kit.white()), bg: .Some(fill), hover_bg: .Some(over), radius: 18.0, pad: ui.Insets.xy(16.0, 8.0) })
+    v.button_styled(key, dictation.kit.seen(words), style, move msg)
+}
+
+/// What the bar says beside its face while nobody speaks.
+/// Figma: Assistant bar
+fn assistant<Msg>(mut v: ui.View<Msg>, info: dictation.kit.BarInfo, state: dictation.kit.BarState, act: |dictation.kit.BarAct| -> Msg) {
+    if state == .Resting { v.row("says", ui.Box { w: dictation.kit.pt(1.0), h: dictation.kit.pt(1.0) }) { mut _v => () }; return }
+    let (title, more, under, wide) = dictation.kit.two_lines(mut v, info, state)
+    v.row("says", ui.Box { w: .Fill, h: .Hug, gap: dictation.kit.GAP, align: .Center, pad: ui.Insets { left: dictation.kit.FACE_ROOM, right: dictation.kit.END } }) { mut v =>
+        v.col("lines", ui.Box { w: dictation.kit.pt(wide + 1.0), h: .Hug }) { mut v =>
+            dictation.kit.turning(mut v, "title", title, .Line, dictation.kit.bar_text())
+            if !more.is_empty() { dictation.kit.turning(mut v, "more", more, .Line, dictation.kit.bar_text()) }
+            v.describe_live_polite()
+            if !under.is_empty() { dictation.kit.turning(mut v, "under", under, .Under, dictation.kit.bar_muted()) }
+        }
+        match state {
+            .PointerOver => dictation.kit.mode_tag(mut v, "mode", info, info.mode(), act(.Switch))
+            .Did => if !info.ends.took.is_empty() { dictation.kit.caption(mut v, "took", info.ends.took, .Mono, dictation.kit.sky()) }
+            .Working | .Finishing => {
+                v.spacer("gap", .Fill, dictation.kit.pt(1.0))
+                if info.does.pips_w() > 0.0 { dictation.kit.pips(mut v, "steps", info.does, info.look.beat) }
+                dictation.kit.round_button(mut v, "stop", "Stop", .Stop, dictation.kit.bar_raised(), dictation.kit.white(), act(.Cancel))
+            }
+            .Asking => {
+                v.spacer("gap", .Fill, dictation.kit.pt(1.0))
+                v.row("answers", ui.Box { w: .Hug, h: .Hug, gap: 8.0 }) { mut v =>
+                    dictation.kit.answer(mut v, "no", "No", dictation.kit.bar_raised(), dictation.kit.bar_border(), act(.No))
+                    dictation.kit.answer(mut v, "yes", info.asks.yes, dictation.kit.cobalt(), ui.Color.from_rgb(0x2f58e0u32, 1.0), act(.Yes))
+                }
+            }
+            _ => ()
+        }
+    }
+}

@@ -1,0 +1,50 @@
+/// Asking for something by its colour.
+namespace control.state
+
+const THREE: str = "100\t100\t80\t40\t\t14692401\n300\t100\t80\t40\tDelete\t14692401\n500\t100\t40\t40\t\t2399545\n10\t10\t900\t700\t\t14692401"
+
+test "the only green thing is pressed without a model" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("press the green button please")
+    assert s.does() == "Numbers 0"
+    s.finish(.Done)
+    s.number(control.mind.numbered(control.state.THREE))
+    assert s.marks.is_empty() && s.does() == "At -3 number 3"
+    s.hear(.Finished { number: 1u32, answer: .Done, ms: 5u64, app: "" })
+    assert s.does() == "Grip 0 number 37 1002 0 800"
+    s.finish(.Done)
+    assert s.does() == "nothing" && !s.busy() && s.ask_mind is .None
+}
+
+test "the side tells which of two, and what deletes asks first" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("click the red one on the left")
+    assert s.does() == "Numbers 0"
+    s.finish(.Done)
+    s.number(control.mind.numbered(control.state.THREE))
+    assert s.does() == "At -1 number 1"
+    let t = control.state.with_chatgpt(false)
+    t.ask("دوس على الزرار الأحمر اللي على اليمين")
+    assert t.does() == "Numbers 0"
+    t.finish(.Done)
+    t.number(control.mind.numbered(control.state.THREE))
+    assert t.does() == "nothing" && t.asking()
+}
+
+test "when it isn't certain which one is meant, a model gets to see the screen" {
+    let s = control.state.with_chatgpt(false)
+    s.ask("click the red button")
+    assert s.does() == "Numbers 0"
+    s.finish(.Done)
+    s.number(control.mind.numbered(control.state.THREE))
+    let _ = s.asks(control.state.CHAT)
+    assert s.busy()
+    for text in ["click the red car", "open the blue folder", "red", "click the red and blue one"] { assert control.mind.by_colour(text) is .None }
+}
+
+test "colours are called what people call them" {
+    for (rgb, name) in [(14692401i32, control.mind.Colour.Red), (2399545i32, .Green), (1712876i32, .Blue), (16776960i32, .Yellow), (16096779i32, .Orange), (8141549i32, .Purple), (16744619i32, .Pink), (16777215i32, .White), (1973790i32, .Black), (8421504i32, .Grey)] {
+        assert "$rgb ${control.mind.colour_of(rgb)}" == "$rgb ${Option.Some(name)}"
+    }
+    assert control.mind.colour_of(-1i32) is .None
+}

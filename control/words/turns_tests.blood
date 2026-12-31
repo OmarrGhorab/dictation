@@ -1,0 +1,26 @@
+namespace control.words
+
+test "what is said about something that is being done" {
+    for s in ["Stop.", "Never mind", "stop it please", "وقف", "لا يا"] { assert control.words.halts(s) == (s != "لا يا") }
+    assert control.words.holds("Wait a second") && control.words.holds("استنى") && !control.words.holds("wait for the page")
+    assert control.words.goes_on("Go on.") && control.words.goes_on("كمّل")
+    assert control.words.later("And then send it") && control.words.later("وبعدين افتح جوجل") && !control.words.later("then") && !control.words.later("no, the blue one")
+    assert control.words.undone("open the") && control.words.undone("Click.") && !control.words.undone("zoom in") && control.words.undone("ابحث عن")
+    assert control.words.flinch("no the") && control.words.flinch("لا مش") && !control.words.flinch("notepad")
+    assert control.words.objects("No, the other one") && !control.words.objects("no")
+    assert control.words.begins("open the red one", "Open the") && !control.words.begins("open these", "open the")
+}
+
+test "the first part of a sentence that goes on" {
+    assert control.words.first_part("Open Notepad and then write") == .Some("open notepad")
+    assert control.words.first_part("open notepad, then") == .Some("open notepad")
+    assert control.words.first_part("open notepad") is .None && control.words.first_part("and open") is .None
+}
+
+test "a name on the screen that was heard a little wrong" {
+    let names = ["Subscribe", "Settings", "Socks", "Share", "Save", "Library"]
+    assert control.words.name_misheard("subscribed", names) == .Some(0u64) && control.words.name_misheard("sock", names) is .None
+    assert control.words.name_misheard("setting", names) == .Some(1u64) && control.words.name_misheard("libary", names) == .Some(5u64)
+    // Two of them come near it, or none does.
+    assert control.words.name_misheard("saves", ["Save", "Safes"]) is .None && control.words.name_misheard("the weather", names) is .None
+}

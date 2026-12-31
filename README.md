@@ -2,7 +2,7 @@
 
 A desktop dictation app for Windows, macOS and Linux: speak, and the text appears where you are typing.
 
-Speech is turned into text on the computer itself. Nothing you say is sent anywhere; the app only goes online to download a language.
+Speech is turned into text on the computer itself. Nothing you dictate is sent anywhere; the app only goes online to download a language. Voice control works on the computer too, unless you choose a model in your ChatGPT account for it: see [control/README.md](control/README.md).
 
 **Status:** early. It works on Windows and on Linux with X11. On macOS only the tests have used it so far.
 
@@ -38,6 +38,7 @@ blood run dictation.main
 | `app/main.blood` | The windows and the loop |
 | `site/` | The website, in its own workspace. See [site/README.md](site/README.md) |
 | `tools/assets/` | Makes the fonts, icons and scenes in `app/assets/` from the design |
+| `tools/tryhearing/` | Measures how soon and how well commands are heard |
 
 On Ubuntu 24.04, `scripts/setup-linux.sh` installs the libraries. Then set `BLOOD_CC=clang-19`.
 

@@ -1,0 +1,193 @@
+/// What goes on right now, for whoever draws it: what is done, what comes next, and where on the screen.
+namespace control.state
+
+/// What it is busy with. Hearing comes first, because the person looks for that while they speak.
+@derive(Copy, Eq, Show)
+pub enum Mode {
+    /// It is there, and nobody has asked for anything.
+    Watching
+    /// Somebody speaks to it.
+    Hearing
+    Thinking
+    Acting
+    /// It waits for a yes or a no.
+    Asking
+    /// The person has the mouse, so it waits until they let go of it. `State.pause` does the same until `State.go_on`.
+    Yours
+    /// The last request is over, for `SHOWN_MS`.
+    Done
+    Failed
+}
+
+@derive(Copy, Eq, Show)
+pub enum Stand { Done, Now, Next, Failed }
+
+/// One step of the request, in a few words such as "Press Play".
+@derive(Eq, Show)
+pub struct Bit { pub words: str, pub stand: control.state.Stand }
+
+/// What is about to be done to a place. To `Lean` is to wait there, while it isn't sure yet that it's the right one.
+@derive(Copy, Eq, Show)
+pub enum Deed { Press, DoublePress, RightPress, Write, Scroll, Drag, Look, Lean }
+
+/// Where it is about to do something, in pixels of the screen. A place without a size is a point. A drag ends at `to_x` and `to_y`.
+@derive(Eq, Show)
+pub struct Target { pub place: control.mind.Place, pub to_x: i32 = 0i32, pub to_y: i32 = 0i32, pub name: str, pub deed: control.state.Deed }
+
+/// Something it shows on the screen without touching it, such as "2" beside the second button.
+@derive(Eq, Show)
+pub struct Mark { pub place: control.mind.Place, pub words: str }
+
+pub struct Live {
+    pub mode: control.state.Mode
+    /// Somebody speaks, whatever else goes on.
+    pub talks: bool = false
+    /// What was heard so far: the words that stay, and those that may still change.
+    pub heard: str = ""
+    pub hearing: str = ""
+    /// What it is doing, in a few words. Empty when there is nothing to say.
+    pub doing: str = ""
+    /// Everything that is known of the request so far. More steps may come while it runs.
+    pub steps: Vec<control.state.Bit> = []
+    pub target: Option<control.state.Target> = .None
+    pub marks: Vec<control.state.Mark> = []
+    /// From the last word to the first thing that was done, for the last request that did something.
+    pub react_ms: Option<u64> = .None
+    /// It keeps up with what is on the screen.
+    pub watches: bool = false
+    /// The question that is being answered went to ChatGPT, and whether with a picture of the screen.
+    pub leaves: bool = false
+    pub shows: bool = false
+}
+
+/// How long the outcome of a request stays.
+const SHOWN_MS: u64 = 2500u64
+
+/// Takes in what was heard so far, only to be shown.
+pub fn State.hears(mut s: control.state.State, settled: str, open: str) { s.heard_so = settled.trim().clone(); s.hears_so = open.trim().clone() }
+
+/// Somebody was done speaking `ago` milliseconds ago.
+pub fn State.spoke(mut s: control.state.State, ago: u64) { s.spoke_at = .Some(if ago < s.ms { s.ms - ago } else { 0u64 }) }
+
+/// The computer is handed something to do. Looking isn't doing.
+fn State.reacts(mut s: control.state.State, job: control.platform.Job) {
+    if job == .Look || job == .Picture || job == .At || job == .Learn { return }
+    s.spot = .None
+    if s.talking && s.spoke_at is .None { s.react_ms = .Some(0u64) } else if s.spoke_at is .Some(at) { s.react_ms = .Some(s.ms - at); s.spoke_at = .None }
+}
+
+/// The person wants it to wait, or to go on.
+pub fn State.pause(mut s: control.state.State) { s.paused = true }
+pub fn State.go_on(mut s: control.state.State) { if s.paused { s.paused = false; s.look_again() } }
+
+/// How long the person's own mouse has to be still before it goes on.
+const STILL_MS: u32 = 900u32
+
+/// `ago`: when the person last moved the mouse themselves, in milliseconds. A hand that rests on the mouse says nothing before
+/// anything was done, so the first step is done all the same.
+pub fn State.follow_person(mut s: control.state.State, ago: u32) {
+    let had = s.person
+    s.person = ago < control.state.STILL_MS && (if s.errand is .Some(e) { !e.past.is_empty() && s.ms - e.began >= ago.to_u64() } else { false })
+    if had != s.person { if s.errand is .Some(e) { s.trail.push("${s.ms - e.began} ms | ${if s.person { "the person has the mouse" } else { "the mouse is free again" }}") } }
+    if had && !s.person { s.look_again() }
+}
+
+/// The person may have changed something meanwhile, so what is left to do is looked up on the screen again.
+fn State.look_again(mut s: control.state.State) {
+    s.untouched = false
+    s.shot_at = 0u64
+    if s.errand.take() is .Some(e) {
+        if e.phase == .Acting && s.now is .None && e.at < e.steps.len() { e.phase = .Looking; e.resumes = true; e.streams = false }
+        s.errand = .Some(move e)
+    }
+}
+
+/// Whether it waits because the person has the mouse, or said so.
+pub fn State.held(s: control.state.State) -> bool { s.busy() && !s.asking() && (s.paused || s.person) }
+
+pub fn State.live(s: control.state.State) -> control.state.Live {
+    let l = control.state.Live { mode: s.mode(), talks: s.talking, react_ms: s.react_ms, marks: s.marks.clone() }
+    if s.talking || !s.waits.is_empty() { l.heard = s.heard_so.clone(); l.hearing = s.hears_so.clone() }
+    l.doing = if s.asking() { s.question() } else { s.doing() }
+    l.watches = s.watching == .Looks || s.watching == .Notes
+    if s.errand is .Some(e) {
+        l.steps = e.past.clone()
+        if e.phase == .Acting || e.phase == .Looking || e.phase == .Pointing || e.phase == .Asking {
+            // The step that is being done has been counted already.
+            let now = if s.now is .Some(n) { n == e.number && e.phase == .Acting } else { false }
+            let from = if (now || e.phase == .Pointing) && e.at > 0u64 { e.at - 1u64 } else { e.at }
+            for i in from..e.steps.len() { let words = control.state.in_words(e.steps[i], s.sight); if !words.is_empty() { l.steps.push(control.state.Bit { words, stand: if i == from && e.phase != .Asking { .Now } else { .Next } }) } }
+        }
+        l.target = s.target(e)
+        l.leaves = (e.phase == .Thinking && s.went_far) || (e.phase == .Pointing && s.eyes_far)
+        l.shows = l.leaves && (s.shows || e.phase == .Pointing)
+    }
+    l
+}
+
+fn State.mode(s: control.state.State) -> control.state.Mode {
+    if s.talking && !(s.heard_so.is_empty() && s.hears_so.is_empty()) && !s.busy() { return .Hearing }
+    if s.asking() { return .Asking }
+    if s.held() { return .Yours }
+    if s.plays() { return .Acting }
+    if s.errand is .Some(e) { return if e.phase == .Thinking || e.phase == .Showing || (e.phase == .Looking && e.past.is_empty()) { .Thinking } else { .Acting } }
+    if s.busy() { return .Acting }
+    if s.talking { return .Hearing }
+    if !s.waits.is_empty() { return .Thinking }
+    if s.last_ended() is .Some(e) { if s.ms - e.ended_at < control.state.SHOWN_MS { return if e.stage == .Failed { .Failed } else { .Done } } }
+    .Watching
+}
+
+/// The place of the step that is being done, or of the next one that has a place.
+fn State.target(s: control.state.State, e: control.state.Errand) -> Option<control.state.Target> {
+    if e.phase == .Thinking { return e.leans.clone() }
+    if e.phase != .Acting && e.phase != .Asking { return .None }
+    let from = if s.now is .Some(_) { if e.at > 0u64 { e.at - 1u64 } else { 0u64 } } else { e.at }
+    if from < e.steps.len() { if e.steps[from].clone() is .Grip { how, at, to, what, .. } {
+        let deed: control.state.Deed = match how { .Right | .Middle => .RightPress, .Double => .DoublePress, .Hover => .Look, .Drag => .Drag, .Wheel => .Scroll, .Hold | .Press => .Press }
+        let (x, y) = s.middle(to) ?? (0i32, 0i32)
+        if s.sight.thing(at) is .Some(t) { return .Some(control.state.Target { place: t.place, to_x: x, to_y: y, name: t.name.clone(), deed }) }
+        return if s.spot is .Some((from_x, from_y)) { .Some(control.state.Target { place: control.mind.Place { x: from_x, y: from_y }, to_x: x, to_y: y, name: what.clone(), deed }) } else { .None }
+    } }
+    if from < e.steps.len() { if e.steps[from].clone() is .Touch { what, .. } { return if s.spot is .Some((x, y)) { .Some(control.state.Target { place: control.mind.Place { x, y }, name: what.clone(), deed: .Press }) } else { .None } } }
+    for i in from..e.steps.len() {
+        let (n, deed): (i32, control.state.Deed) = match e.steps[i] { .Press { n } => (n, .Press), .Fill { n, .. } => (n, .Write), .Look | .See | .Then { .. } => return .None, _ => (0i32, .Press) }
+        if n <= 0i32 { continue }
+        if s.sight.thing(n) is .Some(t) { if t.place.w > 0i32 { return .Some(control.state.Target { place: t.place, name: t.name.clone(), deed }) } }
+    }
+    .None
+}
+
+/// The middle of something in the list.
+fn State.middle(s: control.state.State, n: i32) -> Option<(i32, i32)> { if s.sight.thing(n) is .Some(t) { .Some((t.place.x + t.place.w / 2i32, t.place.y + t.place.h / 2i32)) } else { .None } }
+
+/// A step as somebody would say it. Empty for what isn't worth a line.
+fn in_words(step: control.mind.Step, s: control.mind.Sight) -> str {
+    match step {
+        .Press { n } => if s.thing(n) is .Some(t) { "Press ${control.state.short(t.name)}" } else { "Press it" }
+        .Point { what } => "Find ${control.state.short(what)}"
+        .Touch { what, .. } => "Press ${control.state.short(what)}"
+        .Grip { how, what, .. } => "${match how { .Right => "Right click", .Double => "Double click", .Middle => "Middle click", .Hover => "Point at", .Hold => "Hold", .Drag => "Drag", .Wheel => "Scroll", .Press => "Press" }} ${control.state.short(what)}"
+        .Fill { text, .. } | .Write { text } => "Write “${control.state.short(text.replace("\n", " "))}”"
+        .Keys { keys } => control.state.on_keyboard(keys)
+        .Open { name } => if control.mind.switch_named(name) is .Some(_) { control.mind.sentence(name) } else if name.starts_with(control.state.CLOSE) { "Close ${control.state.short(name[control.state.CLOSE.len()..name.len()].clone())}" } else { "Open ${control.state.short(name)}" }
+        .Web { address } => "Open ${control.state.short(address)}"
+        .Search { site, words } => "Search $site for “${control.state.short(words)}”"
+        .Scroll { n } => if n == -1i32 { "Scroll up" } else if n == 1i32 { "Scroll down" } else if n == -2i32 { "Go to the top" } else { "Go to the bottom" }
+        .Act { act } => control.state.wish(control.words.Goal.Act { act })
+        .Then { line } => {
+            let plain = if control.words.after(line, "now") is .Some(rest) { rest } else { line.clone() }
+            if control.mind.row_of(plain) is .Some(n) { return "Play video $n" }
+            if control.mind.result_of(plain) is .Some(n) { return "Open result $n" }
+            if plain.starts_with("switch") { return "Turn ${if plain.starts_with("switch on") { "on" } else { "off" }} ${(control.mind.quoted(plain) ?? ("", "")).0}" }
+            if control.mind.quoted(plain) is .Some((name, more)) {
+                if plain.starts_with("fill") { if control.mind.quoted(more) is .Some((text, _)) { "Write “${control.state.short(text.replace("\n", " "))}”" } else { "" } } else { "Press ${control.state.short(name)}" }
+            } else { "" }
+        }
+        .Numbers => "Number everything"
+        .Play { what } => if what.is_empty() { "Play" } else { "Play ${control.state.short(what)}" }
+        .Look | .See | .Done | .Ask { .. } | .Say { .. } | .Answer { .. } => ""
+        .Show { name, .. } => "Show ${control.state.short(name)}"
+        .Insert { text } => "Write “${control.state.short(text.replace("\n", " "))}”"
+    }
+}

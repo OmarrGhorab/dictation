@@ -22,33 +22,105 @@ pub fn rest_mind(mut s: control.state.State) needs { control.platform.Computer }
     control.platform.Computer.mind_quit()
 }
 
+/// Starts Codex when it is needed, ends it when it isn't, and passes on what is said between it and `s.cloud`. True when there is
+/// something new to see.
+fn keep_cloud(mut s: control.state.State, folder: str) -> bool needs { control.platform.Computer } {
+    s.cloud.tick(s.ms)
+    let before = s.cloud.stage
+    if !s.cloud.wanted {
+        if s.cloud.stage != .Off { control.platform.Computer.cloud_quit(); s.cloud.ended() }
+    } else if s.cloud.should_start() {
+        control.platform.Computer.cloud_quit()
+        s.cloud.started()
+        control.platform.Computer.cloud(std.bytes.of_str(folder))
+    }
+    if s.far && s.talking { s.cloud.wake() }
+    if s.cloud.can_sleep() { control.platform.Computer.cloud_quit(); s.cloud.sleep() }
+    let how = control.platform.codex()
+    while how == .Said { s.cloud.hear(control.platform.codex_said()); how = control.platform.codex() }
+    match how { .Up => s.cloud.greet(), .Missing => s.cloud.gone(true), .Ended => s.cloud.gone(false), _ => {} }
+    if s.asks_far() && s.soon_asks() { s.cloud.prepare() }
+    if s.cloud.open.take() is .Some(page) {
+        let _ = control.platform.Computer.start()
+        control.platform.Computer.work(0u32, control.platform.Job.Page.number(), 0i32, std.bytes.of_str(page), [])
+    }
+    if s.cloud.take_start() is .Some(so_far) { if s.went_far { s.think_start(so_far) } }
+    for one in s.cloud.take_answers() {
+        let (line, text) = one
+        match line {
+            .Request => if s.went_far { s.think(if text is .Some(t) { .Some(control.mind.as_reply(t)) } else { .None }) }
+            .Whom => if s.who_far { s.judge_said(if text is .Some(t) { .Some(control.mind.as_reply(t)) } else { .None }) }
+            .Picture => if s.eyes_far { let size = control.platform.Computer.picture_size(); s.found(if text is .Some(t) { .Some(control.mind.as_place(t, size / 65536u32, size % 65536u32)) } else { .None }) }
+        }
+    }
+    s.fit_eyes()
+    before != s.cloud.stage
+}
+
+/// Hands over what there is to ask, to the model on this computer or to ChatGPT. No words call off what was asked before.
+fn ask_models(mut s: control.state.State) needs { control.platform.Computer } {
+    if s.ask_mind.take() is .Some(body) {
+        s.asked = body.clone()
+        if body.is_empty() || s.went_far { if body.is_empty() { s.cloud.call_off(.Request) } else {
+            let text = body.clone()
+            if s.shows {
+                let size = control.platform.Computer.picture_size()
+                s.room = control.platform.picture_place()
+                text = s.shown(body, size / 65536u32, size % 65536u32)
+            }
+            s.cloud.ask(.Request, text, s.goes_on, s.thinks_first, s.shows)
+        } }
+        if body.is_empty() || !s.went_far { if !s.waits_for_first(body) { s.breaks_off(); control.platform.Computer.think(std.bytes.of_str(body)) } }
+    }
+    if s.ask_quick.take() is .Some(body) { s.hands_mind(); control.platform.Computer.think(std.bytes.of_str(body)) }
+    if s.ask_who.take() is .Some(body) {
+        if s.who_far { s.cloud.ask(.Whom, body, false, false, false) } else { control.platform.Computer.judge(std.bytes.of_str(body)) }
+    }
+    if s.ask_eyes.take() is .Some(body) {
+        if body.is_empty() { s.cloud.call_off(.Picture); control.platform.Computer.point([]) } else if s.eyes_far {
+            let size = control.platform.Computer.picture_size()
+            s.cloud.ask(.Picture, control.mind.asked_where(body, size / 65536u32, size % 65536u32), false, s.went_badly(), true)
+        } else { control.platform.Computer.point(std.bytes.of_str(body)) }
+    }
+    for line in s.cloud.take_out() { control.platform.Computer.cloud_say(std.bytes.of_str(line)) }
+}
+
 /// Hands the computer the next command, and takes in what it says. True when there is something new to see.
-pub fn turn(mut s: control.state.State) -> bool needs { control.platform.Computer } {
+/// `folder` is where Codex works, and it should find nothing there.
+pub fn turn(mut s: control.state.State, folder: str) -> bool needs { control.platform.Computer } {
     let changed = false
     while control.platform.next_event() is .Some(event) {
         if event == .Apps { s.book = control.words.book(control.platform.apps()) }
         s.hear(event)
-        if event is .Thought { there } { s.think(if there { .Some(control.platform.thought()) } else { .None }) }
-        if event is .Judged { there } { s.judge_said(if there { .Some(control.platform.judged()) } else { .None }) }
-        if event is .Pointed { there } { s.found(if there { .Some(control.platform.pointed()) } else { .None }) }
+        if event == .Writes { if !s.quick_for.is_empty() { s.quick_writes(control.platform.thinks()) } else if !s.went_far { if control.mind.words_of(.Some(control.platform.thinks())) is .Some(so_far) { s.think_start(so_far) } } }
+        if event is .Thought { there } { s.thought(if there { .Some(control.platform.thought()) } else { .None }) }
+        if event is .Judged { there } { if !s.who_far { s.judge_said(if there { .Some(control.platform.judged()) } else { .None }) } }
+        if event is .Pointed { there } { if !s.eyes_far { s.found(if there { .Some(control.platform.pointed()) } else { .None }) } }
         if s.look_at { s.see(control.platform.sight()) }
+        if s.count_at { s.count_at = false; s.number(control.mind.numbered(control.platform.numbers())) }
         changed = true
     }
+    if control.keep_cloud(mut s, folder) { changed = true }
+    if s.talking || !s.waits.is_empty() { let front = control.platform.front(); s.ahead = "${front.title} ${front.app}" }
     if s.tidy() || s.take_up() { changed = true }
+    s.follow_person(control.platform.Computer.person(if s.busy() { 1u32 } else { 0u32 }))
     if s.halt { s.halt = false; control.platform.Computer.halt() }
-    if (s.busy() || s.peek || s.eyes == .Wanted) && s.now is .None {
+    while s.aside() is .Some(task) { control.platform.Computer.work(task.number, task.job.number(), task.n, std.bytes.of_str(task.a), std.bytes.of_str(task.b)); changed = true }
+    // A turn without anything to do would only be a wait, so it goes on until the computer has something.
+    for _ in 0u64..4u64 {
+        s.overtake()
+        if !(s.busy() || s.peek || s.eyes == .Wanted) || s.now is .Some(_) { break }
         if s.next(control.platform.front()) is .Some(task) {
             let back = if s.hand(task) { control.platform.COME_BACK } else { 0u32 }
             control.platform.Computer.work(task.number, task.job.number() + back, task.n, std.bytes.of_str(task.a), std.bytes.of_str(task.b))
             changed = true
-        }
+        } else if !s.goes_on() { break }
     }
+    s.keep_answer()
     s.read_ahead()
     let watch = s.watch()
     if watch != s.watching { s.watching = watch; control.platform.Computer.watch(watch.number()) }
     if s.learn.take() is .Some(how) { control.platform.Computer.work(0u32, control.platform.Job.Learn.number(), how.number(), [], []) }
-    if s.ask_mind.take() is .Some(body) { s.asked = body.clone(); control.platform.Computer.think(std.bytes.of_str(body)) }
-    if s.ask_who.take() is .Some(body) { control.platform.Computer.judge(std.bytes.of_str(body)) }
-    if s.ask_eyes.take() is .Some(body) { control.platform.Computer.point(std.bytes.of_str(body)) }
+    control.ask_models(mut s)
     changed
 }

@@ -1,0 +1,471 @@
+/// Requests in which every part says by itself what to do, so that nobody has to think about them: "select all and copy".
+namespace control.state
+
+/// What needs neither a look nor a thought, in either language.
+fn at_once(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    let found = control.mind.in_program(text, s)
+    if found is .None { found = control.mind.direct(text) }
+    if found is .None { found = control.mind.handy(text, s) }
+    if found is .Some(_) { return found }
+    let english = control.words.borrowed(text) ?? control.words.english(text)
+    if english == text { return .None }
+    let t = control.mind.in_program(english, s) ?? control.mind.direct(english) ?? control.mind.handy(english, s)?
+    // A search says more than that, and is read as a command.
+    if t.steps[0u64] is .Search { site, .. } { return if site != "google" && site != "youtube" { .Some(t) } else { .None } }
+    if t.steps[0u64] is .Open { .. } | .Keys { .. } | .Scroll { .. } | .Act { .. } | .Ask { .. } { .Some(t) } else { .None }
+}
+
+/// The steps for a request that needs no model, or none.
+fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought> {
+    let text = control.words.urged(said)
+    if s.last_again(text) is .Some(t) { return .Some(t) }
+    // Where it goes has to be on the screen first.
+    if control.mind.about_field(text) { return if s.sight_known() { s.in_field(text) } else { .None } }
+    // "Close this" is about the whole window where there are no tabs to close.
+    if s.sight_known() && !s.sight.browses() && !s.sight.title.is_empty() && control.mind.among(control.mind.asked_plainly(text), control.state.THIS_ONE) {
+        let tabs = 0u64
+        for t in s.sight.things { if t.kind == "tab" { tabs += 1u64 } }
+        if tabs < 2u64 { return .Some(control.mind.Thought { goal: "Close this window", steps: [.Keys { keys: "alt+f4" }, .Done] }) }
+    }
+    if control.state.at_once(text, s.sight) is .Some(t) { return .Some(t) }
+    if control.mind.on_results(text, s.sight) is .Some(t) { return .Some(t) }
+    // The list they mean is still on its way. It is watched for, as the next step of the search would be.
+    if s.list_comes(s.lists_at) && !s.sight.title.contains("YouTube") { if control.mind.picked(text) is .Some(place) { return .Some(control.mind.Thought { goal: "Open that page", steps: [.Then { line: "${control.mind.RESULT}$place" }, .Done] }) } }
+    if s.list_comes(s.videos_at) && !s.sight.any(control.mind.ROW_HAS) && s.sight.first_video() is .None {
+        if control.mind.past(control.mind.asked_plainly(text), control.mind.PICKS) is .Some(what) { if control.mind.place_named(what) is .Some(place) { return .Some(control.mind.Thought { goal: "Play that video", steps: [.Then { line: "${control.mind.ROW}$place" }, .Done] }) } }
+    }
+    // In front of a calculator a sum that nobody asks about is meant for its buttons.
+    if !s.at_calculator() || control.mind.asks_sum(text) || control.mind.converted(control.mind.asked_plainly(text)) is .Some(_) { if control.mind.fact(text, s.clock) is .Some(t) { return .Some(t) } }
+    // When the videos can't be told apart, somebody has to look at them.
+    if s.thinks() { if control.mind.on_youtube(text) is .Some(t) { return .Some(t) } }
+    if s.closes(text, s.sight) is .Some(t) { return .Some(t) }
+    if s.beside(text) is .Some(t) { return .Some(t) }
+    if s.fresh_paper(text) is .Some(t) { return .Some(t) }
+    if s.turns(text, s.sight) is .Some(t) { return .Some(t) }
+    if s.several(text) is .Some(t) { return .Some(t) }
+    s.softly(text)
+}
+
+const THIS_ONE: [str; 7] = ["close this", "close that", "close it", "اقفل ده", "اقفل دي", "اقفله", "اقفلها"]
+
+const AGAINS: [str; 32] = ["more", "a bit more", "a little more", "some more", "a little bit more", "even more", "one more please", "keep going", "زود كمان", "كمان شويه", "كرر", "كررها", "كررها تاني", "عيد", "عيدها", "اعملها تاني", "اعمل كده تاني", "again", "do that again", "do it again", "once more", "one more time", "one more", "repeat that", "repeat it", "same again", "do the same again", "do the same thing again", "تاني", "كمان", "كمان مره", "مره تانيه"]
+
+/// How often what they asked for last is to be done again. 0 when this isn't about that.
+fn more_of(text: str) -> u64 {
+    let said = control.mind.asked_plainly(text)
+    if control.mind.among(said, control.state.AGAINS) { return 1u64 }
+    if control.words.before(said, "more times") is .Some(rest) { let n = control.mind.count_of(control.mind.past(rest, ["do that", "do it", "repeat that"]) ?? rest) ?? 0i32; if n > 0i32 && n <= 10i32 { return n.to_u64() } }
+    0u64
+}
+
+/// Keeps what was asked for, for whoever says "again" next.
+fn State.keep_last(mut s: control.state.State, text: str) { if !text.trim().is_empty() && control.state.more_of(text) == 0u64 { s.last = text.clone(); s.last_at = s.ms } }
+
+/// So long "again" can mean what was asked for before it.
+const AGAIN_MS: u64 = 120000u64
+
+/// So long after a search its list may still be missing.
+const LIST_MS: u64 = 10000u64
+/// The same while the page has no name yet, so nothing of it is there.
+const BLANK_MS: u64 = 25000u64
+
+/// Whether a list that was asked for at this time may still come.
+fn State.list_comes(s: control.state.State, since: u64) -> bool {
+    let blank = s.sight.title.contains("youtube.com/") || s.sight.title.contains("google.com/")
+    since != 0u64 && s.ms - since < (if blank { control.state.BLANK_MS } else { control.state.LIST_MS })
+}
+
+/// The last request once more, when that is something that can be done over and over.
+fn State.last_again(s: control.state.State, text: str) -> Option<control.mind.Thought> {
+    let times = control.state.more_of(text)
+    if times == 0u64 || s.last.is_empty() || s.ms - s.last_at > control.state.AGAIN_MS { return .None }
+    let some = s.easy(s.last, false, .None, true)
+    if some.is_empty() { if control.mind.on_screen(s.last, s.sight) is .Some(t) { for step in t.steps { if step is .Press { .. } | .Keys { .. } { some.push(step.clone()) } } } }
+    if some.is_empty() { if s.several(s.last) is .Some(t) { for step in t.steps { if !(step is .Done) { some.push(step.clone()) } } } }
+    if some.is_empty() { return .None }
+    for step in some { if !(step is .Keys { .. } || step is .Scroll { .. } || step is .Act { .. } || step is .Press { .. }) { return .None } }
+    let steps: Vec<control.mind.Step> = []
+    for _ in 0u64..times { for step in some { steps.push(step.clone()) } }
+    steps.push(.Done)
+    .Some(control.mind.Thought { goal: "${control.mind.sentence(s.last)}, once more", steps })
+}
+
+/// What people add to a request without meaning anything else by it.
+const SOFTLY: [str; 12] = ["a little bit", "a little", "a bit", "a bit more", "a little more", "some more", "again", "for me", "right now", "now", "real quick", "quickly"]
+
+/// "Zoom out a little". Not for what is written or searched, where these words may be meant.
+fn State.softly(s: control.state.State, text: str) -> Option<control.mind.Thought> {
+    let said = control.mind.asked_plainly(text)
+    for end in control.state.SOFTLY {
+        if control.words.before(said, end) is .Some(what) {
+            let steps = s.easy(what, false, .None, true)
+            if steps.is_empty() { continue }
+            for step in steps { match step { .Keys { .. } | .Scroll { .. } | .Act { .. } | .Press { .. } | .Open { .. } => {}, _ => return .None } }
+            steps.push(.Done)
+            return .Some(control.mind.Thought { goal: control.mind.sentence(what), steps })
+        }
+    }
+    .None
+}
+
+fn State.at_calculator(s: control.state.State) -> bool { let title = s.sight.title.lower(); title.contains("calculator") || title.contains("حاسبة") }
+
+/// The keys or the step for a command that is always the same.
+fn step_of(goal: control.words.Goal) -> Option<control.mind.Step> {
+    match goal {
+        .App { name, .. } => .Some(.Open { name: name.clone() })
+        .Page { url, .. } => .Some(.Web { address: url.clone() })
+        .Type { words } => .Some(.Write { text: words.clone() })
+        .Act { act } => match act {
+            .ScrollDown => .Some(.Scroll { n: 1i32 })
+            .ScrollUp => .Some(.Scroll { n: -1i32 })
+            .Bottom => .Some(.Scroll { n: 2i32 })
+            .Top => .Some(.Scroll { n: -2i32 })
+            .Back => .Some(.Keys { keys: "alt+left" })
+            .Forward => .Some(.Keys { keys: "alt+right" })
+            .NextTab => .Some(.Keys { keys: "ctrl+tab" })
+            .PreviousTab => .Some(.Keys { keys: "ctrl+shift+tab" })
+            .NewTab => .Some(.Keys { keys: "ctrl+t" })
+            .CloseTab => .Some(.Keys { keys: "ctrl+w" })
+            .Refresh => .Some(.Keys { keys: "f5" })
+            _ => .Some(.Act { act })
+        }
+        _ => .None
+    }
+}
+
+/// More parts than this are thought about.
+const PARTS: u64 = 5u64
+/// So often at most the same is done in a row.
+const TIMES: u64 = 10u64
+const PASTES: [str; 12] = ["paste it into", "paste it in", "paste it on", "paste that into", "paste that in", "paste them into", "paste them in", "paste this into", "paste this in", "الصقه في", "الصقها في", "الصق في"]
+/// Before the name of a program that is to be closed.
+const CLOSE: str = "close "
+
+/// Whether these keys bring another tab of the same window to the front.
+fn to_tab(keys: str) -> bool { control.mind.among(keys, ["ctrl+tab", "ctrl+shift+tab", "ctrl+t", "ctrl+shift+t"]) || (keys.len() == 6u64 && keys.starts_with("ctrl+") && keys.byte(5u64) >= '1' && keys.byte(5u64) <= '9') }
+
+/// What "it" is after something was opened, or on a page.
+fn State.meant(s: control.state.State, heard: str, away: bool, before: Option<control.mind.Step>) -> str {
+    // "Close it." is heard with its full stop.
+    let part = heard.clone()
+    while !part.is_empty() && (part.ends_with(".") || part.ends_with("!") || part.ends_with("?") || part.ends_with(",")) { part = part[0u64..part.len() - 1u64].clone() }
+    // Only that one, whatever is in front by then.
+    if control.mind.among(control.words.letters(part), ["close it", "close that", "اقفله", "اقفلها"]) { if before is .Some(one) { if one is .Open { name } { return "close $name" } } }
+    // "Open settings and go to bluetooth": the settings can open right there.
+    if before is .Some(one) { if one is .Open { name } { if name.lower() == "settings" {
+        if control.mind.past(part.lower(), ["go to", "open", "click on", "click", "show me", "روح علي", "روح ل", "ادخل علي", "افتح"]) is .Some(what) { if control.mind.known("$what settings") is .Some(_) { return "open $what settings" } }
+    } } }
+    let window = away || !s.sight.browses()
+    for verb in ["put", "move", "snap", "maximize", "minimize"] { if control.words.after(part, verb) is .Some(rest) { if rest == "it" || rest.starts_with("it ") { return "$verb this window${rest[2u64..rest.len()]}" } } }
+    if control.mind.among(control.words.letters(part), ["close it", "close this", "close that", "اقفله", "اقفلها", "اقفل ده", "اقفل دي"]) {
+        // "Next tab and close it": it's a tab that came to the front, and the window with all the others stays.
+        let tab = if before is .Some(one) { match one { .Web { .. } | .Search { .. } => true, .Keys { keys } => control.state.to_tab(keys), _ => false } } else { false }
+        return if window && !tab { "close this window" } else { "close this tab" }
+    }
+    if part == "refresh it" || part == "reload it" { return "refresh the page" }
+    heard.clone()
+}
+
+/// Where a search belongs that says nothing about it: on the page that was opened just before it.
+fn State.searched_at(s: control.state.State, site: control.words.Site, before: Option<control.mind.Step>) -> Option<str> {
+    match site {
+        .YouTube => .Some("youtube")
+        .Google => .Some("google")
+        .Here => if before is .Some(one) { if one is .Web { address } { if address.contains("youtube.com") { .Some("youtube") } else if address.contains("google.com") && !address.contains("mail") { .Some("google") } else { .None } } else if one is .Keys { keys } { if keys == "ctrl+t" || keys == "ctrl+n" || keys == "ctrl+shift+n" { .Some("google") } else { .None } } else { .None } } else { .Some(if s.sight.title.contains("YouTube") { "youtube" } else { "google" }) }
+    }
+}
+
+/// The steps for one part of a request that says by itself what to do. Empty when it doesn't. `away`: something was opened before
+/// it, so what is on the screen now won't be there. `before`: the step before it.
+fn State.easy(s: control.state.State, part: str, away: bool, before: Option<control.mind.Step>, last: bool) -> Vec<control.mind.Step> {
+    let out: Vec<control.mind.Step> = []
+    let sight = if away { control.mind.Sight {} } else { s.sight.clone() }
+    // "Copy everything and paste it into Notepad"
+    if control.mind.past(part, control.state.PASTES) is .Some(where) {
+        if s.program(where) is .Some(goal) { if control.state.step_of(goal) is .Some(step) { return [step, .Keys { keys: "ctrl+v" }] } }
+        return []
+    }
+    // In the folder that was just opened.
+    if before is .Some(one) { if one is .Open { name } { if control.mind.is_folder(name) { sight.title = "$name - File Explorer" } } }
+    // The video that was just chosen plays by then, and has a key for this.
+    if before is .Some(one) { if one is .Then { line } { if control.mind.row_of(line) is .Some(_) { let said = control.mind.asked_plainly(part); for (say, keys) in control.state.WATCHING { if said == say { return [.Keys { keys: keys.clone() }] } } } } }
+    // What is to be looked for on the page that was just opened is no question for another one.
+    if before is .Some(one) { if one is .Web { address } { if address.contains("youtube.com") {
+        if control.mind.past(control.mind.asked_plainly(part), ["search for", "look for", "find", "دور علي", "ابحث عن"]) is .Some(words) { if !words.contains("youtube") && !words.contains("google") && !words.contains("يوتيوب") && !words.contains("جوجل") { return [.Search { site: "youtube", words }] } }
+        // "Open YouTube, play Umm Kulthum and make it full screen"
+        if s.thinks() { if control.mind.on_youtube("${control.words.letters(part)} on youtube") is .Some(t) { let steps = t.steps.clone(); let _ = steps.pop() ?? .Done; return steps } }
+    } } }
+    let easy = control.state.at_once(part, sight) ?? control.mind.Thought {}
+    if easy.steps.is_empty() && s.thinks() { easy = control.mind.on_youtube(part) ?? control.mind.Thought {} }
+    if easy.steps.is_empty() { easy = s.closes(part, sight) ?? control.mind.Thought {} }
+    if !easy.steps.is_empty() {
+        for step in easy.steps { match step.clone() { .Look | .Numbers | .Play { .. } | .Say { .. } => return [], .Done => {}, one => out.push(one) } }
+        return out
+    }
+    // "Open the calculator and Notepad" says "open" once, and "press down and enter" says "press" once.
+    let short = part.split(" ").len() <= 3u64
+    let again = if before is .Some(one) { if one is .Open { .. } | .Web { .. } { "open" } else if one is .Keys { .. } { "press" } else { "" } } else { "" }
+    for words in if short && !again.is_empty() { [part.clone(), "$again $part"] } else { [part.clone(), ""] } {
+        if words.is_empty() { continue }
+        let read = s.book.read(words, true)
+        if read.steps.len() == 1u64 && read.steps[0u64].exact && read.lost.is_empty() && !read.stretched {
+            // What is typed goes on to the end of the sentence.
+            if read.steps[0u64].goal is .Type { .. } { if !last { return [] } }
+            if control.state.step_of(read.steps[0u64].goal.clone()) is .Some(step) { return [step] }
+            if read.steps[0u64].goal is .Search { site, words: what, .. } { if s.searched_at(site, before) is .Some(where) { return [.Search { site: where, words: what.clone() }] } }
+        }
+        if control.mind.pressed_key(words) is .Some(keys) { return [.Keys { keys }] }
+    }
+    // "Google red pandas and open the first result"
+    if before is .Some(one) { if one is .Search { site, .. } {
+        if site.contains("google") { if control.mind.picked(part) is .Some(n) { return [.Then { line: "result $n" }] } }
+        if site.contains("youtube") { if control.mind.past(control.mind.asked_plainly(part), control.mind.PICKS) is .Some(what) { if control.mind.place_named(what) is .Some(n) { return [.Then { line: "row $n" }] } } }
+    } }
+    // What is to be pressed may only be there once the rest was done.
+    if before is .Some(_) && s.thinks() { if control.mind.named_press(part) is .Some(name) { return [.Then { line: "click \"$name\"" }] } }
+    if before is .None { if control.mind.presses(part) || control.mind.on_field(part, s.sight) is .Some(_) { if control.mind.on_screen(part, s.sight) is .Some(t) { for step in t.steps { if step is .Press { .. } { return [step.clone()] } } } } }
+    []
+}
+
+/// What opens under this name, when that is certain.
+fn State.program(s: control.state.State, name: str) -> Option<control.words.Goal> {
+    for open in ["open", "افتح"] {
+        let read = s.book.read("$open $name", true)
+        if read.steps.len() == 1u64 && read.steps[0u64].exact && read.lost.is_empty() && !read.stretched { return .Some(read.steps[0u64].goal.clone()) }
+    }
+    .None
+}
+
+const MAKES: [str; 25] = ["create an", "make an", "open an", "start an", "create a new", "create a", "create new", "make a new", "make a", "start a new", "start a", "open a new", "open a blank", "open a", "open new", "new", "blank", "a new", "add a new", "اعملي", "اعمل", "افتحلي", "افتح", "ابدا", "انشئ"]
+/// What a new one is called, where it is made in the browser, or the program and what its first page calls an empty one.
+const PAPERS: [(str, str, str); 6] = [
+    ("google doc|google docs|google document|google docs document|doc in google docs|document in google docs|document on google docs|google docs file|جوجل دوك|جوجل دوكس|ملف جوجل دوكس", "https://docs.google.com/document/create", ""),
+    ("google sheet|google sheets|google spreadsheet|google sheets file|sheet in google sheets|spreadsheet in google sheets|جوجل شيت|جوجل شيتس|ملف جوجل شيتس", "https://docs.google.com/spreadsheets/create", ""),
+    ("google slide|google slides|google slides presentation|google presentation|presentation in google slides|presentation on google slides|جوجل سلايدز", "https://docs.google.com/presentation/create", ""),
+    ("word document|word doc|word file|document in word|blank word document|ملف وورد|ملف ورد|وورد جديد", "word", "Blank document"),
+    ("excel sheet|excel file|excel document|excel spreadsheet|excel workbook|spreadsheet in excel|sheet in excel|workbook in excel|blank excel sheet|ملف اكسل|ملف اكسيل|شيت اكسل|شيت اكسيل", "excel", "Blank workbook"),
+    ("powerpoint|powerpoint presentation|powerpoint file|presentation in powerpoint|blank powerpoint|ملف باوربوينت|ملف باور بوينت|بريزنتيشن", "powerpoint", "Blank Presentation"),
+]
+
+/// "Create a new Google Doc", "open a new Word document": an empty one.
+fn State.fresh_paper(s: control.state.State, text: str) -> Option<control.mind.Thought> {
+    let said = control.mind.asked_plainly(text)
+    let what = control.mind.past(said, control.state.MAKES)?
+    if control.words.before(what, "جديد") is .Some(rest) { what = rest }
+    for (names, place, empty) in control.state.PAPERS { if control.mind.one_of(what, names) {
+        let goal = control.mind.sentence(said)
+        if empty.is_empty() { return .Some(control.mind.Thought { goal, steps: [.Web { address: place.clone() }, .Done] }) }
+        // It is there already, with something in it.
+        if control.words.plain(s.sight.title).ends_with(place) { return .Some(control.mind.Thought { goal, steps: [.Keys { keys: "ctrl+n" }, .Done] }) }
+        return .Some(control.mind.Thought { goal, steps: [control.state.step_of(s.program(place)?)?, .Then { line: "click \"$empty\"" }] })
+    } }
+    .None
+}
+
+/// "Close Notepad", when it is another window than the one in front, and "close YouTube" for a tab.
+fn State.closes(s: control.state.State, text: str, sight: control.mind.Sight) -> Option<control.mind.Thought> {
+    let what = control.mind.past(control.mind.asked_plainly(text), control.mind.CLOSES)?
+    let name = control.mind.past(what, ["the", "my"]) ?? what
+    // "Close the YouTube tab"
+    if control.words.before(name, "tab") is .Some(which) { if which.split(" ").len() <= 2u64 { name = which } }
+    // "اقفل يوتيوب", "اقفل تاب الجيميل"
+    if control.mind.past(name, ["التاب بتاع", "التاب بتاعت", "تاب بتاع", "تاب", "صفحه", "موقع"]) is .Some(called) { name = called }
+    if !name.is_ascii() { let known = control.words.english("افتح $name"); if control.words.after(known, "open") is .Some(site) { name = site } }
+    for word in ["other", "others", "last", "first", "current", "new", "next", "previous", "second", "third", "tab", "tabs", "window", "windows", "it", "this", "that", "everything", "all", "door"] { for one in name.split(" ") { if one == word { return .None } } }
+    if name.len() < 3u64 { return .None }
+    let (tab, tabs) = (0i32, 0u64)
+    for t in sight.things { if t.kind == "tab" && t.number > 0i32 && " ${control.words.letters(t.name)} ".contains(" $name ") { tab = t.number; tabs += 1u64 } }
+    let goal = "Close ${control.mind.site_named(name)}"
+    // Of several with that name the one they are looking at.
+    if tabs > 1u64 && sight.browses() && " ${control.words.letters(sight.title)} ".contains(" $name ") { return .Some(control.mind.Thought { goal, steps: [.Keys { keys: "ctrl+w" }, .Done] }) }
+    if tabs == 1u64 && sight.browses() { return .Some(control.mind.Thought { goal, steps: [.Press { n: tab }, .Keys { keys: "ctrl+w" }, .Done] }) }
+    let app = s.program(name)
+    if app is .Some(.App { name: app, .. }) { .Some(control.mind.Thought { goal: "Close $app", steps: [.Open { name: "${control.state.CLOSE}$app" }, .Done] }) } else { .None }
+}
+
+const PLACES: [str; 12] = ["put", "place", "show", "show me", "open", "move", "snap", "arrange", "حط", "خلي", "افتح", "هات"]
+const ON_LEFT: [str; 7] = ["on the left", "on the left side", "to the left", "on my left", "left", "علي الشمال", "شمال"]
+const ON_RIGHT: [str; 7] = ["on the right", "on the right side", "to the right", "on my right", "right", "علي اليمين", "يمين"]
+
+/// "Put the browser on the left and Notepad on the right", "open Word and Excel side by side": two programs, each on its half.
+fn State.beside(s: control.state.State, text: str) -> Option<control.mind.Thought> {
+    let said = control.mind.asked_plainly(text)
+    let what = control.mind.past(said, control.state.PLACES)?
+    let both = false
+    for end in ["side by side", "next to each other", "beside each other", "جنب بعض"] { if control.words.before(what, end) is .Some(rest) { what = rest; both = true } }
+    for middle in [" and ", " و"] {
+        let at = what.find(middle) ?? 0u64
+        if at == 0u64 { continue }
+        let (one, two) = (what[0u64..at].trim().clone(), what[at + middle.len()..what.len()].trim().clone())
+        let turned = false
+        if !both {
+            let there: Vec<str> = []
+            for (part, sides) in [(one.clone(), [control.state.ON_LEFT, control.state.ON_RIGHT]), (two.clone(), [control.state.ON_RIGHT, control.state.ON_LEFT])] {
+                for k in 0u64..2u64 { if there.len() % 2u64 == 0u64 { for side in sides[k] { if control.words.before(part, side) is .Some(name) { there.push(name.clone()); there.push("$k"); break } } } }
+                if there.len() == 2u64 { one = there[0u64].clone() } else if there.len() == 4u64 { two = there[2u64].clone() }
+            }
+            if there.len() != 4u64 || there[1u64] != there[3u64] { continue }
+            turned = there[1u64] == "1"
+        }
+        let left = control.state.step_of(s.program(control.mind.past(one, ["the", "my"]) ?? one)?)?
+        let right = control.state.step_of(s.program(control.mind.past(two, ["the", "my"]) ?? two)?)?
+        if turned { let kept = left.clone(); left = right; right = kept }
+        return .Some(control.mind.Thought { goal: control.mind.sentence(said), steps: [left, .Keys { keys: "win+left" }, right, .Keys { keys: "win+right" }, .Done] })
+    }
+    // "Put Notepad on the left"
+    if both { return .None }
+    for (sides, keys) in [(control.state.ON_LEFT, "win+left"), (control.state.ON_RIGHT, "win+right")] { for side in sides {
+        if control.words.before(what, side) is .Some(name) {
+            // "Open the second one on the left" is about something on the screen.
+            if control.mind.among(name, ["it", "this", "that", "ده", "دي", "ه"]) { return .None }
+            let step = control.state.step_of(s.program(control.mind.past(name, ["the", "my"]) ?? name)?)?
+            if !(step is .Open { .. } || step is .Web { .. }) { return .None }
+            return .Some(control.mind.Thought { goal: control.mind.sentence(said), steps: [step, .Keys { keys: keys.clone() }, .Done] })
+        }
+    } }
+    .None
+}
+
+/// "افتح واتساب وجيميل": the names of what is to be opened, when each one is certain.
+fn State.opens_both(s: control.state.State, said: str) -> Option<Vec<str>> {
+    if said.is_ascii() { return .None }
+    let what = control.mind.past(control.mind.asked_plainly(said), ["افتح", "افتحلي", "افتحي"])?
+    let at = what.find(" و") ?? return .None
+    let out: Vec<str> = []
+    for name in [what[0u64..at].trim().clone(), what[at + " و".len()..what.len()].trim().clone()] {
+        if name.is_empty() || s.program(name) is .None { return .None }
+        out.push("افتح $name")
+    }
+    .Some(out)
+}
+
+const TURNS: [str; 14] = ["switch back to", "switch to", "go back to", "go to", "jump to", "turn to", "back to", "take me back to", "return to", "show me", "ارجع ل", "روح علي", "ارجع علي", "روح ل"]
+
+/// "Go back to YouTube" and "switch to the Gmail tab", for a tab that is open.
+fn State.turns(s: control.state.State, text: str, sight: control.mind.Sight) -> Option<control.mind.Thought> {
+    if !sight.browses() { return .None }
+    let said = control.mind.asked_plainly(text)
+    // "ارجع لليوتيوب", with the article grown into the word before it.
+    let what = if control.words.after(said, "ارجع") is .Some(to) { if to.starts_with("لل") { "ال${to["لل".len()..to.len()]}" } else { control.mind.past(said, control.state.TURNS)? } } else { control.mind.past(said, control.state.TURNS)? }
+    let name = control.mind.past(what, ["the", "my"]) ?? what
+    let tab = control.words.before(name, "tab") ?? ""
+    // "Go to YouTube" may as well mean another one.
+    if tab.is_empty() { if said.starts_with("go to ") || said.starts_with("show me ") || (said.starts_with("روح") && !name.starts_with("تاب ")) { return .None } } else { name = tab }
+    if control.words.after(name, "تاب") is .Some(called) { name = called }
+    if !name.is_ascii() { let known = control.words.english("افتح $name"); if control.words.after(known, "open") is .Some(site) { name = site } }
+    if name.len() < 3u64 || control.mind.place_named(name) is .Some(_) { return .None }
+    let (n, count) = (0i32, 0u64)
+    for t in sight.things { if t.kind == "tab" && t.number > 0i32 && " ${control.words.letters(t.name)} ".contains(" $name ") { n = t.number; count += 1u64 } }
+    if count == 1u64 { .Some(control.mind.Thought { goal: "Go to ${control.mind.site_named(name)}", steps: [.Press { n }, .Done] }) } else { .None }
+}
+
+/// Arabic has its "and" at the beginning of the next word, where it may as well be a part of it.
+const DOES: [str; 44] = ["ادخل", "خش", "خليه", "كبره", "اعمل", "اشترك", "خد", "سكر", "اغلق", "كوبي", "بيست", "سكرول", "ريفريش", "سيرش", "سبسكرايب", "لايك", "الصقه", "الصقها", "افتح", "افتحي", "اقفل", "اقفلي", "دوس", "اضغط", "اكتب", "اكتبي", "انسخ", "الصق", "دور", "شغل", "انزل", "اطلع", "روح", "ارجع", "حط", "خلي", "وقف", "ابحث", "كبر", "صغر", "احفظ", "حدد", "علي الصوت", "وطي"]
+fn joined(text: str) -> str {
+    if text.is_ascii() { return text.clone() }
+    let s = "$text ".replace(" وبعد كده ", " and ").replace(" وبعدين ", " and ").replace(" بعدين ", " and ").replace(" ثم ", " and ").replace("، ", " and ")
+    // "And press enter", as it is heard.
+    for end in [" ودوسوا أنت", " ودوسوا انت", " ودوس أنت", " ودوس انت", " ودوس إنتر"] { if s.replace(".", "").trim().ends_with(end) { s = s.replace(end, " and دوس انتر") } }
+    for verb in control.state.DOES { s = s.replace(" و$verb ", " and $verb ").replace(" و $verb ", " and $verb ") }
+    while s.contains(" and and ") { s = s.replace(" and and ", " and ") }
+    s.trim().clone()
+}
+
+/// What is asked of a video together with the request to play it.
+const WATCHING: [(str, str); 20] = [
+    ("make it full screen", "f"), ("make it fullscreen", "f"), ("full screen", "f"), ("go full screen", "f"), ("put it in full screen", "f"), ("make the video full screen", "f"), ("watch it in full screen", "f"), ("كبر الشاشه", "f"), ("كبرها", "f"), ("كبره", "f"), ("خليه فول سكرين", "f"), ("اعمل فول سكرين", "f"),
+    ("turn on subtitles", "c"), ("turn on the subtitles", "c"), ("turn on captions", "c"), ("turn the subtitles on", "c"), ("شغل الترجمه", "c"), ("mute it", "m"), ("mute the video", "m"), ("اكتمه", "m"),
+]
+const WATCHED: [(str, str); 5] = [(" in full screen", " and make it full screen"), (" in fullscreen", " and make it full screen"), (" on full screen", " and make it full screen"), (" with subtitles", " and turn on subtitles"), (" with captions", " and turn on captions")]
+const BOTH: [(str, str); 6] = [("like and subscribe", "like this video and subscribe"), ("subscribe and like", "subscribe and like this video"), ("like the video and subscribe", "like this video and subscribe"), ("اعمل لايك and سبسكرايب", "اعمل لايك and اشترك"), ("لايك and سبسكرايب", "اعمل لايك and اشترك"), ("اعمل لايك and اعمل سبسكرايب", "اعمل لايك and اشترك")]
+
+fn State.several(s: control.state.State, text: str) -> Option<control.mind.Thought> {
+    let said = control.state.joined(text).replace(", and then ", " and ").replace(" and then ", " and ").replace(", then ", " and ").replace(" then ", " and ").replace(", and ", " and ").replace(", ", " and ")
+    // On its own "like" may be anything.
+    if s.sight.title.contains("YouTube") { for (short, long) in control.state.BOTH { if control.words.letters(said) == short { said = long.clone() } } }
+    let plays = said.starts_with("play ") || said.starts_with("Play ")
+    for (short, long) in control.state.WATCHED { if plays || said.contains(" and play ") { let whole = said.trim().replace(".", ""); if whole.ends_with(short) { said = "${whole[0u64..whole.len() - short.len()]}$long" } } }
+    let parts = said.split(" and ")
+    if parts.len() == 1u64 { if s.opens_both(said) is .Some(names) { parts = names } }
+    // "Play Despacito in full screen" is about YouTube, too.
+    if plays && parts.len() > 1u64 && !said.lower().contains("youtube") && s.thinks() { if s.song_now(parts[0]) is .Some(_) { let on = "${parts[0].trim()} on YouTube"; parts[0] = on } }
+    if parts.len() > control.state.PARTS || (parts.len() == 1u64 && control.mind.times(text) is .None) { return .None }
+    // "Type hello and press enter": a key at the end isn't a part of the words.
+    let keyed = parts.len() > 1u64 && control.mind.pressed_key(parts[parts.len() - 1u64]) is .Some(_)
+    // Nor is what was said after a "then", when all of it is keys: "type one line, then select all and copy".
+    let ends_at = parts.len()
+    let low = text.lower()
+    for i in 1u64..parts.len() {
+        if ends_at < parts.len() || !low.contains("then ${parts[i].lower()}") { continue }
+        let keys = true
+        for k in i..parts.len() { let some = s.easy(parts[k].trim(), true, .None, true); if some.is_empty() { keys = false }; for step in some { if !(step is .Keys { .. }) { keys = false } } }
+        if keys { ends_at = i }
+    }
+    // What goes into a field on this screen is one thing to do.
+    if control.mind.about_field(text) || (parts.len() < 3u64 && control.mind.on_field(text, s.sight) is .Some(_)) { return .None }
+    let steps: Vec<control.mind.Step> = []
+    let away = false
+    for i in 0u64..parts.len() {
+        let before: Option<control.mind.Step> = if steps.is_empty() { .None } else { .Some(steps[steps.len() - 1u64].clone()) }
+        let part = s.meant(parts[i].trim(), away, before)
+        let last = i + 1u64 == parts.len() || (keyed && i + 2u64 == parts.len()) || i + 1u64 == ends_at
+        // Each page of the settings has a name of its own, and on the page "Bluetooth" that name turns it off.
+        if before is .Some(one) { if one is .Open { name } { if control.words.plain(name) == "settings" { if control.mind.named_press(part) is .Some(page) { if control.mind.known("$page settings") is .Some(run) { if run != "ms-settings:" {
+            steps[steps.len() - 1u64] = .Open { name: "$page settings" }
+            continue
+        } } } } } }
+        let some = s.easy(part, away, before, last)
+        let often = 1u64
+        if some.is_empty() {
+            if control.mind.times(part) is .Some((what, n)) {
+                some = s.easy(what, away, before, last)
+                often = n
+                if n > control.state.TIMES { return .None }
+                for step in some { if !(step is .Keys { .. } || step is .Scroll { .. } || step is .Act { .. }) { return .None } }
+            }
+        }
+        if some.is_empty() { return .None }
+        // A box to print from stays until somebody has looked at it.
+        if i + 1u64 < parts.len() { for step in some { if step == (control.mind.Step.Keys { keys: "ctrl+p" }) { return .None } } }
+        // "Open settings and turn on Bluetooth" is about one page of them.
+        if before is .Some(one) { if one is .Open { name: first } { if some[0u64] is .Open { name } { if control.words.plain(first) == "settings" && name.ends_with(" settings") { let _ = try steps.remove(steps.len() - 1u64) } } } }
+        // A page gets a tab of its own anyway.
+        if some[0u64] is .Web { .. } { if before == .Some(control.mind.Step.Keys { keys: "ctrl+t" }) { let _ = try steps.remove(steps.len() - 1u64) } }
+        // A search opens the page it is on.
+        if some[0u64] is .Search { site, .. } { if before is .Some(one) { if one is .Web { address } { if address.contains("${site.split(" ")[0u64]}.com") { let _ = try steps.remove(steps.len() - 1u64) } } } }
+        for _ in 0u64..often { for step in some { steps.push(step.clone()) } }
+        // What only means something on this page doesn't on the one that was opened before it.
+        for step in some { match step { .Open { name } => if control.mind.switch_named(name) is .None { away = true }, .Web { .. } | .Search { .. } | .Then { .. } => away = true, .Keys { keys } => if control.mind.other_page(keys) { away = true }, _ => {} } }
+    }
+    let told: Vec<str> = []
+    for step in steps { let words = control.state.in_words(step, s.sight); if !words.is_empty() && !told.contains(words) { told.push(words) } }
+    steps.push(.Done)
+    .Some(control.mind.Thought { goal: std.text.join(told, ", then "), steps })
+}
+
+/// What is left of such a request when its first parts were done while it was still being said. Done, when that was all of it.
+fn State.rest_of(s: control.state.State, text: str, done: [str]) -> Option<control.mind.Thought> {
+    if done.is_empty() { return .None }
+    let t = s.several(text) ?? s.known(text)?
+    for did in done {
+        let read = s.book.read(did, true)
+        if read.steps.len() != 1u64 || t.steps.is_empty() { return .None }
+        let step = control.state.step_of(read.steps[0u64].goal.clone())?
+        // "Open settings and click display" goes to that page, whether the settings are open by now or not.
+        if step is .Open { name } { if t.steps[0u64] is .Open { name: page } { if control.words.plain(name) == "settings" && page.ends_with(" settings") { continue } } }
+        // "Open Google and search for the pyramids" is one page, and the empty one is open by now.
+        if step is .Web { address } { if t.steps[0u64] is .Search { site, .. } { if address.contains("${site.split(" ")[0u64]}.com") { continue } } }
+        if t.steps[0u64] != step { return .None }
+        let _ = try t.steps.remove(0u64)
+    }
+    if t.steps.is_empty() { t.steps = [.Done] }
+    .Some(t)
+}
+
+/// What to do about something to write in that was named. Nothing yet when only the browser's own bar is there: the page may still be coming.
+fn State.in_field(s: control.state.State, text: str) -> Option<control.mind.Thought> {
+    let t = control.mind.on_field(text, s.sight)?
+    if t.steps[0u64] is .Fill { n, .. } { if s.sight.thing(n) is .Some(to) { if control.mind.says(to.name, control.mind.BARS) { return .None } } }
+    .Some(t)
+}

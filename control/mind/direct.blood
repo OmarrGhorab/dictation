@@ -2,10 +2,10 @@
 /// "open my downloads". The language model would come to the same, only later.
 namespace control.mind
 
-const POLITE: [str; 9] = ["please", "can you", "could you", "i want to", "i would like to", "id like to", "now", "okay", "just"]
+const POLITE: [str; 47] = ["قولي", "قوللي", "اعرف", "please", "can you", "could you", "i want to", "i would like to", "id like to", "now", "okay", "just", "id like you to", "i would like you to", "i want you to", "i need you to", "would you", "will you", "lets", "go ahead and", "hurry up and", "alright", "all right", "ok", "hey", "yo", "um", "uh", "so", "then", "and", "actually", "help me", "thanks", "thank you", "من فضلك", "لو سمحت", "لو سمحتي", "ممكن", "يلا", "طيب", "بص", "عايزك", "عاوزك", "عايز", "عاوز", "دلوقتي"]
 const FINDS: [str; 8] = ["search for", "search", "find me", "find", "look for", "look up", "look", "google"]
-const GOES: [str; 7] = ["open up", "open", "show me", "show", "go to", "take me to", "bring up"]
-const SITES: [str; 11] = ["youtube", "wikipedia", "amazon", "github", "reddit", "google maps", "maps", "google images", "images", "google", "ebay"]
+const GOES: [str; 9] = ["open up", "open", "show me", "show", "go to", "take me to", "bring up", "let me see", "see"]
+const SITES: [str; 40] = ["x", "youtube", "wikipedia", "amazon egypt", "amazon", "github", "reddit", "google maps", "maps", "google images", "images", "google news", "google scholar", "google drive", "google", "ebay", "etsy", "imdb", "netflix", "spotify", "twitter", "linkedin", "pinterest", "stack overflow", "tiktok", "noon", "jumia", "hugging face", "npm", "duckduckgo", "coursera", "udemy", "aliexpress", "quora", "soundcloud", "steam", "the play store", "play store", "gmail", "facebook"]
 
 /// What is left of the words after the first of these they start with.
 fn past(s: str, starts: [str]) -> Option<str> {
@@ -13,11 +13,11 @@ fn past(s: str, starts: [str]) -> Option<str> {
     .None
 }
 
-fn site_named(name: str) -> str { if name == "youtube" { "YouTube" } else if name == "github" { "GitHub" } else { "${name[0u64..1u64].upper()}${name[1u64..name.len()]}" } }
+fn site_named(name: str) -> str { if name == "youtube" { "YouTube" } else if name == "github" { "GitHub" } else if name.is_empty() || name.byte(0u64) >= 128u8 { name.clone() } else { "${name[0u64..1u64].upper()}${name[1u64..name.len()]}" } }
 
 fn search(site: str, words: str) -> Option<control.mind.Thought> {
     // "Find a lamp and put it in the basket on Amazon" is more than a search.
-    if words.is_empty() || words.contains(" and ") || words.starts_with("and ") { return .None }
+    if words.is_empty() || words.contains(" and ") || words.starts_with("and ") || control.mind.among(words, control.words.THAT) { return .None }
     .Some(control.mind.Thought { goal: "Search ${control.mind.site_named(site)} for “$words”", steps: [.Search { site: site.clone(), words: words.clone() }, .Done] })
 }
 
@@ -27,6 +27,8 @@ const WHICH: [str; 22] = ["first", "second", "third", "fourth", "fifth", "last",
 
 /// A folder or file of theirs that is named, as in "my homework folder on the desktop". "The newest file" has to be looked for.
 fn theirs(name: str) -> Option<str> {
+    // "What's on my desktop" is a question.
+    for ask in ["what", "whats", "what s", "how", "where", "who", "why", "which", "everything", "all"] { if control.words.after(name, ask) is .Some(_) { return .None } }
     let s = name.clone()
     let placed = false
     for place in control.mind.PLACES { if s.ends_with(" $place") { s = s[0u64..s.len() - place.len() - 1u64].clone(); placed = true; break } }
@@ -39,13 +41,25 @@ fn theirs(name: str) -> Option<str> {
     .Some(s)
 }
 
+/// Whether this is the name of one of Windows' own folders.
+pub fn is_folder(name: str) -> bool { let bare = control.words.before(control.words.plain(name), "folder") ?? control.words.plain(name); for (say, _) in control.mind.FOLDERS { if bare == say { return true } }; false }
+
 /// The steps for a request like that, or none when it has to be thought about.
 pub fn direct(text: str) -> Option<control.mind.Thought> {
+    if control.mind.shows_numbers(text) { return .Some(control.mind.Thought { goal: "Show numbers", steps: [.Numbers, .Done] }) }
+    if control.mind.wants_play(text) { return .Some(control.mind.Thought { goal: "Play the game", steps: [.Play { what: "" }] }) }
     let s = control.words.plain(text)
     while control.mind.past(s, control.mind.POLITE) is .Some(rest) { s = rest }
     if s.ends_with(" please") { s = s[0u64..s.len() - 7u64].trim().clone() }
+    if control.mind.always(control.mind.asked_plainly(text)) is .Some(t) { return .Some(t) }
+    for (say, keys) in control.mind.SHORTCUTS { if s == say || control.words.letters(text) == say { return .Some(control.mind.Thought { goal: "Press $keys", steps: [.Keys { keys: keys.clone() }, .Done] }) } }
     // The way to the next page of a list is at its end, where nobody sees it before going there.
     if control.words.plain(control.mind.past(s, control.mind.GOES) ?? s).replace("the ", "") == "next page" { return .Some(control.mind.Thought { goal: "Go to the next page", steps: [.Scroll { n: 2i32 }, .Look] }) }
+    // A page always comes in a tab of its own, so "in a new tab" says nothing more, and isn't part of what is searched for.
+    for tab in control.words.IN_TAB {
+        if s.ends_with(" $tab") { s = s[0u64..s.len() - tab.len() - 1u64].trim().clone() }
+        if control.words.after(s, tab) is .Some(rest) { s = rest }
+    }
     if control.mind.past(s, control.mind.FINDS) is .Some(what) {
         for site in control.mind.SITES {
             // "Search youtube for cats"
@@ -57,7 +71,7 @@ pub fn direct(text: str) -> Option<control.mind.Thought> {
         // "Go to youtube, search for cats" is one thing to do.
         for site in control.mind.SITES {
             if control.words.after(where, site) is .Some(rest) {
-                let then = control.words.after(rest, "and") ?? rest
+                let then = control.words.after(rest, "and then") ?? control.words.after(rest, "and") ?? control.words.after(rest, "then") ?? rest
                 if control.mind.past(then, control.mind.FINDS) is .Some(words) { return control.mind.search(site, words) }
             }
         }
@@ -69,4 +83,124 @@ pub fn direct(text: str) -> Option<control.mind.Thought> {
         if folder || page { return .Some(control.mind.Thought { goal: "Open ${control.mind.site_named(name)}", steps: [.Open { name }, .Done] }) }
     }
     .None
+}
+
+// ---- Keys and names ----
+
+/// Said just like this, it is a key.
+const SHORTCUTS: [(str, str); 44] = [
+    ("copy", "ctrl+c"), ("copy it", "ctrl+c"), ("copy that", "ctrl+c"), ("copy this", "ctrl+c"), ("paste", "ctrl+v"), ("paste it", "ctrl+v"), ("paste that", "ctrl+v"), ("paste it here", "ctrl+v"), ("paste here", "ctrl+v"),
+    ("undo", "ctrl+z"), ("undo that", "ctrl+z"), ("undo it", "ctrl+z"), ("redo", "ctrl+y"), ("redo that", "ctrl+y"), ("select all", "ctrl+a"), ("select everything", "ctrl+a"),
+    ("save", "ctrl+s"), ("save it", "ctrl+s"), ("save this", "ctrl+s"), ("save the file", "ctrl+s"), ("save the document", "ctrl+s"), ("print this", "ctrl+p"), ("find on this page", "ctrl+f"),
+    ("zoom in", "ctrl+plus"), ("make it bigger", "ctrl+plus"), ("zoom out", "ctrl+minus"), ("make it smaller", "ctrl+minus"), ("maximize", "win+up"), ("maximize the window", "win+up"), ("maximize this window", "win+up"),
+    ("show the desktop", "win+d"), ("show desktop", "win+d"), ("switch window", "alt+tab"), ("switch windows", "alt+tab"), ("reopen the tab", "ctrl+shift+t"), ("reopen the last tab", "ctrl+shift+t"),
+    ("close this window", "alt+f4"), ("close the window", "alt+f4"), ("close window", "alt+f4"), ("take a screenshot", "win+printscreen"),
+    ("انسخ", "ctrl+c"), ("الصق", "ctrl+v"), ("تراجع", "ctrl+z"), ("احفظ", "ctrl+s"),
+]
+
+/// What presses something, and what opens it. For opening, the name has to be just that, because it may be meant for elsewhere.
+const PRESSES: [str; 20] = ["click on", "click", "press on", "press", "tap on", "tap", "hit", "push", "select", "choose", "pick", "tick", "اضغط علي", "اضغط", "دوس علي", "دوس", "اختار", "اختر", "انقر علي", "انقر"]
+const OPENS: [str; 8] = ["open up", "open", "go to", "switch to", "show me", "show", "افتح", "روح علي"]
+/// What people add to the name of a thing, and which kinds that leaves.
+const SORTS: [(str, str); 12] = [("button", "button"), ("link", "link"), ("tab", "tab"), ("menu", ""), ("icon", ""), ("option", ""), ("checkbox", "checkbox"), ("box", "edit"), ("bar", "edit"), ("field", "edit"), ("video", "link"), ("channel", "link")]
+
+const KEYS: [(str, str); 44] = [
+    ("انتر", "enter"), ("الانتر", "enter"), ("اسكيب", "escape"), ("هروب", "escape"), ("تاب", "tab"), ("مسافه", "space"), ("المسافه", "space"), ("باك سبيس", "backspace"), ("فوق", "up"), ("تحت", "down"), ("يمين", "right"), ("شمال", "left"), ("سهم فوق", "up"), ("سهم تحت", "down"),
+    ("enter", "enter"), ("return", "enter"), ("escape", "escape"), ("esc", "escape"), ("tab", "tab"), ("space", "space"), ("space bar", "space"), ("spacebar", "space"), ("backspace", "backspace"), ("delete", "delete"),
+    ("up", "up"), ("down", "down"), ("left", "left"), ("right", "right"), ("arrow up", "up"), ("arrow down", "down"), ("arrow left", "left"), ("arrow right", "right"), ("up arrow", "up"), ("down arrow", "down"),
+    ("left arrow", "left"), ("right arrow", "right"), ("page up", "pageup"), ("page down", "pagedown"), ("home", "home"), ("end", "end"), ("control", "ctrl"), ("ctrl", "ctrl"), ("alt", "alt"), ("shift", "shift"),
+]
+
+/// The key with this name, or the keys that are held together: "control c", "alt f4".
+fn keys_named(said: str) -> Option<str> {
+    for end in [" key", " button"] { if said.ends_with(end) { return control.mind.keys_named(said[0u64..said.len() - end.len()].clone()) } }
+    for (say, key) in control.mind.KEYS { if said == say { return if key == "ctrl" || key == "alt" || key == "shift" { .None } else { .Some(key.clone()) } } }
+    let words = said.split(" ")
+    if words.len() == 1u64 { let f = if said.starts_with("f") { std.num.parse_i64(said[1u64..said.len()].clone()) ?? 0i64 } else { 0i64 }; return if f >= 1i64 && f <= 12i64 { .Some(said.clone()) } else { .None } }
+    let out = ""
+    for i in 0u64..words.len() {
+        let last = i + 1u64 == words.len()
+        let one: Option<str> = .None
+        for (say, key) in control.mind.KEYS { if words[i] == say && last != (key == "ctrl" || key == "alt" || key == "shift") { one = .Some(key.clone()) } }
+        if last && one is .None { one = if words[i].len() == 1u64 { .Some(words[i].clone()) } else { control.mind.keys_named(words[i]) } }
+        if one is .Some(key) { out = if out.is_empty() { key } else { "$out+$key" } } else { return .None }
+    }
+    .Some(out)
+}
+
+/// The key in "press enter", and nothing else.
+pub fn pressed_key(text: str) -> Option<str> {
+    let what = control.mind.past(control.mind.asked_plainly(text), control.mind.PRESSES)?
+    let name = control.mind.past(what, ["the"]) ?? what
+    let keys = control.mind.keys_named(name)?
+    // "Click the home button" is about something on the screen.
+    if control.mind.among(keys, ["home", "end", "delete", "insert", "space"]) && !name.ends_with(" key") && control.mind.past(control.mind.asked_plainly(text), ["click on", "click", "tap on", "tap"]) is .Some(_) { return .None }
+    .Some(keys)
+}
+
+/// What is to be pressed by its name in "click sign in" and "press the subscribe button". None when it is about an order, as "the first one" is.
+pub fn named_press(text: str) -> Option<str> {
+    let what = control.mind.past(control.mind.asked_plainly(text), control.mind.PRESSES)?
+    let name = control.mind.past(what, ["the", "my", "on the", "on"]) ?? what
+    for (say, _) in control.mind.SORTS { if say != "tab" && say != "menu" { name = control.words.before(name, say) ?? name } }
+    if name.len() < 2u64 || name.split(" ").len() > 4u64 || name.contains("\"") { return .None }
+    for word in name.split(" ") { for which in control.mind.WHICH { if word == which { return .None } } }
+    if name == "it" || name == "all" || name == "everything" { return .None }
+    .Some(name)
+}
+
+/// Whether these keys lead to another page, tab or window.
+fn other_page(keys: str) -> bool { for one in ["alt+left", "alt+right", "ctrl+tab", "ctrl+shift+tab", "ctrl+t", "ctrl+w", "ctrl+n", "ctrl+shift+n", "ctrl+shift+t", "alt+tab", "alt+f4", "win", "win+d", "enter"] { if keys == one { return true } }; (keys.starts_with("ctrl+") && keys.len() == 6u64 && keys.byte(5u64) >= '1' && keys.byte(5u64) <= '9') }
+
+/// Whether this asks to press something, whatever that is.
+pub fn presses(text: str) -> bool {
+    let said = control.words.letters(text)
+    while control.mind.past(said, control.mind.POLITE) is .Some(rest) { said = rest }
+    control.mind.past(said, control.mind.PRESSES) is .Some(_)
+}
+
+/// The steps for a request that names something on the screen, or a key: "click Subscribe", "press enter". None when it isn't there,
+/// or is there more than once. A model would come to the same, seconds later.
+pub fn on_screen(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    if control.mind.on_field(text, s) is .Some(t) { return .Some(t) }
+    let said = control.words.letters(text)
+    while control.mind.past(said, control.mind.POLITE) is .Some(rest) { said = rest }
+    if said.ends_with(" please") { said = said[0u64..said.len() - 7u64].trim().clone() }
+    let presses = control.mind.past(said, control.mind.PRESSES)
+    let opens = control.mind.past(said, control.mind.OPENS)
+    let plays = control.mind.past(said, ["play", "watch", "شغل"])
+    let clicks = presses is .Some(_)
+    let what = presses ?? opens ?? plays ?? ""
+    // What a button says, said out loud: "sign in", "show more".
+    if s.thing(s.only(said, "", false)) is .Some(t) { if control.mind.is_button(t.kind) || t.kind == "tab" || t.kind == "checkbox" { return .Some(control.mind.Thought { goal: "Press “${t.name}”", steps: [.Press { n: t.number }, .Done] }) } }
+    if what.is_empty() { return .None }
+    if presses is .Some(_) { if control.mind.keys_named(control.mind.past(what, ["the"]) ?? what) is .Some(keys) { return .Some(control.mind.Thought { goal: "Press $keys", steps: [.Keys { keys }, .Done] }) } }
+    if control.mind.place_named(what) is .Some(place) { if s.video(place) is .Some(n) { if s.thing(n) is .Some(t) { return .Some(control.mind.Thought { goal: "Play “${t.name}”", steps: [.Press { n }, .Done] }) } } }
+    for name in [what.clone(), control.mind.past(what, ["the", "my", "on the", "on"]) ?? what.clone()] {
+        // "Click the first one" is about an order, and not about a name with "first" in it.
+        let part = opens is .None && (presses is .Some(_) || name.split(" ").len() > 1u64)
+        for word in name.split(" ") { for which in control.mind.WHICH { if word == which && name.split(" ").len() < 4u64 { part = false } } }
+        let n = s.only(name, "", part)
+        for (say, kind) in control.mind.SORTS {
+            if n != 0i32 { break }
+            if name.ends_with(" $say") { n = s.only(name[0u64..name.len() - say.len() - 1u64].clone(), kind, part) }
+        }
+        if s.thing(n) is .Some(t) { return .Some(control.mind.Thought { goal: "Press “${t.name}”", steps: [.Press { n }, .Done] }) }
+    }
+    // An English name said in an Arabic sentence, or heard a little wrong.
+    if clicks {
+        let names: Vec<str> = []
+        for t in s.things { names.push(if t.number > 0i32 && t.kind != control.mind.ON_BAR && t.how != "greyed out" { t.name.clone() } else { "" }) }
+        let name = control.mind.past(what, ["زرار", "زر", "الزرار", "لينك", "تاب"]) ?? what
+        let which = control.words.name_by_ear(name, names)
+        if which is .None { which = control.words.name_misheard(control.mind.past(name, ["the", "on the", "on"]) ?? name, names) }
+        if which is .Some(i) { let t = s.things[i].clone(); return .Some(control.mind.Thought { goal: "Press “${t.name}”", steps: [.Press { n: t.number }, .Done] }) }
+    }
+    .None
+}
+
+/// Whether this is a search on a site of its own, and not on Google or YouTube, which the fixed commands know.
+pub fn elsewhere(text: str) -> bool {
+    if control.mind.direct(text) is .Some(t) { if t.steps.len() > 0u64 { if t.steps[0u64] is .Search { site, .. } { return site != "google" && site != "youtube" } } }
+    false
 }

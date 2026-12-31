@@ -43,6 +43,11 @@ pub struct Settings {
     pub control: bool = false
     /// Voice control only listens while its keys are held or pressed. Otherwise it always does while it is on.
     pub by_key: bool = false
+    /// A model in the person's ChatGPT account does the thinking for voice control, and which one. Empty: whichever suits best.
+    pub chatgpt: bool = false
+    pub chatgpt_model: str = ""
+    /// It answers faster, and uses more of the plan.
+    pub chatgpt_fast: bool = false
     /// The keys to talk and the bar are for voice control now, and not for dictation. Voice control's own keys always are.
     pub to_control: bool = false
     /// Where the bar is: how far to the right and down on its screen, from 0 to 1, and that screen's upper left corner.
@@ -60,6 +65,9 @@ pub struct Settings {
 
 @derive(std.Json, Eq, Show)
 pub struct History { pub said: Vec<dictation.store.Said> = [] }
+
+@derive(std.Json)
+pub struct Learned { pub all: Vec<control.mind.Learned> = [] }
 
 /// How long what was said is kept.
 pub const KEEP_SECONDS: i64 = 2592000i64
@@ -97,6 +105,28 @@ pub fn save(folder: str, s: dictation.store.Settings) -> bool needs { std.sys.Fs
 
 pub fn save_history(folder: str, h: dictation.store.History) -> bool needs { std.sys.Fs } {
     dictation.store.write("$folder/history.json", std.json.encode(h))
+}
+
+/// How requests to voice control were done that worked, without those that nobody has said for as long as anything is kept.
+pub fn load_learned(folder: str, now: i64) -> Vec<control.mind.Learned> needs { std.sys.Fs } {
+    dictation.store.fresh((std.json.decode<dictation.store.Learned>(dictation.store.read("$folder/learned.json")) ?? dictation.store.Learned {}).all, now)
+}
+
+/// Those that aren't too old to keep. The ones that were just used get their time.
+pub fn fresh(all: Vec<control.mind.Learned>, now: i64) -> Vec<control.mind.Learned> {
+    let out: Vec<control.mind.Learned> = []
+    for one in all {
+        if one.lines.is_empty() || (one.at != 0i64 && now - one.at > dictation.store.KEEP_SECONDS) { continue }
+        let l = one.clone()
+        if l.at == 0i64 { l.at = now }
+        out.push(l)
+    }
+    out
+}
+
+/// An empty list is written too, so that nothing stays behind.
+pub fn save_learned(folder: str, all: Vec<control.mind.Learned>) -> bool needs { std.sys.Fs } {
+    dictation.store.write("$folder/learned.json", std.json.encode(dictation.store.Learned { all: all.clone() }))
 }
 
 pub fn sound_path(folder: str, at: i64) -> str { "$folder/sounds/$at.wav" }

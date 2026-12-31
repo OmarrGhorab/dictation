@@ -107,14 +107,13 @@ test "words a speech model got wrong still find their command" {
         ("Obin calculator.", "app Calculator"), ("Obins are third result.", "result 3"), ("Next step.", "NextTab"), ("Previous tap.", "PreviousTab"),
         ("Clothed the step.", "CloseTab"), ("Follow the screen.", "FullScreen"), ("scrawled down", "ScrollDown"), ("Scroll out.", "ScrollUp"),
         ("New.", "NewTab"), ("Open dis", "app Discord"), ("Open the first", "result 1"),
-    ] { assert b.reads(heard, want) }
+    ] { assert "$heard: ${control.words.said(b.read(heard, true))}" == "$heard: $want" }
 }
 
 test "words that aren't a command do nothing" {
     let b = control.words.sample()
-    for heard in ["", "Real.", "Real tap", "hello", "volume", "scroll", "open the", "open slack", "open teams", "open photoshop", "what time is it", "click the button", "copy this", "I'm talking to my friend now", "go home"] {
-        let r = b.read(heard, true)
-        assert r.steps.len() == 0u64
+    for heard in ["", "Real.", "Real tap", "hello", "volume", "scroll", "open the", "open blender", "open inkscape", "open photoshop", "what time is it", "click the button", "copy this", "I'm talking to my friend now", "go home", "go to sleep", "mute this tab", "close other tabs", "turn it off", "next page", "skip this level"] {
+        assert "$heard: ${b.read(heard, true).steps.len()}" == "$heard: 0"
     }
 }
 
@@ -161,4 +160,81 @@ test "yes and no in Arabic" {
     assert control.words.arabic_yes("نعم.") == .Some(true) && control.words.arabic_yes("أيوه") == .Some(true)
     assert control.words.arabic_yes("لأ") == .Some(false) && control.words.arabic_yes("بلاش.") == .Some(false)
     assert control.words.arabic_yes("لا أعرف") is .None && control.words.arabic_yes("maybe") is .None
+}
+
+/// Programs that many people have.
+fn many() -> control.words.Book {
+    control.words.book([
+        "Claude", "Discord", "Spotify", "Steam", "Google Chrome", "Brave", "Visual Studio Code", "Notepad", "Obsidian", "Slack", "Telegram", "Zoom Workplace", "Photoshop", "Figma", "Cursor", "Docker Desktop", "Postman",
+        "WhatsApp", "VLC media player", "OBS Studio", "Blender", "Epic Games Launcher", "Microsoft Edge", "Outlook", "Microsoft Teams", "Notion", "Riot Client", "Valorant", "Minecraft Launcher", "Snipping Tool", "Calculator", "Dictation",
+    ])
+}
+
+test "a program that is here is meant, and not the site with its name" {
+    let b = control.words.many()
+    for text in ["open Claude", "Open Claude desktop.", "open the Claude app", "launch the Claude desktop application", "افتح كلود", "افتح كلود ديسكتوب", "عاوزك تفتح كلود ديسكتوب", "أيوا، افتح كلود ديسكتوب", "افتح برنامج كلود"] { assert "$text: ${control.words.said(b.read(text, true))}" == "$text: app Claude" }
+    // Without it the site is what there is.
+    assert control.words.book([]).read("open Claude", true).steps[0u64].goal is .Page { .. }
+    assert b.reads("open Docker Desktop", "app Docker Desktop")
+}
+
+test "names said in an Arabic sentence are known by their sound" {
+    let b = control.words.many()
+    for (text, name) in [
+        ("افتح فيجوال ستوديو كود", "Visual Studio Code"), ("افتح اوبسيديان", "Obsidian"), ("افتح سلاك", "Slack"), ("افتح تليجرام", "Telegram"), ("افتح فوتوشوب", "Photoshop"), ("افتح فيجما", "Figma"), ("افتح كيرسور", "Cursor"),
+        ("افتح بوستمان", "Postman"), ("افتح بليندر", "Blender"), ("افتح نوشن", "Notion"), ("افتح فالورانت", "Valorant"), ("افتح بريف", "Brave"), ("افتح اوتلوك", "Outlook"), ("ممكن تفتحلي ديسكورد", "Discord"),
+    ] { let r = b.read(text, true); assert (if r.steps.is_empty() { "nothing for $text" } else { control.words.said(r) }) == "app $name" }
+    // Everything else is left to who can understand it.
+    let wrong: Vec<str> = []
+    for text in [
+        "افتح الصورة", "افتح الباب", "افتح الفيديو التاني", "افتح الرسالة", "افتح الملف", "افتح المجلد", "افتح القائمة", "افتح الموقع", "افتح الصفحة", "افتح اللعبة", "افتح الكتاب", "افتح المشروع", "افتح الرابط", "افتح البريد", "افتح الجدول",
+        "افتح التقويم", "افتح السلة", "افتح الحساب", "افتح النافذة", "افتح الاشعارات", "افتح الدرج", "افتح الشنطة", "افتح الاخبار", "افتح الخريطة", "افتح الترجمة", "افتح القناة", "افتح اول واحد", "افتح اللي تحت", "افتح النور", "افتح الشباك",
+    ] { let r = b.read(text, true); if !r.steps.is_empty() { wrong.push("$text: ${control.words.said(r)}") } }
+    assert std.text.join(wrong, ", ") == ""
+}
+
+test "requests of their own aren't taken for a command that sounds alike" {
+    let b = control.words.many()
+    let wrong: Vec<str> = []
+    for text in ["roll a dice", "draw a cat", "upload a photo", "upload this", "load more", "next to it", "read more", "call my mom", "start a timer", "apply the filter", "like the post", "share my screen", "write a poem"] {
+        let r = b.read(text, true)
+        if r.sure(text) { wrong.push("$text: ${control.words.said(r)}") }
+    }
+    assert std.text.join(wrong, ", ") == ""
+}
+
+test "the marks around what somebody says aren't typed" {
+    for (heard, typed) in [("Type «Lofi hip hop».", "Lofi hip hop"), ("type \"hello there\"", "hello there"), ("Type “Yes” and “no”.", "“Yes” and “no”"), ("type see you at five.", "see you at five."), ("Type I said «no».", "I said «no»"), ("Type I said «no» to him.", "I said «no» to him.")] {
+        assert "$heard: ${control.words.typed(heard)}" == "$heard: $typed"
+    }
+}
+
+test "what is on this screen or this computer isn't looked for on the web" {
+    let b = control.words.book(["Notepad"])
+    let searches = 0u64
+    for said in ["find my report", "find the settings button", "find the cheapest one", "find out how old he is", "look for my keys", "find the email from ahmed"] {
+        for step in b.read(said, true).steps { if step.goal is .Search { .. } { searches += 1u64 } }
+    }
+    assert searches == 0u64
+    for said in ["find the cheapest flight", "find me a good restaurant", "search for my chemical romance", "look for headphones"] {
+        for step in b.read(said, true).steps { if step.goal is .Search { .. } { searches += 1u64 } }
+    }
+    assert searches == 4u64
+}
+
+test "ways to say louder don't catch other words" {
+    let b = control.words.book(["Notepad"])
+    for (said, act) in [("mute everything", control.words.Act.Mute), ("a bit louder", control.words.Act.Louder), ("make it a little quieter", control.words.Act.Quieter)] {
+        let r = b.read(said, true)
+        assert r.steps.len() == 1u64 && r.steps[0].goal == (control.words.Goal.Act { act })
+    }
+    for said in ["undo everything", "move everything", "a bit later", "a bit larger", "a little lighter"] {
+        for step in b.read(said, true).steps { assert !(step.goal is .Act { .. }) }
+    }
+}
+
+test "a site opens in a new tab in Arabic, and the end of the page is no place on a map" {
+    assert control.words.english("افتح فيسبوك في تاب جديد") == "open facebook in a new tab"
+    assert control.words.english("وديني لاخر الصفحة") == "scroll to the bottom"
+    assert control.words.english("خلي الفيديو فول سكرين") == "full screen"
 }

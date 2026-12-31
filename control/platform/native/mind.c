@@ -39,7 +39,15 @@ typedef struct {
     uint32_t number, asked; // the question that waits, and the one being answered
     Socket talking;
     int32_t well, badly; // what to tell about an answer
+    char *so_far; // what the server has written of the answer it is at, still as the inside of a JSON string
+    size_t so_far_size, so_far_room;
+    bool told; // that there is more of it, and nobody has read it since
+    double first, least; // how likely its first piece was, and the least likely one, as logarithms, when the question asked for that
 } Line;
+
+// This model can't go back to an earlier word, only to a mark. By default the last mark is 512 words before the end, and all of that
+// is read again for every question. With a mark at the end of the screen only the question is read. Each mark takes 50 MB.
+#define READS_ONCE L" --checkpoint-min-step 0 --ctx-checkpoints 4 --cache-ram 0"
 
 static Lock g_lock;
 static Cond g_wake;
@@ -74,7 +82,7 @@ static bool begin_server(void) {
     MultiByteToWideChar(CP_UTF8, 0, g_key, -1, key, 33);
     SetEnvironmentVariableW(L"LLAMA_API_KEY", key);
     SetEnvironmentVariableW(L"LLAMA_MEDIA_MARKER", L"" CTL_PICTURE_MARK);
-    int n = swprintf_s(line, 5120, L"\"%s\" -m \"%s\" --host 127.0.0.1 --port %u -c %d -np %d -ngl 99 --no-webui", server, model, g_port, (g_eyes ? 3 : 2) * ROOM, g_eyes ? 3 : 2);
+    int n = swprintf_s(line, 5120, L"\"%s\" -m \"%s\" --host 127.0.0.1 --port %u -c %d -np %d -ngl 99 --no-webui" READS_ONCE, server, model, g_port, (g_eyes ? 3 : 2) * ROOM, g_eyes ? 3 : 2);
     if (g_eyes) swprintf_s(line + n, 5120 - (size_t)n, L" --mmproj \"%s\"", eyes);
     STARTUPINFOW s = { .cb = sizeof s };
     PROCESS_INFORMATION p = { 0 };
@@ -105,7 +113,7 @@ static bool begin_server(void) {
     char port[8], room[8];
     snprintf(port, sizeof port, "%u", g_port);
     snprintf(room, sizeof room, "%d", (g_eyes ? 3 : 2) * ROOM);
-    char *args[] = { g_server, "-m", g_model, "--host", "127.0.0.1", "--port", port, "-c", room, "-np", g_eyes ? "3" : "2", "-ngl", "99", "--no-webui", g_eyes ? "--mmproj" : NULL, g_eye_file, NULL };
+    char *args[] = { g_server, "-m", g_model, "--host", "127.0.0.1", "--port", port, "-c", room, "-np", g_eyes ? "3" : "2", "-ngl", "99", "--no-webui", "--checkpoint-min-step", "0", "--ctx-checkpoints", "4", "--cache-ram", "0", g_eyes ? "--mmproj" : NULL, g_eye_file, NULL };
     posix_spawn_file_actions_t quiet;
     posix_spawn_file_actions_init(&quiet);
     posix_spawn_file_actions_addopen(&quiet, 1, "/dev/null", O_WRONLY, 0);
@@ -150,10 +158,110 @@ static bool send_all(Socket s, const char *data, size_t n) {
     return true;
 }
 
+// An answer that comes piece by piece: chunks of HTTP, and in them lines like data: {"content":"some more",...,"stop":false}.
+typedef struct {
+    bool known, streams, chunked, whole; // whether the headers have been read and what they said, and whether the last piece is here
+    size_t at, left;                     // how far the reply is read, and how much of this chunk is still to come
+    bool in_chunk;
+    char *line;
+    size_t size, room;
+} Pieces;
+
+// Adds to the answer so far, and says so unless that is known. False when there is no memory for it.
+static bool grow(Line *l, const char *more, size_t n) {
+    lock(&g_lock);
+    if (l->so_far_size + n > l->so_far_room) {
+        size_t room = (l->so_far_size + n) * 2 + 1024;
+        char *all = realloc(l->so_far, room);
+        if (!all) { unlock(&g_lock); return false; }
+        l->so_far = all;
+        l->so_far_room = room;
+    }
+    memcpy(l->so_far + l->so_far_size, more, n);
+    l->so_far_size += n;
+    bool tell = n && !l->told && l->number == l->asked;
+    if (tell) l->told = true;
+    unlock(&g_lock);
+    if (tell) ctl_tell(CTL_EV_MIND, CTL_MIND_WRITES);
+    return true;
+}
+
+static bool take_line(Line *l, Pieces *p) {
+    static const char SAYS[] = "\"content\":\"", LAST[] = "\"stop\":true", CHANCE[] = "\"logprob\":";
+    if (!p->size || strncmp(p->line, "data: ", 6)) return true;
+    char *from = strstr(p->line, SAYS);
+    if (!from) return true;
+    from += sizeof SAYS - 1;
+    char *to = from;
+    while (*to && *to != '"') to += *to == '\\' && to[1] ? 2 : 1;
+    if (*to && strstr(to, LAST)) p->whole = true;
+    // Each piece has its own chance, and that of the likeliest it might have been, which is never less.
+    for (char *at = to; (at = strstr(at, CHANCE));) {
+        double chance = strtod(at += sizeof CHANCE - 1, NULL);
+        if (!l->so_far_size && l->first > 0) l->first = chance;
+        if (l->least > 0 || chance < l->least) l->least = chance;
+    }
+    return grow(l, from, (size_t)(to - from));
+}
+
+// Reads on in what has come of the reply. False when that can't be read.
+static bool read_on(Line *l, Pieces *p, char *all, size_t have) {
+    if (!p->known) {
+        all[have] = 0;
+        char *end = strstr(all, "\r\n\r\n");
+        if (!end) return true;
+        *end = 0;
+        p->known = true;
+        p->streams = !strncmp(all + 8, " 200", 4) && strstr(all, "text/event-stream");
+        p->chunked = strstr(all, "chunked") != NULL;
+        *end = '\r';
+        p->at = (size_t)(end + 4 - all);
+    }
+    while (p->streams && p->at < have) {
+        char c = all[p->at];
+        if (p->chunked && !p->in_chunk) {
+            // The line with the size, and the empty one before it.
+            int digit = c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10 : -1;
+            if (digit >= 0) p->left = p->left * 16 + (size_t)digit;
+            else if (c == '\n') p->in_chunk = p->left > 0;
+            else if (c != '\r') return false;
+            p->at++;
+            continue;
+        }
+        p->at++;
+        if (p->chunked && !--p->left) p->in_chunk = false;
+        if (p->size + 2 > p->room) {
+            char *more = realloc(p->line, p->room = p->room * 2 + 1024);
+            if (!more) return false;
+            p->line = more;
+        }
+        if (c != '\n') { p->line[p->size++] = c; continue; }
+        p->line[p->size] = 0;
+        if (!take_line(l, p)) return false;
+        p->size = 0;
+    }
+    return true;
+}
+
+// The answer so far in the shape the server gives a whole one, for the caller to free. Holds the lock.
+static char *in_shape(Line *l, size_t *size) {
+    static const char BEFORE[] = "{\"content\":\"";
+    char after[96];
+    size_t ends = (size_t)snprintf(after, sizeof after, "\",\"first\":%.4f,\"least\":%.4f}", l->first, l->least);
+    char *all = malloc(l->so_far_size + sizeof BEFORE + ends);
+    if (!all) return NULL;
+    memcpy(all, BEFORE, sizeof BEFORE - 1);
+    if (l->so_far_size) memcpy(all + sizeof BEFORE - 1, l->so_far, l->so_far_size);
+    memcpy(all + sizeof BEFORE - 1 + l->so_far_size, after, ends + 1);
+    *size = l->so_far_size + sizeof BEFORE - 1 + ends;
+    return all;
+}
+
 // Asks the server something and gives back what stands after the headers, for the caller to free. NULL when it didn't answer with 200.
 static char *request(Line *l, const char *method, const char *path, const char *body, size_t body_size, size_t *size) {
     char head[512], *all = NULL;
     size_t have = 0, room = 0;
+    Pieces pieces = { 0 };
     struct sockaddr_in a = here(g_port);
     Socket s = socket(AF_INET, SOCK_STREAM, 0);
     if (s == NO_SOCKET) return NULL;
@@ -161,6 +269,9 @@ static char *request(Line *l, const char *method, const char *path, const char *
     setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char *)&on, sizeof on);
     lock(&g_lock);
     l->talking = s;
+    l->so_far_size = 0;
+    l->told = false;
+    l->first = l->least = 1; // not known
     unlock(&g_lock);
     bool ok = !connect(s, (struct sockaddr *)&a, sizeof a) && send_all(s, head, (size_t)n) && send_all(s, body, body_size);
     while (ok) {
@@ -173,11 +284,21 @@ static char *request(Line *l, const char *method, const char *path, const char *
         if (got < 0) ok = false;
         if (got <= 0) break;
         have += (size_t)got;
+        ok = read_on(l, &pieces, all, have);
     }
     lock(&g_lock);
     l->talking = NO_SOCKET;
     unlock(&g_lock);
     close_socket(s);
+    free(pieces.line);
+    if (pieces.streams) {
+        free(all);
+        if (!ok || !pieces.whole) return NULL;
+        lock(&g_lock);
+        all = in_shape(l, size);
+        unlock(&g_lock);
+        return all;
+    }
     if (ok && have) {
         all[have] = 0;
         char *start = strstr(all, "\r\n\r\n");
@@ -352,6 +473,18 @@ static uint64_t answer_of(Line *l, uint8_t *out, size_t cap) {
     size_t n = l->answer_size;
     if (n <= cap && l->answer) memcpy(out, l->answer, n);
     unlock(&g_lock);
+    return n;
+}
+
+// What there is of the answer that is being written. Nothing of one that nobody waits for any more.
+uint64_t ctl_thinks(uint8_t *out, size_t cap) {
+    if (!g_made) return 0;
+    lock(&g_lock);
+    size_t n = 0;
+    char *all = g_text.asked && g_text.asked == g_text.number ? in_shape(&g_text, &n) : NULL;
+    if (all && n <= cap) { memcpy(out, all, n); g_text.told = false; }
+    unlock(&g_lock);
+    free(all);
     return n;
 }
 

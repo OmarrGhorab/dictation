@@ -1,0 +1,307 @@
+/// Plays a game for the person: a picture, an answer with moves and rules, and the next picture. The rules go on while the model
+/// thinks (`native/play.c`), and it goes on until the model says it is over or the person says stop.
+namespace control.state
+
+pub struct Playing {
+    /// How many pictures it has had, and how many of them in the same conversation with the model.
+    turns: u64 = 0u64
+    here: u64 = 0u64
+    /// What the computer said about the last moves, and what the person said since.
+    came: str = ""
+    said: str = ""
+    /// The answer that is being done, how many of its lines were handed over, and what of the others has to be looked at first,
+    /// because a press there may cost something.
+    play: control.mind.Play = control.mind.Play {}
+    last: str = ""
+    given: u64 = 0u64
+    checks: Vec<i32> = []
+    /// The computer is looking at the first of those now.
+    checking: bool = false
+    /// All of the answer is there, and all of it was handed over.
+    whole: bool = true
+    done: bool = true
+    /// The size its places are counted in.
+    wide: u32 = 1000u32
+    high: u32 = 1000u32
+    slips: u64 = 0u64
+}
+
+/// A model remembers every picture of a conversation, and reads all of them each time. So now and then it begins a new one.
+const PICTURES: u64 = 20u64
+const PLAYS_MS: u64 = 3600000u64
+
+pub fn State.plays(s: control.state.State) -> bool { if s.errand is .Some(e) { e.play is .Some(_) } else { false } }
+
+/// Whether a page moves on by itself until they say stop.
+fn State.rolls(s: control.state.State) -> bool { if s.errand is .Some(e) { for step in e.steps { if step is .Scroll { n } { if n > 2i32 || n < -2i32 { return true } } } }; false }
+
+fn State.waits_for_moves(s: control.state.State) -> bool { if s.errand is .Some(e) { if e.play is .Some(p) { return !p.whole && e.phase != .Pointing && e.phase != .Showing } }; false }
+
+/// Takes the next picture of the game.
+fn State.play_look(mut s: control.state.State) -> Option<control.state.Task> {
+    let trouble = if s.eyes == .None { "I can only play with a model that can see the screen" } else { "" }
+    if s.errand.take() is .Some(e) {
+        let number = e.number
+        if s.ms - e.began > control.state.PLAYS_MS { trouble = "I’ve played for an hour. Say it again for more" }
+        e.phase = .Showing
+        e.steps = []
+        e.at = 0u64
+        s.errand = .Some(move e)
+        if !trouble.is_empty() { s.end(number, false, trouble); return .None }
+        s.look_away()
+        s.eyes = .Wanted
+        s.now = .Some(control.state.PICTURE)
+        return .Some(control.state.Task { number: control.state.PICTURE, job: .Picture })
+    }
+    .None
+}
+
+/// Begins to play what is in front.
+fn State.play_begin(mut s: control.state.State, what: str) -> Option<control.state.Task> {
+    if s.errand.take() is .Some(e) {
+        if e.goal.is_empty() { e.goal = if what.is_empty() { "Play the game" } else { "Play ${control.state.short(what)}" } }
+        e.play = .Some(control.state.Playing {})
+        e.streams = false
+        if s.entry(e.number) is .Some(i) { s.list[i].note = e.goal.clone() }
+        s.errand = .Some(move e)
+    }
+    s.play_look()
+}
+
+/// Asks for the next moves, with the picture that was just taken.
+fn State.put_play(mut s: control.state.State) {
+    let far = s.asks_far()
+    if s.errand.take() is .Some(e) {
+        let number = e.number
+        if e.blind { s.errand = .Some(move e); s.end(number, false, "I can’t see the game"); return }
+        if e.play.take() is .Some(p) {
+            // It knows this game by itself, and they have said who plays. So nobody has to be asked, unless it can't find the board.
+            let known = if p.turns == 0u64 && p.said.is_empty() { control.mind.game_of(e.words) } else { "" }
+            // "Play again" doesn't say which one.
+            if known.is_empty() && e.alone && p.turns == 0u64 && p.said.is_empty() { known = control.mind.game_of(e.goal) }
+            if !known.is_empty() && (e.allowed || e.alone || known == "2048" || control.mind.against_computer(e.words)) {
+                p.turns = 1u64
+                p.wide = 1000u32
+                p.high = 1000u32
+                p.play = control.mind.Play { lines: [if e.alone { "$known comes" } else { known.clone() }] }
+                p.whole = true
+                p.done = false
+                p.given = 0u64
+                p.checks = []
+                e.phase = .Acting
+                e.steps = []
+                e.at = 0u64
+                e.play = .Some(move p)
+                s.trail.push("${s.ms - e.began} ms | plays $known by itself")
+                s.errand = .Some(move e)
+                return
+            }
+            if p.here >= control.state.PICTURES || far != s.went_far { p.here = 0u64 }
+            let wanted = if e.goal.is_empty() { e.words.clone() } else { "${e.words}\n(${e.goal})" }
+            if far {
+                let news = if p.here == 0u64 && p.turns == 0u64 && p.said.is_empty() { "" } else { "\n\n${control.mind.plays_on(p.came, p.said)}" }
+                s.ask_mind = .Some(if p.here == 0u64 { "${control.mind.plays(wanted)}$news" } else { control.mind.plays_on(p.came, p.said) })
+                s.start = ""
+                s.goes_on = p.here > 0u64
+                s.thinks_first = if p.play.turn is .Again { deep, .. } { deep } else { false }
+                e.phase = .Thinking
+            } else {
+                s.ask_eyes = .Some(control.mind.plays_here(wanted, p.last, control.mind.plays_on(p.came, p.said)))
+                s.eyes = .Open
+                s.eyes_far = false
+                p.wide = 1000u32
+                p.high = 1000u32
+                e.phase = .Pointing
+            }
+            s.went_far = far
+            s.shows = far
+            p.said = ""
+            p.play = control.mind.Play {}
+            p.given = 0u64
+            p.checks = []
+            p.whole = false
+            p.done = false
+            p.here += 1u64
+            p.turns += 1u64
+            e.play = .Some(move p)
+        }
+        e.waits_from = s.ms
+        e.thoughts += 1u64
+        s.errand = .Some(move e)
+    }
+}
+
+/// Takes in the lines that the model has written so far. The moves before the first rule are done while it still writes. The rules
+/// from before go on meanwhile.
+fn State.play_flow(mut s: control.state.State, lines: str) {
+    if s.errand.take() is .Some(e) {
+        if e.play.take() is .Some(p) {
+            if !p.whole && (e.phase == .Thinking || e.phase == .Acting) {
+                let so_far = control.mind.play_of(lines).moves_first()
+                if so_far.lines.len() > p.play.lines.len() {
+                    if e.phase == .Thinking { e.thought_ms += s.ms - e.waits_from; s.trail.push("${s.ms - e.began} ms | thought ${s.ms - e.waits_from} ms | began with ${so_far.lines[0u64]}") }
+                    p.wide = s.read_sight.wide
+                    p.high = s.read_sight.high
+                    if !e.allowed { p.checks = p.play.clicks_after(p.checks, so_far, p.wide, p.high) }
+                    p.play = move so_far
+                    e.phase = .Acting
+                    e.steps = []
+                    e.at = 0u64
+                }
+            }
+            e.play = .Some(move p)
+        }
+        s.errand = .Some(move e)
+    }
+}
+
+/// Takes in the moves. No answer is no reason to stop at once, because a game goes on.
+fn State.play_said(mut s: control.state.State, text: Option<str>) {
+    let trouble = ""
+    let number = 0u32
+    if s.errand.take() is .Some(e) {
+        number = e.number
+        if e.phase != .Acting { e.thought_ms += s.ms - e.waits_from }
+        if e.phase != .Asking { e.phase = .Acting }
+        e.steps = []
+        e.at = 0u64
+        if e.play.take() is .Some(p) {
+            if text is .Some(t) {
+                if s.went_far { p.wide = s.read_sight.wide; p.high = s.read_sight.high }
+                let play = control.mind.play_of(t)
+                // A small model starts the game, and starts it again, but never says which one it is. It can't tell either who is on the
+                // other side, and against other people this doesn't play.
+                let game = if s.went_far || !(play.turn is .Again { .. }) { "" } else { control.mind.game_of("${e.words} ${e.goal}") }
+                if !game.is_empty() && !play.lines.contains(game) {
+                    if p.turns > 1u64 && !p.came.is_empty() { play.lines = [] }
+                    play.lines.push(game.clone())
+                    if game != "2048" && !e.allowed && !e.alone && !control.mind.against_computer(e.words) { e.ask = "Is this game against the computer, and not against another person"; e.phase = .Asking; e.asked = s.ms; if s.entry(number) is .Some(i) { s.list[i].note = "${e.ask}? Say yes or no" } }
+                }
+                if !e.allowed { p.checks = p.play.clicks_after(p.checks, play, p.wide, p.high) }
+                p.play = move play
+                p.last = t.clone()
+                p.whole = true
+                p.slips = 0u64
+                let plan = p.play.plan.clone()
+                if !plan.is_empty() { e.plans(plan); if s.entry(number) is .Some(i) { s.list[i].note = plan } }
+                s.trail.push("${s.ms - e.began} ms | thought ${s.ms - e.waits_from} ms | ${std.text.join(p.play.lines, " / ")}")
+            } else {
+                p.slips += 1u64
+                p.here = 0u64
+                p.whole = true
+                p.done = true
+                p.checks = []
+                p.play = control.mind.Play {}
+                if p.slips >= control.state.SLIPS { trouble = if s.went_far { s.far_trouble() } else { "I couldn’t work that out" } }
+            }
+            e.play = .Some(move p)
+        }
+        s.errand = .Some(move e)
+    }
+    if !trouble.is_empty() { s.end(number, false, trouble) }
+}
+
+/// Shows what it is up to, and only the last few things before it.
+fn Errand.plans(mut e: control.state.Errand, plan: str) {
+    if !e.past.is_empty() { if e.past[e.past.len() - 1u64].words == plan { return } }
+    e.past.push(control.state.Bit { words: plan.clone(), stand: .Done })
+    if e.past.len() > 5u64 { let _ = try e.past.remove(0u64) }
+}
+
+/// The next thing the computer has to do for the game.
+fn State.play_next(mut s: control.state.State) -> Option<control.state.Task> {
+    let over: Option<str> = .None
+    let task: Option<control.state.Task> = .None
+    let looks = false
+    let number = 0u32
+    if s.errand.take() is .Some(e) {
+        number = e.number
+        if e.phase != .Acting { s.errand = .Some(move e); return .None }
+        if e.play.take() is .Some(p) {
+            p.checking = !p.checks.is_empty()
+            if p.checking {
+                task = .Some(control.state.Task { number, job: .At, n: p.checks[0u64], a: "" })
+            } else if !p.done && (p.whole || p.given < p.play.lines.len()) {
+                p.done = p.whole
+                p.came = ""
+                let now: Vec<str> = ["picture ${p.wide} ${p.high}"]
+                if !p.whole { now.push("keep") }
+                for i in p.given..p.play.lines.len() { now.push(p.play.lines[i].clone()) }
+                p.given = p.play.lines.len()
+                let ms = if !p.whole { 1i32 } else if p.play.turn is .Again { ms, .. } { ms } else { 1i32 }
+                if p.given > 0u64 || !p.whole { task = .Some(control.state.Task { number, job: .Play, n: ms, a: std.text.join(now, "\n") }) }
+            }
+            if task is .None && p.done {
+                match p.play.turn.clone() {
+                    .Over { text } => over = .Some(if text.is_empty() { "Done" } else { text })
+                    .Ask { what } => { e.ask = if what.is_empty() { e.goal.clone() } else { what }; e.phase = .Asking; e.asked = s.ms; if s.entry(number) is .Some(i) { s.list[i].note = "${e.ask}? Say yes or no" } }
+                    .Again { .. } => looks = true
+                }
+            }
+            e.play = .Some(move p)
+        }
+        s.errand = .Some(move e)
+    }
+    if task is .Some(_) { s.now = .Some(number); s.untouched = false; s.shot_at = 0u64; return task }
+    if over is .Some(text) { s.end(number, true, text); return .None }
+    if looks { s.play_look() } else { .None }
+}
+
+/// The computer looked at a place that would be pressed, or did the moves. `app`: what is there, or what the rules did.
+fn State.played(mut s: control.state.State, answer: control.platform.Answer, app: str) {
+    let trouble = ""
+    let over = ""
+    let number = 0u32
+    if s.errand.take() is .Some(e) {
+        number = e.number
+        if e.play.take() is .Some(p) {
+            if p.checking {
+                p.checking = false
+                let _ = try p.checks.remove(0u64)
+                if answer == .Done && control.mind.touchy(app) {
+                    p.checks = []
+                    e.ask = "Press “$app”"
+                    e.phase = .Asking
+                    e.asked = s.ms
+                    if s.entry(number) is .Some(i) { s.list[i].note = "${e.ask}? Say yes or no" }
+                }
+            } else {
+                p.came = if answer == .Done { app.clone() } else if answer == .Gone { "Another window came to the front, so not all of it was done" } else { "That didn’t work" }
+                // Played to the end, and one game is what they asked for. Nobody has to be asked whether it's over.
+                if answer == .Done && p.done && !control.mind.more_rounds(e.words) { over = control.mind.ending_of(app) }
+                if answer == .Protected || answer == .Unsupported || answer == .Stopped || answer == .NoWindow { trouble = control.state.failed(.Wish { words: "" }, answer, app) }
+            }
+            e.play = .Some(move p)
+        }
+        s.errand = .Some(move e)
+    }
+    if !trouble.is_empty() { s.end(number, false, trouble) }
+    if !over.is_empty() { s.end(number, true, over) }
+}
+
+/// They said yes to what it asked.
+fn Errand.play_agreed(mut e: control.state.Errand) {
+    if e.play.take() is .Some(p) {
+        if p.done { p.said = "yes to: ${e.ask}"; p.play = control.mind.Play {} }
+        e.play = .Some(move p)
+    }
+    e.phase = .Acting
+    e.ask = ""
+}
+
+/// They said something else about it, which the next answer takes in. When that is being written already, it begins again.
+fn State.play_told(mut s: control.state.State, words: str) {
+    if s.errand.take() is .Some(e) {
+        if e.phase == .Thinking { s.ask_mind = .Some("") }
+        if e.phase == .Pointing { s.ask_eyes = .Some("") }
+        let again = e.phase == .Thinking || e.phase == .Pointing || e.phase == .Asking
+        if e.play.take() is .Some(p) {
+            if !p.whole && !again { s.ask_mind = .Some(""); again = true }
+            p.said = if p.said.is_empty() { words.clone() } else { "${p.said}. $words" }
+            if again { p.whole = true; p.done = true; p.checks = []; p.here = 0u64; p.play = control.mind.Play {} }
+            e.play = .Some(move p)
+        }
+        if again { e.phase = .Acting; e.ask = "" }
+        s.errand = .Some(move e)
+    }
+}

@@ -1,0 +1,256 @@
+namespace dictation.state
+
+fn bit(words: str, stand: control.state.Stand) -> control.state.Bit { control.state.Bit { words: words.clone(), stand } }
+
+/// Voice control with a request that is being done.
+fn at_work() -> dictation.state.State {
+    let s = dictation.state.with_control()
+    s.control.list.push(control.state.Entry { number: 7u32, goal: .Wish { words: "Play some lofi" }, stage: .Working })
+    s.control.errand = .Some(control.state.Errand { number: 7u32, words: "Play some lofi", phase: .Acting })
+    s
+}
+
+test "the bar says which step is being done, and how many there are" {
+    let s = dictation.state.at_work()
+    assert s.shows_live(control.state.Live { mode: .Acting, steps: [dictation.state.bit("Open YouTube", .Done), dictation.state.bit("Press Play", .Now), dictation.state.bit("Turn it down", .Next)] })
+    let does = s.bar_info(.Working).does
+    assert does.title == "Press Play" && does.under == "Play some lofi"
+    assert does.done == 1u64 && does.now && does.left == 1u64
+    // The same once more is nothing new.
+    assert !s.shows_live(control.state.Live { mode: .Acting, steps: [dictation.state.bit("Open YouTube", .Done), dictation.state.bit("Press Play", .Now), dictation.state.bit("Turn it down", .Next)] })
+    assert s.steps().len() == 3u64
+}
+
+test "it says that it waits while the person has the mouse" {
+    let s = dictation.state.at_work()
+    let _ = s.shows_live(control.state.Live { mode: .Yours })
+    assert s.bar_info(.Working).does.title == "You’ve got the mouse"
+    assert s.bar_info(.Working).look.mood == .Resting
+}
+
+test "the button that agrees says what it does" {
+    assert dictation.state.yes_to("Send this to Maya") == "Yes, send it"
+    assert dictation.state.yes_to("Delete the first message") == "Yes, delete it"
+    assert dictation.state.yes_to("Go on") == "Yes"
+}
+
+test "the face looks at the person's pointer when that is close, and at the work while it works" {
+    let s = dictation.state.with_control()
+    s.settings.to_control = true
+    s.bar_x = 900.0
+    s.bar_y = 1000.0
+    s.ms = 10u64
+    assert s.notice_mouse(1100.0, 1000.0)
+    assert s.look(.Resting).x > 0.5
+    let _ = s.notice_mouse(100.0, 100.0)
+    assert s.look(.Resting).x == 0.0
+    assert s.look(.Did).mood == .Happy && s.look(.DidNot).mood == .Sorry && s.look(.Asking).mood == .Asking
+}
+
+test "it blinks now and then, and only for a moment" {
+    let shut = 0u64
+    for ms in 0..3900u64 { if dictation.state.blink(39000u64 + ms) > 0.0 { shut += 1u64 } }
+    assert shut > 100u64 && shut <= dictation.state.BLINK_MS
+}
+
+test "the frame lies around what is used, on the screen that it is on" {
+    let s = dictation.state.at_work()
+    s.live.area = dictation.state.Area { x: 1920.0, y: 0.0, w: 1280.0, h: 720.0 }
+    let _ = s.shows_live(control.state.Live { mode: .Acting, target: .Some(control.state.Target { place: control.mind.Place { x: 2000i32, y: 100i32, w: 80i32, h: 30i32 }, name: "Play", deed: .Press }) })
+    s.live.show_frame(dictation.state.Area { x: 2000.0, y: 100.0, w: 80.0, h: 30.0 }, false, 0.0, 0.0, s.ms)
+    let l = s.layer(true)
+    assert l.framed && l.glows && l.frame == dictation.kit.Frame { x: 80.0, y: 100.0, w: 80.0, h: 30.0 }
+    // A point gets a frame that can be seen.
+    s.live.show_frame(dictation.state.Area { x: 2000.0, y: 100.0 }, false, 0.0, 0.0, s.ms)
+    assert s.layer(true).frame.w > 20.0
+    // The person has the mouse now, so nothing is about to be used.
+    let _ = s.shows_live(control.state.Live { mode: .Yours })
+    assert !s.layer(true).framed && s.layer(true).waits
+}
+
+test "what is pointed out has its number, and a mark that is only its number doesn't say it twice" {
+    let s = dictation.state.with_control()
+    let _ = s.shows_live(control.state.Live { mode: .Watching, marks: [control.state.Mark { place: control.mind.Place {}, words: "Open Settings" }, control.state.Mark { place: control.mind.Place {}, words: "2" }] })
+    s.live.show_notes([dictation.state.Area { x: 10.0, y: 10.0, w: 50.0, h: 20.0 }, dictation.state.Area { x: 90.0, y: 10.0, w: 50.0, h: 20.0 }])
+    let notes = s.layer(true).notes
+    assert notes.len() == 2u64 && notes[0u64].words == "Open Settings" && notes[1u64].words.is_empty() && notes[1u64].number == 2u64
+    assert s.has_layer()
+}
+
+test "an answer stays on the bar until it is closed, and can be copied and typed" {
+    let s = dictation.state.with_control()
+    s.control.reply = .Some(control.state.Reply { words: "Why?", text: "Bec", writing: true })
+    assert s.follow_live() && s.bar() == .Some(.Answer) && s.bar_info(.Answer).answer.writing
+    s.control.reply = .Some(control.state.Reply { words: "Why?", text: "Because." })
+    assert s.follow_live() && !s.follow_live()
+    dictation.state.send(mut s, .Bar { act: .CopyAnswer })
+    assert dictation.state.asked(mut s, .Copy { text: "Because." }) && s.bar_info(.Answer).answer.copied
+    dictation.state.send(mut s, .Bar { act: .TypeAnswer })
+    let _ = s.follow_live()
+    assert s.control.puts == .Some("Because.") && s.bar_info(.Answer).answer.says == "Typing it in for you"
+    dictation.state.send(mut s, .Bar { act: .CloseAnswer })
+    let _ = s.follow_live()
+    assert s.control.reply is .None && s.bar() != .Some(.Answer)
+    // It is still seen while it goes.
+    assert s.bar_info(.Resting).answer.text == "Because."
+}
+
+test "an old answer makes room for the next request" {
+    let s = dictation.state.with_control()
+    s.control.reply = .Some(control.state.Reply { words: "Why?", text: "Because." })
+    let _ = s.follow_live()
+    s.control.list.push(control.state.Entry { number: 9u32, goal: .Wish { words: "And how?" }, stage: .Working })
+    assert s.follow_live() && s.bar() != .Some(.Answer)
+    s.control.reply = .Some(control.state.Reply { words: "And how?", text: "Like so." })
+    assert s.follow_live() && s.bar() == .Some(.Answer)
+}
+
+test "a request can be asked for once more" {
+    let s = dictation.state.with_control()
+    assert dictation.state.again_words(.Search { site: .YouTube, words: "lofi", tab: false }) == "search YouTube for lofi"
+    s.control.list.push(control.state.Entry { number: 1u32, goal: .Act { act: .ScrollDown }, stage: .Done })
+    dictation.state.send(mut s, .AskAgain { ix: 0u64 })
+    assert s.control.list.len() == 2u64 && s.asks_for() == "Scroll down"
+}
+
+test "every idea can be asked for" {
+    for i in 0..dictation.state.IDEAS.len {
+        let s = dictation.state.with_control()
+        dictation.state.send(mut s, .AskThis { ix: i })
+        assert s.control.list.len() == 1u64
+    }
+}
+
+test "the list says how long a thing took, and how much of it was thinking" {
+    let e = control.state.Entry { number: 1u32, goal: .Wish { words: "hi" }, stage: .Done, ms: 1849u64 }
+    assert dictation.state.time_of(e) == "1.8 s"
+    e.thoughts = 1u64
+    e.thought_ms = 3u64
+    e.ms = 94u64
+    assert dictation.state.time_of(e) == "94 ms"
+    e.ms = 6240u64
+    e.thoughts = 2u64
+    e.thought_ms = 4810u64
+    assert dictation.state.time_of(e) == "4.8 s thinking, 6.2 s"
+    e.stage = .Failed
+    assert dictation.state.time_of(e) == ""
+}
+
+test "what the bar turns away from keeps its own words" {
+    let s = dictation.state.at_work()
+    let _ = s.shows_live(control.state.Live { mode: .Acting, steps: [dictation.state.bit("Press Play", .Now)] })
+    s.control.errand = .None
+    s.notice = .Did
+    s.news = "Playing lofi"
+    let _ = s.shows_live(control.state.Live { mode: .Done })
+    let info = s.bar_info(.Did)
+    assert info.ends.title == "Playing lofi" && info.does.title == "Press Play"
+}
+
+test "numbers on everything are told from notes, and none of them says its number twice" {
+    let s = dictation.state.with_control()
+    let marks: Vec<control.state.Mark> = []
+    let places: Vec<dictation.state.Area> = []
+    for i in 1..40u64 { marks.push(control.state.Mark { place: control.mind.Place {}, words: "$i" }); places.push(dictation.state.Area { x: 10.0, y: 20.0, w: 30.0, h: 10.0 }) }
+    let _ = s.shows_live(control.state.Live { mode: .Watching, marks })
+    s.live.show_notes(places)
+    assert s.layer(true).notes.len() == 39u64 && s.layer(true).is_numbered()
+    let _ = s.shows_live(control.state.Live { mode: .Watching, marks: [control.state.Mark { place: control.mind.Place {}, words: "Here" }] })
+    s.live.show_notes(places)
+    assert !s.layer(true).is_numbered()
+}
+
+test "a snippet to begin with only lacks what is written for it" {
+    let s = dictation.state.State {}
+    for i in 0..dictation.state.STARTERS.len {
+        dictation.state.send(mut s, .SnippetStart { ix: i })
+        assert s.draft.open && s.draft.ix is .None && s.draft.say == dictation.state.STARTERS[i].ask && s.draft.lines == [""]
+        dictation.state.send(mut s, .SnippetClose)
+    }
+}
+
+test "it doesn't smile when it couldn't find something, and doesn't count the time a question took" {
+    let s = dictation.state.at_work()
+    let _ = s.shows_live(control.state.Live { mode: .Acting })
+    s.control.list[0u64].stage = .Done
+    s.control.list[0u64].ms = 1700u64
+    s.control.errand = .None
+    s.news = "I can’t find a purple elephant"
+    s.tell(.Did)
+    let _ = s.shows_live(control.state.Live { mode: .Done })
+    assert s.bar_info(.Did).look.mood == .Sorry && s.bar_info(.Did).ends.took == ""
+    s.news = "Play some lofi"
+    let _ = s.shows_live(control.state.Live { mode: .Done })
+    assert s.bar_info(.Did).look.mood == .Happy && s.bar_info(.Did).ends.took == "1.7 s"
+    s.live.asked = true
+    let _ = s.shows_live(control.state.Live { mode: .Done })
+    assert s.bar_info(.Did).ends.took == ""
+}
+
+test "a number doesn't lie on the word before" {
+    let menu: Vec<dictation.state.Area> = [dictation.state.Area { x: 70.0, y: 90.0, w: 30.0, h: 19.0 }, dictation.state.Area { x: 102.0, y: 90.0, w: 32.0, h: 19.0 }, dictation.state.Area { x: 60.0, y: 110.0, w: 700.0, h: 400.0 }, dictation.state.Area { x: 90.0, y: 200.0, w: 80.0, h: 19.0 }]
+    assert !dictation.state.is_tight(menu, 0u64) && dictation.state.is_tight(menu, 1u64) && !dictation.state.is_tight(menu, 3u64)
+}
+
+test "a request stands without its full stop" { assert dictation.state.without_stop("Open Notepad.") == "Open Notepad" && dictation.state.without_stop("And then...") == "And then..." }
+
+test "the bar doesn't grow small between the last word and the first step" {
+    let s = dictation.state.with_control()
+    s.ms = 5000u64
+    s.commanding = true
+    s.phase = .HandsFree
+    s.settled = "Open Calculator."
+    let _ = s.follow_live()
+    s.phase = .Resting
+    s.commanding = false
+    s.ms += 100u64
+    let _ = s.follow_live()
+    assert s.bar() == .Some(.Working) && s.bar_info(.Working).does.title == "Open Calculator"
+    s.ms += 500u64
+    assert s.bar() != .Some(.Working)
+}
+
+test "the last words stay on the bar until they are in the list, and go at once when they are called off" {
+    let s = dictation.state.with_control()
+    s.live.request = "Scroll down"
+    s.ms = 5000u64
+    s.commanding = true
+    s.phase = .HandsFree
+    s.settled = "Play some lofi."
+    let _ = s.follow_live()
+    s.phase = .Resting
+    s.commanding = false
+    let _ = s.follow_live()
+    assert s.bar() == .Some(.Working) && s.bar_info(.Working).does.title == "Play some lofi"
+    s.commanding = true
+    s.phase = .HandsFree
+    dictation.state.send(mut s, .Bar { act: .Cancel })
+    assert s.bar() != .Some(.Working)
+}
+
+test "an answer that begins with a number can have any letter after it" {
+    assert dictation.kit.list_mark("7 × 8 = 56") == ("", "7 × 8 = 56")
+    assert dictation.kit.list_mark("5 é") == ("", "5 é")
+    assert dictation.kit.list_mark("3. Press Save") == ("3.", "Press Save")
+}
+
+test "the old answer doesn't come back between a new question and its answer" {
+    let s = dictation.state.with_control()
+    s.ms = 5000u64
+    s.control.reply = .Some(control.state.Reply { words: "What time is it?", text: "0:37" })
+    let _ = s.follow_live()
+    assert s.bar() == .Some(.Answer)
+    s.commanding = true
+    s.phase = .HandsFree
+    s.settled = "What is the date today?"
+    let _ = s.follow_live()
+    s.phase = .Resting
+    s.commanding = false
+    s.ms += 50u64
+    let _ = s.follow_live()
+    assert s.bar() == .Some(.Working)
+    s.control.reply = .Some(control.state.Reply { words: "What is the date today?", text: "Thursday" })
+    s.control.list.push(control.state.Entry { number: 3u32, goal: .Wish { words: "What is the date today?" }, stage: .Done })
+    let _ = s.follow_live()
+    assert s.bar() == .Some(.Answer) && s.bar_info(.Answer).answer.text == "Thursday"
+}

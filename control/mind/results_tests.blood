@@ -1,0 +1,13 @@
+namespace control.mind
+
+const PANDAS: str = "red pandas - Google Search - Brave\nred pandas - Google Search - Brave\nedit\tAddress and search bar\tgoogle.com/search\t\nedit\tSearch\tred pandas\t\nlink\tImages\t\t\nlink\tRed panda - Wikipedia Wikipedia https://en.wikipedia.org › wiki › Red_panda\t\t\nbutton\tAbout this result\t\t\nlink\tRed Panda Network https://redpandanetwork.org\t\t\nlink\tPeople also search for\t\t\nlink\tRed panda facts Smithsonian https://nationalzoo.si.edu › animals\t\t"
+
+test "a page in Google's list is opened by its place" {
+    let s = control.mind.sight(control.mind.PANDAS)
+    let cases: [(str, i32); 9] = [("open the first result", 4), ("Click on the second link.", 6), ("click the third website", 8), ("open the first one", 4), ("افتح اول نتيجة", 4), ("open the ninth result", 0), ("open the first image", 0), ("open the result about the zoo", 0), ("open the last result", 0)]
+    for (words, n) in cases { assert "$words: ${if control.mind.on_results(words, s) is .Some(t) { control.mind.told(t.steps[0u64], s) } else { "" }}" == "$words: ${if n == 0i32 { "" } else { control.mind.told(.Press { n }, s) }}" }
+    // Which is the first one with an advert before it?
+    let ads = control.mind.sight(control.mind.PANDAS.replace("link\tImages", "text\tSponsored result"))
+    assert ads.result(1u64) is .None
+    assert control.mind.came_true("result 2", s) == .Some(.Press { n: 6i32 }) && control.mind.came_true("result 2", control.mind.sight(control.mind.WATCHING)) is .None
+}
