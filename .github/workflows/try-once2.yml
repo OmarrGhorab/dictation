@@ -64,5 +64,7 @@ jobs:
           clang -std=c23 -O2 scripts/try-once2/find.c -o find.exe -lole32 -loleaut32 -luser32 -luiautomationcore -luuid
           python scripts/try-once2/make.py pages
           New-Item HKLM:\SOFTWARE\Policies\Microsoft\Edge -Force | New-ItemProperty -Name HideFirstRunExperience -Value 1 -PropertyType DWord -Force | Out-Null
-          Start-Process msedge -ArgumentList "--start-maximized", "file:///$((Resolve-Path pages).Path.Replace('\','/'))/Delta.html"; Start-Sleep 8
-          ./find.exe; ./find.exe
+          Start-Process notepad; Start-Process calc; Start-Process explorer $env:windir; $e = $env:PATH
+          foreach ($p in "file:///$((Resolve-Path pages).Path.Replace('\','/'))/Delta.html", "file:///$((Resolve-Path pages).Path.Replace('\','/'))/Bravo.html", "https://en.wikipedia.org/wiki/Red_panda", "https://github.com/anomalyco/blood", "https://news.ycombinator.com") { Start-Process msedge -ArgumentList "--new-window", $p; Start-Sleep 4 }
+          Start-Sleep 5
+          foreach ($t in "Delta page", "Bravo page", "Red panda", "GitHub", "Hacker News", "Notepad", "Calculator", "Windows") { "== $t"; ./find.exe $t }

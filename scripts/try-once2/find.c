@@ -22,11 +22,11 @@ static void down(IUIAutomationElement *e, int levels) {
     for (int i = 0; levels && i < n; i++) { IUIAutomationElement *k = NULL; IUIAutomationElementArray_GetElement(a, i, &k); if (k) { int t = 0; IUIAutomationElement_get_CachedControlType(k, &t); if (t != 50000 && t != 50020 && t != 50004) down(k, levels - 1); IUIAutomationElement_Release(k); } }
     if (a) IUIAutomationElementArray_Release(a);
 }
-int main(void) {
+int main(int c, char **v) {
     setvbuf(stdout, NULL, _IONBF, 0);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(NULL, COINIT_MULTITHREADED); CoCreateInstance(&CLSID_CUIAutomation8, NULL, CLSCTX_INPROC_SERVER, &IID_IUIAutomation, (void **)&ui);
-    g_part = L"Delta page"; EnumWindows(find, 0); if (!g_hit) { printf("no page\n"); return 1; }
+    wchar_t part[64]; swprintf(part, 64, L"%hs", c > 1 ? v[1] : "Delta page"); g_part = part; EnumWindows(find, 0); if (!g_hit) { printf("no page\n"); return 1; }
     IUIAutomationCondition *k[15], *any, *seen, *ab, *ba, *raw, *control;
     for (int i = 0; i < 15; i++) { VARIANT v = { .vt = VT_I4, .lVal = KINDS[i] }; IUIAutomation_CreatePropertyCondition(ui, 30003, v, &k[i]); }
     IUIAutomation_CreateOrConditionFromNativeArray(ui, k, 15, &any);
@@ -40,10 +40,10 @@ int main(void) {
     IUIAutomationCacheRequest_put_AutomationElementMode(none, AutomationElementMode_None);
     IUIAutomationElement *top; IUIAutomation_ElementFromHandle(ui, g_hit, &top);
     struct { const char *what; IUIAutomationCondition *c; IUIAutomationCacheRequest *r; } T[] = { { "as now", ab, all }, { "kind first", ba, all }, { "kind first, four properties", ba, few }, { "kind first, one property", ba, bare }, { "kind first, raw view", ba, all_raw }, { "kind first, no references", ba, none }, { "kind only", any, all }, { "seen only, one property", seen, bare }, { "seen only", seen, all } };
-    for (int round = 0; round < 4; round++) for (int i = 0; i < 9; i++) {
+    for (int round = 0; round < 3; round++) for (int i = 0; i < 9; i += 8) {
         IUIAutomationElementArray *a = NULL; int n = 0; double t = ms(); HRESULT h = IUIAutomationElement_FindAllBuildCache(top, TreeScope_Descendants, T[i].c, T[i].r, &a);
         double took = ms() - t; if (a) IUIAutomationElementArray_get_Length(a, &n); if (round) printf("find %-30s %6.1f ms, %4d things %lx\n", T[i].what, took, n, (unsigned long)h); if (a) IUIAutomationElementArray_Release(a);
     }
     g_seen_c = seen; g_all_r = all;
-    for (int levels = 4; levels < 100; levels += levels < 12 ? 2 : 90) for (int k = 0; k < 2; k++) { g_calls = g_things = 0; double t = ms(); down(top, levels); printf("down %d levels: %.1f ms, %d things in %d calls\n", levels, ms() - t, g_things, g_calls); }
+    static const int L[] = { 12, 13, 14, 15, 16, 40 }; for (int q = 0; q < 6; q++) for (int k = 0; k < 2; k++) { g_calls = g_things = 0; int levels = L[q]; double t = ms(); down(top, levels); printf("down %d levels: %.1f ms, %d things in %d calls\n", levels, ms() - t, g_things, g_calls); }
 }
