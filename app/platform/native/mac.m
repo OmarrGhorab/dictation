@@ -281,6 +281,7 @@ static void *watch_keys(void *arg) {
 
 void sys_shortcuts(void) {}
 uint32_t dict_trusted(void) { return AXIsProcessTrusted(); }
+uint32_t dict_graphics(void) { return 1; }
 uint32_t dict_in_front(void) { return 1; } // the window itself knows it for sure
 
 // ---- Start and stop ----

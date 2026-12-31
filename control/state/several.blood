@@ -24,8 +24,8 @@ fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought
     if control.state.at_once(text, s.sight) is .Some(t) { return .Some(t) }
     if control.mind.on_results(text, s.sight) is .Some(t) { return .Some(t) }
     // The list they mean is still on its way. It is watched for, as the next step of the search would be.
-    if s.lists_at != 0u64 && s.ms - s.lists_at < control.state.LIST_MS && !s.sight.title.contains("YouTube") { if control.mind.picked(text) is .Some(place) { return .Some(control.mind.Thought { goal: "Open that page", steps: [.Then { line: "${control.mind.RESULT}$place" }, .Done] }) } }
-    if s.videos_at != 0u64 && s.ms - s.videos_at < control.state.LIST_MS && !s.sight.any(control.mind.ROW_HAS) && s.sight.first_video() is .None {
+    if s.list_comes(s.lists_at) && !s.sight.title.contains("YouTube") { if control.mind.picked(text) is .Some(place) { return .Some(control.mind.Thought { goal: "Open that page", steps: [.Then { line: "${control.mind.RESULT}$place" }, .Done] }) } }
+    if s.list_comes(s.videos_at) && !s.sight.any(control.mind.ROW_HAS) && s.sight.first_video() is .None {
         if control.mind.past(control.mind.asked_plainly(text), control.mind.PICKS) is .Some(what) { if control.mind.place_named(what) is .Some(place) { return .Some(control.mind.Thought { goal: "Play that video", steps: [.Then { line: "${control.mind.ROW}$place" }, .Done] }) } }
     }
     // In front of a calculator a sum that nobody asks about is meant for its buttons.
@@ -57,6 +57,14 @@ const AGAIN_MS: u64 = 120000u64
 
 /// So long after a search its list may still be missing.
 const LIST_MS: u64 = 10000u64
+/// The same while the page has no name yet, so nothing of it is there.
+const BLANK_MS: u64 = 25000u64
+
+/// Whether a list that was asked for at this time may still come.
+fn State.list_comes(s: control.state.State, since: u64) -> bool {
+    let blank = s.sight.title.contains("youtube.com/") || s.sight.title.contains("google.com/")
+    since != 0u64 && s.ms - since < (if blank { control.state.BLANK_MS } else { control.state.LIST_MS })
+}
 
 /// The last request once more, when that is something that can be done over and over.
 fn State.last_again(s: control.state.State, text: str) -> Option<control.mind.Thought> {

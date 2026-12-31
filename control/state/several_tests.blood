@@ -364,6 +364,17 @@ test "a video of a list that is still on its way is waited for" {
     }
 }
 
+test "a page without a name yet is waited for longer than one that is there" {
+    for (title, waits) in [("youtube.com/results?search_query=lofi - Brave", true), ("lofi - YouTube - Brave", false)] {
+        let s = control.state.with_chatgpt(false)
+        s.ms = 100000u64
+        s.see("$title\n$title\nedit\tAddress and search bar\t\t")
+        assert "$title ${s.list_comes(86000u64)}" == "$title $waits"
+        assert "$title ${s.list_comes(95000u64)}" == "$title true"
+        assert !s.list_comes(70000u64) && !s.list_comes(0u64)
+    }
+}
+
 test "a page of a search that is still on its way is waited for" {
     for search in ["Search Google for red pandas.", "find flights to Rome"] {
         let s = control.state.with_chatgpt(false)
@@ -534,4 +545,11 @@ test "what somebody says to a friend around a request isn't a part of it" {
         if first != does && !first.starts_with(does) { wrong.push("$said: $first") }
     }
     assert std.text.join(wrong, " | ") == ""
+}
+
+test "a song is known as one when its first word was misheard" {
+    let s = control.state.with_chatgpt(true)
+    s.see("YouTube - Edge\nYouTube - Edge\nedit\tAddress and search bar\tyoutube.com\t\nedit\tSearch\t\t")
+    assert s.as_meant("شل سورة البقرة.") == "شغل سوره البقره"
+    assert s.as_meant("شل ده من هنا.") == "شل ده من هنا."
 }

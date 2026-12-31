@@ -46,6 +46,7 @@ pub extern service System {
     fn autostart(on: u32) = "dict_autostart"
     fn open_settings(which: u32) = "dict_open_settings"
     fn trusted() -> u32 = "dict_trusted"
+    fn graphics() -> u32 = "dict_graphics"
     fn in_front() -> u32 = "dict_in_front"
     fn system() -> u32 = "dict_system"
     fn now() -> i64 = "dict_now"

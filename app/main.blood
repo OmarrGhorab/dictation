@@ -29,6 +29,8 @@ fn Visit.lit(p: dictation.Visit, ms: u64) -> bool { p.open && ms > p.since }
 struct Stage {
     state: dictation.state.State = dictation.state.State {}
     pictures: dictation.kit.Pictures = dictation.kit.Pictures {}
+    /// Whether a graphics card draws the windows, or the processor has to.
+    graphics: bool = true
     screen_w: f32 = 0.0
     screen_h: f32 = 0.0
     /// The window the pictures belong to.
@@ -178,13 +180,15 @@ fn lead_layer(mut g: dictation.Stage, news: bool) -> bool needs { dictation.plat
     // Its window is there from the first word on, because opening one takes a moment.
     let turns = g.layer.turn(g.state.has_layer() || g.state.control.talking, ms)
     // The glow is slow, so half as many pictures are enough for it.
-    // In a game it stands still, so that every bit of the graphics card is for the game.
-    let glows = g.state.control.busy() && !g.state.control.plays() && ms >= g.layer_at + dictation.GLOW_PAUSE
+    // In a game it stands still, so that every bit of the graphics card is for the game. Without a graphics card it always does,
+    // because drawing it would take the processor away from the page that is waited for.
+    let glows = g.graphics && g.state.control.busy() && !g.state.control.plays() && ms >= g.layer_at + dictation.GLOW_PAUSE
     if glows || moves || turns { g.layer_at = ms }
     glows || moves || turns || news
 }
 
 const GLOW_PAUSE: u64 = 30u64
+const FACE_PAUSE: u64 = 60u64
 
 /// The main window is drawn this often at most while the person is in another one, in milliseconds.
 const BEHIND_MS: u64 = 200u64
@@ -419,6 +423,8 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
     let measured = 0u64
     let behind = false
     let shown = 0u64
+    let drawn = 0u64
+    g.graphics = dictation.platform.System.graphics() == 1u32
     dictation.look_around(mut g)
     while r.next(mut g, dictation.shell, dictation.draw, dictation.on) {
         let ms = r.now_ns() / 1000000u64
@@ -456,7 +462,9 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
         if changed { behind = true }
         if behind && (g.state.focused || g.state.step != .Done || ms - shown > dictation.BEHIND_MS) { r.invalidate(.Main); behind = false; shown = ms }
         if changed { for win in [dictation.Win.Bar, .Menu, .Layer] { r.invalidate(win) } } else {
-            if g.bar_moves || g.state.face_moves() || g.looks { r.invalidate(.Bar) }
+            // The face needs no more than every fourth picture where the processor has to draw them.
+            let faces = (g.state.face_moves() || g.looks) && (g.graphics || ms - drawn > dictation.FACE_PAUSE)
+            if g.bar_moves || faces { r.invalidate(.Bar); drawn = ms }
             if leads { r.invalidate(.Layer) }
         }
         if work.quit { break }

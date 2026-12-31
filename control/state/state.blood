@@ -357,7 +357,8 @@ fn State.as_meant(s: control.state.State, said: str) -> str {
     let parts: Vec<str> = []
     for part in control.state.joined(text.replace(" وأ", " وا").replace(" وإ", " وا")).split(" and ") { parts.push(control.words.as_meant(part.trim())) }
     let meant = std.text.join(parts, "، ")
-    if s.surely_known(meant) { meant } else { text }
+    // A song by its name isn't sure, because a program for music may be there. It is surely more than what it was heard as.
+    if s.surely_known(meant) || meant != text && control.mind.plays_named(meant, s.sight) is .Some(_) { meant } else { text }
 }
 
 fn State.surely_known(s: control.state.State, text: str) -> bool { s.certain(s.book.read(text, true), text) || s.known(text) is .Some(_) }

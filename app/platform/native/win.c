@@ -1,6 +1,7 @@
 // Windows: WASAPI for the microphone, a keyboard hook for keys held down, a tray icon. Typing is in win_aim.c.
 #include "win.h"
 #include <audioclient.h>
+#include <dxgi.h>
 #include <mmdeviceapi.h>
 #include <mmsystem.h>
 #include <shellapi.h>
@@ -14,6 +15,7 @@ enum { TRAY_ID = 1, WM_TRAY = WM_APP + 1, WM_REOPEN = WM_APP + 2, WM_KEEP_KEYS =
 
 // The Windows SDK names these but has no library that holds them for C.
 static const GUID MAKE_DEVICES = { 0xbcde0395, 0xe52f, 0x467c, { 0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e } }; // CLSID_MMDeviceEnumerator
+static const GUID FACTORY = { 0x770aae78, 0xf26f, 0x4dba, { 0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87 } };      // IID_IDXGIFactory1
 static const GUID IS_DEVICES = { 0xa95664d2, 0x9614, 0x4f35, { 0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6 } }; // IID_IMMDeviceEnumerator
 static const GUID IS_AUDIO = { 0x1cb9ad4c, 0xdbfa, 0x4c32, { 0xb1, 0x78, 0xc2, 0xf5, 0x68, 0xa7, 0x03, 0xb2 } }; // IID_IAudioClient
 static const GUID IS_CAPTURE = { 0xc8adbd64, 0xe71e, 0x48a0, { 0xa4, 0xde, 0x18, 0x5c, 0x39, 0x5c, 0xd3, 0x17 } }; // IID_IAudioCaptureClient
@@ -720,6 +722,25 @@ void dict_open_settings(uint32_t which) {
 }
 
 uint32_t dict_trusted(void) { return 1; }
+
+// Without a graphics card, or without its driver, the processor draws every picture of a window by itself.
+uint32_t dict_graphics(void) {
+    HMODULE lib = LoadLibraryW(L"dxgi.dll");
+    FARPROC make = lib ? GetProcAddress(lib, "CreateDXGIFactory1") : NULL;
+    IDXGIFactory1 *all = NULL;
+    uint32_t found = 0;
+    if (!make || FAILED(((HRESULT(WINAPI *)(REFIID, void **))(void (*)(void))make)(&FACTORY, (void **)&all))) return 1;
+    for (UINT i = 0; !found; i++) {
+        IDXGIAdapter1 *one = NULL;
+        DXGI_ADAPTER_DESC1 is;
+        if (FAILED(IDXGIFactory1_EnumAdapters1(all, i, &one))) break;
+        // 1414 and 8c is what Windows itself draws with.
+        found = SUCCEEDED(IDXGIAdapter1_GetDesc1(one, &is)) && !(is.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) && !(is.VendorId == 0x1414 && is.DeviceId == 0x8c);
+        IDXGIAdapter1_Release(one);
+    }
+    IDXGIFactory1_Release(all);
+    return found;
+}
 
 // When every window comes back at once, Windows tells more than one of them that it has the keyboard.
 uint32_t dict_in_front(void) {
