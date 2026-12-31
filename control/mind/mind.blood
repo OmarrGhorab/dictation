@@ -615,6 +615,30 @@ fn Sight.own_search(s: control.mind.Sight, site: str) -> Option<i32> {
 const FINDERS: [str; 5] = ["wikipedia.org", "github.com", "youtube.com", "amazon.com", "reddit.com"]
 const ELSEWHERE: [str; 6] = ["google", "web", "internet", "online", "bing", "website"]
 
+/// Sites that "search for …" means while they are in front, what they are called, and whether from any page of theirs. An article or
+/// a project isn't left for a search of the web only from the first page and from results.
+const OWN_FINDERS: [(str, str, bool); 18] = [
+    ("amazon.com", "Amazon", true), ("ebay.com", "eBay", true), ("etsy.com", "Etsy", true), ("noon.com", "noon", true), ("jumia.com.eg", "Jumia", true), ("imdb.com", "IMDb", true), ("netflix.com", "Netflix", true), ("open.spotify.com", "Spotify", true),
+    ("tiktok.com", "TikTok", true), ("pinterest.com", "Pinterest", true), ("store.steampowered.com", "Steam", true), ("wikipedia.org", "Wikipedia", false), ("github.com", "GitHub", false), ("reddit.com", "Reddit", false), ("stackoverflow.com", "Stack Overflow", false),
+    ("huggingface.co", "Hugging Face", false), ("npmjs.com", "npm", false), ("linkedin.com", "LinkedIn", false),
+]
+
+/// The site at this address, when "search for headphones" said there means a search of it.
+pub fn finds_there(address: str) -> Option<str> {
+    let at = address.replace("https://", "").replace("http://", "")
+    let host = at.split("/")[0u64].clone()
+    let rest = at[host.len()..at.len()].clone()
+    let first = rest.len() < 2u64 || rest.starts_with("/?") || rest.starts_with("/wiki/Main_Page") || rest.contains("search")
+    for (site, name, anywhere) in control.mind.OWN_FINDERS { if (host == site || host.ends_with(".$site")) && (anywhere || first) { return .Some(name.clone()) } }
+    .None
+}
+
+/// The address of the page in front, as far as it's known.
+pub fn Sight.address(s: control.mind.Sight) -> str {
+    for t in s.things { if control.mind.says(t.name, control.mind.BARS) { return t.value.clone() } }
+    ""
+}
+
 /// The site in front, when these words in the address bar were meant as a search of it.
 fn Sight.searches(s: control.mind.Sight, n: i32, text: str, goal: str) -> Option<str> {
     if control.mind.address(text) is .Some(_) || text.trim().is_empty() || control.mind.says(goal, control.mind.ELSEWHERE) { return .None }

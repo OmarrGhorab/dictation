@@ -560,3 +560,30 @@ test "a page of the settings is opened right after the settings" {
     s.ask("open settings and go to bluetooth")
     assert s.does().contains("ms-settings:bluetooth")
 }
+
+fn searched_at(address: str, title: str) -> str {
+    let s = control.state.fresh()
+    let front = control.platform.Front { title: title.clone(), app: "Brave" }
+    s.see("$title\n$title\nedit\tAddress and search bar\t$address\t\nlink\tHome\t\t")
+    s.ask("search for red pandas")
+    if s.next(front) is .Some(t) { "${t.a} in ${t.b}" } else { "" }
+}
+
+test "searching while a shop or an encyclopedia is in front searches there" {
+    for (address, title, at) in [("https://www.amazon.com/dp/B0", "A tent - Amazon.com", "https://www.amazon.com/s?k=red+pandas in Amazon"), ("wikipedia.org", "Wikipedia", "https://en.wikipedia.org/w/index.php?search=red+pandas in Wikipedia"), ("https://github.com", "GitHub", "https://github.com/search?q=red+pandas in GitHub")] {
+        assert control.state.searched_at(address, title) == at
+    }
+    // An article is left for the web, and so is a page that only talks about a shop.
+    for (address, title) in [("https://en.wikipedia.org/wiki/Rome", "Rome - Wikipedia"), ("https://blog.example.com/amazon.com", "Selling on Amazon")] { assert control.state.searched_at(address, title).starts_with("https://www.google.com/search?q=red+pandas") }
+    // Right after it was opened nobody has read it yet.
+    let s = control.state.fresh()
+    s.ask("open amazon")
+    assert s.next(control.state.page()) is .Some(_)
+    s.finish(.Done)
+    s.ms += 3000u64
+    s.ask("search for headphones")
+    if s.next(control.state.page()) is .Some(t) { assert "${t.a} in ${t.b}" == "https://www.amazon.com/s?k=headphones in Amazon" } else { assert false }
+    s.finish(.Done)
+    s.ask("no, make that earphones")
+    if s.next(control.state.page()) is .Some(t) { assert t.a == "https://www.amazon.com/s?k=earphones" } else { assert false }
+}

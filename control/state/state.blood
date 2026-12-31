@@ -757,6 +757,33 @@ fn mark_of(site: control.words.Site, front: control.platform.Front, fresh: bool)
     if site == .YouTube { "YouTube" } else if fresh || control.state.at_google(front) { "Google" } else { "Google Search" }
 }
 
+/// The site in front that has a search of its own, or the one that was opened a moment ago and isn't read yet.
+fn State.finds_here(s: control.state.State, front: control.platform.Front) -> Option<str> {
+    let address = s.sight.address()
+    if s.sight.title == front.title && !address.is_empty() { return control.mind.finds_there(address) }
+    let i = s.list.len()
+    while i > 0u64 {
+        i = i - 1u64
+        if s.list[i].stage == .Waiting || s.list[i].stage == .Working { continue }
+        // What was searched there a moment ago is still the same site.
+        if s.list[i].goal is .Search { site, .. } { if site == .Here { continue } }
+        if s.list[i].goal is .Page { url, .. } { if s.list[i].stage == .Done && s.ms - s.list[i].ended_at < 20000u64 { return control.mind.finds_there(url) } }
+        return .None
+    }
+    .None
+}
+
+fn State.search_there(mut s: control.state.State, i: u64, name: str, words: str) -> control.state.Task {
+    s.searched = .Some((.Here, words.clone()))
+    s.site = .Here
+    s.site_at = s.ms
+    s.lists_at = 0u64
+    s.videos_at = 0u64
+    s.list[i].stage = .Working
+    s.now = .Some(s.list[i].number)
+    control.state.Task { number: s.list[i].number, job: .Replace, n: 1i32, a: control.mind.results(name, words), b: name.clone() }
+}
+
 /// The site a search goes to: the one named, the one in front, or the one that was opened a moment ago.
 fn State.site_for(s: control.state.State, asked: control.words.Site, front: control.platform.Front) -> control.words.Site {
     if asked != .Here { return asked }
@@ -807,6 +834,8 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
             .App { name, run } => control.state.Task { number, job: .App, a: name, b: run }
             .Page { name, url } => { s.site = if name == "YouTube" { .YouTube } else if name == "Google" { .Google } else { .Here }; s.site_at = s.ms; if empty { control.state.Task { number, job: .Replace, a: url, b: "*" } } else { control.state.Task { number, job: .Page, a: url } } }
             .Search { site, words, tab } => {
+                // "Open Amazon." … "Search for headphones."
+                if site == .Here && !tab { if s.finds_here(front) is .Some(name) { return .Some(s.search_there(i, name, words)) } }
                 let to = s.site_for(site, front)
                 s.searched = .Some((to, words.clone()))
                 s.list[i].goal = .Search { site: to, words: words.clone(), tab }
@@ -818,6 +847,7 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
                 if empty { control.state.Task { number, job: .Replace, a: control.state.address(to, words), b: "*" } } else { control.state.Task { number, job: if tab { .Page } else { .Replace }, n: if same && !tab { fresh } else { 0i32 }, a: control.state.address(to, words), b: if tab { "" } else { control.state.mark_of(to, front, same && fresh == 1i32) } } }
             }
             .Change { words } => {
+                if s.searched is .Some((site, _)) { if site == .Here { if s.finds_here(front) is .Some(name) { return .Some(s.search_there(i, name, words)) } } }
                 let to = if s.searched is .Some((site, _)) { site } else { control.words.Site.Google }
                 s.searched = .Some((to, words.clone()))
                 s.site = to
