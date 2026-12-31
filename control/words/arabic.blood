@@ -17,7 +17,8 @@ const POLITE: [str; 28] = [
 const POLITE_LAST: [str; 7] = ["من فضلك", "لو سمحت", "لو سمحتي", "دلوقتي", "الان", "شويه", "قليلا"]
 
 /// A few are how a speech model writes them.
-const SAID: [(str, str); 146] = [
+const SAID: [(str, str); 150] = [
+    ("ارجع للتاب اللي فات", "previous tab"), ("ارجع للتاب اللي قبله", "previous tab"), ("روح للتاب اللي بعده", "next tab"), ("التاب اللي فات", "previous tab"),
     ("رجع التاب اللي قفلته", "reopen the closed tab"), ("رجع التاب", "reopen the closed tab"), ("افتح التاب اللي قفلته", "reopen the closed tab"), ("كبر الشباك", "maximize the window"), ("كبر النافذه", "maximize the window"), ("سطر جديد", "new line"), ("انزل سطر", "new line"), ("حدد الكل", "select all"), ("ظلل الكل", "select all"), ("اختار الكل", "select all"), ("حدد كله", "select all"), ("تراجع", "undo"), ("الغي اخر حاجه", "undo"), ("انزل تحت خالص", "scroll to the bottom"), ("انزل للاخر", "scroll to the bottom"), ("انزل اخر الصفحه", "scroll to the bottom"), ("اطلع فوق خالص", "scroll to the top"), ("اطلع اول الصفحه", "scroll to the top"), ("اسكت", "mute"), ("وطي الصوت خالص", "mute"),
     ("انزل كمان", "scroll down"), ("انزل كمان شويه", "scroll down"), ("اطلع كمان", "scroll up"), ("الاغنيه الجايه", "next song"), ("الاغنيه اللي جايه", "next song"), ("هات اللي بعده", "next video"), ("هات اللي قبله", "previous video"), ("الفيديو الجاي", "next video"), ("الصوت عالي", "turn it down"), ("الصوت عالي اوي", "turn it down"), ("الصوت واطي", "turn it up"), ("الصوت واطي اوي", "turn it up"), ("مش سامع", "turn it up"), ("اعمل ريفريش", "refresh"), ("ريفريش", "refresh"), ("اعمل رفرش", "refresh"), ("شغل الاغنيه الجايه", "next song"), ("هات الاغنيه الجايه", "next song"), ("اقفل الفيديو", "pause the video"),
     ("انزل", "scroll down"), ("انزل تحت", "scroll down"), ("انزل لتحت", "scroll down"), ("انزل للاسفل", "scroll down"), ("مرر للاسفل", "scroll down"), ("ينزل تحت", "scroll down"), ("لتحت", "scroll down"),
@@ -47,7 +48,9 @@ const SAID: [(str, str); 146] = [
 /// What opens something, with its name behind it.
 const OPEN: [str; 22] = ["وريني", "هاتلي", "هات لي", "افتحلي", "افتح لي", "افتح", "تفتحلي", "تفتح لي", "تفتح", "يفتح", "فتح", "روح علي", "روح الي", "روح", "اذهب الي", "ادخل علي", "ادخل الي", "ادخل", "وديني علي", "شغلي", "شغل", "انتقل الي"]
 
-const NAMES: [(str, str); 76] = [
+const NAMES: [(str, str); 89] = [
+    ("فولدر التنزيلات", "downloads"), ("فولدر الداونلودز", "downloads"), ("فولدر الصور", "pictures folder"), ("فولدر المستندات", "documents"), ("سطح المكتب", "desktop folder"),
+    ("الواتس", "whatsapp"), ("واتس", "whatsapp"), ("الانستا", "instagram"), ("التليجرام", "telegram"), ("الديسكورد", "discord"), ("ماسنجر", "messenger"), ("الماسنجر", "messenger"), ("المتصفح", "browser"),
     ("الداونلودز", "downloads"), ("الداونلود", "downloads"), ("التحميلات", "downloads"), ("التنزيلات", "downloads"), ("المستندات", "documents"), ("المستندات بتاعتي", "documents"), ("سله المهملات", "recycle bin"), ("الزباله", "recycle bin"), ("المتصفح", "my browser"), ("البراوزر", "my browser"), ("فيجما", "figma"), ("تليجرام", "telegram"), ("تيليجرام", "telegram"), ("لينكد ان", "linkedin"), ("امازون", "amazon"), ("التيرمنال", "terminal"),
     ("نوشن", "notion"),
     ("يوتيوب", "youtube"), ("اليوتيوب", "youtube"), ("جوجل", "google"), ("غوغل", "google"), ("قوقل", "google"), ("جي ميل", "gmail"), ("جيميل", "gmail"), ("خرائط جوجل", "google maps"), ("جوجل مابس", "google maps"),

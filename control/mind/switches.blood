@@ -29,7 +29,8 @@ const ON: [str; 12] = ["فعل", "خلي الشاشه", "خلي الجهاز", "
 const OFF: [str; 8] = ["الغي", "طفي", "عطل", "turn off", "switch off", "disable", "deactivate", "اقفل"]
 const DARK: [str; 12] = ["الوضع الليلي", "الوضع الغامق", "ضلمه", "الدارك مود", "دارك مود", "dark mode", "the dark mode", "dark theme", "the dark theme", "dark", "الوضع الداكن", "الوضع المظلم"]
 const LIGHT: [str; 9] = ["اللايت مود", "لايت مود", "منوره", "light mode", "the light mode", "light theme", "the light theme", "light", "الوضع الفاتح"]
-const LOCKS: [str; 12] = ["lock the computer", "lock my computer", "lock this computer", "lock the pc", "lock my pc", "lock this pc", "lock the screen", "lock my screen", "lock windows", "lock it down", "اقفل الشاشه", "اقفل الكمبيوتر"]
+const LOCKS: [str; 12] = ["lock the computer", "lock my computer", "lock this computer", "lock the pc", "lock my pc", "lock this pc", "lock the screen", "lock my screen", "lock windows", "lock it down", "اقفل الشاشه", "اعمل لوك للكمبيوتر"]
+const SHUTS: [str; 6] = ["اقفل الكمبيوتر", "اقفل الجهاز", "اطفي الكمبيوتر", "اطفي الجهاز", "طفي الكمبيوتر", "طفي الجهاز"]
 const MACHINE: [str; 9] = ["the computer", "my computer", "this computer", "the pc", "my pc", "this pc", "windows", "the machine", "الكمبيوتر"]
 
 fn switched(goal: str, name: str) -> Option<control.mind.Thought> {
@@ -58,6 +59,7 @@ fn switches(said: str) -> Option<control.mind.Thought> {
     if control.words.after(said, "turn") is .Some(rest) { for end in ["on", "off"] { if control.words.before(rest, end) is .Some(what) { asked = "turn $end $what" } } }
     if control.mind.past(asked, control.mind.ON) is .Some(what) { if control.mind.mode(what) is .Some(dark) { return control.mind.shaded(dark) } }
     if control.mind.past(asked, control.mind.OFF) is .Some(what) { if control.mind.mode(what) is .Some(dark) { return control.mind.shaded(!dark) } }
+    if control.mind.among(said, control.mind.SHUTS) { return control.mind.switched("Shut the computer down", "shut down windows") }
     for what in control.mind.MACHINE {
         if said == "اعمل ريستارت" || said == "اعمل ريستارت للجهاز" || said == "اعاده تشغيل الجهاز" { return control.mind.switched("Restart the computer", "restart windows") }
         if said == "restart $what" || said == "reboot $what" { return control.mind.switched("Restart the computer", "restart windows") }
