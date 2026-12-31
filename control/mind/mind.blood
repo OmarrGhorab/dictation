@@ -749,7 +749,8 @@ const SETTINGS: [(str, str); 44] = [
     ("privacy", "privacy"),
 ]
 
-const FOLDERS: [(str, str); 16] = [
+const FOLDERS: [(str, str); 20] = [
+    ("c drive", "C:\\"), ("local disk", "C:\\"), ("d drive", "D:\\"), ("e drive", "E:\\"),
     ("my computer", "explorer.exe"), ("computer", "explorer.exe"), ("startup", "shell:Startup"), ("fonts", "shell:Fonts"), ("trash", "shell:RecycleBinFolder"), ("bin", "shell:RecycleBinFolder"),
     ("downloads", "shell:Downloads"), ("documents", "shell:Personal"), ("pictures", "shell:My Pictures"), ("music", "shell:My Music"), ("videos", "shell:My Video"), ("desktop", "shell:Desktop"),
     ("recycle bin", "shell:RecycleBinFolder"), ("this pc", "explorer.exe"), ("file explorer", "explorer.exe"), ("explorer", "explorer.exe"),

@@ -27,6 +27,7 @@ fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought
     // When the videos can't be told apart, somebody has to look at them.
     if s.thinks() { if control.mind.on_youtube(text) is .Some(t) { return .Some(t) } }
     if s.closes(text, s.sight) is .Some(t) { return .Some(t) }
+    if s.beside(text) is .Some(t) { return .Some(t) }
     if s.turns(text, s.sight) is .Some(t) { return .Some(t) }
     if s.several(text) is .Some(t) { return .Some(t) }
     s.softly(text)
@@ -205,6 +206,38 @@ fn State.closes(s: control.state.State, text: str, sight: control.mind.Sight) ->
     if tabs == 1u64 && sight.browses() { return .Some(control.mind.Thought { goal, steps: [.Press { n: tab }, .Keys { keys: "ctrl+w" }, .Done] }) }
     let app = s.program(name)
     if app is .Some(.App { name: app, .. }) { .Some(control.mind.Thought { goal: "Close $app", steps: [.Open { name: "${control.state.CLOSE}$app" }, .Done] }) } else { .None }
+}
+
+const PLACES: [str; 9] = ["put", "place", "show", "show me", "open", "move", "snap", "arrange", "حط"]
+const ON_LEFT: [str; 7] = ["on the left", "on the left side", "to the left", "on my left", "left", "علي الشمال", "شمال"]
+const ON_RIGHT: [str; 7] = ["on the right", "on the right side", "to the right", "on my right", "right", "علي اليمين", "يمين"]
+
+/// "Put the browser on the left and Notepad on the right", "open Word and Excel side by side": two programs, each on its half.
+fn State.beside(s: control.state.State, text: str) -> Option<control.mind.Thought> {
+    let said = control.mind.asked_plainly(text)
+    let what = control.mind.past(said, control.state.PLACES)?
+    let both = false
+    for end in ["side by side", "next to each other", "beside each other", "جنب بعض"] { if control.words.before(what, end) is .Some(rest) { what = rest; both = true } }
+    for middle in [" and ", " و"] {
+        let at = what.find(middle) ?? 0u64
+        if at == 0u64 { continue }
+        let (one, two) = (what[0u64..at].trim().clone(), what[at + middle.len()..what.len()].trim().clone())
+        let turned = false
+        if !both {
+            let there: Vec<str> = []
+            for (part, sides) in [(one.clone(), [control.state.ON_LEFT, control.state.ON_RIGHT]), (two.clone(), [control.state.ON_RIGHT, control.state.ON_LEFT])] {
+                for k in 0u64..2u64 { if there.len() % 2u64 == 0u64 { for side in sides[k] { if control.words.before(part, side) is .Some(name) { there.push(name.clone()); there.push("$k"); break } } } }
+                if there.len() == 2u64 { one = there[0u64].clone() } else if there.len() == 4u64 { two = there[2u64].clone() }
+            }
+            if there.len() != 4u64 || there[1u64] != there[3u64] { continue }
+            turned = there[1u64] == "1"
+        }
+        let left = control.state.step_of(s.program(control.mind.past(one, ["the", "my"]) ?? one)?)?
+        let right = control.state.step_of(s.program(control.mind.past(two, ["the", "my"]) ?? two)?)?
+        if turned { let kept = left.clone(); left = right; right = kept }
+        return .Some(control.mind.Thought { goal: control.mind.sentence(said), steps: [left, .Keys { keys: "win+left" }, right, .Keys { keys: "win+right" }, .Done] })
+    }
+    .None
 }
 
 const TURNS: [str; 14] = ["switch back to", "switch to", "go back to", "go to", "jump to", "turn to", "back to", "take me back to", "return to", "show me", "ارجع ل", "روح علي", "ارجع علي", "روح ل"]

@@ -579,6 +579,7 @@ static bool start(const wchar_t *what) {
 static bool can_start(const wchar_t *run) {
     if (!run[0]) return false;
     if (!wcsncmp(run, L"shell:", 6)) return true; // Windows' own folders, such as Downloads
+    if (run[1] == L':' && run[2] == L'\\') return GetDriveTypeW(run) > DRIVE_NO_ROOT_DIR; // a whole drive
     wchar_t scheme[64];
     wcsncpy_s(scheme, 64, run, _TRUNCATE);
     wchar_t *colon = wcschr(scheme, L':');

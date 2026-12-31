@@ -227,7 +227,13 @@ test "a request that was done while it was being said is over" {
     s.sight = control.mind.sight("Red pandas - Brave\nRed pandas - Brave\nedit\tAddress and search bar\twikipedia.org\t\nbutton\tShare\t\t")
     for (words, did) in [("go back to the previous page", "Go back"), ("scroll down a bit", "Scroll down")] { if s.rest_of(words, [did.clone()]) is .Some(t) { assert "$words ${t.steps == [.Done]}" == "$words true" } else { assert words == "" } }
     s.says(["Go back", "Go back to the previous page."])
-    assert s.wishes() == "Go back, “Go back to the previous page.”"
+    assert s.wishes() == "“Go back to the previous page.”"
+    // Many requests begin with these, and none of them is done before the end of the sentence.
+    for (early, whole) in [("Play", "Play some lofi on YouTube."), ("Mute", "Mute my mic."), ("Go back", "Go back to YouTube."), ("Skip", "Skip the intro.")] {
+        let one = control.state.thinking()
+        one.says([early, whole])
+        assert one.wishes() == "“$whole”"
+    }
     // "Tab" may still follow.
     let t = control.state.thinking()
     t.says(["Switch to the Google", "Switch to the Google tab."])
@@ -241,4 +247,14 @@ test "delete that takes out what is selected in a text, and nothing in a folder"
         s.ask("delete that")
         assert "$title: ${s.does()}" == "$title: $want"
     }
+}
+
+test "two programs are put side by side" {
+    let cases: [(str, str); 6] = [
+        ("put Notepad on the left and the calculator on the right", "App 0 Notepadnotepad ; Keys 0 win+left ; App 0 Calculatorcalc ; Keys 0 win+right"),
+        ("Put the browser on the right and notepad on the left.", "App 0 Notepadnotepad ; Keys 0 win+left ; App 0 the browserbrowser: ; Keys 0 win+right"),
+        ("open the calculator and notepad side by side", "App 0 Calculatorcalc ; Keys 0 win+left ; App 0 Notepadnotepad ; Keys 0 win+right"),
+        ("put notepad on the left and the calculator on the left", "think"), ("put the kettle on the left and notepad on the right", "think"), ("حط المفكرة على الشمال والآلة الحاسبة على اليمين", "App 0 Notepadnotepad ; Keys 0 win+left ; App 0 Calculatorcalc ; Keys 0 win+right"),
+    ]
+    for (words, want) in cases { let did = control.state.done_for(words); assert "$words: $did" == "$words: $want" }
 }

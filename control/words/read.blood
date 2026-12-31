@@ -135,11 +135,14 @@ fn Book.grows_into(b: control.words.Book, text: str) -> Vec<control.words.Goal> 
 /// Whether more words could turn this into something else: "open google" may become "open google maps".
 fn Book.may_change(b: control.words.Book, text: str, goal: control.words.Goal) -> bool {
     for g in b.grows_into(text) { if g != goal { return true } }
+    for more in control.words.UNSURE { if control.words.core(text) == more { return true } }
     // "Switch to the Google" may still become "tab".
     if goal is .App { .. } || goal is .Page { .. } { let said = control.words.plain(text); for way in control.words.GOES { if control.words.after(said, way) is .Some(_) { return true } } }
     false
 }
 
+/// Whole commands that many others begin with: "play some lofi", "go back to YouTube", "mute my mic", "skip the intro".
+const UNSURE: [str; 10] = ["play", "play it", "skip", "mute", "unmute", "go back", "back", "go forward", "forward", "minimize"]
 /// Ways to go to something that may be open already.
 const GOES: [str; 7] = ["switch to", "switch back to", "go to the", "go back to", "back to", "jump to", "move to"]
 
@@ -381,7 +384,8 @@ fn typed(raw: str) -> str {
 }
 
 /// Words that begin a request of their own. "Upload a photo" only sounds like "play a photo", and "load more" like "louder".
-const OWN: [str; 44] = [
+const OWN: [str; 45] = [
+    "take",
     "roll", "draw", "upload", "load", "pick", "write", "read", "rename", "rotate", "crop", "attach", "book", "call", "start", "join", "leave", "share", "like", "check", "sort", "filter", "apply", "expand", "collapse",
     "hide", "add", "move", "find", "answer", "invite", "cancel", "track", "fill", "rate", "reply", "download", "install", "translate", "explain", "summarize", "tell", "remind", "flip", "sing",
 ]
