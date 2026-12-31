@@ -29,7 +29,7 @@ typedef struct {
     int8_t cells[GRID_CELLS], own[GRID_CELLS]; // what each cell looked like last, and whose it is or how much
     int empty, pressed, way, rank[GRID_KINDS]; // kinds: that of an empty cell. `pressed`: the cell or column that waits to be taken, or -1
     bool begun, second, shaky;    // `shaky`: which of the first two kinds is the 2 isn't sure yet
-    int mine_kind, fresh_from;
+    int mine_kind, their_kind, fresh_from;
 } Table;
 
 // The game that a line of a model's answer names: "chess", "three", "four" or "2048". What comes after "chess": nothing, "white" or

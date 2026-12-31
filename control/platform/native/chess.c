@@ -343,17 +343,17 @@ bool chess_think(const Chess *c, const ChessPast *p, uint32_t ms, uint32_t (*clo
 
 static int apart(const uint8_t *a, const uint8_t *b) { return abs(a[0] - b[0]) + abs(a[1] - b[1]) + abs(a[2] - b[2]); }
 
-enum { SQUARE_LEAST = 18, TOLERANT = 30, OTHER = 36 };
+enum { SQUARE_LEAST = 18, TOLERANT = 30, OTHER = 36, GRAIN = 80 }; // GRAIN: for boards of wood or stone, whose squares have no one colour
 typedef struct { int from, square, votes; } Guess;
 
 // Finds eight stretches of one length and two colours by turns in a line of pixels, as an empty part of a board has.
-static void line_votes(const uint8_t *p, int step, int n, Guess *all, int *count, int cap) {
+static void line_votes(const uint8_t *p, int step, int n, Guess *all, int *count, int cap, int tolerant) {
     int ends[9], k = 0; // where the last stretches began
     const uint8_t *first = p;
     ends[k++] = 0;
     for (int i = 1; i <= n; i++) {
         const uint8_t *here = p + (ptrdiff_t)i * step;
-        if (i < n && apart(here, first) <= TOLERANT) continue;
+        if (i < n && apart(here, first) <= tolerant) continue;
         int last = i - ends[k - 1];
         bool much = last > n / 8 + 2 || last < SQUARE_LEAST;
         if (much && last <= 3 && k > 1) { first = i < n ? here : first; continue; } // a soft edge between two squares
@@ -364,8 +364,8 @@ static void line_votes(const uint8_t *p, int step, int n, Guess *all, int *count
         if (k == 9) {
             const uint8_t *a = p + (ptrdiff_t)(ends[2] + 3) * step, *b = p + (ptrdiff_t)(ends[3] + 3) * step;
             int like = 0;
-            for (int q = 0; q < 8; q++) like += apart(p + (ptrdiff_t)(ends[q] + 4) * step, q & 1 ? b : a) <= TOLERANT;
-            if (apart(a, b) >= OTHER && like >= 6) {
+            for (int q = 0; q < 8; q++) like += apart(p + (ptrdiff_t)(ends[q] + 4) * step, q & 1 ? b : a) <= tolerant;
+            if (apart(a, b) >= tolerant + OTHER - TOLERANT && like >= 6) {
                 int square8 = ends[8] - ends[0], at = -1;
                 for (int q = 0; q < *count && at < 0; q++) if (abs(all[q].from - ends[0]) <= 2 && abs(all[q].square - square8) <= 4) at = q;
                 if (at < 0 && *count < cap) all[at = (*count)++] = (Guess){ ends[0], square8, 0 };
@@ -376,19 +376,73 @@ static void line_votes(const uint8_t *p, int step, int n, Guess *all, int *count
     }
 }
 
-bool chess_find(const uint8_t *pixels, int wide, int high, ChessBoard *b) {
+static bool find_board(const uint8_t *pixels, int wide, int high, ChessBoard *b, int tolerant) {
     enum { MANY = 64 };
     Guess across[MANY], down[MANY], *best_a = NULL, *best_d = NULL;
     int na = 0, nd = 0;
-    for (int y = 0; y < high; y += 2) line_votes(pixels + (size_t)y * (size_t)wide * 4, 4, wide, across, &na, MANY);
+    for (int y = 0; y < high; y += 2) line_votes(pixels + (size_t)y * (size_t)wide * 4, 4, wide, across, &na, MANY, tolerant);
     for (int i = 0; i < na; i++) if (!best_a || across[i].votes * across[i].square > best_a->votes * best_a->square) best_a = &across[i];
     if (!best_a || best_a->votes < 12) return false;
     int left = best_a->from, right = left + best_a->square;
-    for (int x = left; x < right && x < wide; x += 2) line_votes(pixels + (size_t)x * 4, wide * 4, high, down, &nd, MANY);
+    for (int x = left; x < right && x < wide; x += 2) line_votes(pixels + (size_t)x * 4, wide * 4, high, down, &nd, MANY, tolerant);
     for (int i = 0; i < nd; i++) if (abs(down[i].square - best_a->square) <= 6 && (!best_d || down[i].votes > best_d->votes)) best_d = &down[i];
     if (!best_d || best_d->votes < 12) return false;
-    *b = (ChessBoard){ best_a->from, best_d->from, (float)best_a->square / 8 };
+    *b = (ChessBoard){ best_a->from, best_d->from, (float)best_a->square / 8, tolerant > TOLERANT };
     return b->x >= 0 && b->y >= 0 && b->x + best_a->square <= wide && b->y + best_d->square <= high;
+}
+
+// Every pixel becomes the middle of those around it, `AWAY` in both directions, so that the grain of wood goes.
+static uint8_t *smooth(const uint8_t *pixels, int wide, int high) {
+    enum { AWAY = 3, SIZE = 2 * AWAY + 1 };
+    uint8_t *half = malloc((size_t)wide * (size_t)high * 4), *all = malloc((size_t)wide * (size_t)high * 4);
+    for (int way = 0; way < 2 && half && all; way++) {
+        const uint8_t *from = way ? half : pixels;
+        uint8_t *to = way ? all : half;
+        int lines = way ? wide : high, n = way ? high : wide, step = way ? wide * 4 : 4, next = way ? 4 : wide * 4;
+        for (int l = 0; l < lines; l++) for (int c = 0; c < 3; c++) {
+            const uint8_t *p = from + (size_t)l * (size_t)next + c;
+            uint8_t *q = to + (size_t)l * (size_t)next + c;
+            int sum = p[0] * (AWAY + 1);
+            for (int i = 1; i <= AWAY; i++) sum += p[(ptrdiff_t)(i < n ? i : n - 1) * step];
+            for (int i = 0; i < n; i++) {
+                q[(ptrdiff_t)i * step] = (uint8_t)(sum / SIZE);
+                sum += p[(ptrdiff_t)(i + AWAY + 1 < n ? i + AWAY + 1 : n - 1) * step] - p[(ptrdiff_t)(i > AWAY ? i - AWAY : 0) * step];
+            }
+        }
+    }
+    free(half);
+    return half ? all : (free(all), NULL);
+}
+
+// Where the squares begin and end along one line, to the pixel: where the picture changes the most. `size`: of all eight.
+static void sit(const uint8_t *pixels, int step, int n, int next, int lines, int *at, int *size) {
+    enum { REACH = 6 };
+    long best = -1, sums[9][4 * REACH + 1];
+    int from = *at, all = *size;
+    for (int q = 0; q < 9; q++) for (int d = -2 * REACH; d <= 2 * REACH; d++) {
+        int x = from + all * q / 8 + d;
+        long sum = 0;
+        if (x > 0 && x < n) for (int l = lines / 16; l < lines; l += 3) { const uint8_t *p = pixels + (ptrdiff_t)l * next + (ptrdiff_t)x * step; sum += apart(p, p - step); }
+        sums[q][d + 2 * REACH] = sum;
+    }
+    for (int a = -REACH; a <= REACH; a++) for (int b = -REACH; b <= REACH; b++) {
+        long sum = 0;
+        for (int q = 0; q < 9; q++) sum += sums[q][a + (b * q + (b < 0 ? -4 : 4)) / 8 + 2 * REACH];
+        if (sum > best) best = sum, *at = from + a, *size = all + b;
+    }
+}
+
+bool chess_find(const uint8_t *pixels, int wide, int high, ChessBoard *b) {
+    if (find_board(pixels, wide, high, b, TOLERANT)) return true;
+    uint8_t *soft = smooth(pixels, wide, high);
+    bool ok = soft && find_board(soft, wide, high, b, GRAIN);
+    free(soft);
+    if (!ok) return false;
+    int size = (int)(b->square * 8 + 0.5f), tall = size;
+    sit(pixels + (size_t)b->y * (size_t)wide * 4, 4, wide, wide * 4, size, &b->x, &size);
+    sit(pixels + (size_t)b->x * 4, wide * 4, high, 4, size, &b->y, &tall);
+    b->square = (float)size / 8;
+    return b->x + size <= wide && b->y + size <= high;
 }
 
 // One square as a small gray picture in which everything around the piece is 128, and how many percent of the piece are light and
@@ -408,15 +462,15 @@ static bool square_of(const uint8_t *pixels, int wide, int high, const ChessBoar
     }
     // The square's own colour is the one that most of its edge has.
     const uint8_t *edge[N * 4], *ground = at[0][0];
-    int most = 0;
+    int most = 0, tolerant = b->grain ? GRAIN : TOLERANT;
     for (int i = 0; i < N; i++) edge[n++] = at[0][i], edge[n++] = at[N - 1][i], edge[n++] = at[i][0], edge[n++] = at[i][N - 1];
-    for (int i = 0; i < n; i += 7) { int like = 0; for (int k = 0; k < n; k++) like += apart(edge[i], edge[k]) <= TOLERANT; if (like > most) most = like, ground = edge[i]; }
+    for (int i = 0; i < n; i += 7) { int like = 0; for (int k = 0; k < n; k++) like += apart(edge[i], edge[k]) <= tolerant; if (like > most) most = like, ground = edge[i]; }
     // What can be reached from the edge without crossing anything else is around the piece.
     n = 0;
-    for (int i = 0; i < N * N; i++) { int x = i % N, y = i / N; if ((!x || !y || x == N - 1 || y == N - 1) && !around[i] && apart(at[y][x], ground) <= TOLERANT) around[i] = 1, line[n++] = (uint16_t)i; }
+    for (int i = 0; i < N * N; i++) { int x = i % N, y = i / N; if ((!x || !y || x == N - 1 || y == N - 1) && !around[i] && apart(at[y][x], ground) <= tolerant) around[i] = 1, line[n++] = (uint16_t)i; }
     for (; m < n; m++) for (int k = 0; k < 4; k++) {
         int x = line[m] % N + STEPS[k][0], y = line[m] / N + STEPS[k][1];
-        if (x < 0 || y < 0 || x >= N || y >= N || around[y * N + x] || apart(at[y][x], ground) > TOLERANT) continue;
+        if (x < 0 || y < 0 || x >= N || y >= N || around[y * N + x] || apart(at[y][x], ground) > tolerant) continue;
         around[y * N + x] = 1, line[n++] = (uint16_t)(y * N + x);
     }
     // A dot in the middle shows where a piece may go. A piece reaches further.

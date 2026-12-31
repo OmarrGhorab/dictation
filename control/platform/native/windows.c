@@ -989,12 +989,16 @@ static uint32_t work_window(const Job *j, HWND w) {
     return ok ? CTL_OK : stopped() ? CTL_STOPPED : CTL_FAILED;
 }
 
+static ULONGLONG g_job_end; // when the last job was done
+
 static void run(const Job *j) {
     wchar_t name[128] = L"";
     HWND from = GetForegroundWindow(), w = place();
     uint32_t answer;
     if (j->job != CTL_PLAY && j->job != CTL_PICTURE && j->job != CTL_AT && j->job != CTL_LEARN) play_stop(); // the hands are needed for something else
     if (j->job != CTL_LOOK) g_same = false;
+    bool step = j->job != CTL_LOOK && j->job != CTL_PICTURE && j->job != CTL_AT && j->job != CTL_LEARN && j->job != CTL_NUMBERS;
+    if (step) see_step();
     switch (j->job) {
         case CTL_APP: answer = open_app(j); break;
         case CTL_PAGE: answer = open_page(j->a); break;
@@ -1015,6 +1019,8 @@ static void run(const Job *j) {
             if (w) app_name(w, name);
             answer = work_window(j, w);
     }
+    if (step) see_stepped();
+    g_job_end = GetTickCount64();
     if (stopped()) answer = CTL_STOPPED;
     int32_t took = (int32_t)(GetTickCount64() - j->asked);
     // Somebody who typed the command wants to type the next one. After a spoken one, what was asked for stays in front.
@@ -1033,8 +1039,8 @@ static void run(const Job *j) {
 
 // What changes in a window is read once it has stood still for QUIET_MS, or after AT_MOST_MS when it never does. Another window or
 // tab is read at once, and again and again for FRESH_MS while the rest of it comes. Between two looks there is as long as OFTEN
-// times what the last one took, so that keeping up never takes more than a part of one core.
-enum { QUIET_MS = 50, AT_MOST_MS = 200, BETWEEN_MS = 60, OFTEN = 3, FRESH_MS = 1500, FRESH_BETWEEN_MS = 15, GLANCE_MS = 50, PARTS = 4 };
+// times what the last one took, so that keeping up never takes more than a part of one core. For STEP_MS after a job nothing is read, because the next one mostly comes at once and would have to wait.
+enum { QUIET_MS = 50, AT_MOST_MS = 200, BETWEEN_MS = 60, OFTEN = 3, FRESH_MS = 1500, FRESH_BETWEEN_MS = 15, GLANCE_MS = 50, PARTS = 4, STEP_MS = 40, HEAVY_MS = 100 };
 static volatile LONG g_watch, g_say_anyway;
 static ULONGLONG g_look_took, g_look_end, g_fresh; // `g_fresh`: when another window or tab came to the front, or 0 once it is read
 static ULONGLONG g_glance;   // when to glance at the picture next
@@ -1107,6 +1113,7 @@ static void follow_changes(void) {
 
 bool desk_known(HWND w) { follow_changes(); return g_changes && w == g_changes_in && !g_first_change; }
 void desk_looked(void) { g_first_change = 0; }
+void desk_again(void) { g_changed = GetTickCount64(); if (!g_first_change) g_first_change = g_changed; }
 
 void desk_seen(bool other) { tell(CTL_EV_SEEN, other, 0, 0, NULL); }
 bool desk_waits(void) { hold(); bool some = g_job_count > 0; release(); return some; }
@@ -1120,7 +1127,7 @@ static DWORD keep_up(void) {
     if (!w || fills_screen(w)) return INFINITE; // a film or a game
     // Not everything that changes is reported: scrolling often isn't, and what a program draws by itself never is.
     DWORD glance = g_watch < 2 ? INFINITE : GLANCE_MS;
-    if (g_watch == 2 && !g_first_change && now >= g_glance) {
+    if (g_watch == 2 && !g_first_change && now >= max(g_glance, g_job_end + STEP_MS)) {
         int parts = live_news(w);
         ULONGLONG then = GetTickCount64();
         g_glance = then + max(GLANCE_MS, OFTEN * (then - now)); // without a graphics card a glance takes long
@@ -1132,7 +1139,8 @@ static DWORD keep_up(void) {
     if (!fresh && g_watch < 2) return INFINITE;
     if (!g_only_drawn) g_useless = 0;
     ULONGLONG due = fresh ? g_first_change : min(g_changed + QUIET_MS, g_first_change + AT_MOST_MS);
-    due = max(due, g_look_end + (fresh ? max(FRESH_BETWEEN_MS, g_look_took / 2) : max(BETWEEN_MS, OFTEN * g_look_took) << g_useless));
+    due = max(due, g_look_end + (fresh ? max(FRESH_BETWEEN_MS, g_look_took < HEAVY_MS ? g_look_took / 2 : g_look_took * 2) : max(BETWEEN_MS, OFTEN * g_look_took) << g_useless));
+    due = max(due, g_job_end + STEP_MS);
     if (now < due) return min(glance, (DWORD)(due - now));
     bool drawn = g_only_drawn;
     g_only_drawn = false;

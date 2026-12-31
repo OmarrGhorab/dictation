@@ -1,0 +1,28 @@
+# For one run only, to see a change on a real Windows desktop. Taken out again right after.
+name: Try it once on Windows
+on:
+  push:
+    paths: [.github/workflows/try-once2.yml, scripts/try-once2/**]
+permissions:
+  contents: read
+jobs:
+  find:
+    runs-on: windows-2025
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - shell: pwsh
+        run: |
+          git worktree add old 3359b28
+          foreach ($v in "old/control", "control") {
+            $n = "$v/platform/native"
+            clang -std=c23 -O2 -D_CRT_SECURE_NO_WARNINGS "-I$n" scripts/try-once2/waits.c (Get-ChildItem "$n/*.c" | Where-Object Name -ne other.c | ForEach-Object FullName) -o "$(if ($v -eq 'control') { 'new' } else { 'before' }).exe" -lole32 -loleaut32 -luser32 -lshell32 -ladvapi32 -lversion -ldwmapi -lgdi32 -luiautomationcore -lruntimeobject -lws2_32 -lbcrypt -lwindowscodecs
+          }
+          python scripts/try-once2/make.py pages
+          New-Item HKLM:\SOFTWARE\Policies\Microsoft\Edge -Force | New-ItemProperty -Name HideFirstRunExperience -Value 1 -PropertyType DWord -Force | Out-Null
+          $p = "file:///$((Resolve-Path pages).Path.Replace('\','/'))"
+          Start-Process msedge -ArgumentList "--start-maximized", "$p/Alpha.html", "$p/Charlie.html", "$p/Delta.html", "https://en.wikipedia.org/wiki/Red_panda", "https://news.ycombinator.com"; Start-Sleep 10
+          ./before.exe; ./new.exe

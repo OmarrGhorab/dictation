@@ -24,7 +24,7 @@ bool chess_think(const Chess *c, const ChessPast *p, uint32_t ms, uint32_t (*clo
 
 // ---- In a picture: four bytes for each pixel, blue first, from the top left ----
 
-typedef struct { int x, y; float square; } ChessBoard;        // its left and top edge, and how wide a square is
+typedef struct { int x, y; float square; bool grain; } ChessBoard;        // its left and top edge, and how wide a square is
 // How each kind of piece looks, one side at the bottom and the other at the top, on light and dark squares.
 enum { CHESS_CELLS = 12, CHESS_SOME = 100 /* a piece of which not even the side can be told */ };
 typedef struct { bool known, there[13][2]; int light[2], many[2]; /* how light the pieces of Black and White are, added up */ uint8_t is[13][2][CHESS_CELLS * CHESS_CELLS]; } ChessLook;

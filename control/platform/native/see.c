@@ -460,18 +460,16 @@ static void add_taskbar(void) {
 
 // First line: the title of the window in front, how many things in it have no name, and whether it says so little about itself
 // that a picture is needed. Second: the titles of all open windows. Then what is in it, one per line.
-#ifdef TRACE_LOOK
-extern double g_trace_from;
-static double trace_ms(void) { LARGE_INTEGER f, c; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c); return 1e3 * (double)c.QuadPart / (double)f.QuadPart; }
-#define TRACE(what) printf("   %7.0f %s\n", trace_ms() - g_trace_from, what)
-#else
-#define TRACE(what) (void)0
-#endif
 
-// `early`: says so as soon as there is something to read, when the rest takes longer.
-static void take_in(HWND w, bool early) {
+// A reading that nobody asked for makes way as soon as there is something to do. The last whole list stays.
+static bool g_own;
+static bool makes_way(void) { return g_own && desk_waits(); }
+static ULONGLONG g_read_from; // when the last whole reading began
+
+// `early`: says so as soon as there is something to read, when the rest takes longer. False when it made way for a job.
+static bool take_in(HWND w, bool early) {
+    ULONGLONG from = GetTickCount64();
     wchar_t title[256] = L"", name[NAME];
-    TRACE("look begins");
     desk_looked();
     if (w) GetWindowTextW(w, title, 256);
     S = spare(w, title);
@@ -495,9 +493,16 @@ static void take_in(HWND w, bool early) {
         Listing l = { 0 };
         Popups p = { .main = w, .thread = GetWindowThreadProcessId(w, NULL) };
         EnumWindows(find_popup, (LPARAM)&p);
-        for (int i = 0; i < p.count; i++) list_window(p.found[i], cache, which, &l);
-        list_window(w, cache, which, &l);
-        TRACE("window listed");
+        for (int i = 0; i < p.count && !makes_way(); i++) list_window(p.found[i], cache, which, &l);
+        if (!makes_way()) list_window(w, cache, which, &l);
+        if (makes_way()) {
+            IUIAutomationCacheRequest_Release(cache);
+            IUIAutomationCondition_Release(which);
+            forget(S);
+            as_shown();
+            desk_again();
+            return false;
+        }
         // A browser has buttons of its own around a page that may say nothing. Every window has three to close it and the like.
         bool page = size_of(l.page) > size_of(l.room) / 4;
         int own = page ? 0 : max(0, g_seen_count - 3);
@@ -523,13 +528,12 @@ static void take_in(HWND w, bool early) {
             g_text[g_text_size] = 0;
             text_free();
         } else early = false;
-        list_drawn(w, &l, early);
-        TRACE("drawn listed");
+        if (makes_way()) desk_again(); else list_drawn(w, &l, early);
         for (int i = 2, n = min(l.nameless, 999); i >= 0; i--, n /= 10) g_text[count_at + (size_t)i] = (char)('0' + n % 10);
     } else early = false;
     if (cache) IUIAutomationCacheRequest_Release(cache);
     if (which) IUIAutomationCondition_Release(which);
-    if (!g_bar.at) read_taskbar(windows);
+    if (!g_bar.at && !makes_way()) read_taskbar(windows);
     if (early) text_lock();
     g_in_window = g_seen_count;
     S->bar_text = g_text_size;
@@ -537,7 +541,8 @@ static void take_in(HWND w, bool early) {
     if (early) text_free();
     S->windows = windows;
     show(S);
-    TRACE("shown");
+    g_read_from = from;
+    return true;
 }
 
 // The taskbar changes when a window comes or goes, and now and then by itself.
@@ -545,7 +550,6 @@ static bool bar_old(void) { enum { BAR_MS = 3000 }; return S->windows != g_bar.w
 
 static bool renew_taskbar(void) {
     bool other = read_taskbar(S->windows);
-    TRACE("taskbar listed");
     if (other) { text_lock(); add_taskbar(); text_free(); }
     return other;
 }
@@ -614,10 +618,12 @@ bool see_again(bool anyway) {
         text_free();
         show(S);
         desk_seen(true);
-        TRACE("kept list shown");
     }
     uint32_t before = sum(g_text, g_text_size);
-    take_in(w, other && !back);
+    g_own = true;
+    bool whole = take_in(w, other && !back);
+    g_own = false;
+    if (!whole) { if (anyway) desk_seen(false); return true; }
     bool news = sum(g_text, g_text_size) != before;
     if (news || anyway) desk_seen(other && !back);
     if (bar_old() && !desk_waits() && renew_taskbar()) { desk_seen(false); news = true; }
@@ -694,6 +700,25 @@ static bool lists(const wchar_t *next) {
     return false;
 }
 
+// How it looked before the last step, because by the time somebody asks for a look, the screen may have been read again already.
+static uint32_t g_step_text, g_step_page[2];
+static ULONGLONG g_step_end;
+static bool g_stepped;
+
+void see_step(void) {
+    if (!g_ui) return;
+    as_shown();
+    g_step_text = sum(g_text, g_text_size);
+    g_step_page[0] = page_sum(false);
+    g_step_page[1] = page_sum(true);
+    g_stepped = true;
+}
+
+void see_stepped(void) { g_step_end = GetTickCount64(); }
+
+// Whether the list was read after the last step, and nothing has changed since.
+static bool is_new(void) { return g_text_size && g_read_from > g_step_end && g_seen_in == looked_at() && desk_known(g_seen_in); }
+
 // Looks until the thing that is needed next is there. Nobody has to wait for the rest of a page.
 static uint32_t see_until(const wchar_t *next, bool had, ULONGLONG begin) {
     enum { PAGE_MS = 1500, SHOWS_MS = 400, OFTEN_MS = 120 };
@@ -706,7 +731,7 @@ static uint32_t see_until(const wchar_t *next, bool had, ULONGLONG begin) {
         ULONGLONG now = GetTickCount64();
         if (desk_changed() || now - last >= OFTEN_MS) {
             if (desk_changed()) news = now;
-            take_in(looked_at(), false);
+            if (last || !is_new()) take_in(looked_at(), false);
             bool there = lists(next);
             if (there) return CTL_OK;
             last = GetTickCount64();
@@ -726,6 +751,8 @@ static uint32_t look(int32_t how, const wchar_t *next, bool had) {
     if (how == 2 && g_text_size && g_seen_in == looked_at() && desk_known(g_seen_in)) return CTL_OK;
     ULONGLONG begin = GetTickCount64();
     uint32_t before = 0, last = sum(g_text, g_text_size), page = page_sum(how == 4);
+    if (after && g_stepped) { last = g_step_text; page = g_step_page[how == 4]; }
+    g_stepped = false;
     if (after && next[0]) {
         uint32_t found = see_until(next, had, begin);
         if (found != CTL_FAILED) return found;
