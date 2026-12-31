@@ -263,6 +263,8 @@ test "the menu of a tab has what has no keys" {
         let t = control.mind.handy(said, s) ?? control.mind.Thought {}
         assert t.steps == [.Grip { how: .Right, at: 2i32, to: 0i32, much: 0i32, what: "Tea", sure: true }, .Then { line: "click \"$name\"" }, .Done]
     }
+    let edge = control.mind.handy("Mute this tab", control.mind.sight(control.mind.TABS.replace("Tea - Brave", "Tea and 1 more page - Profile 1 - Microsoft Edge"))) ?? control.mind.Thought {}
+    assert edge.steps[1u64] == .Then { line: "click \"Mute tab\"" }
     // Which of two with the same name it is can't be known.
     assert control.mind.handy("Pin this tab", control.mind.sight(control.mind.TABS.replace("Inbox - Gmail", "Tea"))) is .None
     assert control.mind.handy("Pin this tab", control.mind.sight(control.mind.NOTE)) is .None
@@ -273,7 +275,8 @@ test "which tabs and windows are open is on the screen already" {
     let t = control.mind.handy("How many tabs do I have open?", s) ?? control.mind.Thought {}
     assert t.goal == "2 tabs are open: Tea, Inbox - Gmail."
     let w = control.mind.handy("Which windows are open?", s) ?? control.mind.Thought {}
-    assert w.goal == "2 windows are open: Tea - Brave, Untitled - Notepad."
+    assert w.goal == "2 windows are open: Brave with “Tea”, Notepad with “Untitled”."
+    assert control.mind.window_name("Log in or sign up and 5 more pages - Profile 1 - Microsoft Edge") == "Microsoft Edge with “Log in or sign up”" && control.mind.window_name("Calculator") == "Calculator"
     assert control.mind.handy("How many tabs do I have open?", control.mind.sight(control.mind.NOTE)) is .None
 }
 

@@ -616,6 +616,8 @@ fn State.was_begun(mut s: control.state.State, text: str) -> bool {
     if s.begun.is_empty() { return false }
     let words = control.words.plain(text)
     if words == s.begun { return true }
+    // The last word may come out a letter or two longer at the end: "الكومنتات", "الكومنتاتو".
+    if s.begun.len() > 10u64 && words.starts_with(s.begun) && words.len() <= s.begun.len() + 4u64 && !words[s.begun.len()..words.len()].contains(" ") { return true }
     if s.known(text) is .Some(t) {
         let same = t.steps.len() == s.begun_does.len()
         // "Open my downloads folder" opens what "open my downloads" opened.

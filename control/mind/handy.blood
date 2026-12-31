@@ -274,21 +274,31 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
 }
 
 const ASK_WINDOWS: [str; 17] = ["which windows are open", "what windows are open", "how many windows are open", "how many windows do i have open", "what programs are open", "which programs are open", "which apps are open", "what apps are open", "what do i have open", "what is open", "whats open", "what is running", "ايه البرامج المفتوحه", "ايه اللي مفتوح", "كام برنامج مفتوح", "كام شباك مفتوح", "ايه الشبابيك المفتوحه"]
-const ASK_TABS: [str; 14] = ["how many tabs do i have open", "how many tabs are open", "how many tabs do i have", "how many tabs have i got open", "which tabs are open", "what tabs are open", "which tabs do i have open", "what tabs do i have open", "read my tabs", "list my tabs", "كام تاب مفتوح", "كام تاب مفتوحه", "عندي كام تاب مفتوح", "ايه التابات المفتوحه"]
+const ASK_TABS: [str; 15] = ["كام تاب مفتوحا", "how many tabs do i have open", "how many tabs are open", "how many tabs do i have", "how many tabs have i got open", "which tabs are open", "what tabs are open", "which tabs do i have open", "what tabs do i have open", "read my tabs", "list my tabs", "كام تاب مفتوح", "كام تاب مفتوحه", "عندي كام تاب مفتوح", "ايه التابات المفتوحه"]
 
 /// "How many tabs do I have open?" is on the screen already, so nobody has to be asked.
 fn what_is_open(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     let names: Vec<str> = []
     let kind = ""
     if control.mind.among(said, control.mind.ASK_TABS) { if !s.browses() { return .None }; kind = "tab"; for t in s.things { if t.kind == "tab" { names.push(t.name.clone()) } } }
-    if control.mind.among(said, control.mind.ASK_WINDOWS) { kind = "window"; if !s.title.is_empty() { names.push(s.title.clone()) }; for one in s.windows { if one != s.title && !one.is_empty() { names.push(one.clone()) } } }
+    if control.mind.among(said, control.mind.ASK_WINDOWS) { kind = "window"; if !s.title.is_empty() { names.push(control.mind.window_name(s.title)) }; for one in s.windows { if one != s.title && !one.is_empty() { names.push(control.mind.window_name(one)) } } }
     if names.is_empty() { return .None }
     let some: Vec<str> = []
-    for name in names { if some.len() < 6u64 { some.push(control.mind.shorter(name)) } }
+    for name in names { if some.len() < 6u64 { some.push(if kind == "tab" { control.mind.shorter(name) } else { name.clone() }) } }
     let more = if names.len() > some.len() { ", and ${names.len() - some.len()} more" } else { "" }
     let is = if names.len() == 1u64 { "One $kind is open" } else { "${names.len()} ${kind}s are open" }
     let answer = "$is: ${std.text.join(some, ", ")}$more."
     .Some(control.mind.Thought { goal: answer.clone(), steps: [.Answer { text: answer }] })
+}
+
+/// "Notepad with “Untitled”" for "Untitled - Notepad".
+fn window_name(title: str) -> str {
+    let app = control.mind.app_of(title)
+    if app == title.trim() { return control.mind.shorter(title) }
+    let page = title.split(" - ")[0u64].clone()
+    let more = page.find(" and ") ?? page.len()
+    if more < page.len() && page.contains(" more page") { page = page[0u64..page.rfind(" and ") ?? more].clone() }
+    "$app with “${control.mind.shorter(page)}”"
 }
 
 /// The first words of a long name.
@@ -320,11 +330,15 @@ fn on_tab(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
             for t in s.things { if t.kind == "tab" && t.number > 0i32 { let one = control.words.letters(t.name); if !one.is_empty() && title.starts_with(one) { at = t.number; what = t.name.clone(); seen += 1u64 } } }
             // Two with the same name can't be told apart.
             if seen != 1u64 { return .None }
-            return .Some(control.mind.Thought { goal: "$name", steps: [.Grip { how: .Right, at, to: 0i32, much: 0i32, what, sure: true }, .Then { line: "click \"$name\"" }, .Done] })
+            // Edge calls some of them otherwise.
+            let there = if s.title.contains("Edge") { control.mind.in_edge(name) } else { name.clone() }
+            return .Some(control.mind.Thought { goal: "$name", steps: [.Grip { how: .Right, at, to: 0i32, much: 0i32, what, sure: true }, .Then { line: "click \"$there\"" }, .Done] })
         }
     }
     .None
 }
+
+fn in_edge(name: str) -> str { match name { "Pin" => "Pin tab", "Unpin" => "Unpin tab", "Mute site" => "Mute tab", "Unmute site" => "Unmute tab", _ => name.clone() } }
 
 const OF_VIDEOS: [str; 28] = [
     "show me videos about", "show me videos of", "show me some videos about", "show me some videos of", "show me a video about", "find videos about", "find videos of", "find me videos about", "find me videos of", "find me a video about", "find a video about", "search for videos about", "search for videos of",
