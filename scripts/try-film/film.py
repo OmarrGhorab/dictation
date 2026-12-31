@@ -25,10 +25,10 @@ front = lambda: (user.GetWindowTextW(user.GetForegroundWindow(), b, 256), b.valu
 t0 = time.time()
 env = os.environ | {'APPDATA': str(home), 'DICTATION_SOUND': wav, 'PATH': str(codex) + ';' + os.environ['PATH'], 'TRY_T0': str(t0), 'TRY_TIMES': str(out.resolve() / 'times.txt')}
 p = subprocess.Popen([app, '--quiet'], env=env); time.sleep(6)
-subprocess.Popen(['cmd', '/c', 'start', 'msedge', '--start-maximized', 'https://en.wikipedia.org/wiki/Red_panda']); time.sleep(12)
+subprocess.Popen(['cmd', '/c', 'start', 'msedge', '--start-maximized', 'https://en.wikipedia.org/wiki/Olinguito']); time.sleep(8)
 user.ShowWindow(user.GetForegroundWindow(), 3); time.sleep(1); print('in front', front(), flush=True)
 import imageio_ffmpeg
-film = subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(), '-y', '-loglevel', 'error', '-use_wallclock_as_timestamps', '1', '-f', 'gdigrab', '-framerate', '30', '-i', 'desktop', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p', '-copyts', str(out / 'film.mkv')], stdin=subprocess.PIPE)
+film = subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(), '-y', '-loglevel', 'error', '-use_wallclock_as_timestamps', '1', '-f', 'gdigrab', '-framerate', '20', '-i', 'desktop', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p', '-copyts', str(out / 'film.mkv')], stdin=subprocess.PIPE)
 time.sleep(2)
 for k in (0x12, 0x10, 0x56): user.keybd_event(k, 0, 0, 0); time.sleep(.03)
 for k in (0x56, 0x10, 0x12): user.keybd_event(k, 0, 2, 0); time.sleep(.03)
