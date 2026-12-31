@@ -553,3 +553,10 @@ test "a song is known as one when its first word was misheard" {
     assert s.as_meant("شل سورة البقرة.") == "شغل سوره البقره"
     assert s.as_meant("شل ده من هنا.") == "شل ده من هنا."
 }
+
+test "a page of the settings is opened right after the settings" {
+    let s = control.state.thinking()
+    s.see(control.mind.NOTE)
+    s.ask("open settings and go to bluetooth")
+    assert s.does().contains("ms-settings:bluetooth")
+}

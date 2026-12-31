@@ -88,6 +88,8 @@ fn shaded(dark: bool) -> Option<control.mind.Thought> { if dark { control.mind.s
 /// The steps for such a request, whose words are already plain.
 fn switches(said: str) -> Option<control.mind.Thought> {
     for say in control.mind.LOCKS { if said == say { return control.mind.switched("Lock the computer", "lock screen") } }
+    // "وطي الصوت لعشرين": the "to" has grown together with the number.
+    for start in ["وطي الصوت ل", "علي الصوت ل", "زود الصوت ل", "نزل الصوت ل", "الصوت ل"] { if said.starts_with(start) { if control.mind.count_or_zero(said[start.len()..said.len()].clone()) is .Some(n) { if n >= 0i32 && n <= 100i32 { return control.mind.switched("Volume $n%", "volume $n") } } } }
     if control.mind.past(said, control.mind.VOLUME) is .Some(much) {
         for (say, n) in [("النص", 50i32), ("نص", 50i32), ("الاخر", 100i32), ("max", 100i32), ("all the way up", 100i32), ("all the way down", 0i32), ("maximum", 100i32), ("the maximum", 100i32), ("full", 100i32), ("half", 50i32), ("zero", 0i32)] { if much == say { return control.mind.switched("Volume $n%", "volume $n") } }
         let bare = control.words.before(much, "percent") ?? control.words.before(much, "per cent") ?? control.words.before(much, "في الميه") ?? much

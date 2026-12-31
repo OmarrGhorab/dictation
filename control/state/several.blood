@@ -140,6 +140,10 @@ fn State.meant(s: control.state.State, heard: str, away: bool, before: Option<co
     while !part.is_empty() && (part.ends_with(".") || part.ends_with("!") || part.ends_with("?") || part.ends_with(",")) { part = part[0u64..part.len() - 1u64].clone() }
     // Only that one, whatever is in front by then.
     if part == "close it" { if before is .Some(one) { if one is .Open { name } { return "close $name" } } }
+    // "Open settings and go to bluetooth": the settings can open right there.
+    if before is .Some(one) { if one is .Open { name } { if name.lower() == "settings" {
+        if control.mind.past(part.lower(), ["go to", "open", "click on", "click", "show me", "روح علي", "روح ل", "ادخل علي", "افتح"]) is .Some(what) { if control.mind.known("$what settings") is .Some(_) { return "open $what settings" } }
+    } } }
     let window = away || !s.sight.browses()
     for verb in ["put", "move", "snap", "maximize", "minimize"] { if control.words.after(part, verb) is .Some(rest) { if rest == "it" || rest.starts_with("it ") { return "$verb this window${rest[2u64..rest.len()]}" } } }
     if part == "close it" { return if window { "close this window" } else { "close this tab" } }
