@@ -50,6 +50,8 @@ pub enum Goal {
     /// The last search again, with other words.
     Change { words: str }
     Type { words: str }
+    /// Something a hand does with the mouse or the keys, so many times (`control/mind/hands.blood`).
+    Hand { does: str, name: str, times: u64 }
     /// The result or video at this place, from 1 on.
     Result { n: u64 }
     /// Something this program won't do.

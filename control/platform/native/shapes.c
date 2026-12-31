@@ -171,3 +171,16 @@ uint32_t shapes_colour(const uint8_t *pixels, int wide, int high, Shape s) {
     }
     return all ? (uint32_t)(r / all << 16 | g / all << 8 | b / all) : (uint32_t)(in.r << 16 | in.g << 8 | in.b);
 }
+
+void shapes_drawn(const uint8_t *pixels, int wide, int high, int cols, int rows, uint8_t *out) {
+    enum { FULL = 20 }; // where one pixel in twenty stands out, there is something to see, even if it is only the edge of a button
+    for (int row = 0; row < rows; row++) for (int col = 0; col < cols; col++) {
+        int left = col * wide / cols, right = (col + 1) * wide / cols, top = row * high / rows, bottom = (row + 1) * high / rows, seen = 0, edges = 0;
+        for (int y = top; y < bottom && y + 1 < high; y++) for (int x = left + (y & 1); x < right && x + 1 < wide; x += 2, seen++) {
+            const uint8_t *a = pixels + ((size_t)y * (size_t)wide + (size_t)x) * 4, *d = a + (size_t)wide * 4;
+            for (int c = 0; c < 3; c++) if (abs(a[c] - a[c + 4]) > STANDS_OUT || abs(a[c] - d[c]) > STANDS_OUT) { edges++; break; }
+        }
+        int much = seen ? edges * FULL * 255 / seen : 0;
+        out[row * cols + col] = (uint8_t)(much > 255 ? 255 : much);
+    }
+}

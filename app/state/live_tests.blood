@@ -34,9 +34,9 @@ test "the button that agrees says what it does" {
     assert dictation.state.yes_to("Go on") == "Yes"
 }
 
-test "the face looks at the person's pointer when that is close, and at the work while it works" {
+test "the drop leans towards the person's pointer when that is close" {
     let s = dictation.state.with_control()
-    s.settings.to_control = true
+    s.awake = true
     s.bar_x = 900.0
     s.bar_y = 1000.0
     s.ms = 10u64
@@ -47,10 +47,32 @@ test "the face looks at the person's pointer when that is close, and at the work
     assert s.look(.Did).mood == .Happy && s.look(.DidNot).mood == .Sorry && s.look(.Asking).mood == .Asking
 }
 
-test "it blinks now and then, and only for a moment" {
-    let shut = 0u64
-    for ms in 0..3900u64 { if dictation.state.blink(39000u64 + ms) > 0.0 { shut += 1u64 } }
-    assert shut > 100u64 && shut <= dictation.state.BLINK_MS
+test "it takes a breath now and then, and rests in between" {
+    let moves = 0u64
+    for ms in 0..BREATH_EVERY_MS { if dictation.state.breath(10u64 * BREATH_EVERY_MS + ms) > 0.0 { moves += 1u64 } }
+    assert moves > 1000u64 && moves <= BREATH_MS
+    let s = dictation.state.with_control()
+    s.settings.to_control = true
+    s.ms = 6300u64
+    assert !s.face_moves()
+    s.flows(16u64)
+    assert s.look(.Resting).flow == 0.0
+    s.commanding = true
+    s.flows(16u64)
+    assert s.look(.Resting).flow > 0.0
+}
+
+test "the drop knows where its pointer is, and that it is back" {
+    let s = dictation.state.at_work()
+    s.live.drop_x = 960.0
+    s.live.drop_y = 940.0
+    s.ms = 5000u64
+    assert !s.look(.Working).out
+    s.pointer.go(400.0, 300.0, .Press, "Play", dictation.state.Area { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0 }, 960.0, 940.0, 5000u64)
+    assert !s.look(.Working).out
+    s.ms = 6000u64
+    let look = s.look(.Working)
+    assert look.out && look.out_x == -560.0 && look.out_y == -640.0
 }
 
 test "the frame lies around what is used, on the screen that it is on" {
@@ -77,31 +99,34 @@ test "what is pointed out has its number, and a mark that is only its number doe
     assert s.has_layer()
 }
 
-test "an answer stays on the bar until it is closed, and can be copied and typed" {
+/// More than fits on the screen.
+const LONG: str = "One line\nand two\nand three\nand four\nand five\nand six\nand seven"
+
+test "a long answer stays on the bar until it is closed, and can be copied and typed" {
     let s = dictation.state.with_control()
-    s.control.reply = .Some(control.state.Reply { words: "Why?", text: "Bec", writing: true })
+    s.control.reply = .Some(control.state.Reply { words: "Why?", text: dictation.state.LONG, writing: true })
     assert s.follow_live() && s.bar() == .Some(.Answer) && s.bar_info(.Answer).answer.writing
-    s.control.reply = .Some(control.state.Reply { words: "Why?", text: "Because." })
+    s.control.reply = .Some(control.state.Reply { words: "Why?", text: dictation.state.LONG })
     assert s.follow_live() && !s.follow_live()
     dictation.state.send(mut s, .Bar { act: .CopyAnswer })
-    assert dictation.state.asked(mut s, .Copy { text: "Because." }) && s.bar_info(.Answer).answer.copied
+    assert dictation.state.asked(mut s, .Copy { text: dictation.state.LONG }) && s.bar_info(.Answer).answer.copied
     dictation.state.send(mut s, .Bar { act: .TypeAnswer })
     let _ = s.follow_live()
-    assert s.control.puts == .Some("Because.") && s.bar_info(.Answer).answer.says == "Typing it in for you"
+    assert s.control.puts == .Some(dictation.state.LONG) && s.bar_info(.Answer).answer.says == "Typing it in for you"
     dictation.state.send(mut s, .Bar { act: .CloseAnswer })
     let _ = s.follow_live()
     assert s.control.reply is .None && s.bar() != .Some(.Answer)
     // It is still seen while it goes.
-    assert s.bar_info(.Resting).answer.text == "Because."
+    assert s.bar_info(.Resting).answer.text == dictation.state.LONG
 }
 
 test "an old answer makes room for the next request" {
     let s = dictation.state.with_control()
-    s.control.reply = .Some(control.state.Reply { words: "Why?", text: "Because." })
+    s.control.reply = .Some(control.state.Reply { words: "Why?", text: dictation.state.LONG })
     let _ = s.follow_live()
     s.control.list.push(control.state.Entry { number: 9u32, goal: .Wish { words: "And how?" }, stage: .Working })
     assert s.follow_live() && s.bar() != .Some(.Answer)
-    s.control.reply = .Some(control.state.Reply { words: "And how?", text: "Like so." })
+    s.control.reply = .Some(control.state.Reply { words: "And how?", text: "${dictation.state.LONG}, like so" })
     assert s.follow_live() && s.bar() == .Some(.Answer)
 }
 
@@ -176,12 +201,18 @@ test "it doesn't smile when it couldn't find something, and doesn't count the ti
     s.control.list[0u64].ms = 1700u64
     s.control.errand = .None
     s.news = "I can’t find a purple elephant"
+    s.about_request = true
     s.tell(.Did)
     let _ = s.shows_live(control.state.Live { mode: .Done })
     assert s.bar_info(.Did).look.mood == .Sorry && s.bar_info(.Did).ends.took == ""
     s.news = "Play some lofi"
     let _ = s.shows_live(control.state.Live { mode: .Done })
     assert s.bar_info(.Did).look.mood == .Happy && s.bar_info(.Did).ends.took == "1.7 s"
+    // Something else the bar says took no time.
+    s.about_request = false
+    let _ = s.shows_live(control.state.Live { mode: .Done })
+    assert s.bar_info(.Did).ends.took == ""
+    s.about_request = true
     s.live.asked = true
     let _ = s.shows_live(control.state.Live { mode: .Done })
     assert s.bar_info(.Did).ends.took == ""
@@ -237,7 +268,7 @@ test "an answer that begins with a number can have any letter after it" {
 test "the old answer doesn't come back between a new question and its answer" {
     let s = dictation.state.with_control()
     s.ms = 5000u64
-    s.control.reply = .Some(control.state.Reply { words: "What time is it?", text: "0:37" })
+    s.control.reply = .Some(control.state.Reply { words: "What time is it?", text: dictation.state.LONG })
     let _ = s.follow_live()
     assert s.bar() == .Some(.Answer)
     s.commanding = true
@@ -249,8 +280,8 @@ test "the old answer doesn't come back between a new question and its answer" {
     s.ms += 50u64
     let _ = s.follow_live()
     assert s.bar() == .Some(.Working)
-    s.control.reply = .Some(control.state.Reply { words: "What is the date today?", text: "Thursday" })
+    s.control.reply = .Some(control.state.Reply { words: "What is the date today?", text: "${dictation.state.LONG}\nThursday" })
     s.control.list.push(control.state.Entry { number: 3u32, goal: .Wish { words: "What is the date today?" }, stage: .Done })
     let _ = s.follow_live()
-    assert s.bar() == .Some(.Answer) && s.bar_info(.Answer).answer.text == "Thursday"
+    assert s.bar() == .Some(.Answer) && s.bar_info(.Answer).answer.text.ends_with("Thursday")
 }

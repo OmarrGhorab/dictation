@@ -1,0 +1,116 @@
+/// Plain work for the mouse and the keys, done at once.
+namespace control.state
+
+/// Everything that is done for these words, spoken while voice control listens to everything.
+fn at_hand(mut s: control.state.State, said: str) -> str {
+    s.overhear()
+    s.see(control.mind.NOTE)
+    s.listen(said, .Last)
+    let out: Vec<str> = []
+    for _ in 0..4 { let does = s.does(); if does == "nothing" { break }; out.push(does); s.finish(.Done) }
+    std.text.join(out, ", ")
+}
+
+fn wide() -> control.state.State { let s = control.state.with_chatgpt(true); s.ms = 1000u64; s.untouched = true; s.overhear(); s.see(control.mind.NOTE); s }
+
+test "words for the mouse and the keys are done without asking a model" {
+    let wrong: Vec<str> = []
+    for (said, does) in [
+        ("Scroll.", "Scroll 1"), ("scroll down", "Scroll 1"), ("Scroll up.", "Scroll -1"), ("scroll to the top", "Scroll -2"), ("scroll left", "Hand 11 1Scroll left"), ("Click.", "Hand 0 1Click"), ("double click", "Hand 1 1Double click"), ("right click", "Hand 2 1Right click"),
+        ("middle click", "Hand 3 1Middle click"), ("hold the mouse", "Hand 4 1Hold the button"), ("let go of the mouse", "Hand 5 1Let the button go"), ("move the mouse left", "Hand 8 1Mouse left"), ("mouse up three times", "Hand 6 3Mouse up"), ("click twice", "Hand 0 2Click"),
+        ("press escape", "Keys 0 escape"), ("press tab three times", "Keys 3 tab"), ("select all", "Keys 0 ctrl+a"), ("press enter", "Keys 0 enter"), ("scroll down twice", "Scroll 1, Scroll 1"), ("سكرول", "Scroll 1"), ("دبل كليك", "Hand 1 1Double click"), ("ديبل كليك.", "Hand 1 1Double click"), ("كليكي يمين.", "Hand 2 1Right click"), ("انزل آخر الصفحة.", "Scroll 2"), ("حرك الماوس شمال", "Hand 8 1Mouse left"), ("please scroll down", "Scroll 1"),
+    ] {
+        let s = control.state.wide()
+        let did = control.state.at_hand(mut s, said)
+        if did != does || s.ask_mind is .Some(_) || s.ask_who is .Some(_) { wrong.push("$said: $did") }
+    }
+    assert std.text.join(wrong, " | ") == ""
+}
+
+test "a scroll begins before the sentence is over, and once" {
+    let s = control.state.wide()
+    s.overhear()
+    s.listen("scroll up", .Steady)
+    assert s.does() == "Scroll -1"
+    s.finish(.Done)
+    s.listen("scroll up", .Last)
+    assert s.does() == "nothing"
+    // "Scroll" may become "scroll up", so that one waits for the end, which comes after 120 ms.
+    s.overhear()
+    s.listen("scroll", .Steady)
+    assert s.does() == "nothing" && s.whole("scroll") == .Yes
+    s.listen("scroll", .Last)
+    assert s.does() == "Scroll 1"
+    s.finish(.Done)
+    s.overhear()
+    s.listen("mouse left", .Steady)
+    assert s.does() == "Hand 8 1Mouse left"
+    s.finish(.Done)
+    s.listen("mouse left twice", .Last)
+    assert s.does() == "Hand 8 1Mouse left"
+}
+
+test "click with a name is still about what is on the screen" {
+    let s = control.state.speaking(control.state.CHAT)
+    assert s.whole("click") == .Unknown
+    s.listen("Click", .Steady)
+    assert s.does() == "nothing"
+    s.listen("Click on mute.", .Last)
+    assert s.does() == "Press 3 Mute"
+}
+
+test "again does the last one again, and more can follow a click" {
+    let s = control.state.wide()
+    assert control.state.at_hand(mut s, "scroll left") == "Hand 11 1Scroll left"
+    assert control.state.at_hand(mut s, "again") == "Hand 11 1Scroll left"
+    let t = control.state.wide()
+    t.overhear()
+    t.listen("right click and choose rename", .Last)
+    assert t.does() == "Hand 2 1Right click" && t.later == "choose rename"
+}
+
+test "their own words and shortcuts come first, and what is switched off is left alone" {
+    let s = control.state.wide()
+    s.own_hands = [
+        control.mind.Own { id: "click", say: "Boom, tap" }, control.mind.Own { id: "scroll-down", say: "lower", off: true }, control.mind.Own { say: "palette, scroll up", keys: "ctrl+shift+p" }, control.mind.Own { say: "wipe", keys: "delete" }
+    ]
+    assert control.state.at_hand(mut s, "boom") == "Hand 0 1Click"
+    assert control.state.at_hand(mut s, "tap twice") == "Hand 0 2Click"
+    assert control.state.at_hand(mut s, "palette") == "Keys 0 ctrl+shift+p"
+    assert control.state.at_hand(mut s, "scroll up") == "Keys 0 ctrl+shift+p"
+    for off in ["scroll", "scroll down", "lower"] { if off != "lower" { assert control.state.at_hand(mut s, off) == "" } }
+    assert s.few("en").split("\n").contains("palette") && !s.few("en").split("\n").contains("scroll")
+    // Deleting is asked about, whatever it is called.
+    s.overhear()
+    s.listen("wipe", .Last)
+    assert s.does() == "Look 2"
+    s.finish(.Done)
+    s.see(control.mind.NOTE)
+    assert s.does() == "nothing" && s.asking()
+    s.agree(true)
+    assert s.does() == "Keys 0 delete"
+    // Typed, it says why.
+    let t = control.state.wide()
+    t.own_hands = [control.mind.Own { id: "click", off: true }]
+    t.typed = true
+    t.open = false
+    t.ask("click")
+    assert t.does() == "nothing" && t.note() == "You switched that one off"
+}
+
+test "how far a scroll and the mouse go is up to the person" {
+    let s = control.state.wide()
+    s.scroll_by = 200i32
+    s.mouse_by = 40i32
+    let out: Vec<str> = []
+    for (job, n, a) in [(control.platform.Job.Scroll, 1i32, ""), (control.platform.Job.Scroll, 2i32, ""), (control.platform.Job.Hand, 8i32, "3"), (control.platform.Job.Hand, 12i32, "1"), (control.platform.Job.Hand, 0i32, "2")] { out.push(s.measured(control.state.Task { number: 1u32, job, n, a: a.clone() }).a.clone()) }
+    assert std.text.join(out, ",") == "200,,120,1000,2"
+}
+
+test "keys are understood as people write them" {
+    assert control.mind.keys_in("Ctrl + Shift + P") == .Some("ctrl+shift+p")
+    assert control.mind.keys_in("control and page down") == .Some("ctrl+pagedown")
+    assert control.mind.keys_in("F5") == .Some("f5")
+    assert control.mind.keys_in("ctrl++") == .Some("ctrl+plus")
+    for bad in ["", "ctrl", "a b", "banana", "f13"] { assert control.mind.keys_in(bad) is .None }
+}

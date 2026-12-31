@@ -171,5 +171,5 @@ test "an answer shows while it's written, and what stands before it is done mean
     assert s.busy() && s.reply is .Some(_)
     s.think(control.state.says("${said}te.\nclick is only a word here."))
     assert s.does() == "nothing" && !s.busy()
-    assert s.reply == .Some(control.state.Reply { words: "how do I mute this", text: "Press Mute.\nclick is only a word here." })
+    assert s.reply == .Some(control.state.Reply { number: 1u32, words: "how do I mute this", text: "Press Mute.\nclick is only a word here." })
 }

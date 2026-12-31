@@ -279,7 +279,7 @@ static bool stopped(void) { return g_halts != (GetCurrentThreadId() == g_beside_
 static bool can_beside(const Job *j) {
     switch (j->job) {
         case CTL_APP: case CTL_PAGE: case CTL_MEDIA: case CTL_SOUND: case CTL_SCROLL: case CTL_BACK: case CTL_FORWARD: case CTL_REFRESH: case CTL_FULL_SCREEN:
-        case CTL_NEW_TAB: case CTL_CLOSE_TAB: case CTL_NEXT_TAB: case CTL_PREVIOUS_TAB: case CTL_REPLACE: case CTL_KEYS: case CTL_TYPE: return true;
+        case CTL_NEW_TAB: case CTL_CLOSE_TAB: case CTL_NEXT_TAB: case CTL_PREVIOUS_TAB: case CTL_REPLACE: case CTL_KEYS: case CTL_TYPE: case CTL_HAND: return true;
         default: return false;
     }
 }
@@ -469,17 +469,17 @@ static RECT page_of(HWND w) {
 }
 
 // Turns the wheel over a window. The pointer stays where it is: when it's somewhere else, the window gets the message itself.
-// `some`: as far as there is still something of what was there before, also in a small window.
-static bool turn_wheel(HWND w, int notches, bool some) {
+// `percent`: 100 is one notch, up or to the right. `some`: as far as there is still something of what was there before, also in a small window.
+static bool turn_wheel(HWND w, int percent, bool some, bool across) {
     RECT page = page_of(w);
-    int most = (page.bottom - page.top) / 140;
-    if (some && most < 6) notches = notches * (most < 2 ? 2 : most) / 6;
-    int delta = notches * WHEEL_DELTA;
+    int most = across ? 6 : (page.bottom - page.top) / 140;
+    if (some && most < 6) percent = percent * (most < 2 ? 2 : most) / 6;
+    int delta = MulDiv(percent, WHEEL_DELTA, 100);
     POINT p;
     GetCursorPos(&p);
     // Over the tabs or the frame a wheel turns something else, or nothing.
     if (GetAncestor(WindowFromPoint(p), GA_ROOT) == w && PtInRect(&page, p)) {
-        INPUT in = { .type = INPUT_MOUSE, .mi = { .mouseData = (DWORD)delta, .dwFlags = MOUSEEVENTF_WHEEL, .dwExtraInfo = OURS } };
+        INPUT in = { .type = INPUT_MOUSE, .mi = { .mouseData = (DWORD)delta, .dwFlags = across ? MOUSEEVENTF_HWHEEL : MOUSEEVENTF_WHEEL, .dwExtraInfo = OURS } };
         return SendInput(1, &in, sizeof in) == 1;
     }
     POINT middle = open_spot(w); // browsers pass a wheel on to whatever covers the place it's for
@@ -491,10 +491,10 @@ static bool turn_wheel(HWND w, int notches, bool some) {
         if (!in || in == to) break;
         to = in;
     }
-    int step = notches > 0 ? WHEEL_DELTA * 6 : -WHEEL_DELTA * 6; // what fits into a message
+    int step = delta > 0 ? WHEEL_DELTA * 6 : -WHEEL_DELTA * 6; // what fits into a message
     for (int left = delta; left; left -= step) {
         if (abs(left) < abs(step)) step = left;
-        if (!PostMessageW(to, WM_MOUSEWHEEL, MAKEWPARAM(0, step), MAKELPARAM(middle.x, middle.y))) return false;
+        if (!PostMessageW(to, across ? WM_MOUSEHWHEEL : WM_MOUSEWHEEL, MAKEWPARAM(0, step), MAKELPARAM(middle.x, middle.y))) return false;
     }
     return true;
 }
@@ -1249,15 +1249,18 @@ static uint32_t work_window(const Job *j, HWND w) {
     if (j->job == CTL_KEYS && !j->a[1] && !page_came(w, 700)) return CTL_STOPPED;
     if (j->job == CTL_SCROLL) window_spot(w, false);
     if (j->job == CTL_SCROLL && abs(j->n) > 2) { // a little, at the pace of somebody who reads
-        if (!turn_wheel(w, j->n > 0 ? -1 : 1, false)) return CTL_FAILED;
+        if (!turn_wheel(w, j->n > 0 ? -100 : 100, false, false)) return CTL_FAILED;
         for (ULONGLONG until = GetTickCount64() + (abs(j->n) == 3 ? 650 : 1500); GetTickCount64() < until; Sleep(10)) if (stopped()) return CTL_STOPPED;
         return CTL_OK;
     }
-    if (j->job == CTL_SCROLL) return turn_wheel(w, j->n == 1 ? -6 : j->n == -1 ? 6 : j->n == 2 ? -240 : 240, abs(j->n) == 1) ? CTL_OK : CTL_FAILED;
+    int far_as = j->job == CTL_SCROLL && j->a[0] ? max(10, min(_wtoi(j->a), 500)) : 100; // percent
+    if (j->job == CTL_SCROLL) return turn_wheel(w, j->n == 1 ? -6 * far_as : j->n == -1 ? 6 * far_as : j->n == 2 ? -24000 : 24000, abs(j->n) == 1, false) ? CTL_OK : CTL_FAILED;
+    if (j->job == CTL_HAND) return turn_wheel(w, (j->n == CTL_HAND_TURN_LEFT ? -1 : 1) * max(10, min(_wtoi(j->a), 20000)), false, true) ? CTL_OK : CTL_FAILED;
     if (j->job == CTL_FULL_SCREEN && j->n == 2) return ShowWindowAsync(w, SW_MINIMIZE) ? CTL_OK : CTL_FAILED;
     if (j->job == CTL_FULL_SCREEN && fills_screen(w) == (j->n == 1)) return CTL_OK;
     if (j->job == CTL_KEYS && !_wcsicmp(j->a, L"ctrl+l") && !(hands_off() && past_bubble(w))) return stopped() ? CTL_STOPPED : CTL_FAILED;
     if (!bring_front(w) || !hands_off()) return stopped() ? CTL_STOPPED : CTL_FAILED;
+    for (int i = 1; j->job == CTL_KEYS && i < min(j->n, 20); i++) if (press_named(j->a) != CTL_OK || !rest(35)) return stopped() ? CTL_STOPPED : CTL_FAILED;
     window_spot(w, j->job == CTL_TYPE && GetCurrentThreadId() != g_beside_id); // where the text cursor is, only the other thread can ask
     bool ok = false;
     switch (j->job) {
@@ -1305,6 +1308,10 @@ static void run(const Job *j) {
         case CTL_TOUCH: answer = see_touch(j->n, j->a); break;
         case CTL_NUMBERS: answer = see_numbers(); break;
         case CTL_GRIP: answer = see_grip(j->a, j->b); break;
+        case CTL_HAND:
+            if (w) app_name(w, name);
+            answer = j->n >= CTL_HAND_TURN_LEFT ? work_window(j, w) : hands_here(j->n, _wtoi(j->a));
+            break;
         case CTL_PLAY: answer = !page_came(w, 1000) ? CTL_STOPPED : play_go(j->a, j->n, name, 128); break;
         case CTL_LEARN: answer = CTL_OK; if (j->n == CTL_LEARN_FILE) icons_file(j->a); else icons_proved(j->n); break;
         default:
@@ -1566,6 +1573,7 @@ void ctl_halt(void) {
     g_halts++;
     release();
     play_stop();
+    hands_let_go();
 }
 
 uint64_t ctl_front(uint8_t *out, size_t cap) {

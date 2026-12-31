@@ -23,13 +23,20 @@ pub extern service Computer {
     fn judged(mut out: [u8]) -> u64 = "ctl_judged"
     fn point(body: [u8]) = "ctl_point"
     fn pointed(mut out: [u8]) -> u64 = "ctl_pointed"
-    fn cloud(folder: [u8]) = "ctl_cloud"
-    fn cloud_quit() = "ctl_cloud_quit"
-    fn cloud_state() -> u32 = "ctl_cloud_state"
-    fn cloud_say(line: [u8]) = "ctl_cloud_say"
-    fn cloud_said(mut out: [u8]) -> u64 = "ctl_cloud_said"
+    fn cloud(way: u32, who: u32, folder: [u8], model: [u8]) = "ctl_cloud"
+    fn cloud_quit(way: u32) = "ctl_cloud_quit"
+    fn cloud_over() = "ctl_cloud_over"
+    fn cloud_state(way: u32) -> u32 = "ctl_cloud_state"
+    fn cloud_say(way: u32, line: [u8]) = "ctl_cloud_say"
+    fn cloud_said(way: u32, mut out: [u8]) -> u64 = "ctl_cloud_said"
+    fn key_there() -> u32 = "ctl_key_there"
+    fn key_take() -> u32 = "ctl_key_take"
+    fn key_forget() = "ctl_key_forget"
     fn picture_size() -> u32 = "ctl_picture_size"
     fn picture_place(@ptr mut place: [i32]) -> u32 = "ctl_picture_place"
+    fn room_ask(at: u32, x: i32, y: i32) = "ctl_room_ask"
+    fn room(@ptr mut place: [i32], mut cells: [u8]) -> u32 = "ctl_room"
+    fn words_over(some: u32) = "ctl_words_over"
     fn get(folder: [u8]) = "ctl_get"
     fn get_stop() = "ctl_get_stop"
     fn got(folder: [u8]) -> u64 = "ctl_got"
@@ -38,7 +45,7 @@ pub extern service Computer {
 /// Something the computer can be asked to do, numbered as in `control.h`.
 @derive(Copy, Eq, Show)
 @repr(u32)
-pub enum Job { None, App, Page, Replace, Scroll, Back, Forward, Refresh, NextTab, PreviousTab, NewTab, CloseTab, FullScreen, Media, Sound, Type, Look, Press, Fill, Keys, Picture, At, Touch, Learn, Grip, Numbers, Play }
+pub enum Job { None, App, Page, Replace, Scroll, Back, Forward, Refresh, NextTab, PreviousTab, NewTab, CloseTab, FullScreen, Media, Sound, Type, Look, Press, Fill, Keys, Picture, At, Touch, Learn, Grip, Numbers, Play, Hand }
 
 /// Added to a job's number: afterwards this program's own window is in front again, when it was before.
 pub const COME_BACK: u32 = 256u32
@@ -47,7 +54,7 @@ pub fn Job.number(j: control.platform.Job) -> u32 {
     match j {
         .None => 0u32, .App => 1u32, .Page => 2u32, .Replace => 3u32, .Scroll => 4u32, .Back => 5u32, .Forward => 6u32, .Refresh => 7u32, .NextTab => 8u32
         .PreviousTab => 9u32, .NewTab => 10u32, .CloseTab => 11u32, .FullScreen => 12u32, .Media => 13u32, .Sound => 14u32, .Type => 15u32
-        .Look => 16u32, .Press => 17u32, .Fill => 18u32, .Keys => 19u32, .Picture => 20u32, .At => 21u32, .Touch => 22u32, .Learn => 23u32, .Grip => 24u32, .Numbers => 25u32, .Play => 26u32
+        .Look => 16u32, .Press => 17u32, .Fill => 18u32, .Keys => 19u32, .Picture => 20u32, .At => 21u32, .Touch => 22u32, .Learn => 23u32, .Grip => 24u32, .Numbers => 25u32, .Play => 26u32, .Hand => 27u32
     }
 }
 
@@ -154,22 +161,48 @@ pub fn judged() -> str needs { control.platform.Computer } { control.platform.lo
 /// What it said about the picture.
 pub fn pointed() -> str needs { control.platform.Computer } { control.platform.long_text { mut b => control.platform.Computer.pointed(mut b) } }
 
-/// How Codex is doing, numbered as in `control.h`.
+/// How Codex or a talk with Claude is doing, numbered as in `control.h`. Codex has way 0.
 @derive(Copy, Eq, Show)
-pub enum Codex { Off, Starting, Missing, Up, Said, Ended }
+pub enum Far { Off, Starting, Missing, Up, Said, Ended }
 
-pub fn codex() -> control.platform.Codex needs { control.platform.Computer } {
-    match control.platform.Computer.cloud_state() { 1u32 => .Starting, 2u32 => .Missing, 3u32 => .Up, 4u32 => .Said, 5u32 => .Ended, _ => .Off }
+pub fn far(way: u32) -> control.platform.Far needs { control.platform.Computer } {
+    match control.platform.Computer.cloud_state(way) { 1u32 => .Starting, 2u32 => .Missing, 3u32 => .Up, 4u32 => .Said, 5u32 => .Ended, _ => .Off }
 }
 
 /// The next line from it.
-pub fn codex_said() -> str needs { control.platform.Computer } { control.platform.long_text { mut b => control.platform.Computer.cloud_said(mut b) } }
+pub fn far_said(way: u32) -> str needs { control.platform.Computer } { control.platform.long_text { mut b => control.platform.Computer.cloud_said(way, mut b) } }
+
+/// What came of taking a Claude API key from the clipboard, numbered as in `control.h`. The key itself never comes here.
+@derive(Copy, Eq, Show)
+pub enum Taken { Yes, NoKey, OfAPlan, NotKept }
+
+pub fn take_key() -> control.platform.Taken needs { control.platform.Computer } {
+    match control.platform.Computer.key_take() { 0u32 => .Yes, 1u32 => .NoKey, 2u32 => .OfAPlan, _ => .NotKept }
+}
 
 /// The part of the screen that the last picture shows. It has no size when that isn't known.
 pub fn picture_place() -> control.mind.Place needs { control.platform.Computer } {
     let p: [i32; 4] = [0i32; 4]
     if control.platform.Computer.picture_place(mut p) == 0u32 { return control.mind.Place {} }
     control.mind.Place { x: p[0], y: p[1], w: p[2], h: p[3] }
+}
+
+/// Which part of the desktop was looked at for room, in pixels, and how much is drawn in each of its `COLS` times `ROWS` parts, from
+/// 0 to 255. Without parts nobody could say.
+pub struct Room { pub place: control.mind.Place = control.mind.Place {}, pub parts: Vec<u8> = [] }
+
+pub const COLS: u64 = 96u64
+pub const ROWS: u64 = 54u64
+
+/// What came of `room_ask`, once that is known.
+pub fn room() -> Option<control.platform.Room> needs { control.platform.Computer } {
+    let p: [i32; 4] = [0i32; 4]
+    let parts = Vec.filled<u8>(control.platform.COLS * control.platform.ROWS, 0u8)
+    match control.platform.Computer.room(mut p, mut parts) {
+        0u32 => .None
+        1u32 => .Some(control.platform.Room { place: control.mind.Place { x: p[0], y: p[1], w: p[2], h: p[3] }, parts })
+        _ => .Some(control.platform.Room {})
+    }
 }
 
 /// The names of the programs on this computer.

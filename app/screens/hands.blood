@@ -1,0 +1,92 @@
+/// The panel for the commands for mouse and keys, on the Voice control page.
+namespace dictation.screens
+
+const HAND_W: f32 = dictation.kit.PANEL_W - 44.0
+const HAND_H: f32 = 52.0
+
+fn hands(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
+    let t = dictation.screens.theme(s)
+    dictation.kit.side_panel(mut v, t, "hands", "Mouse and keys", s.w, s.h, s.page == .Control && s.shows_hands, .Hands { on: false }, .None) { mut v =>
+        if s.hand.open { dictation.screens.write_hand(mut v, s, t); return }
+        dictation.screens.all_hands(mut v, s, t)
+    }
+}
+
+/// How far they go, the person's own shortcuts, and everything that is built in.
+fn all_hands(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
+    dictation.kit.unfold(mut v, "all", 0.0, 0.0) { mut v =>
+        v.col("list", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+            dictation.kit.paragraph(mut v, t, "what", "Say one and it’s done at once, without thinking about it. Add “twice” or “three times” to repeat it.", .Body, .Secondary, dictation.screens.HAND_W)
+            dictation.kit.panel_title(mut v, t, "far", "How far")
+            dictation.kit.setting(mut v, t, "scroll", "One scroll", "", dictation.screens.HAND_H, .Primary) { mut v => dictation.kit.segments(mut v, t, "by", ["Little", "Normal", "A lot"], dictation.screens.nearest(dictation.state.SCROLLS[..], s.settings.scroll_by), { ix => .ScrollBy { ix } }) }
+            dictation.kit.setting(mut v, t, "mouse", "One mouse move", "", dictation.screens.HAND_H, .Primary) { mut v => dictation.kit.segments(mut v, t, "by", ["Little", "Normal", "A lot"], dictation.screens.nearest(dictation.state.MOVES[..], s.settings.mouse_by), { ix => .MouseBy { ix } }) }
+            dictation.kit.panel_title(mut v, t, "own", "Your own shortcuts")
+            for i in 0..s.settings.hands.len() {
+                let one = s.settings.hands[i]
+                if !one.id.is_empty() { continue }
+                dictation.kit.setting(mut v, t, "own-$i", control.state.on_keyboard(one.keys), dictation.screens.in_quotes(one.words()), dictation.screens.HAND_H, .Primary) { mut v =>
+                    dictation.kit.icon_button(mut v, t, "edit", "Change ${one.say}", .Pencil, .HandEditOwn { ix: i })
+                    dictation.kit.icon_button(mut v, t, "remove", "Delete ${one.say}", .Trash, .HandRemove { ix: i })
+                }
+            }
+            v.row("new", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { top: 6.0, bottom: 6.0 } }) { mut v => dictation.kit.button(mut v, t, "new", "New shortcut", .Primary, .HandNew) }
+            for (kind, title) in [(control.mind.HandKind.Mouse, "Mouse"), (control.mind.HandKind.Scroll, "Scroll"), (control.mind.HandKind.Keys, "Keys")] {
+                dictation.kit.panel_title(mut v, t, title, title)
+                for h in control.mind.HANDS_KNOWN { if h.kind == kind { dictation.screens.a_hand(mut v, s, t, h) } }
+            }
+        }
+    }
+}
+
+fn a_hand(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme, h: control.mind.Hand) {
+    let own = control.mind.own_of(h.id, s.settings.hands)
+    // Their own words come first, because those are the ones they look for.
+    let words = own.words()
+    for one in h.shown(s.settings.language == "ar") { if !words.contains(one) { words.push(one.clone()) } }
+    dictation.kit.setting(mut v, t, h.id, h.name, if own.off { "Switched off" } else { dictation.screens.in_quotes(words) }, dictation.screens.HAND_H, if own.off { .Secondary } else { .Primary }) { mut v =>
+        dictation.kit.icon_button(mut v, t, "edit", "Change the words for ${h.name}", .Pencil, .HandEdit { id: h.id.clone() })
+        dictation.kit.toggle(mut v, t, "switch", h.name, !own.off, .HandSwitch { id: h.id.clone() })
+    }
+}
+
+/// “click”, “tap”, as many as fit beside the switch.
+fn in_quotes(words: Vec<str>) -> str {
+    let out = ""
+    for one in words {
+        let more = if out.is_empty() { "“${dictation.words.beginning(one, 40u64)}”" } else { "$out, “$one”" }
+        if !out.is_empty() && more.len() > 60u64 { break }
+        out = move more
+    }
+    out
+}
+
+/// Which of these a number is closest to.
+fn nearest(all: [i32], n: i32) -> u64 {
+    let best = 0u64
+    for i in 0..all.len { if (all[i] - n).abs() < (all[best] - n).abs() { best = i } }
+    best
+}
+
+fn write_hand(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
+    let h = control.mind.hand_of(s.hand.id)
+    let trouble = s.hand_trouble()
+    dictation.kit.unfold(mut v, "write", 0.0, 0.0) { mut v =>
+        v.col("fields", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+            dictation.kit.panel_title(mut v, t, "say-title", if h is .Some(one) { "${one.name}, when I say" } else { "When I say" })
+            dictation.kit.sunken_field(mut v, t, "say", if h is .Some(_) { "your own words" } else { "open the palette" }, s.hand.say, dictation.screens.HAND_W, 60.0, { move text => .HandSay { text } }, .HandSave)
+            let hint = if h is .Some(one) { "With a comma between them. ${dictation.screens.in_quotes(one.shown(s.settings.language == "ar"))} always works too." } else { "With a comma between them, if there are several." }
+            dictation.kit.paragraph(mut v, t, "hint", if trouble.is_empty() { hint } else { trouble }, .Body, if trouble.is_empty() { .Secondary } else { .Danger }, dictation.screens.HAND_W)
+            if h is .None {
+                dictation.kit.panel_title(mut v, t, "keys-title", "Press these keys")
+                dictation.kit.sunken_field(mut v, t, "keys", "Ctrl + Shift + P", s.hand.keys, dictation.screens.HAND_W, 60.0, { move text => .HandKeys { text } }, .HandSave)
+                let wrong = s.keys_trouble()
+                let keys = s.hand_keys()
+                dictation.kit.paragraph(mut v, t, "keys-hint", if !wrong.is_empty() { wrong } else if keys.is_empty() { "One key, with Ctrl, Alt, Shift or Win if you like." } else { "Presses ${control.state.on_keyboard(keys)}." }, .Body, if wrong.is_empty() { .Secondary } else { .Danger }, dictation.screens.HAND_W)
+            }
+            v.row("foot", ui.Box { w: .Fill, h: .Hug, gap: 8.0, justify: .End, align: .Center, pad: ui.Insets { top: 8.0 } }) { mut v =>
+                dictation.kit.button(mut v, t, "cancel", "Cancel", .Quiet, .HandClose)
+                dictation.kit.button(mut v, t, "save", "Save it", .Primary, .HandSave)
+            }
+        }
+    }
+}

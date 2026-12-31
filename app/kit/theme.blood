@@ -36,6 +36,9 @@ fn cobalt() -> ui.Color { ui.Color.from_rgb(0x3b66f5u32, 1.0) }
 fn sky() -> ui.Color { ui.Color.from_rgb(0x8fa9ffu32, 1.0) }
 /// The light on the upper side of the character.
 fn shell() -> ui.Color { ui.Color.from_rgb(0x222939u32, 1.0) }
+/// The pill under the drop, at its upper edge and at its lower one.
+fn pill_top() -> ui.Color { ui.Color.from_rgb(0x30343eu32, 1.0) }
+fn pill_foot() -> ui.Color { ui.Color.from_rgb(0x20232bu32, 1.0) }
 fn bar_raised() -> ui.Color { ui.Color.from_rgb(0x262c38u32, 1.0) }
 fn bar_border() -> ui.Color { ui.Color.from_rgb(0x3a4252u32, 1.0) }
 fn bar_text() -> ui.Color { ui.Color.from_rgb(0xf5f7fbu32, 1.0) }
@@ -112,6 +115,8 @@ pub enum Type {
     Under
     /// An answer to read.
     Reading
+    /// A short answer on the screen.
+    Said
     Code
     Words
     WordsLarge
@@ -136,6 +141,7 @@ fn Type.font(k: dictation.kit.Type) -> ui.Font {
         .Line => dictation.kit.font(dictation.kit.SEMIBOLD, 15.0, 20.0)
         .Under => dictation.kit.font(dictation.kit.REGULAR, 13.0, 18.0)
         .Reading => dictation.kit.font(dictation.kit.REGULAR, 15.0, 24.0)
+        .Said => dictation.kit.font(dictation.kit.SEMIBOLD, 18.0, 28.0)
         .Code => dictation.kit.font(dictation.kit.MONO, 14.0, 24.0)
         .Words => dictation.kit.font(dictation.kit.REGULAR, 16.0, 24.0)
         .WordsLarge => dictation.kit.font(dictation.kit.MEDIUM, 20.0, 28.0)

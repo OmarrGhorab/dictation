@@ -27,5 +27,5 @@ test "ordinary talk in Arabic isn't taken for a request that sounds alike" {
 }
 
 test "again, the other tabs and tic tac toe are known the way they were heard on film" {
-    for (heard, said) in [("رجع الويندوز ثاني", "رجع الويندوز تاني"), ("أغفلت تابات التانية", "اقفل التابات التانيه"), ("العب وفشون", "العب اكس او"), ("العب ثاني", "العب تاني")] { assert "$heard: ${control.words.as_meant(heard)}" == "$heard: $said" }
+    for (heard, said) in [("رجع الويندوز ثاني", "رجع الويندوز تاني"), ("أغفلت تابات التانية", "اقفل التابات التانيه"), ("العب وفشون", "العب اكس او"), ("العب ثاني", "العب تاني"), ("ينسخ", "انسخ")] { assert "$heard: ${control.words.as_meant(heard)}" == "$heard: $said" }
 }

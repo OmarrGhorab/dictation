@@ -1,0 +1,241 @@
+/// Claude, through Claude Code, Anthropic's own program on this computer, with the person's own API key, or signed in to
+/// their Claude plan when they chose that. It is started as `claude -p` and takes one JSON message per line. Its sign-in is its own:
+/// nothing here reads it, and with a key it is left alone. One program is one talk, so what is a thread with Codex is a program here, in a way of its own.
+namespace control.cloud
+
+/// What is to be done with the programs. `way` 0 is Codex's.
+@derive(Eq, Show)
+pub enum Act {
+    Begin { way: u32, model: str }
+    Say { way: u32, line: str }
+    End { way: u32 }
+}
+
+/// How many can run at once: three questions, the second try of one, and two that wait. More than that, so that one that is
+/// ending isn't in the way.
+const WAYS: u64 = 8u64
+/// What the first one is called, which only says that it is there and what it has.
+const LOOKS: str = "looks"
+
+pub fn claude() -> control.cloud.Cloud { control.cloud.Cloud { maker: .Anthropic } }
+
+/// The way of this thread, counted from 0.
+fn Cloud.way_of(c: control.cloud.Cloud, thread: str) -> Option<u64> {
+    for i in 0..c.ways.len() { if c.ways[i] == thread { return .Some(i) } }
+    .None
+}
+
+fn number_of(i: u64) -> u32 { i.to_u32() + 1u32 }
+
+/// Starts a program for this thread and tells it its rules. False when there is no room.
+fn Cloud.open_way(mut c: control.cloud.Cloud, thread: str, rules: str) -> bool {
+    while c.ways.len() < control.cloud.WAYS { c.ways.push("") }
+    for k in 0u64..control.cloud.WAYS {
+        // The one that ended longest ago is surely gone.
+        let i = (c.next_way + k) % control.cloud.WAYS
+        if !c.ways[i].is_empty() { continue }
+        c.next_way = i + 1u64
+        c.ways[i] = thread.clone()
+        let model = if c.model.is_empty() { "haiku" } else { c.model.clone() }
+        c.acts.push(.Begin { way: control.cloud.number_of(i), model })
+        c.acts.push(.Say { way: control.cloud.number_of(i), line: "{\"type\":\"control_request\",\"request_id\":\"1\",\"request\":{\"subtype\":\"initialize\",\"systemPrompt\":${control.cloud.quote(rules)}}}" })
+        return true
+    }
+    false
+}
+
+fn Cloud.end_way(mut c: control.cloud.Cloud, thread: str) {
+    if thread.is_empty() { return }
+    if c.way_of(thread) is .Some(i) { c.ways[i] = ""; c.acts.push(.End { way: control.cloud.number_of(i) }) }
+}
+
+fn Cloud.end_ways(mut c: control.cloud.Cloud) { for thread in c.ways.clone() { c.end_way(thread) } }
+
+/// Finds out whether Claude Code is here and which models it has. Nothing is sent to Anthropic for that.
+pub fn Cloud.look(mut c: control.cloud.Cloud) { c.greeted = true; let _ = c.open_way(control.cloud.LOOKS, "-") }
+
+fn Cloud.begin_way(mut c: control.cloud.Cloud, line: control.cloud.Line) {
+    let (who, rules) = control.mind.told_first(line)
+    c.last += 1u32
+    if !c.open_way("$line ${c.last}", "$who\n\n$rules") { c.talks[line.at()].starting = 0u64; c.fail(line, .Other) }
+}
+
+/// The question goes to its program. With a picture, that comes first.
+fn Cloud.ask_way(mut c: control.cloud.Cloud, line: control.cloud.Line, thread: str) {
+    let t = c.talks[line.at()].text.clone()
+    let picture = if c.talks[line.at()].picture { "{\"type\":\"image\",\"source\":{\"type\":\"base64\",\"media_type\":\"image/jpeg\",\"data\":\"${control.mind.PICTURE}\"}}," } else { "" }
+    if c.way_of(thread) is .Some(i) {
+        c.acts.push(.Say { way: control.cloud.number_of(i), line: "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[$picture{\"type\":\"text\",\"text\":${control.cloud.quote(t)}}]},\"parent_tool_use_id\":null,\"session_id\":\"\"}" })
+    } else { c.fail(line, .Other) }
+}
+
+/// What there is to do with the programs. It is gone from here then.
+pub fn Cloud.take_acts(mut c: control.cloud.Cloud) -> Vec<control.cloud.Act> { std.mem.take(mut c.acts) }
+
+/// The ways whose programs should run.
+pub fn Cloud.open_ways(c: control.cloud.Cloud) -> Vec<u32> {
+    let all: Vec<u32> = []
+    for i in 0..c.ways.len() { if !c.ways[i].is_empty() { all.push(control.cloud.number_of(i)) } }
+    all
+}
+
+/// Whether there is something to ask Claude with.
+fn Cloud.may_ask(c: control.cloud.Cloud) -> bool { !c.refused_key && (if c.plan_on { c.signed } else { c.has_key }) }
+
+/// The person wants Claude Code to use the plan it is signed in to, or a key again.
+pub fn Cloud.use_plan(mut c: control.cloud.Cloud, on: bool) {
+    if c.plan_on == on { return }
+    c.plan_on = on
+    c.signed = false
+    c.refused_key = false
+    c.key_note = .Yes
+    // What runs has the other one, so it starts anew.
+    c.ended()
+}
+
+/// There is a key now, or none any more.
+pub fn Cloud.key_is(mut c: control.cloud.Cloud, there: bool) {
+    c.has_key = there
+    if c.plan_on { return }
+    c.refused_key = false
+    if there { c.key_note = .Yes; if c.trouble == .SignIn || c.trouble == .Limit { c.trouble = .None } }
+    // It is still being looked for, and what there is gets known with that.
+    if c.way_of(control.cloud.LOOKS) is .Some(_) { return }
+    // Programs that run still have the old one.
+    c.let_go()
+    if c.stage != .Ready && c.stage != .SignedOut { return }
+    c.stage = if c.may_ask() && !c.models.is_empty() { .Ready } else { .SignedOut }
+}
+
+// ---- What Claude Code says ----
+
+/// What went wrong, from Claude Code's own word for it.
+fn claude_trouble(word: str) -> control.cloud.Trouble {
+    match word {
+        "authentication_failed" | "oauth_org_not_allowed" | "account_on_hold" => .SignIn
+        "billing_error" => .Limit
+        "model_not_found" => .Model
+        "rate_limit" | "overloaded" | "server_error" => .Away
+        _ => .Other
+    }
+}
+
+/// Takes in one line from the program in this way.
+pub fn Cloud.hear_way(mut c: control.cloud.Cloud, way: u32, text: str) {
+    let i = way.to_u64() - 1u64
+    if i >= c.ways.len() || c.ways[i].is_empty() { return }
+    let thread = c.ways[i].clone()
+    let j = match try std.json.Value.parse(text) { .Ok(j) => j, .Err(_) => return }
+    match control.cloud.word(j, ["type"]) {
+        "control_response" => {
+            let well = control.cloud.word(j, ["response", "subtype"]) == "success"
+            if thread == control.cloud.LOOKS {
+                c.end_way(thread)
+                if well { c.take_claude(control.cloud.inside(j, ["response", "response"]) ?? std.json.Value.Null) } else { c.stage = .Lost }
+            } else if well { c.way_is_ready(thread) } else { c.way_ended(way) }
+        }
+        // It asks for leave to do something. It never gets any.
+        "control_request" => c.acts.push(.Say { way, line: "{\"type\":\"control_response\",\"response\":{\"subtype\":\"error\",\"request_id\":${control.cloud.quote(control.cloud.word(j, ["request_id"]))},\"error\":\"Not here\"}}" })
+        "stream_event" => {
+            let kind = control.cloud.word(j, ["event", "type"])
+            if kind == "message_start" { if c.line_of(thread) is .Some(line) { c.talks[line.at()].so_far = "" } }
+            if kind != "content_block_delta" || control.cloud.word(j, ["event", "delta", "type"]) != "text_delta" { return }
+            c.take_first(thread)
+            if c.line_of(thread) is .Some(line) {
+                c.talks[line.at()].so_far.push(control.cloud.word(j, ["event", "delta", "text"]))
+                if line == .Request { c.start = .Some(c.talks[line.at()].so_far.clone()) }
+            }
+        }
+        // It tries again by itself, for minutes. What won't get better is told at once.
+        "system" => if control.cloud.word(j, ["subtype"]) == "api_retry" {
+            let why = control.cloud.claude_trouble(control.cloud.word(j, ["error"]))
+            let line = if thread == c.talks[0u64].twin { control.cloud.Line.Request } else { c.line_of(thread) ?? return }
+            if (why == .Away || why == .Other) && c.ms - c.talks[line.at()].since < control.cloud.RETRY_MS { return }
+            c.way_failed(thread, why)
+        }
+        "assistant" => { let error = control.cloud.word(j, ["error"]); if !error.is_empty() { c.way_failed(thread, if error == "rate_limit" && c.plan_on { .Limit } else { control.cloud.claude_trouble(error) }) } }
+        "result" => {
+            let bad = if control.cloud.inside(j, ["is_error"]) is .Some(b) { b.as_bool() == .Some(true) } else { false }
+            if bad || control.cloud.word(j, ["subtype"]) != "success" { c.way_failed(thread, .Other); return }
+            c.take_first(thread)
+            if c.line_of(thread) is .Some(line) {
+                c.finish(line, .Some(control.cloud.word(j, ["result"])))
+                if c.talks[line.at()].kept == thread { c.talks[line.at()].rests = true }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn Cloud.way_failed(mut c: control.cloud.Cloud, thread: str, why: control.cloud.Trouble) {
+    // The same question in another program fares no better when it is the key's or the account's fault.
+    if (why == .Away || why == .Other) && c.one_is_left(thread) { return }
+    let line = if !thread.is_empty() && thread == c.talks[0u64].twin { control.cloud.Line.Request } else { c.line_of(thread) ?? return }
+    c.fail(line, why)
+}
+
+fn Cloud.way_is_ready(mut c: control.cloud.Cloud, thread: str) {
+    for line in control.cloud.LINES {
+        let i = line.at()
+        if !thread.starts_with("$line ") { continue }
+        if c.talks[i].starting > 0u64 { c.talks[i].starting = c.talks[i].starting - 1u64 }
+        c.talks[i].spare.push((thread.clone(), c.ms))
+        if c.talks[i].busy && c.talks[i].thread.is_empty() { c.begin(line) }
+        return
+    }
+}
+
+/// A program ended that shouldn't have.
+pub fn Cloud.way_ended(mut c: control.cloud.Cloud, way: u32) {
+    let i = way.to_u64() - 1u64
+    if i >= c.ways.len() || c.ways[i].is_empty() { return }
+    let thread = c.ways[i].clone()
+    if thread == control.cloud.LOOKS { c.gone(false); return }
+    c.end_way(thread)
+    let left = c.one_is_left(thread)
+    for line in control.cloud.LINES {
+        let n = line.at()
+        if c.talks[n].kept == thread { c.talks[n].kept = "" }
+        let before = c.talks[n].spare.len()
+        let rest: Vec<(str, u64)> = []
+        for one in c.talks[n].spare { let (name, at) = one; if name != thread { rest.push((name.clone(), at)) } }
+        c.talks[n].spare = rest
+        let had = c.talks[n].spare.len() < before
+        if c.talks[n].busy && c.talks[n].thread == thread && !left { c.fail(line, .Other); continue }
+        // It ended before it was ready.
+        if thread.starts_with("$line ") && !had && !left && c.talks[n].starting > 0u64 && c.talks[n].thread.is_empty() { c.talks[n].starting = c.talks[n].starting - 1u64; if c.talks[n].busy { c.fail(line, .Other) } }
+    }
+}
+
+/// The models it has. It names every one a second time as "default".
+fn Cloud.take_claude(mut c: control.cloud.Cloud, r: std.json.Value) {
+    c.known = true
+    let models: Vec<control.cloud.Model> = []
+    if control.cloud.inside(r, ["models"]) is .Some(list) {
+        for i in 0u64..list.len() {
+            let j = match try list.at(i) { .Ok(j) => j, .Err(_) => break }
+            let value = control.cloud.word(j, ["value"])
+            let id = control.cloud.word(j, ["resolvedModel"])
+            if id.is_empty() { id = value.clone() }
+            if value == "default" || id.is_empty() { continue }
+            let twice = false
+            for m in models { if m.id == id { twice = true } }
+            if twice { continue }
+            // "Haiku 5.5 · Fastest for quick answers · ..."
+            let about = control.cloud.word(j, ["description"]).split(" · ")
+            let short = control.cloud.word(j, ["displayName"])
+            let name = if about.len() > 1u64 && !short.is_empty() && about[0].starts_with(short) { about[0].clone() } else { short.clone() }
+            models.push(control.cloud.Model { id: id.clone(), name: if name.is_empty() { id.clone() } else { name } })
+        }
+    }
+    if models.is_empty() { c.stage = .Lost; return }
+    c.models = models
+    // The person waits for every answer, so the quickest one does it unless they choose another.
+    c.model = c.models[0].id.clone()
+    for m in c.models { if m.id.contains("haiku") { c.model = m.id.clone(); break } }
+    for m in c.models { if m.id == c.choice { c.model = m.id.clone() } }
+    // It says that it is signed in, and never with what.
+    c.signed = control.cloud.inside(r, ["account"]) is .Some(_) && control.cloud.word(r, ["account", "tokenSource"]) != "none"
+    c.stage = if c.may_ask() { .Ready } else { .SignedOut }
+    if c.stage == .Ready { c.catch_up() }
+}

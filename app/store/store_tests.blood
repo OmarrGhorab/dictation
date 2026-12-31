@@ -22,9 +22,9 @@ test "a damaged settings file is set aside and the app starts fresh" {
 test "settings from an older version keep what they have" {
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/d")?
-        std.sys.write_text("/d/settings.json", "{\"language\":\"de\",\"gone\":1}")?
+        std.sys.write_text("/d/settings.json", "{\"language\":\"de\",\"control\":true,\"by_key\":true}")?
         let s = dictation.store.load("/d")
-        assert s.language == "de"
+        assert s.language == "de" && s.control
         assert s.live
     }
 }

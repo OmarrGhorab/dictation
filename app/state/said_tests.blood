@@ -1,0 +1,142 @@
+/// Short answers on the screen.
+namespace dictation.state
+
+fn said(words: str, text: str, number: u32, writing: bool) -> Option<control.state.Reply> { .Some(control.state.Reply { number, words: words.clone(), text: text.clone(), writing }) }
+
+const SCREEN: dictation.state.Area = dictation.state.Area { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0 }
+
+/// Everything on the screen is full but this.
+fn free_at(a: dictation.state.Area) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for r in 0u64..control.platform.ROWS { for c in 0u64..control.platform.COLS {
+        let (x, y) = (c.to_f32() * 20.0 + 10.0, r.to_f32() * 20.0 + 10.0)
+        out.push(if x > a.x && x < a.x + a.w && y > a.y && y < a.y + a.h { 0u8 } else { 200u8 })
+    } }
+    out
+}
+
+test "an answer is written in short lines without a full stop" {
+    assert dictation.state.said_lines("Your blitz rating is 1,791.\nWell above average.") == ["Your blitz rating is 1,791", "Well above average"]
+    assert dictation.state.said_lines("The disk is full, so Windows couldn't finish. Free some space.") == ["The disk is full, so Windows couldn't finish", "Free some space"]
+    assert dictation.state.said_lines("- **Win + I**\n\n# Then `Personalize`") == ["• Win + I", "Then Personalize"]
+    // Not every full stop ends a sentence.
+    assert dictation.state.said_lines("At 3.5 km, e.g. Rome, U.S. or St. Ives...") == ["At 3.5 km, e.g. Rome, U.S. or St. Ives..."]
+    assert dictation.state.said_lines("تقييمك 1791\nأعلى من المتوسط").len() == 2u64
+    // Without spaces it breaks where the line ends, and between two letters.
+    let far = dictation.state.said_lines("この映画は二〇二四年に公開されてとても人気がありましたそして続編も作られています")
+    assert far.len() == 2u64 && far[0u64].len() == 66u64
+    assert dictation.state.said_lines("").is_empty()
+}
+
+test "a short answer is written on the screen, and the bar doesn't repeat it" {
+    let s = dictation.state.with_control()
+    s.ms = 1000u64
+    s.control.reply = dictation.state.said("What's my rating?", "Your blitz", 1u32, true)
+    assert s.follow_live() && s.live.answer is .None && s.live.said.len() == 1u64 && s.has_layer()
+    // It isn't seen before it has a place.
+    assert s.layer(true).answers.is_empty()
+    s.live.lay_said(0u64, [], SCREEN, SCREEN, .None, 900.0, 500.0, [])
+    let place = s.live.said[0u64].at
+    s.control.reply = dictation.state.said("What's my rating?", "Your blitz rating is 1,791\nWell above average", 1u32, false)
+    assert s.follow_live() && s.live.said.len() == 1u64
+    let one = s.layer(true).answers
+    assert one.len() == 1u64 && one[0u64].lines.len() == 2u64 && !one[0u64].writing && one[0u64].x == place.x && one[0u64].y == place.y
+    let code = dictation.state.said("Write it", "def twice(x):\n    return 2 * x", 2u32, false)
+    assert !dictation.state.is_said(code ?? control.state.Reply { words: "", text: "" })
+    assert s.is_on_screen("Your blitz rating is 1,791") && !s.is_on_screen("Opened Notepad") && !s.is_on_screen("")
+}
+
+test "answers go when they were there long enough, are closed, or are in the way" {
+    let s = dictation.state.with_control()
+    s.ms = 1000u64
+    s.control.reply = dictation.state.said("One?", "Yes", 1u32, false)
+    let _ = s.follow_live()
+    s.live.lay_said(0u64, [], SCREEN, SCREEN, .None, 900.0, 500.0, [])
+    s.control.reply = dictation.state.said("Two?", "No", 2u32, false)
+    let _ = s.follow_live()
+    s.live.lay_said(1u64, [], SCREEN, SCREEN, .None, 100.0, 100.0, [])
+    // The second one lies right below the first.
+    let (a, b) = (s.live.said[0u64].at, s.live.said[1u64].at)
+    assert b.x == a.x && b.y >= a.y + a.h + 10.0 && b.y < a.y + a.h + 26.0
+    // What is about to be used takes one away. What the pointer is on can only be seen through.
+    assert s.mind_said(b.x + 5.0, b.y + 5.0) && s.layer(true).answers[1u64].under && !s.layer(true).answers[0u64].under
+    s.live.make_way(a, s.ms)
+    assert !s.layer(true).answers[0u64].there && s.layer(true).answers[1u64].there
+    s.ms += 400u64
+    assert s.mind_said(0.0, 0.0) && s.live.said.len() == 1u64
+    s.ms += 60000u64
+    assert s.mind_said(0.0, 0.0) && !s.layer(true).answers[0u64].there
+    s.ms += 400u64
+    assert s.mind_said(0.0, 0.0) && s.live.said.is_empty() && !s.has_layer()
+    // The same answer to the same question, asked again, is there again. Closing takes all of them.
+    s.control.reply = dictation.state.said("Two?", "No", 3u32, false)
+    assert s.follow_live() && s.live.said.len() == 1u64
+    s.control.close_reply()
+    assert s.follow_live() && s.live.said[0u64].going != 0u64
+}
+
+test "an answer that grows too long moves to the card" {
+    let s = dictation.state.with_control()
+    s.ms = 1000u64
+    s.control.reply = dictation.state.said("How?", "One line", 1u32, true)
+    let _ = s.follow_live()
+    s.control.reply = dictation.state.said("How?", dictation.state.LONG, 1u32, true)
+    assert s.follow_live() && s.live.answer is .Some(_) && s.live.said[0u64].going != 0u64
+}
+
+test "the card doesn't lie on older answers, because they go when it comes" {
+    let s = dictation.state.with_control()
+    s.ms = 1000u64
+    s.control.reply = dictation.state.said("One?", "Yes", 1u32, false)
+    let _ = s.follow_live()
+    s.control.reply = dictation.state.said("How?", dictation.state.LONG, 2u32, false)
+    assert s.follow_live() && s.live.answer is .Some(_)
+    for one in s.live.said { assert one.going != 0u64 }
+}
+
+test "an answer moves at most once while it grows, and lines up with the one before" {
+    let s = dictation.state.with_control()
+    s.ms = 1000u64
+    // Only this is free, and there is less of it on the left side further down.
+    let room = dictation.state.free_at(dictation.state.Area { x: 40.0, y: 100.0, w: 420.0, h: 400.0 })
+    let text = "One line"
+    let places: Vec<dictation.state.Area> = []
+    s.control.reply = dictation.state.said("How?", text, 1u32, true)
+    let _ = s.follow_live()
+    for i in 0u64..6u64 {
+        if s.live.lays() is .Some(k) { s.live.lay_said(k, room, SCREEN, SCREEN, .None, 200.0, 440.0, []) }
+        let at = s.live.said[0u64].at
+        if places.is_empty() || places[places.len() - 1u64].y != at.y || places[places.len() - 1u64].x != at.x { places.push(at) }
+        if i < 5u64 { text = "$text\nAnother line" }
+        s.control.reply = dictation.state.said("How?", text, 1u32, i < 4u64)
+        let _ = s.follow_live()
+    }
+    assert places.len() <= 2u64
+    // The next one is about something a little further right, and still begins where this one does.
+    let first = s.live.said[0u64].at
+    s.control.reply = dictation.state.said("Two?", "No", 2u32, false)
+    let _ = s.follow_live()
+    s.live.lay_said(1u64, [], SCREEN, SCREEN, .Some(dictation.state.Area { x: first.x + 9.0, y: first.y + first.h + 40.0, w: 60.0, h: 20.0 }), 1800.0, 900.0, [])
+    assert s.live.said[1u64].at.x == first.x
+}
+
+test "an answer lies where nothing is, beside what it is about" {
+    let free = dictation.state.Area { x: 40.0, y: 420.0, w: 380.0, h: 400.0 }
+    let s = dictation.state.with_control()
+    s.control.reply = dictation.state.said("What's my rating?", "Your blitz rating is 1,791\nWell above average", 1u32, false)
+    let _ = s.follow_live()
+    s.live.lay_said(0u64, dictation.state.free_at(free), SCREEN, SCREEN, .None, 1100.0, 500.0, [])
+    let at = s.live.said[0u64].at
+    assert at.x >= free.x && at.y >= free.y && at.x + at.w <= free.x + free.w && at.y + at.h <= free.y + free.h
+    // On an empty screen it is close to what it is about, and not on it.
+    let button = dictation.state.Area { x: 800.0, y: 300.0, w: 90.0, h: 30.0 }
+    s.live.said[0u64].laid = false
+    s.live.lay_said(0u64, [], SCREEN, SCREEN, .Some(button), 100.0, 900.0, [])
+    let near = s.live.said[0u64].at
+    assert !near.meets(button, 0.0) && near.meets(button, 20.0)
+    // It stays on the screen, whatever is in the corner.
+    let corner = dictation.state.Area { x: 1880.0, y: 1050.0, w: 40.0, h: 30.0 }
+    s.live.lay_said(0u64, [], SCREEN, SCREEN, .Some(corner), 100.0, 900.0, [])
+    let last = s.live.said[0u64].at
+    assert last.x + last.w <= 1920.0 && last.y + last.h <= 1080.0 && !last.meets(corner, 0.0)
+}

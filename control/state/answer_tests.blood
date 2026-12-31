@@ -55,7 +55,7 @@ test "an answer can be read while it's written, and half of one is never kept" {
     s.answer_grows("goal \"Tell about it\"\nans")
     assert s.reply is .None
     s.answer_grows("goal \"Tell about it\"\nanswer\nShe wa")
-    assert s.reply == .Some(control.state.Reply { words: "tell me about this letter", text: "She wa", writing: true, goes: .Card })
+    assert s.reply == .Some(control.state.Reply { number: 1u32, words: "tell me about this letter", text: "She wa", writing: true, goes: .Card })
     s.stop("Stopped")
     s.keep_answer()
     assert s.reply is .None
@@ -191,4 +191,15 @@ test "text for “what should I reply” is shown and not typed" {
 test "a text of several lines is never handed to a terminal, which would run it" {
     for app in ["Windows Terminal Host", "WindowsTerminal", "Windows PowerShell", "Command Prompt", "cmd.exe"] { assert control.state.runs_there("one\ntwo", app) && !control.state.runs_there("one two\n", app) }
     for app in ["Notepad", "Google Chrome", "Slack", ""] { assert !control.state.runs_there("one\ntwo", app) }
+}
+
+fn about_at(s: control.state.State, words: str, text: str) -> i32 { s.spoken_of(control.state.Reply { words: words.clone(), text: text.clone() }).x }
+
+test "an answer knows what on the screen it is about" {
+    let s = control.state.thinking()
+    s.sight = control.mind.sight("Letter - Notepad\nLetter - Notepad\nbutton\tSave\t\t\nbutton\tSave as copy\t\t\nbutton\tOK\t\t\nplaces\t10 20 30 40\t100 20 60 40\t200 20 30 40")
+    assert control.state.about_at(s, "What does “Save as copy” do?", "It keeps the old one") == 100i32
+    assert control.state.about_at(s, "How do I keep this?", "Press save.") == 10i32
+    // Not in the middle of another word, and never something as short as "OK".
+    assert control.state.about_at(s, "Is it saved? OK", "Yes") == 0i32
 }

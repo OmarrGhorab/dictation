@@ -21,11 +21,11 @@ pub fn told_first(line: control.cloud.Line) -> (str, str) {
     }
 }
 
-/// A request, with what is on the screen. `before`: what they asked for just before it, and what came of that.
-pub fn asked(s: control.mind.Sight, words: str, done: [str], before: [str]) -> str {
+/// A request, with what is on the screen. `before`: what they asked for just before it, and what came of that. `more`: how to go about it.
+pub fn asked(s: control.mind.Sight, words: str, done: [str], before: [str], more: str = "") -> str {
     let earlier = if before.is_empty() { "" } else { "\n\nJust before this:\n${control.mind.lines(before)}" }
     let so_far = if done.is_empty() { "" } else { "\nDone so far for this, and this is the screen now:\n${control.mind.lines(done)}" }
-    "${s.show(true)}$earlier$so_far\n\nThe person said: $words"
+    "${s.show(true)}$earlier$so_far\n\nThe person said: $words$more"
 }
 
 pub fn asked_whom(words: str) -> str { "Sentence: \"${words.replace("\"", "'")}\"" }

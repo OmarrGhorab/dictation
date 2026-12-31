@@ -1,0 +1,47 @@
+/// The person's own trigger words for voice control: what they say, and what is done on autopilot then. They are kept in the
+/// settings, and `control.state.State.triggers` is what voice control listens for.
+namespace dictation.state
+
+/// Trigger words to begin with. `ask` is what is done.
+pub const PILOTS: [dictation.state.Idea; 3] = [
+    Idea { icon: .Bolt, picture: .List, words: "Take over", note: "I finish what you have open", ask: "Finish what I have open on the screen.\nGo through every page of it." }
+    Idea { icon: .Play, picture: .Game, words: "Game on", note: "I play the game in front of you", ask: "Play this game for me" }
+    Idea { icon: .Tabs, picture: .Tabs, words: "Start my day", note: "I open what you need", ask: "Open my email.\nOpen my calendar in a new tab.\nThen play some lofi on YouTube." }
+]
+
+/// Tells voice control which words to listen for.
+pub fn State.use_triggers(mut s: dictation.state.State) { s.control.triggers = s.settings.triggers.clone() }
+
+/// What is wrong with the trigger words that are being written. Empty when nothing is, or nothing is there yet.
+pub fn State.trigger_trouble(s: dictation.state.State) -> str {
+    if s.pilot.say.trim().is_empty() { return "" }
+    let why = s.control.no_trigger(s.pilot.say)
+    if !why.is_empty() { return why }
+    let said = control.words.letters(s.pilot.say)
+    for i in 0..s.settings.triggers.len() { if s.pilot.ix != .Some(i) && control.words.letters(s.settings.triggers[i].say) == said { return "You have that one already." } }
+    ""
+}
+
+fn State.save_trigger(mut s: dictation.state.State) {
+    let say = dictation.words.bare(s.pilot.say)
+    let does = std.text.join(s.pilot.lines, "\n").trim().clone()
+    if say.is_empty() || does.is_empty() || !s.trigger_trouble().is_empty() { return }
+    let one = control.mind.Trigger { say, does }
+    match s.pilot.ix {
+        .Some(i) => { if i < s.settings.triggers.len() { s.settings.triggers[i] = move one } }
+        .None => {
+            let all: Vec<control.mind.Trigger> = [move one]
+            for old in s.settings.triggers { all.push(old.clone()) }
+            s.settings.triggers = move all
+        }
+    }
+    s.pilot = dictation.state.Draft {}
+    s.use_triggers()
+    s.setting()
+}
+
+fn State.show_triggers(mut s: dictation.state.State, on: bool) {
+    s.shows_triggers = on
+    s.pilot = dictation.state.Draft {}
+    if on { s.how_it_works = false; s.show_hands(false) }
+}

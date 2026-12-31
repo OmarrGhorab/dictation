@@ -6,6 +6,7 @@
 #define UNICODE
 #endif
 #include "desk.h"
+#include "shapes.h"
 #include <dwmapi.h>
 #include <math.h>
 #include <stdlib.h>
@@ -68,7 +69,12 @@ static BOOL CALLBACK hide_layer(HWND w, LPARAM arg) {
 
 // Windows leaves the layer out of every picture of the screen once it is told to, which shows with the next one it draws. That is
 // only worth it in a game: everywhere else people want to see it in their own recordings.
+static LONG g_words_over, g_in_game, g_away;
+void ctl_words_over(uint32_t some) { InterlockedExchange(&g_words_over, some != 0); }
+
 void picture_hide_ours(bool hide) {
+    InterlockedExchange(&g_in_game, hide);
+    if (!hide && InterlockedCompareExchange(&g_away, 0, 0)) return; // whoever takes a picture right now brings it back
     Hiding h = { .how = hide ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE };
     EnumWindows(hide_layer, (LPARAM)&h);
     if (h.some && hide) { DwmFlush(); DwmFlush(); }
@@ -93,6 +99,24 @@ static BOOL CALLBACK take_away(HWND w, LPARAM arg) {
     return TRUE;
 }
 
+// Words of ours on the screen mustn't be in a picture for a model, or in the way when room for more of them is looked for. The layer
+// is only left out for that one picture. True when it has to be brought back.
+static bool layer_away(void) {
+    if (!InterlockedCompareExchange(&g_words_over, 0, 0)) return false;
+    InterlockedIncrement(&g_away);
+    Hiding h = { .how = WDA_EXCLUDEFROMCAPTURE };
+    EnumWindows(hide_layer, (LPARAM)&h);
+    DwmFlush();
+    DwmFlush();
+    return true;
+}
+
+static void layer_back(bool was) {
+    if (!was || InterlockedDecrement(&g_away) || InterlockedCompareExchange(&g_in_game, 0, 0)) return;
+    Hiding h = { .how = WDA_NONE };
+    EnumWindows(hide_layer, (LPARAM)&h);
+}
+
 // Whether two pictures of one size show the same. A blinking cursor or a clock makes no difference.
 static bool alike(const uint8_t *a, const uint8_t *b, size_t bytes) {
     size_t other = 0, seen = 0;
@@ -103,7 +127,10 @@ static bool alike(const uint8_t *a, const uint8_t *b, size_t bytes) {
 static bool copy(HWND w, RECT r, HDC screen, Sheet *all) {
     int wide = r.right - r.left, high = r.bottom - r.top;
     if (!screen || !begin(all, screen, wide, high)) return false;
-    if (!live_copy(r, all->pixels, 0, NULL) && !BitBlt(all->dc, 0, 0, wide, high, screen, r.left, r.top, SRCCOPY)) return false;
+    // The newest picture that Windows keeps may still have the layer in it.
+    bool away = layer_away(), got = (!away && live_copy(r, all->pixels, 0, NULL)) || BitBlt(all->dc, 0, 0, wide, high, screen, r.left, r.top, SRCCOPY);
+    layer_back(away);
+    if (!got) return false;
     Clean c = { .of = w, .room = r, .to = all->dc, .screen = screen };
     if (GetWindowRect(w, &c.of_room)) EnumWindows(take_away, (LPARAM)&c);
     end(&c.own);
@@ -255,4 +282,63 @@ uint32_t ctl_picture_size(void) {
     if (g_file) memcpy(&i, g_file + sizeof(BITMAPFILEHEADER), sizeof i);
     LeaveCriticalSection(&g_lock);
     return (uint32_t)i.biWidth << 16 | (uint32_t)i.biHeight;
+}
+
+// ---- Room for a few words ----
+
+static struct { POINT at; RECT place; uint8_t cells[CTL_ROOM_COLS * CTL_ROOM_ROWS]; uint32_t state, asked; } g_empty; // under the lock
+
+static void CALLBACK look_for_room(PTP_CALLBACK_INSTANCE i, void *p) {
+    (void)i, (void)p;
+    uint8_t cells[CTL_ROOM_COLS * CTL_ROOM_ROWS];
+    MONITORINFO m = { .cbSize = sizeof m };
+    Sheet all = { 0 };
+    lock();
+    uint32_t asked = g_empty.asked;
+    POINT at = g_empty.at;
+    LeaveCriticalSection(&g_lock);
+    HDC screen = GetDC(NULL);
+    bool ok = screen && GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &m);
+    RECT r = m.rcMonitor;
+    int wide = r.right - r.left, high = r.bottom - r.top;
+    bool away = ok && layer_away();
+    ok = ok && wide >= CTL_ROOM_COLS && high >= CTL_ROOM_ROWS && begin(&all, screen, wide, high) && BitBlt(all.dc, 0, 0, wide, high, screen, r.left, r.top, SRCCOPY);
+    GdiFlush();
+    layer_back(away);
+    if (ok) shapes_drawn(all.pixels, wide, high, CTL_ROOM_COLS, CTL_ROOM_ROWS, cells);
+    end(&all);
+    if (screen) ReleaseDC(NULL, screen);
+    lock();
+    if (asked == g_empty.asked) {
+        if (ok) { memcpy(g_empty.cells, cells, sizeof cells); g_empty.place = r; }
+        g_empty.state = ok ? 1 : 2;
+    }
+    LeaveCriticalSection(&g_lock);
+    ctl_wake();
+}
+
+void ctl_room_ask(uint32_t at, int32_t x, int32_t y) {
+    POINT p = { x, y };
+    if (!at) GetCursorPos(&p);
+    lock();
+    g_empty.at = p;
+    g_empty.state = 0;
+    g_empty.asked++;
+    LeaveCriticalSection(&g_lock);
+    if (TrySubmitThreadpoolCallback(look_for_room, NULL, NULL)) return;
+    lock();
+    g_empty.state = 2;
+    LeaveCriticalSection(&g_lock);
+}
+
+uint32_t ctl_room(int32_t place[4], uint8_t *cells, size_t cap) {
+    lock();
+    uint32_t state = cap < sizeof g_empty.cells ? 2 : g_empty.state;
+    if (state == 1) {
+        RECT r = g_empty.place;
+        place[0] = r.left, place[1] = r.top, place[2] = r.right - r.left, place[3] = r.bottom - r.top;
+        memcpy(cells, g_empty.cells, sizeof g_empty.cells);
+    }
+    LeaveCriticalSection(&g_lock);
+    return state;
 }

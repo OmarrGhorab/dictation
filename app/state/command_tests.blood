@@ -5,7 +5,6 @@ fn with_control() -> dictation.state.State {
     let s = dictation.state.ready()
     s.controls = true
     s.settings.control = true
-    s.settings.by_key = true
     s.control.book = control.words.book([])
     s
 }
@@ -113,10 +112,11 @@ test "switching to voice control for the first time turns it on and shows its pa
     assert !s.for_control()
 }
 
-/// Voice control that listens all the time.
+/// Voice control that was turned on.
 fn listening() -> dictation.state.State {
     let s = dictation.state.with_control()
-    dictation.state.send(mut s, .Always { on: true })
+    dictation.state.press(mut s, .Awake)
+    s.notice = .Resting
     s.pulse(1000i64, 1000u64)
     s
 }
@@ -143,7 +143,7 @@ test "always on, it does what is said without a key" {
 test "after a click it ends when the person stops talking" {
     let s = dictation.state.with_control()
     s.settings.to_control = true
-    s.hear(.KeyDown { key: .HandsFree })
+    dictation.state.send(mut s, .Bar { act: .Start })
     assert s.phase == .HandsFree && s.commanding && !s.by_ear
     s.hear(.Voice { on: false })
     assert s.phase == .Finishing
@@ -158,14 +158,108 @@ test "after a click it ends when the person stops talking" {
     assert s.phase == .HandsFree && !s.commanding
 }
 
-test "voice control listens without a key unless somebody chose the key" {
+test "voice control is off when the app opens, and one shortcut turns it on and off" {
     let s = dictation.state.with_control()
-    s.settings = dictation.store.Settings { language: s.settings.language.clone(), languages: s.settings.languages.clone(), welcomed: true }
     s.pulse(1000i64, 1000u64)
-    assert !s.ear
-    s.settings.control = true
+    assert !s.is_on() && !s.ear && s.bar() == .Some(.Resting) && !s.bar_info(.Resting).command
+    dictation.state.press(mut s, .Awake)
+    dictation.state.let_go(mut s)
+    // The bar says so for a moment.
+    assert s.is_on() && s.bar() == .Some(.Did) && s.news.starts_with("Voice control is on")
     s.pulse(1001i64, 1100u64)
-    assert s.ear
+    assert s.ear && dictation.state.asked(mut s, .Ear { on: true })
+    s.pulse(1010i64, 9000u64)
+    // Then it shows it as long as it is on, also when the bar is hidden.
+    assert s.notice == .Resting && s.bar_info(.Resting).always && s.bar_info(.Resting).command
+    dictation.state.send(mut s, .HideBar)
+    assert s.bar() == .Some(.Resting)
+    dictation.state.press(mut s, .Awake)
+    assert !s.is_on() && s.news == "Voice control is off" && s.bar() == .Some(.Did)
+    s.pulse(1011i64, 9100u64)
+    assert !s.ear && dictation.state.asked(mut s, .Ear { on: false })
+    s.pulse(1020i64, 19000u64)
+    assert s.bar() == .None
+    // The keys for one request work all the same.
+    dictation.state.press(mut s, .Command)
+    assert s.phase == .Held && s.commanding
+}
+
+test "turned off, it ends what it is doing and says only that" {
+    let s = dictation.state.listening()
+    s.hear(.Voice { on: true })
+    s.unsettled = "scroll down"
+    dictation.state.press(mut s, .Awake)
+    assert s.phase == .Resting && !s.commanding && !s.by_ear
+    s.pulse(1002i64, 2000u64)
+    assert !s.ear
+    s = dictation.state.at_work()
+    s.awake = true
+    assert s.control.busy()
+    dictation.state.press(mut s, .Awake)
+    assert !s.control.busy() && !s.follow_control() && s.notice == .Did && s.news == "Voice control is off"
+}
+
+test "turning voice control on for the first time sets it up" {
+    let s = dictation.state.ready()
+    // On a system that doesn't have it there is no such shortcut.
+    assert !s.in_use(.Awake)
+    dictation.state.press(mut s, .Awake)
+    assert !s.is_on() && s.notice == .Resting
+    s.controls = true
+    assert s.in_use(.Awake) && !s.in_use(.Command)
+    dictation.state.press(mut s, .Awake)
+    assert s.settings.control && s.is_on() && s.page == .Control && s.open
+    // Not using it at all gives its keys back to other apps.
+    dictation.state.send(mut s, .Control)
+    assert !s.is_on() && !s.in_use(.Command) && dictation.state.asked(mut s, .Shortcuts)
+}
+
+test "a pause ends when voice control is turned on" {
+    let s = dictation.state.listening()
+    dictation.state.send(mut s, .Pause)
+    assert !s.is_on() && !s.bar_info(.Resting).always
+    s.jobs = []
+    dictation.state.send(mut s, .Awake)
+    assert s.is_on() && s.jobs.contains(.KeysOff { off: false })
+}
+
+test "the shortcut for dictation dictates, whatever the keys to talk are for" {
+    let s = dictation.state.with_control()
+    s.settings.to_control = true
+    dictation.state.press(mut s, .HandsFree)
+    assert s.phase == .HandsFree && !s.commanding && dictation.state.asked(mut s, .Aim)
+    dictation.state.press(mut s, .HandsFree)
+    assert s.phase == .Finishing
+    // It takes over from a request that somebody began.
+    s = dictation.state.with_control()
+    s.settings.to_control = true
+    dictation.state.send(mut s, .Bar { act: .Start })
+    assert s.commanding
+    dictation.state.press(mut s, .HandsFree)
+    assert s.phase == .HandsFree && !s.commanding
+    // Its keys are the keys to talk and one more. Letting go of those ends nothing.
+    s = dictation.state.with_control()
+    s.settings.to_control = true
+    dictation.state.press(mut s, .Hold)
+    assert s.phase == .Held && s.commanding
+    dictation.state.press(mut s, .HandsFree)
+    dictation.state.let_go(mut s)
+    assert s.phase == .HandsFree && !s.commanding && !s.by_ear
+}
+
+test "with one press to talk there is always a shortcut that dictates" {
+    let s = dictation.state.with_control()
+    dictation.state.send(mut s, .Talk { press: true })
+    assert !s.in_use(.HandsFree) && s.label(.Hold) == "Dictation on or off"
+    s.jobs = []
+    dictation.state.send(mut s, .SwitchTo { control: true })
+    assert s.in_use(.HandsFree) && s.label(.HandsFree) == "Dictation on or off" && s.label(.Hold) == "Start and stop" && s.jobs.contains(.Shortcuts)
+    // Its keys begin with the keys to talk, which went down first.
+    dictation.state.press(mut s, .Hold)
+    assert s.commanding
+    dictation.state.press(mut s, .HandsFree)
+    dictation.state.let_go(mut s)
+    assert s.phase == .HandsFree && !s.commanding
 }
 
 test "always on, the keys to dictate still go first" {
@@ -194,7 +288,7 @@ test "always on, a lost microphone is looked for again" {
     assert s.ear
     s.hear(.MicLost)
     assert s.notice == .Resting
-    dictation.state.send(mut s, .Always { on: false })
+    dictation.state.press(mut s, .Awake)
     s.pulse(1050i64, 90000u64)
     assert !s.ear
 }
@@ -242,16 +336,16 @@ test "the download says how far it is and how long the rest takes" {
     assert s.mind_percent() == "100%" && s.mind_left() == ""
 }
 
-test "told to stop listening it stops, until a key is pressed" {
+test "told to stop listening it turns itself off" {
     let s = dictation.state.listening()
     s.hear(.Voice { on: true })
     s.unsettled = "stop listening"
     s.hear(.Voice { on: false })
     s.heard("Stop listening.")
     s.pulse(1001i64, 1100u64)
-    assert !s.ear && s.paused != 0i64 && s.control.list.is_empty() && s.news.contains("stopped listening")
+    assert !s.ear && !s.is_on() && s.control.list.is_empty() && s.news == "Voice control is off"
     s.hear(.KeyDown { key: .Command })
-    assert s.phase == .Held && s.commanding && s.paused == 0i64
+    assert s.phase == .Held && s.commanding && !s.is_on()
 }
 
 test "told to go back to dictation, the keys dictate again and it goes on listening" {

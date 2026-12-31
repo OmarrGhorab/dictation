@@ -1,0 +1,58 @@
+namespace dictation.state
+
+test "trigger words are written, kept and listened for" {
+    let s = dictation.state.with_control()
+    dictation.state.send(mut s, .Triggers { on: true })
+    dictation.state.send(mut s, .TriggerNew)
+    dictation.state.send(mut s, .TriggerSay { text: "Go wild." })
+    dictation.state.send(mut s, .TriggerSave)
+    assert s.settings.triggers.is_empty() && s.pilot.open
+    dictation.state.send(mut s, .TriggerLine { line: 0u64, text: "Open my email" })
+    dictation.state.send(mut s, .TriggerBreak { line: 0u64 })
+    dictation.state.send(mut s, .TriggerLine { line: 1u64, text: "and answer Maya" })
+    s.jobs = []
+    dictation.state.send(mut s, .TriggerSave)
+    assert s.settings.triggers == [control.mind.Trigger { say: "Go wild", does: "Open my email\nand answer Maya" }]
+    assert s.control.triggers == s.settings.triggers && s.jobs.contains(.SaveSettings) && !s.pilot.open && s.shows_triggers
+    // The same words twice can't be told apart, but the ones that are there can be changed.
+    dictation.state.send(mut s, .TriggerNew)
+    dictation.state.send(mut s, .TriggerSay { text: "go wild" })
+    assert !s.trigger_trouble().is_empty()
+    dictation.state.send(mut s, .TriggerEdit { ix: 0u64 })
+    assert s.trigger_trouble().is_empty() && s.pilot.lines.len() == 2u64
+    dictation.state.send(mut s, .TriggerSay { text: "stop" })
+    assert !s.trigger_trouble().is_empty()
+    dictation.state.send(mut s, .TriggerClose)
+    dictation.state.send(mut s, .TriggerRemove { ix: 0u64 })
+    assert s.settings.triggers.is_empty() && s.control.triggers.is_empty()
+}
+
+test "every trigger to begin with can be saved as it is" {
+    for i in 0..dictation.state.PILOTS.len {
+        let s = dictation.state.with_control()
+        dictation.state.send(mut s, .TriggerStart { ix: i })
+        assert s.trigger_trouble().is_empty()
+        dictation.state.send(mut s, .TriggerSave)
+        assert s.control.triggers.len() == 1u64
+    }
+}
+
+test "saying one starts it, and leaving the page closes the panel" {
+    let s = dictation.state.with_control()
+    s.settings.triggers = [control.mind.Trigger { say: "take over", does: "Tidy my desktop" }]
+    s.use_triggers()
+    dictation.state.press(mut s, .Command)
+    s.heard_ms = 900u64
+    dictation.state.let_go(mut s)
+    s.heard("Take over.")
+    assert s.asks_for() == "“Take over.”"
+    assert s.control.on_autopilot()
+    // The bar says that it goes on by itself, and how to end it.
+    s.shows_live(s.control.live())
+    assert s.does_now().tells && s.does_now().under == dictation.state.BY_ITSELF
+    s.page = .Control
+    dictation.state.send(mut s, .Triggers { on: true })
+    assert s.shows_triggers
+    dictation.state.send(mut s, .Go { page: .Home })
+    assert !s.shows_triggers
+}

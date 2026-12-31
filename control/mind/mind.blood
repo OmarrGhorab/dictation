@@ -201,11 +201,12 @@ pub fn warm_rules() -> str {
 }
 
 /// The question for a request. `done` is what was done for it so far.
-pub fn question(s: control.mind.Sight, words: str, done: [str], eyes: bool) -> str {
+/// `more`: how to go about it, which isn't what they said.
+pub fn question(s: control.mind.Sight, words: str, done: [str], eyes: bool, more: str = "") -> str {
     let so_far = if done.is_empty() { "" } else { "Done so far for this:\n${control.mind.lines(done)}\n" }
     let shape = s.answer_shape(words)
     if s.points(eyes) { shape = shape.replace("step ::= ", control.mind.POINTS_SHAPE) }
-    let prompt = "${control.mind.before(s, eyes)}\n${so_far}The person said: $words${control.mind.in_their_language(words)}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    let prompt = "${control.mind.before(s, eyes)}\n${so_far}The person said: $words$more${control.mind.in_their_language(words)}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
     std.json.encode(control.mind.Question { prompt, n_predict: 700u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: shape, stream: true })
 }
 
@@ -574,6 +575,12 @@ fn risky(step: control.mind.Step, s: control.mind.Sight, talks: bool) -> bool {
     }
 }
 
+/// Whether the text cursor is where people write to each other.
+fn talks_here(s: control.mind.Sight) -> bool {
+    for x in s.things { if x.how == "cursor here" && control.mind.takes_text(x.kind) && control.mind.is_talk(x) { return true } }
+    false
+}
+
 fn is_talk(t: control.mind.Thing) -> bool {
     if t.kind != "edit" && t.kind != "combobox" { return false }
     let head = control.mind.head(t.name)
@@ -696,7 +703,10 @@ pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind
 }
 
 /// Puts a question before the first step that needs a yes, whatever the model thought about it.
-pub fn guard(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind.Thought {
+pub fn guard(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind.Thought { control.mind.guard_from(move t, s, 0u64) }
+
+/// The same for the steps from this one on. Those before it only tell where the text cursor is.
+fn guard_from(move t: control.mind.Thought, s: control.mind.Sight, from: u64) -> control.mind.Thought {
     let talks = false
     let grave = control.mind.says(t.goal, control.mind.GRAVE)
     // Enter in a search only searches.
@@ -713,7 +723,7 @@ pub fn guard(move t: control.mind.Thought, s: control.mind.Sight) -> control.min
             .Press { n } => if s.thing(n) is .Some(x) { control.mind.is_button(x.kind) && x.name.len() < 60u64 && control.mind.says(x.name, control.mind.AGREES) } else { false }
             _ => false
         }
-        if !asked && (final || control.mind.risky(step, s, talks)) { out.push(.Ask { what: t.goal.clone() }); asked = true }
+        if !asked && i >= from && (final || control.mind.risky(step, s, talks)) { out.push(.Ask { what: t.goal.clone() }); asked = true }
         if step is .Press { n } | .Fill { n, .. } { if s.thing(n) is .Some(x) { if control.mind.takes_text(x.kind) { talks = control.mind.is_talk(x); quiet = !talks } else { quiet = false } } }
         if step is .Point { what } | .Touch { what, .. } { talks = control.mind.says(what, control.mind.TALKS) }
         out.push(step.clone())

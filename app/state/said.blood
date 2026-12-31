@@ -1,0 +1,311 @@
+/// Short answers, written on the screen beside what they are about: which ones are there, how they are broken into lines, where each
+/// one lies, and when it goes. Anything longer is on the bar's card. See `dictation.kit.answer_note` for how one looks.
+namespace dictation.state
+
+/// An answer on the screen. Its place is in points on the desktop.
+pub struct Said {
+    /// The request that it answers, and what was asked.
+    number: u32 = 0u32
+    words: str = ""
+    key: u64 = 0u64
+    lines: Vec<str> = []
+    writing: bool = false
+    /// Where it lies, and how large it is at least. It is only shown once it has a place.
+    pub at: dictation.state.Area = dictation.state.Area { w: 0.0, h: 0.0 }
+    pub laid: bool = false
+    /// How large it was when it got its place, or what was kept free for it then. Beyond that it may need another one.
+    for_w: f32 = 0.0
+    for_h: f32 = 0.0
+    /// Since when it waits for a place, until when it stays, and since when it has been going, which is 0 while it stays.
+    asked_at: u64 = 0u64
+    until: u64 = 0u64
+    going: u64 = 0u64
+    /// The person's pointer is on it, so it can be seen through.
+    under: bool = false
+}
+
+/// The most lines on the screen, and how many letters fit on one.
+const SAID_LINES: u64 = 6u64
+const SAID_WIDE: u64 = 44u64
+/// How much room is kept for an answer that is only beginning.
+const SAID_BEGINS_W: f32 = 300.0
+const SAID_BEGINS_LINES: u64 = 2u64
+/// How many stay on the screen at once.
+const SAID_MOST: u64 = 3u64
+const SAID_GOES_MS: u64 = 320u64
+/// How long one stays once it is finished, and how much longer for each letter.
+const SAID_STAYS_MS: u64 = 22000u64
+const SAID_READ_MS: u64 = 90u64
+/// Nobody knows where there is room after this long, so it is laid down anyway.
+const SAID_WAITS_MS: u64 = 350u64
+/// How far it stays from everything else, and from the edges of the screen.
+const SAID_GAP: f32 = 12.0
+const SAID_EDGE: f32 = 16.0
+
+/// How wide a text is, counted in letters. Chinese, Japanese and Korean ones are twice as wide.
+fn letters_of(text: str) -> u64 {
+    let n = 0u64
+    for i in 0u64..text.len() { let b = text.byte(i); if b < 128u8 || b >= 192u8 { n += if b >= 227u8 { 2u64 } else { 1u64 } } }
+    n
+}
+
+/// A line of a list without what stands before it, and without the marks of Markdown.
+fn plain_line(line: str) -> str {
+    let plain = line.replace("**", "").replace("`", "").trim().clone()
+    while plain.starts_with("#") { plain = plain[1u64..plain.len()].trim().clone() }
+    for dash in ["- ", "* "] { if plain.starts_with(dash) { return "• ${plain[dash.len()..plain.len()].trim()}" } }
+    plain
+}
+
+/// Whether a sentence ends with this word, so that the next one gets a line of its own.
+fn ends_sentence(word: str, next: str) -> bool {
+    if word.len() < 4u64 || next.is_empty() || next.byte(0u64) < 65u8 || next.byte(0u64) > 90u8 { return false }
+    if word.ends_with("?") || word.ends_with("!") { return true }
+    word.ends_with(".") && !word[0u64..word.len() - 1u64].contains(".")
+}
+
+/// The answer in short lines: a sentence begins on a new one, and none ends with a full stop.
+pub fn said_lines(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for whole in text.split("\n") {
+        let plain = dictation.state.plain_line(whole)
+        if plain.is_empty() { continue }
+        let words: Vec<str> = []
+        for word in plain.split(" ") {
+            if word.is_empty() { continue }
+            // A word that is longer than a line, or a language without spaces, is broken wherever the line ends.
+            let rest = word.clone()
+            while dictation.state.letters_of(rest) > dictation.state.SAID_WIDE {
+                let at = 0u64
+                let n = 0u64
+                for i in 0u64..rest.len() { let b = rest.byte(i); if b < 128u8 || b >= 192u8 { n += if b >= 227u8 { 2u64 } else { 1u64 }; at = i; if n > dictation.state.SAID_WIDE { break } } }
+                words.push(rest[0u64..at].clone())
+                rest = rest[at..rest.len()].clone()
+            }
+            words.push(move rest)
+        }
+        let line = ""
+        for i in 0u64..words.len() {
+            let more = if line.is_empty() { words[i].clone() } else { "$line ${words[i]}" }
+            if !line.is_empty() && dictation.state.letters_of(dictation.state.without_stop(more)) > dictation.state.SAID_WIDE { out.push(move line); line = words[i].clone() } else { line = move more }
+            if i + 1u64 == words.len() || dictation.state.ends_sentence(words[i], words[i + 1u64]) { out.push(dictation.state.without_stop(line)); line = "" }
+        }
+    }
+    out
+}
+
+/// Whether an answer is short enough for the screen. Code keeps its shape on the card.
+pub fn is_said(r: control.state.Reply) -> bool {
+    if r.goes != .Card || r.text.contains("```") || r.text.contains("\n  ") || r.text.contains("\n\t") { return false }
+    let n = dictation.state.said_lines(r.text).len()
+    n > 0u64 && n <= dictation.state.SAID_LINES
+}
+
+/// About how wide a line is in the design's letters.
+fn line_w(line: str) -> f32 {
+    let w: f32 = 0.0
+    for i in 0u64..line.len() {
+        let b = line.byte(i)
+        if b >= 128u8 && b < 192u8 { continue }
+        w = w + (if b >= 227u8 { 18.0f32 } else if b >= 128u8 { 9.0f32 } else if b == 109u8 || b == 119u8 || b == 77u8 || b == 87u8 { 15.0f32 } else if b >= 65u8 && b <= 90u8 { 12.0f32 } else if b == 105u8 || b == 106u8 || b == 108u8 || b == 32u8 || b == 33u8 || b == 39u8 || b == 44u8 || b == 46u8 || b == 58u8 { 4.8f32 } else if b == 102u8 || b == 114u8 || b == 116u8 { 7.0f32 } else { 10.4f32 })
+    }
+    w
+}
+
+/// About how much room these lines take. They are as tall as this, and about as wide.
+fn said_size(lines: Vec<str>) -> (f32, f32) {
+    let most: f32 = 0.0
+    for one in lines { most = std.num.max(most, dictation.state.line_w(one)) }
+    (most + dictation.kit.NOTE_SIDE * 2.0, dictation.kit.note_h(lines.len()))
+}
+
+/// Writes an answer on the screen, or more of the one that is there. `again`: it was asked for once more, so it is a new one.
+fn Live.say(mut l: dictation.state.Live, r: control.state.Reply, again: bool, ms: u64) {
+    let lines = dictation.state.said_lines(r.text)
+    let (w, h) = dictation.state.said_size(lines)
+    let until = ms + dictation.state.SAID_STAYS_MS + r.text.len() * dictation.state.SAID_READ_MS
+    let last = l.said.len()
+    if !again && last > 0u64 {
+        let i = last - 1u64
+        if l.said[i].number == r.number && l.said[i].words == r.words && l.said[i].going == 0u64 {
+            l.said[i].lines = move lines
+            l.said[i].writing = r.writing
+            l.said[i].at.w = w
+            l.said[i].at.h = h
+            l.said[i].until = until
+            return
+        }
+    }
+    l.said_key += 1u64
+    l.said.push(dictation.state.Said { number: r.number, words: r.words.clone(), key: l.said_key, lines, writing: r.writing, at: dictation.state.Area { x: 0.0, y: 0.0, w, h }, until, asked_at: std.num.max(ms, 1u64) })
+    let stay = 0u64
+    for one in l.said { if one.going == 0u64 { stay += 1u64 } }
+    for i in 0u64..l.said.len() { if stay > dictation.state.SAID_MOST && l.said[i].going == 0u64 { l.said[i].going = std.num.max(ms, 1u64); stay -= 1u64 } }
+}
+
+/// Takes answers off the screen: all of them, or only the last one when that isn't one any more.
+fn Live.unsay(mut l: dictation.state.Live, all: bool, ms: u64) {
+    for i in 0u64..l.said.len() { if (all || i + 1u64 == l.said.len()) && l.said[i].going == 0u64 { l.said[i].going = std.num.max(ms, 1u64) } }
+}
+
+/// Whether a part of the desktop lies on another one, or closer to it than `gap`.
+fn Area.meets(a: dictation.state.Area, b: dictation.state.Area, gap: f32) -> bool {
+    a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap
+}
+
+/// Takes off what lies on a place that is about to be used.
+pub fn Live.make_way(mut l: dictation.state.Live, at: dictation.state.Area, ms: u64) {
+    for i in 0u64..l.said.len() { if l.said[i].laid && l.said[i].going == 0u64 && l.said[i].at.meets(at, 6.0) { l.said[i].going = std.num.max(ms, 1u64) } }
+}
+
+/// Lets go what was there long enough, and what is gone. The last one stays while something is pointed out with it. `x` and `y`
+/// are where the person's pointer is. True when there is something new to see.
+pub fn State.mind_said(mut s: dictation.state.State, x: f32, y: f32) -> bool {
+    if s.live.said.is_empty() { return false }
+    let ms = s.ms
+    let changed = false
+    if s.control.plays() { s.live.unsay(true, ms) }
+    let left: Vec<dictation.state.Said> = []
+    let count = s.live.said.len()
+    let shown = !s.live.notes.is_empty()
+    for i in 0u64..count {
+        let one = s.live.said[i].clone()
+        if one.going != 0u64 && ms >= one.going + dictation.state.SAID_GOES_MS { changed = true; continue }
+        if one.going == 0u64 && !one.writing && ms > one.until && !(shown && i + 1u64 == count) { one.going = ms; changed = true }
+        let under = one.laid && dictation.state.Area { x, y, w: 0.0, h: 0.0 }.meets(one.at, 4.0)
+        if under != one.under { one.under = under; changed = true }
+        left.push(move one)
+    }
+    s.live.said = move left
+    changed
+}
+
+/// The answer that waits for a place, or has grown out of the one it got.
+pub fn Live.lays(l: dictation.state.Live) -> Option<u64> {
+    for i in 0u64..l.said.len() { let one = l.said[i].clone(); if one.going == 0u64 && (!one.laid || one.at.w > one.for_w || one.at.h > one.for_h) { return .Some(i) } }
+    .None
+}
+
+/// Whether nobody could say in time where there is room for it.
+pub fn Live.waited(l: dictation.state.Live, i: u64, ms: u64) -> bool { ms > l.said[i].asked_at + dictation.state.SAID_WAITS_MS }
+
+/// What a new answer has to lie beside: the one before it, when that is still there and belongs to the same screen.
+fn Live.said_before(l: dictation.state.Live, i: u64, area: dictation.state.Area) -> Option<dictation.state.Area> {
+    let found: Option<dictation.state.Area> = .None
+    for k in 0u64..i { if l.said[k].laid && l.said[k].going == 0u64 && l.said[k].at.meets(area, 0.0) { found = .Some(l.said[k].at) } }
+    found
+}
+
+/// Lays answer `i` down in `area`, the part of a screen that can be used. `room` says how much is drawn on `screen`, the whole of it.
+/// `about` is what it is about, when that is known, and `x` and `y` are where the person's pointer is. `keep` must stay free.
+pub fn Live.lay_said(mut l: dictation.state.Live, i: u64, room: Vec<u8>, screen: dictation.state.Area, area: dictation.state.Area, about: Option<dictation.state.Area>, x: f32, y: f32, move keep: Vec<dictation.state.Area>) {
+    let mouse = dictation.state.Area { x: x - 14.0, y: y - 14.0, w: 40.0, h: 44.0 }
+    let near = about ?? (l.said_before(i, area) ?? mouse)
+    if about is .Some(a) { keep.push(a) }
+    keep.push(mouse)
+    for k in 0u64..l.said.len() { if k != i && l.said[k].laid { keep.push(l.said[k].at) } }
+    // More of it may still come, so it gets a place where it can grow.
+    let one = l.said[i].at
+    let w = std.num.max(one.w, if l.said[i].writing { dictation.state.SAID_BEGINS_W } else { 0.0f32 })
+    // One that grew out of its first place gets room for all it may ever have, so that it moves only once.
+    let h = std.num.max(one.h, if l.said[i].writing { dictation.kit.note_h(if l.said[i].laid { dictation.state.SAID_LINES } else { dictation.state.SAID_BEGINS_LINES }) } else { 0.0 })
+    l.said[i].for_w = w
+    l.said[i].for_h = h
+    let drawn = dictation.state.Drawn.of(room, screen)
+    // It only moves when it lies on something now.
+    if l.said[i].laid {
+        let now = dictation.state.Area { x: one.x, y: one.y, w, h }
+        let fits = now.x + w <= area.x + area.w && now.y + h <= area.y + area.h
+        let free = true
+        for a in keep { if now.meets(a, 2.0) { free = false } }
+        if fits && free && drawn.full(now) < 0.02 { return }
+    }
+    let (to_x, to_y) = dictation.state.room_for(drawn, area, w, h, near, keep)
+    // Nearly in line with the one before looks like a mistake, so it lines up with it where nothing is in the way.
+    if l.said_before(i, area) is .Some(b) {
+        let line = dictation.state.Area { x: b.x, y: to_y, w, h }
+        let free = b.x + w <= area.x + area.w
+        for a in keep { if line.meets(a, 2.0) { free = false } }
+        if free && std.f32.abs(b.x - to_x) < 24.0 && drawn.full(line) < 0.02 { to_x = b.x }
+    }
+    l.said[i].at.x = to_x
+    l.said[i].at.y = to_y
+    l.said[i].laid = true
+}
+
+/// How much is drawn in every part of a screen, added up from its upper left corner, so that any piece of it is known at once.
+struct Drawn { sums: Vec<u32>, on: dictation.state.Area }
+
+fn Drawn.of(room: Vec<u8>, on: dictation.state.Area) -> dictation.state.Drawn {
+    let (cols, rows) = (control.platform.COLS, control.platform.ROWS)
+    if room.len() < cols * rows { return dictation.state.Drawn { sums: [], on } }
+    let sums = Vec.filled<u32>((cols + 1u64) * (rows + 1u64), 0u32)
+    for r in 0u64..rows {
+        let line = 0u32
+        for c in 0u64..cols {
+            line += room[r * cols + c].to_u32()
+            sums[(r + 1u64) * (cols + 1u64) + c + 1u64] = sums[r * (cols + 1u64) + c + 1u64] + line
+        }
+    }
+    dictation.state.Drawn { sums, on }
+}
+
+/// How full a place is, from 0 to 1.
+fn Drawn.full(d: dictation.state.Drawn, a: dictation.state.Area) -> f32 {
+    if d.sums.is_empty() || d.on.w < 1.0 || d.on.h < 1.0 { return 0.0 }
+    let (cols, rows) = (control.platform.COLS.to_f32(), control.platform.ROWS.to_f32())
+    let left = dictation.state.between((a.x - d.on.x) / d.on.w * cols, 0.0, cols - 1.0).to_u64()
+    let right = dictation.state.between(std.f32.ceil((a.x + a.w - d.on.x) / d.on.w * cols), left.to_f32() + 1.0, cols).to_u64()
+    let top = dictation.state.between((a.y - d.on.y) / d.on.h * rows, 0.0, rows - 1.0).to_u64()
+    let bottom = dictation.state.between(std.f32.ceil((a.y + a.h - d.on.y) / d.on.h * rows), top.to_f32() + 1.0, rows).to_u64()
+    let line = control.platform.COLS + 1u64
+    let sum = d.sums[bottom * line + right] + d.sums[top * line + left] - d.sums[top * line + right] - d.sums[bottom * line + left]
+    sum.to_f32() / 255.0 / ((right - left) * (bottom - top)).to_f32()
+}
+
+/// The best place for something this large: as empty as it can be, close to `near`, and never on what has to stay free.
+fn room_for(d: dictation.state.Drawn, area: dictation.state.Area, w: f32, h: f32, near: dictation.state.Area, keep: Vec<dictation.state.Area>) -> (f32, f32) {
+    let step: f32 = 12.0
+    let gap = dictation.state.SAID_GAP
+    let (least_x, least_y) = (area.x + dictation.state.SAID_EDGE, area.y + dictation.state.SAID_EDGE)
+    let (most_x, most_y) = (std.num.max(area.x + area.w - w - dictation.state.SAID_EDGE, least_x), std.num.max(area.y + area.h - h - dictation.state.SAID_EDGE, least_y))
+    let best = (least_x, least_y)
+    let least: f32 = 1000000000.0
+    // It begins right below what it is about, and goes on from there in steps, so that it lines up with it where it can.
+    let from_x = near.x - std.f32.floor((near.x - least_x) / step) * step
+    let from_y = near.y + near.h + gap - std.f32.floor((near.y + near.h + gap - least_y) / step) * step
+    let y = from_y
+    while y <= most_y + 0.5 {
+        let x = from_x
+        while x <= most_x + 0.5 {
+            let at = dictation.state.Area { x: std.num.max(x, least_x), y: std.num.max(y, least_y), w, h }
+            let away_x = std.num.max(std.num.max(near.x - (at.x + w), at.x - (near.x + near.w)), 0.0)
+            let away_y = std.num.max(std.num.max(near.y - (at.y + h), at.y - (near.y + near.h)), 0.0)
+            let cost = std.f32.sqrt(away_x * away_x + away_y * away_y) + 0.12 * std.f32.abs(at.x - near.x) + (if at.y < near.y { 24.0f32 } else { 0.0f32 })
+            if cost < least {
+                cost = cost + 9000.0 * d.full(at) + 1200.0 * d.full(dictation.state.Area { x: at.x - gap, y: at.y - gap, w: w + 2.0 * gap, h: h + 2.0 * gap })
+                for one in keep { if at.meets(one, gap - 1.0) { cost = cost + 20000.0 } }
+                if cost < least { least = cost; best = (at.x, at.y) }
+            }
+            x = x + step
+        }
+        y = y + step
+    }
+    best
+}
+
+/// The answers for the layer, in points from its corner.
+fn Live.shown_said(l: dictation.state.Live) -> Vec<dictation.kit.AnswerNote> {
+    let out: Vec<dictation.kit.AnswerNote> = []
+    for one in l.said { if one.laid {
+        let at = l.on_layer(one.at)
+        out.push(dictation.kit.AnswerNote { key: one.key, lines: one.lines.clone(), x: at.x, y: at.y, writing: one.writing, there: one.going == 0u64, under: one.under })
+    } }
+    out
+}
+
+/// Whether the news are only what stands on the screen already.
+fn State.is_on_screen(s: dictation.state.State, words: str) -> bool {
+    if s.control.reply is .Some(r) { return r.goes == .Card && !words.trim().is_empty() && r.text.trim().starts_with(words.replace("…", "").trim()) }
+    false
+}
