@@ -58,6 +58,8 @@ fn before(s: str, end: str) -> Option<str> {
 /// A command that never changes and the words for it.
 struct Known {
     core: str
+    /// Its first word.
+    verb: str
     /// Empty where too much sounds like it: "done" is not "down".
     sound: str
     /// What comes after "open", as it sounds.
@@ -73,7 +75,7 @@ fn Book.add(mut b: control.words.Book, say: str, move goal: control.words.Goal) 
     for k in b.known { if k.core == core { return } }
     let words = control.words.plain(say)
     let opens = control.words.sound(control.words.after(words, "open") ?? "")
-    b.known.push(control.words.Known { sound: if core == "up" || core == "down" { "" } else { control.words.sound(words) }, core, opens, goal: move goal })
+    b.known.push(control.words.Known { verb: control.words.first_of(words), sound: if core == "up" || core == "down" { "" } else { control.words.sound(words) }, core, opens, goal: move goal })
 }
 
 /// `installed` holds the names of the programs on this computer.
@@ -145,6 +147,16 @@ const LEAD_FAR: f32 = 0.09
 @derive(Show)
 pub struct Closest { pub goal: Option<control.words.Goal>, pub far: f32, pub lead: f32 }
 
+/// Words that ask for something of their own. Who says one of these wasn't misheard, however much the rest sounds like a command:
+/// "close the calculator" doesn't open it, and "like this video" skips nothing.
+const VERBS: [str; 62] = [
+    "close", "quit", "exit", "end", "like", "dislike", "delete", "remove", "clear", "send", "reply", "set", "hide", "make", "read", "write", "copy", "save", "share", "download", "install", "uninstall",
+    "buy", "order", "call", "answer", "leave", "join", "add", "create", "book", "check", "lock", "print", "rename", "drag", "drop", "empty", "minimize", "maximize", "tell", "explain", "summarize",
+    "translate", "what", "whats", "where", "who", "why", "how", "when", "is", "are", "does", "do", "dont", "did", "never", "without", "sign", "log", "unsubscribe",
+]
+
+fn first_of(words: str) -> str { words.split(" ")[0u64].clone() }
+
 /// The known command these words sound most like. After a clear "open" only what follows it is compared,
 /// so that "open dis" isn't close to every short name.
 pub fn Book.closest(b: control.words.Book, text: str) -> control.words.Closest {
@@ -155,7 +167,11 @@ pub fn Book.closest(b: control.words.Book, text: str) -> control.words.Closest {
     let second = best
     let goal: Option<control.words.Goal> = .None
     if sound.is_empty() { return control.words.Closest { goal, far: best, lead: 0.0 } }
+    let verb = control.words.first_of(words)
+    let own = false
+    for v in control.words.VERBS { if v == verb { own = true } }
     for k in b.known {
+        if own && k.verb != verb { continue }
         if (if opened.is_empty() { k.sound.is_empty() } else { k.opens.is_empty() }) { continue }
         let d = control.words.apart(sound, if opened.is_empty() { k.sound } else { k.opens })
         let same = if goal is .Some(g) { g == k.goal } else { false }

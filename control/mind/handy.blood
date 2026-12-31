@@ -1,0 +1,90 @@
+/// Everyday requests that are always the same few keys, however they are put: "go to tab 3", "put this window on the left".
+namespace control.mind
+
+/// In any program.
+const ALWAYS: [(str, str); 39] = [
+    ("copy everything", "ctrl+a ctrl+c"), ("copy all of it", "ctrl+a ctrl+c"), ("copy all of this", "ctrl+a ctrl+c"), ("copy the whole thing", "ctrl+a ctrl+c"),
+    ("minimize everything", "win+d"), ("minimize all", "win+d"), ("minimize all windows", "win+d"), ("minimize all the windows", "win+d"), ("hide everything", "win+d"), ("hide all windows", "win+d"),
+    ("clipboard history", "win+v"), ("show clipboard history", "win+v"), ("show my clipboard history", "win+v"), ("open clipboard history", "win+v"), ("open my clipboard history", "win+v"),
+    ("start menu", "win"), ("open start", "win"), ("open start menu", "win"), ("open the start menu", "win"), ("show the start menu", "win"),
+    ("open the emoji picker", "win+dot"), ("show emojis", "win+dot"), ("open emojis", "win+dot"), ("show all windows", "win+tab"), ("show me all windows", "win+tab"), ("show me all my windows", "win+tab"), ("show all my windows", "win+tab"),
+    ("print this page", "ctrl+p"), ("print the page", "ctrl+p"), ("print it", "ctrl+p"),
+    ("صغر كل حاجه", "win+d"), ("صغر كل النوافذ", "win+d"), ("وريني سطح المكتب", "win+d"), ("سطح المكتب", "win+d"), ("انسخ كل حاجه", "ctrl+a ctrl+c"), ("انسخ الكل", "ctrl+a ctrl+c"), ("قايمه ابدا", "win"), ("اطبع الصفحه", "ctrl+p"), ("اطبع", "ctrl+p"),
+]
+/// Only where pages are.
+const IN_BROWSER: [(str, str); 30] = [
+    ("make the text bigger", "ctrl+plus"), ("make the page bigger", "ctrl+plus"), ("make the text smaller", "ctrl+minus"), ("make the page smaller", "ctrl+minus"), ("reset the zoom", "ctrl+0"), ("normal size", "ctrl+0"),
+    ("last tab", "ctrl+9"), ("go to the last tab", "ctrl+9"), ("open the last tab", "ctrl+9"), ("switch to the last tab", "ctrl+9"),
+    ("open the last tab i closed", "ctrl+shift+t"), ("open the tab i closed", "ctrl+shift+t"), ("open the tab i just closed", "ctrl+shift+t"), ("bring back the last tab", "ctrl+shift+t"), ("bring back the tab i closed", "ctrl+shift+t"), ("reopen the tab i closed", "ctrl+shift+t"), ("reopen the closed tab", "ctrl+shift+t"), ("restore the last tab", "ctrl+shift+t"),
+    ("open a new window", "ctrl+n"), ("new window", "ctrl+n"), ("bookmark this page", "ctrl+d"), ("bookmark this", "ctrl+d"), ("save this page to my bookmarks", "ctrl+d"),
+    ("open history", "ctrl+h"), ("open my history", "ctrl+h"), ("show my history", "ctrl+h"), ("show me my history", "ctrl+h"), ("show history", "ctrl+h"), ("افتح التاب اللي قفلته", "ctrl+shift+t"), ("رجع التاب", "ctrl+shift+t"),
+]
+const PRIVATE: [str; 9] = ["open a private window", "new private window", "open private window", "open incognito", "open an incognito window", "open incognito window", "open a new incognito window", "open incognito mode", "go incognito"]
+const LOCKS: [str; 12] = ["lock the computer", "lock my computer", "lock this computer", "lock the pc", "lock my pc", "lock this pc", "lock the screen", "lock my screen", "lock windows", "lock it down", "اقفل الشاشه", "اقفل الكمبيوتر"]
+/// What closes a program, for the one in front.
+const CLOSES: [str; 6] = ["close down", "close", "quit", "exit", "اقفل", "اقفلي"]
+const TO_LEFT: [str; 9] = ["on the left", "to the left", "on the left side", "to the left side", "on the left half", "to the left half", "left", "علي الشمال", "شمال"]
+const TO_RIGHT: [str; 9] = ["on the right", "to the right", "on the right side", "to the right side", "on the right half", "to the right half", "right", "علي اليمين", "يمين"]
+const TO_TAB: [str; 9] = ["go to", "switch to", "open", "show me", "show", "jump to", "take me to", "افتح", "روح علي"]
+const ON_PAGE: [str; 5] = ["on this page", "on the page", "in this page", "in the page", "in here"]
+
+/// Whether a page is in front, and not another program.
+pub fn Sight.browses(s: control.mind.Sight) -> bool { for t in s.things { if control.mind.says(t.name, control.mind.BARS) && t.kind == "edit" { return true } }; false }
+
+fn typed_keys(goal: str, keys: str) -> control.mind.Thought {
+    let steps: Vec<control.mind.Step> = []
+    for one in keys.split(" ") { steps.push(.Keys { keys: one.clone() }) }
+    steps.push(.Done)
+    control.mind.Thought { goal: goal.clone(), steps }
+}
+
+/// The steps for such a request, or none when it is none of them.
+pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    let said = control.mind.asked_plainly(text)
+    let goal = control.mind.sentence(said)
+    for (say, keys) in control.mind.ALWAYS { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
+    for say in control.mind.LOCKS { if said == say { return .Some(control.mind.Thought { goal, steps: [.Open { name: "lock screen" }, .Done] }) } }
+    // "Put this window on the left"
+    let rest = said.clone()
+    let asked = false
+    for word in ["put", "move", "snap", "dock", "حط", "انقل"] { if control.words.after(rest, word) is .Some(more) { rest = more; asked = true; break } }
+    if asked {
+        for what in ["this window", "the window", "window", "it", "النافذه دي", "النافذه", "الشباك"] {
+            if control.words.after(rest, what) is .Some(where) {
+                if what == "it" && !where.contains("half") && !where.contains("side") { continue }
+                for to in control.mind.TO_LEFT { if where == to { return .Some(control.mind.typed_keys(goal, "win+left")) } }
+                for to in control.mind.TO_RIGHT { if where == to { return .Some(control.mind.typed_keys(goal, "win+right")) } }
+            }
+        }
+    }
+    // "Close Notepad", when that is what is in front. The model finds another one's window first.
+    if control.mind.past(said, control.mind.CLOSES) is .Some(what) {
+        let name = control.mind.past(what, ["the", "my"]) ?? what
+        let app = control.words.letters(control.mind.app_of(s.title))
+        if name.len() > 2u64 && (app == name || app.ends_with(" $name")) && !name.contains("tab") { return .Some(control.mind.typed_keys(goal, "alt+f4")) }
+    }
+    if !s.browses() { return .None }
+    for (say, keys) in control.mind.IN_BROWSER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
+    // Firefox has another key for it.
+    if !s.title.contains("Firefox") { for say in control.mind.PRIVATE { if said == say { return .Some(control.mind.typed_keys(goal, "ctrl+shift+n")) } } }
+    // "Go to tab 3", "the third tab"
+    let tab = control.mind.past(said, control.mind.TO_TAB) ?? said
+    tab = control.mind.past(tab, ["the", "my"]) ?? tab
+    let n = 0i32
+    if control.mind.past(tab, ["tab number", "tab", "تاب رقم", "تاب"]) is .Some(which) { n = control.mind.count_of(which) ?? 0i32 }
+    if control.words.before(tab, "tab") is .Some(which) { if control.mind.place_named(which) is .Some(place) { n = place.to_i32() } }
+    if n >= 1i32 && n <= 8i32 { return .Some(control.mind.typed_keys(goal, "ctrl+$n")) }
+    // "Find the word panda on this page"
+    for end in control.mind.ON_PAGE {
+        if control.words.before(said, end) is .Some(ask) {
+            if control.mind.past(ask, ["find the word", "find the words", "search for the word", "look for the word", "find", "search for", "look for"]) is .Some(words) {
+                if words.is_empty() || words.split(" ").len() > 3u64 { return .None }
+                return .Some(control.mind.Thought { goal, steps: [.Keys { keys: "ctrl+f" }, .Write { text: words }, .Keys { keys: "enter" }, .Done] })
+            }
+        }
+    }
+    .None
+}
+
+/// With a large first letter, as it stands on the bar.
+fn sentence(s: str) -> str { if s.is_empty() || s.byte(0u64) >= 128u8 { s.clone() } else { "${s[0u64..1u64].upper()}${s[1u64..s.len()]}" } }
