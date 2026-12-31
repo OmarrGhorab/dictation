@@ -43,11 +43,15 @@ typedef struct {
     size_t so_far_size, so_far_room;
     bool told; // that there is more of it, and nobody has read it since
     double first, least; // how likely its first piece was, and the least likely one, as logarithms, when the question asked for that
+    bool reads, rests; // whether it only reads ahead, and whether it stopped to let a short question go first
+    long left;         // how many words it still has to read, or -1 before it said so
 } Line;
 
 // This model can't go back to an earlier word, only to a mark. By default the last mark is 512 words before the end, and all of that
 // is read again for every question. With a mark at the end of the screen only the question is read. Each mark takes 50 MB.
-#define READS_ONCE L" --checkpoint-min-step 0 --ctx-checkpoints 4 --cache-ram 0"
+// It also takes up to 2048 words at a time by default, and nothing else is answered until those are done. The graphics card takes 512.
+#define READS_ONCE L" --checkpoint-min-step 0 --ctx-checkpoints 4 --cache-ram 0 -b 512"
+enum { PORTION = 512 };
 
 static Lock g_lock;
 static Cond g_wake;
@@ -113,7 +117,7 @@ static bool begin_server(void) {
     char port[8], room[8];
     snprintf(port, sizeof port, "%u", g_port);
     snprintf(room, sizeof room, "%d", (g_eyes ? 3 : 2) * ROOM);
-    char *args[] = { g_server, "-m", g_model, "--host", "127.0.0.1", "--port", port, "-c", room, "-np", g_eyes ? "3" : "2", "-ngl", "99", "--no-webui", "--checkpoint-min-step", "0", "--ctx-checkpoints", "4", "--cache-ram", "0", g_eyes ? "--mmproj" : NULL, g_eye_file, NULL };
+    char *args[] = { g_server, "-m", g_model, "--host", "127.0.0.1", "--port", port, "-c", room, "-np", g_eyes ? "3" : "2", "-ngl", "99", "--no-webui", "--checkpoint-min-step", "0", "--ctx-checkpoints", "4", "--cache-ram", "0", "-b", "512", g_eyes ? "--mmproj" : NULL, g_eye_file, NULL };
     posix_spawn_file_actions_t quiet;
     posix_spawn_file_actions_init(&quiet);
     posix_spawn_file_actions_addopen(&quiet, 1, "/dev/null", O_WRONLY, 0);
@@ -189,6 +193,8 @@ static bool grow(Line *l, const char *more, size_t n) {
 static bool take_line(Line *l, Pieces *p) {
     static const char SAYS[] = "\"content\":\"", LAST[] = "\"stop\":true", CHANCE[] = "\"logprob\":";
     if (!p->size || strncmp(p->line, "data: ", 6)) return true;
+    const char *part = strstr(p->line, "\"prompt_progress\":{"), *total = part ? strstr(part, "\"total\":") : NULL, *done = part ? strstr(part, "\"processed\":") : NULL;
+    if (total && done) { lock(&g_lock); l->left = strtol(total + 8, NULL, 10) - strtol(done + 12, NULL, 10); unlock(&g_lock); }
     char *from = strstr(p->line, SAYS);
     if (!from) return true;
     from += sizeof SAYS - 1;
@@ -271,6 +277,7 @@ static char *request(Line *l, const char *method, const char *path, const char *
     l->talking = s;
     l->so_far_size = 0;
     l->told = false;
+    l->left = -1;
     l->first = l->least = 1; // not known
     unlock(&g_lock);
     bool ok = !connect(s, (struct sockaddr *)&a, sizeof a) && send_all(s, head, (size_t)n) && send_all(s, body, body_size);
@@ -338,6 +345,14 @@ static char *with_picture(const char *body, size_t size, size_t *whole) {
     return all;
 }
 
+// Whether a question asks for nothing, and only has the server read what comes before the next one. Within the text the marks would
+// have a stroke before them.
+static bool only_reads(const char *body, size_t size) {
+    static const char NOTHING[] = ",\"n_predict\":0,";
+    for (size_t i = size; i >= sizeof NOTHING - 1; i--) if (!memcmp(body + i - (sizeof NOTHING - 1), NOTHING, sizeof NOTHING - 1)) return true;
+    return false;
+}
+
 // Answers one question after another until the server is gone or this program ends.
 static void answer_all(Line *l) {
     for (;;) {
@@ -347,6 +362,7 @@ static void answer_all(Line *l) {
         size_t size = l->body_size, got = 0;
         uint32_t number = l->asked = l->number;
         l->body = NULL;
+        l->reads = body && only_reads(body, size);
         bool quit = g_quit || !g_up;
         unlock(&g_lock);
         if (quit) { free(body); return; }
@@ -356,10 +372,18 @@ static void answer_all(Line *l) {
             body = full;
         }
         char *answer = body ? request(l, "POST", "/completion", body, size, &got) : NULL;
-        free(body);
         lock(&g_lock);
+        while (l->rests) {
+            while (!answer && !g_quit && g_up && !l->body && number == l->number && (g_words.asked || g_words.body)) cond_wait(&g_wake, &g_lock);
+            l->rests = false;
+            if (answer || g_quit || !g_up || l->body || number != l->number) break;
+            unlock(&g_lock);
+            answer = request(l, "POST", "/completion", body, size, &got); // the server goes on where it stopped, so nothing is read twice
+            lock(&g_lock);
+        }
         bool wanted = number == l->number && !l->body; // nothing newer was asked, and nobody called it off
         l->asked = 0;
+        if (l == &g_words) cond_signal(&g_wake); // a reading may be waiting for this
         bool there = wanted && answer;
         if (there) {
             free(l->answer);
@@ -369,6 +393,7 @@ static void answer_all(Line *l) {
         }
         unlock(&g_lock);
         free(answer);
+        free(body);
         if (wanted) ctl_tell(CTL_EV_MIND, there ? l->well : l->badly);
         if (!alive()) return;
     }
@@ -463,6 +488,12 @@ static void ask(Line *l, const uint8_t *body, size_t size) {
     l->body_size = size;
     l->number++;
     if (l->asked && l->talking != NO_SOCKET) shutdown(l->talking, SD_BOTH); // the server stops when nobody listens any more
+    // Whom the words are meant for is asked in a moment, and a long page can take seconds to read. The reading goes on after it. Its
+    // last portion is being read already and can't be stopped.
+    if (l == &g_words && copy && !only_reads(copy, size) && g_text.asked && g_text.reads && !g_text.rests && (g_text.left < 0 || g_text.left > PORTION) && g_text.talking != NO_SOCKET) {
+        g_text.rests = true;
+        shutdown(g_text.talking, SD_BOTH);
+    }
     cond_signal(&g_wake);
     unlock(&g_lock);
 }

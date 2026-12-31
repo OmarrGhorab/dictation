@@ -1242,6 +1242,8 @@ static uint32_t work_window(const Job *j, HWND w) {
     if (!w) return CTL_NO_WINDOW;
     if ((tabs && !has_tabs(w)) || (pages && !has_pages(w))) return CTL_NOT_THERE;
     if (is_protected(w)) return CTL_PROTECTED;
+    // Windows' own key puts a window that stands on one side into the corner above, and shows all the others beside it.
+    if (j->job == CTL_KEYS && !_wcsicmp(j->a, L"win+up") && !IsZoomed(w) && (GetWindowLongPtrW(w, GWL_STYLE) & WS_MAXIMIZEBOX)) return ShowWindowAsync(w, SW_MAXIMIZE) ? CTL_OK : CTL_FAILED;
     if (j->job == CTL_SCROLL && !page_came(w, 250)) return CTL_STOPPED;
     // A key of the video that was just chosen, such as the one for the full screen, does nothing before that one is there.
     bool new_video = j->job == CTL_KEYS && !_wcsicmp(j->a, L"f") && GetTickCount64() - g_page_at < 3000 && title_has(w, L"YouTube");
@@ -1542,7 +1544,8 @@ void ctl_do(uint32_t number, uint32_t job, int32_t n, const uint8_t *a, size_t a
         wide(a, a_len, j->a, TEXT);
         wide(b, b_len, j->b, 256);
         beside = g_beside && g_reads && !g_beside_on && can_beside(j);
-        for (uint32_t i = 0; i < g_job_count; i++) if (g_jobs[(g_job_first + i) % JOBS].job != CTL_LOOK) beside = false;
+        // Nothing that waits already may be overtaken, but for what only looks.
+        for (uint32_t i = 0; i < g_job_count; i++) { uint32_t waits = g_jobs[(g_job_first + i) % JOBS].job; if (waits != CTL_LOOK && waits != CTL_LEARN && waits != CTL_PICTURE) beside = false; }
         if (g_reads && j->job != CTL_LOOK && j->job != CTL_LEARN && j->job != CTL_PICTURE) g_let_go = 1;
         if (beside) { g_beside_job = *j; g_beside_on = true; g_beside_halts = g_halts; } else g_job_count++;
     }

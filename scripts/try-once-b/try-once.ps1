@@ -31,7 +31,7 @@ Write-Host "== nothing to think about"; Go $plain
 $shot = "$env:TEMP\panels.exe"
 Go "play connect four"; Start-Sleep 1; & $shot "seen\a-four.bmp"
 Go "play chess"; Start-Sleep 1; & $shot "seen\b-chess.bmp"
-Go "play 2048"; Start-Sleep 1; & $shot "seen\c-2048.bmp"
+Go "open notepad", "put this window on the left", "maximize this window"; Start-Sleep 1; & $shot "seen\c-full.bmp"
 Go "play tic tac toe"; Start-Sleep 1; & $shot "seen\d-three.bmp"
 Go "search google for weather in Cairo", "open the first result"; Start-Sleep 2; & $shot "seen\e-below.bmp"
 Go "open my downloads", "minimize everything", "show my windows again", "open settings"; Start-Sleep 1; & $shot "seen\f-settings.bmp"

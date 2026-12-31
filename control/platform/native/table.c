@@ -151,13 +151,37 @@ static long unlike(const Table *t, int kind, int rank) { // how much this kind l
     return least;
 }
 
-static bool tiles_step(Table *t, const int8_t is[], uint32_t (*clock)(void), TableMove *m) {
+// The same number looks a little different where its place on the board begins between two dots of the screen, or where something lies
+// over its edge. A kind that nobody knows yet and that is far nearer to one known kind than to every other is that one. `next` and
+// `joined`: what should be there now. A number that wasn't on the board before is a new one, whatever it looks like.
+static void tiles_alike(Table *t, int8_t is[16], const uint8_t next[16], const bool joined[16]) {
+    enum { ALIKE = 45000 };
+    for (int i = 0; i < 16; i++) {
+        int kind = is[i], best = -1;
+        if (kind == t->empty || t->rank[kind]) continue;
+        bool fresh = joined[i];
+        for (int k = 0; k < t->kinds.count && fresh; k++) fresh = t->rank[k] != next[i];
+        if (fresh) continue;
+        long least = LONG_MAX, other = LONG_MAX;
+        for (int k = 0; k < t->kinds.count; k++) if (k != kind && (k == t->empty || t->rank[k])) {
+            long d = grid_apart(&t->kinds, k, kind);
+            if (best >= 0 && t->rank[k] == t->rank[best]) { if (d < least) least = d, best = k; }
+            else if (d < least) other = least, least = d, best = k;
+            else if (d < other) other = d;
+        }
+        if (best < 0 || least > ALIKE || other / 3 < least) continue;
+        if (best == t->empty) is[i] = (int8_t)t->empty; else t->rank[kind] = t->rank[best];
+    }
+}
+
+static bool tiles_step(Table *t, int8_t is[], uint32_t (*clock)(void), TableMove *m) {
     uint32_t now = clock();
     if (t->way) {
         uint8_t next[16], was[16];
         bool joined[16], same = true, fits = true;
         for (int i = 0; i < 16; i++) { was[i] = (uint8_t)t->own[i]; same &= (is[i] == t->empty) == !was[i] && (is[i] == t->empty || !t->rank[is[i]] || t->rank[is[i]] == was[i]); }
         grid_slide(was, t->way - 1, next, joined);
+        tiles_alike(t, is, next, joined);
         int extra = 0;
         for (int i = 0; i < 16; i++) { int r = is[i] == t->empty ? -1 : t->rank[is[i]]; if (next[i] && r != next[i] && !(joined[i] && (!r || (t->shaky && r > 0 && r != next[i] - 1)))) fits = false; if (!next[i] && is[i] != t->empty) extra++; }
         if (fits && extra == 1) {
@@ -250,6 +274,13 @@ static bool grid_step(Table *t, const uint8_t *pixels, int wide, int high, uint3
         for (int i = 0; i < many; i++) counts[is[i]]++;
         for (int k = 0; k < t->kinds.count; k++) if (counts[k] > counts[t->empty]) t->empty = k;
         for (int k = 0; k < t->kinds.count; k++) others += k != t->empty && counts[k];
+        // The page draws the board first and the numbers after it. A new game begins with two of them.
+        if (t->game == GRID_TILES && !t->has_place && many - counts[t->empty] < 2) {
+            if (now - t->began > t->find_ms) return ends(t, "There are no numbers on this board");
+            t->kinds.count = 0, t->fresh_from = GRID_KINDS;
+            memset(t->cells, -1, sizeof t->cells);
+            return false;
+        }
         if (t->game == GRID_TILES) {
             if (t->has_place) { for (int i = 0; i < 16; i++) if (!t->own[i]) t->empty = is[i]; for (int i = 0; i < 16; i++) if (t->own[i]) t->rank[is[i]] = t->own[i]; }
             else if (others <= 2 && counts[t->empty] > 11) {

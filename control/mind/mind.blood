@@ -169,7 +169,7 @@ fn Sight.show(s: control.mind.Sight, bar: bool) -> str {
 }
 
 @derive(std.Json)
-struct Question { prompt: str, n_predict: u64, temperature: f64, cache_prompt: bool, id_slot: u64, grammar: str, stream: bool = false }
+struct Question { prompt: str, n_predict: u64, temperature: f64, cache_prompt: bool, id_slot: u64, grammar: str, stream: bool = false, return_progress: bool = false }
 
 /// What the model is told about its work. With `points` it can also point at things. That comes last, so that everything
 /// before it needn't be read again when it comes and goes.
@@ -188,16 +188,17 @@ fn before(s: control.mind.Sight, eyes: bool) -> str {
     "<|im_start|>system\n${control.mind.rules(s.points(eyes))}<|im_end|>\n<|im_start|>user\n${s.show(false)}\n$more"
 }
 
-/// Asks for nothing yet, so that the real question is answered sooner.
+/// Asks for nothing yet, so that the real question is answered sooner. The server only notices that nobody listens any more when it has
+/// something to tell, so it is asked to tell how far it is. Without that it goes on for up to a second.
 pub fn warm(s: control.mind.Sight, eyes: bool) -> str {
-    std.json.encode(control.mind.Question { prompt: control.mind.before(s, eyes), n_predict: 0u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: "" })
+    std.json.encode(control.mind.Question { prompt: control.mind.before(s, eyes), n_predict: 0u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: "", stream: true, return_progress: true })
 }
 
 /// Reads what stands before every screen. The server can only go on from where a text it was given ended, so with this a new screen
 /// is all it has to read: about 180 tokens instead of 1580. The last line is left out, because what follows it isn't always the same.
 pub fn warm_rules() -> str {
     let all = control.mind.rules(false)
-    std.json.encode(control.mind.Question { prompt: "<|im_start|>system\n${all[0u64..(all.rfind("\n") ?? 0u64) + 1u64]}", n_predict: 0u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: "" })
+    std.json.encode(control.mind.Question { prompt: "<|im_start|>system\n${all[0u64..(all.rfind("\n") ?? 0u64) + 1u64]}", n_predict: 0u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: "", stream: true, return_progress: true })
 }
 
 /// The question for a request. `done` is what was done for it so far.
@@ -206,7 +207,7 @@ pub fn question(s: control.mind.Sight, words: str, done: [str], eyes: bool) -> s
     let shape = s.answer_shape(words)
     if s.points(eyes) { shape = shape.replace("step ::= ", control.mind.POINTS_SHAPE) }
     let prompt = "${control.mind.before(s, eyes)}\n${so_far}The person said: $words${control.mind.in_their_language(words)}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
-    std.json.encode(control.mind.Question { prompt, n_predict: 700u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: shape, stream: true })
+    std.json.encode(control.mind.Question { prompt, n_predict: 700u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: shape, stream: true, return_progress: true })
 }
 
 /// Asks whether words that were heard without a key are for the computer. It has a place in the server of its own, so that what
