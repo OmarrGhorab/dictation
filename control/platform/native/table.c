@@ -1,4 +1,5 @@
 #include "table.h"
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -119,6 +120,12 @@ static bool tiles_know(Table *t, const int8_t is[], bool all) { // the board, fr
     return true;
 }
 
+static long unlike(const Table *t, int kind, int rank) { // how much this kind looks like the nearest one of that rank
+    long least = LONG_MAX;
+    for (int k = 0; k < t->kinds.count; k++) if (k != kind && t->rank[k] == rank) { long d = grid_apart(&t->kinds, k, kind); if (d < least) least = d; }
+    return least;
+}
+
 static bool tiles_step(Table *t, const int8_t is[], uint32_t (*clock)(void), TableMove *m) {
     uint32_t now = clock();
     if (t->way) {
@@ -140,6 +147,7 @@ static bool tiles_step(Table *t, const int8_t is[], uint32_t (*clock)(void), Tab
             for (int i = 0; i < 16; i++) if (!next[i] && is[i] != t->empty && !t->rank[is[i]]) { // the new one, a 2 or a 4
                 bool one = false, two = false;
                 for (int k = 0; k < t->kinds.count; k++) one |= t->rank[k] == 1, two |= t->rank[k] == 2;
+                if (one && two && t->moves > 12) { t->rank[is[i]] = (int8_t)(unlike(t, is[i], 1) <= unlike(t, is[i], 2) ? 1 : 2); continue; } // it only looks a little different
                 if (one && two) for (int k = 0; k < t->kinds.count; k++) if (t->rank[k]) t->rank[k]++; // so all the others are twice as much
                 t->rank[is[i]] = one && !two ? 2 : 1;
                 if (one && !two) t->shaky = true;
@@ -188,9 +196,15 @@ static bool grid_step(Table *t, const uint8_t *pixels, int wide, int high, uint3
         memset(t->cells, -1, sizeof t->cells);
     }
     int before = t->kinds.count, many = t->grid.cols * t->grid.rows;
-    if (!grid_see(pixels, wide, high, &t->grid, &t->kinds, is)) return ends(t, "The board looks different all the time");
+    if (!grid_see(pixels, wide, high, &t->grid, &t->kinds, is)) {
+        if (t->fresh_from >= t->kinds.count || now - t->last_at > LOST_MS) return ends(t, "The board looks different all the time");
+        t->kinds.count = t->fresh_from; // tiles on their way look like nothing that stays
+        return false;
+    }
     if (memcmp(is, t->cells, sizeof is)) { memcpy(t->cells, is, sizeof is); t->last_at = now; t->fresh_from = t->fresh_from < before ? t->fresh_from : before; return false; }
     if (now - t->last_at < (uint32_t)(t->game == GRID_FOUR ? 90 : 35)) return false;
+    // Something never seen before may be a tile that is still growing.
+    for (int i = 0; t->game == GRID_TILES && i < many; i++) if (is[i] >= t->fresh_from && now - t->last_at < 160) return false;
     // What was only there while something moved is no kind.
     if (t->fresh_from < t->kinds.count) {
         int to = t->fresh_from;

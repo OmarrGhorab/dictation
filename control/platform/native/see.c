@@ -460,18 +460,10 @@ static void add_taskbar(void) {
 
 // First line: the title of the window in front, how many things in it have no name, and whether it says so little about itself
 // that a picture is needed. Second: the titles of all open windows. Then what is in it, one per line.
-#ifdef TRACE_LOOK
-extern double g_trace_from;
-static double trace_ms(void) { LARGE_INTEGER f, c; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c); return 1e3 * (double)c.QuadPart / (double)f.QuadPart; }
-#define TRACE(what) printf("   %7.0f %s\n", trace_ms() - g_trace_from, what)
-#else
-#define TRACE(what) (void)0
-#endif
 
 // `early`: says so as soon as there is something to read, when the rest takes longer.
 static void take_in(HWND w, bool early) {
     wchar_t title[256] = L"", name[NAME];
-    TRACE("look begins");
     desk_looked();
     if (w) GetWindowTextW(w, title, 256);
     S = spare(w, title);
@@ -497,7 +489,6 @@ static void take_in(HWND w, bool early) {
         EnumWindows(find_popup, (LPARAM)&p);
         for (int i = 0; i < p.count; i++) list_window(p.found[i], cache, which, &l);
         list_window(w, cache, which, &l);
-        TRACE("window listed");
         // A browser has buttons of its own around a page that may say nothing. Every window has three to close it and the like.
         bool page = size_of(l.page) > size_of(l.room) / 4;
         int own = page ? 0 : max(0, g_seen_count - 3);
@@ -524,7 +515,6 @@ static void take_in(HWND w, bool early) {
             text_free();
         } else early = false;
         list_drawn(w, &l, early);
-        TRACE("drawn listed");
         for (int i = 2, n = min(l.nameless, 999); i >= 0; i--, n /= 10) g_text[count_at + (size_t)i] = (char)('0' + n % 10);
     } else early = false;
     if (cache) IUIAutomationCacheRequest_Release(cache);
@@ -537,7 +527,6 @@ static void take_in(HWND w, bool early) {
     if (early) text_free();
     S->windows = windows;
     show(S);
-    TRACE("shown");
 }
 
 // The taskbar changes when a window comes or goes, and now and then by itself.
@@ -545,7 +534,6 @@ static bool bar_old(void) { enum { BAR_MS = 3000 }; return S->windows != g_bar.w
 
 static bool renew_taskbar(void) {
     bool other = read_taskbar(S->windows);
-    TRACE("taskbar listed");
     if (other) { text_lock(); add_taskbar(); text_free(); }
     return other;
 }
@@ -614,7 +602,6 @@ bool see_again(bool anyway) {
         text_free();
         show(S);
         desk_seen(true);
-        TRACE("kept list shown");
     }
     uint32_t before = sum(g_text, g_text_size);
     take_in(w, other && !back);

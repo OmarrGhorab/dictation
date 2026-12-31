@@ -35,10 +35,12 @@ static void until(const char *what, double t, const char *mark) {
     if (there) g_all[g_n++] = there; else printf("      NOT THERE: %s\n", mark);
 }
 static void summary(const char *what) { for (int i = 0; i < g_n; i++) for (int k = i + 1; k < g_n; k++) if (g_all[k] < g_all[i]) { double x = g_all[i]; g_all[i] = g_all[k]; g_all[k] = x; } if (g_n) printf("== %s: middle %.0f, best %.0f, worst %.0f ms of %d\n", what, g_all[g_n / 2], g_all[0], g_all[g_n - 1], g_n); g_n = 0; }
-int main(void) {
+int main(int argc, char **argv) {
+    bool longest = argc > 1; (void)argv;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     setvbuf(stdout, NULL, _IONBF, 0);
     ctl_start(); ctl_watch(2); Sleep(1500);
+    if (!longest) {
     HWND edge = window(L"page"), note = window(L"Notepad"), calc = window(L"Calculator"), files = window(L"seen");
     printf("edge %p notepad %p calculator %p explorer %p\n", (void *)edge, (void *)note, (void *)calc, (void *)files);
     front(edge); Sleep(3000);
@@ -59,8 +61,9 @@ int main(void) {
     printf("while nothing happens: %llu ms of 5000 of one core in the kernel\n", used);
     front(note); Sleep(600); while (ctl_event(&(int32_t){0}, &(int32_t){0}, &(int32_t){0}, (uint8_t[256]){0}, 256)) {}
     { double t = ms(); int32_t x, y, z; uint8_t text[256]; uint32_t front_at = 0; (void)front_at; ctl_do(7, CTL_APP, 0, (const uint8_t *)"Notepad", 7, NULL, 0); ctl_do(8, CTL_LOOK, 1, NULL, 0, NULL, 0); while (ms() - t < 6000) if (ctl_event(&x, &y, &z, text, 256) == CTL_EV_DONE) { printf("open Notepad, which is in front: job %d answer %d after %.0f ms\n", x, y, ms() - t); if (x == 8) break; } }
-    static const struct { const wchar_t *title; const char *line; int most; } GAMES[] = { { L"Play three", "three", 20 }, { L"Play four", "four", 30 }, { L"Chess ", "chess", 60 }, { L"Play 2048", "2048", 100 } };
-    for (int i = 0; i < 4; i++) {
+    }
+    static const struct { const wchar_t *title; const char *line; int most; } GAMES[] = { { L"Play three", "three", 20 }, { L"Play four", "four", 30 }, { L"Chess ", "chess", 60 }, { L"Play 2048", "2048", 520 } };
+    for (int i = longest ? 3 : 0; i < (longest ? 4 : 3); i++) {
         HWND w = window(GAMES[i].title);
         if (!w) { printf("game %s: no window\n", GAMES[i].line); continue; }
         front(w); Sleep(1500);

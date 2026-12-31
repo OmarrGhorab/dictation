@@ -116,6 +116,12 @@ void grid_middle(const Grid *g, int cell, int *x, int *y) {
     *y = (int)(g->y + g->down * (float)(cell / g->cols) + g->high / 2);
 }
 
+long grid_apart(const GridKinds *k, int a, int b) {
+    long sum = 0;
+    for (int q = 0; q < GRID_PRINT; q++) { int d = k->is[a][q] - k->is[b][q]; sum += d * d; }
+    return sum;
+}
+
 bool grid_see(const uint8_t *pixels, int wide, int high, const Grid *g, GridKinds *k, int8_t out[GRID_CELLS]) {
     enum { SIDE = 8, FINE = 4 };
     const long unlike = g->cols == 4 ? 60 : 260; // 128 and 256 have nearly the same colour, and the same place never looks different
