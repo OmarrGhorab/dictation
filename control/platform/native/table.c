@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { FIND_MS = 4000, COMES_MS = 25000, NUMBERS_MS = 60000, STILL_MS = 45, STRANGE_MS = 250, AGAIN_MS = 1100, TOOK_MOST = 2500, PICK_MS = 280, GUESS_MS = 2500, LOST_MS = 6000, COVERED_MS = 1200, LONELY_MS = 120000, DOUBT_MS = 3000, SECOND_MS = 700, TRIES = 5, THINK_MS = 150, TILES_MS = 12, TAKEN_MS = 1300, ALONE_MS = 5000 };
+enum { FIND_MS = 4000, COMES_MS = 25000, NUMBERS_MS = 60000, STILL_MS = 45, STRANGE_MS = 250, AGAIN_MS = 1100, TOOK_MOST = 2500, PICK_MS = 280, GUESS_MS = 2500, LOST_MS = 6000, MANY_MS = 1200, COVERED_MS = 1200, LONELY_MS = 120000, DOUBT_MS = 3000, SECOND_MS = 700, TRIES = 5, THINK_MS = 150, TILES_MS = 12, TAKEN_MS = 1300, ALONE_MS = 5000 };
 
 bool table_begin(Table *t, const char *what, uint32_t now) {
     static const struct { const char *name; int game; } GAMES[] = { { "chess", 0 }, { "three", GRID_THREE }, { "four", GRID_FOUR }, { "2048", GRID_TILES } };
@@ -178,6 +178,20 @@ static void tiles_alike(Table *t, int8_t is[16], const uint8_t next[16], const b
     }
 }
 
+// Several keys were taken at once, so nobody knows what became of what. A single kind that is new then is most likely the next number
+// after the largest one, because that is how the largest one grows.
+static void tiles_guess(Table *t, const int8_t is[]) {
+    int fresh = -1, most = 0;
+    for (int i = 0; i < 16; i++) {
+        if (is[i] == t->empty) continue;
+        if (t->rank[is[i]]) { if (t->rank[is[i]] > most) most = t->rank[is[i]]; } else if (fresh >= 0 && fresh != is[i]) return; else fresh = is[i];
+    }
+    for (int i = 0; i < 16; i++) if (t->own[i] > most) most = t->own[i];
+    if (fresh < 0 || !most) return;
+    t->rank[fresh] = (int8_t)(most + 1);
+    if (most == 1) t->shaky = true;
+}
+
 static bool tiles_step(Table *t, int8_t is[], uint32_t (*clock)(void), TableMove *m) {
     uint32_t now = clock();
     if (t->way) {
@@ -208,10 +222,12 @@ static bool tiles_step(Table *t, int8_t is[], uint32_t (*clock)(void), TableMove
             tiles_know(t, is, true);
             t->way = 0, t->tries = 0, t->moves++, t->done_at = now;
         } else if (same) {
-            if (now - t->moved_at < 700) return false;
+            // A page that has only just been opened may take the first keys seconds later, and then all of them at once.
+            if (now - t->moved_at < (t->moves > 1 ? 700u : 700u << (t->tries < 3 ? t->tries - 1 : 2))) return false;
             t->way = 0; // the key got lost
         } else {
             if (now - t->moved_at < 900) return false;
+            if (!tiles_know(t, is, true) && now - t->moved_at > MANY_MS) tiles_guess(t, is);
             if (tiles_know(t, is, true)) t->way = 0; else return now - t->moved_at > LOST_MS / 2 ? ends(t, "I can't follow the board any more. Something may lie over it") : false;
         }
     }
