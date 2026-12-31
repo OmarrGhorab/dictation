@@ -13,7 +13,7 @@ fn past(s: str, starts: [str]) -> Option<str> {
     .None
 }
 
-fn site_named(name: str) -> str { if name == "youtube" { "YouTube" } else if name == "github" { "GitHub" } else { "${name[0u64..1u64].upper()}${name[1u64..name.len()]}" } }
+fn site_named(name: str) -> str { if name == "youtube" { "YouTube" } else if name == "github" { "GitHub" } else if name.is_empty() || name.byte(0u64) >= 128u8 { name.clone() } else { "${name[0u64..1u64].upper()}${name[1u64..name.len()]}" } }
 
 fn search(site: str, words: str) -> Option<control.mind.Thought> {
     // "Find a lamp and put it in the basket on Amazon" is more than a search.

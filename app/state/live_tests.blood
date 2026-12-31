@@ -227,3 +227,9 @@ test "the last words stay on the bar until they are in the list, and go at once 
     dictation.state.send(mut s, .Bar { act: .Cancel })
     assert s.bar() != .Some(.Working)
 }
+
+test "an answer that begins with a number can have any letter after it" {
+    assert dictation.kit.list_mark("7 × 8 = 56") == ("", "7 × 8 = 56")
+    assert dictation.kit.list_mark("5 é") == ("", "5 é")
+    assert dictation.kit.list_mark("3. Press Save") == ("3.", "Press Save")
+}
