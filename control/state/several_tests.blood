@@ -331,3 +331,7 @@ test "Arabic looks for things on a site, and asks for prices, without a model" {
     assert control.state.done_for("سعر الدولار").starts_with("Page 0 https://www.google.com/search?q=") && control.state.done_for("what's the price of gold").starts_with("Page 0 https://www.google.com/search?q=")
     assert control.state.done_for("ده بكام") == "think" && control.state.done_for("how much is this") == "think"
 }
+
+test "a switch in the settings is one page of them" {
+    assert control.state.done_for("open settings and turn on night light") == "App 0 ms-settings:display ; Look 1 Night light"
+}

@@ -2,7 +2,8 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 309] = [
+const ALWAYS: [(str, str); 313] = [
+    ("undo the last thing", "ctrl+z"), ("undo the last change", "ctrl+z"), ("undo what i just did", "ctrl+z"), ("undo my last change", "ctrl+z"),
     ("وريني الديسكتوب", "win+d"), ("اعرض الديسكتوب", "win+d"),
     ("رجع اللي مسحته", "ctrl+z"), ("رجع اللي اتمسح", "ctrl+z"), ("الغي اللي عملته", "ctrl+z"), ("الغي اخر حاجه عملتها", "ctrl+z"), ("احفظ الصفحه", "ctrl+s"),
     ("cut this", "ctrl+x"), ("cut that", "ctrl+x"), ("cut it", "ctrl+x"), ("take a picture of my screen", "win+printscreen"), ("take a picture of the screen", "win+printscreen"), ("screenshot", "win+printscreen"), ("screenshot this", "win+printscreen"), ("capture my screen", "win+printscreen"), ("capture the screen", "win+printscreen"), ("select the whole line", "home shift+end"), ("select this whole line", "home shift+end"), ("switch to the other window", "alt+tab"), ("go to the other window", "alt+tab"), ("go back to the other window", "alt+tab"), ("switch to my other window", "alt+tab"), ("switch back to the other window", "alt+tab"),

@@ -44,7 +44,8 @@ fn converted(said: str) -> Option<str> {
         for middle in [" to ", " in ", " into ", " ل", " بال"] { let parts = asked.split(middle); if parts.len() == 2u64 && control.mind.unit(parts[1]) is .Some(_) { from = parts[0].clone(); to = parts[1].clone() } }
         if from.is_empty() { return .None }
     }
-    let (n, name) = control.mind.amount(from)?
+    let one = control.mind.past(from, ["a", "an"])
+    let (n, name) = if one is .Some(what) { (1i64, what) } else { control.mind.amount(from)? }
     let (from_short, from_much, from_long) = control.mind.unit(name)?
     let (to_short, to_much, to_long) = control.mind.unit(to)?
     if from_long != to_long || from_short == to_short { return .None }

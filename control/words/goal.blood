@@ -69,7 +69,7 @@ pub struct Step {
 struct Phrase { say: str, act: control.words.Act }
 
 /// Every way to say a command that is always the same.
-const PHRASES: [control.words.Phrase; 132] = [
+const PHRASES: [control.words.Phrase; 137] = [
     Phrase { say: "scroll back up", act: .ScrollUp }
     Phrase { say: "go back up", act: .ScrollUp }
     Phrase { say: "scroll back down", act: .ScrollDown }
@@ -128,6 +128,11 @@ const PHRASES: [control.words.Phrase; 132] = [
     Phrase { say: "previous track", act: .PreviousTrack }
     Phrase { say: "mute", act: .Mute }
     Phrase { say: "mute the sound", act: .Mute }
+    Phrase { say: "mute the computer", act: .Mute }
+    Phrase { say: "mute my computer", act: .Mute }
+    Phrase { say: "mute the volume", act: .Mute }
+    Phrase { say: "unmute the computer", act: .Unmute }
+    Phrase { say: "unmute my computer", act: .Unmute }
     Phrase { say: "unmute", act: .Unmute }
     Phrase { say: "sound on", act: .Unmute }
     Phrase { say: "volume up", act: .Louder }

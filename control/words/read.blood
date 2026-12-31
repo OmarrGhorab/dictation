@@ -2,7 +2,7 @@
 namespace control.words
 
 /// Two spellings of one thing. The left one is what a speech model may write.
-const SAME: [(str, str); 49] = [
+const SAME: [(str, str); 50] = [
     // As they are written in Britain.
     ("minimise", "minimize"), ("maximise", "maximize"), ("colour", "color"), ("favourite", "favorite"), ("favourites", "favorites"), ("centre", "center"),
     // What the speech model writes for them.
@@ -11,7 +11,7 @@ const SAME: [(str, str); 49] = [
     ("close yuzu", "close youtube"), ("open yuzu", "open youtube"), ("open yusu", "open youtube"), ("close yusu", "close youtube"), ("to yuzu", "to youtube"), ("to yusu", "to youtube"), ("on yuzu", "on youtube"), ("on yusu", "on youtube"),
     ("you two", "youtube"),     ("you tube", "youtube"), ("note pad", "notepad"), ("fullscreen", "full screen"), ("face book", "facebook"), ("git hub", "github"),
     ("chat gpt", "chatgpt"), ("power point", "powerpoint"), ("1st", "first"), ("2nd", "second"), ("3rd", "third"), ("4th", "fourth"),
-    ("forth", "fourth"), ("paws", "pause"), ("5th", "fifth"), ("yt", "youtube"), ("يوتيو", "يوتيوب"), ("fb", "facebook"),
+    ("forth", "fourth"), ("paws", "pause"), ("5th", "fifth"), ("yt", "youtube"), ("nightlight", "night light"), ("يوتيو", "يوتيوب"), ("fb", "facebook"),
 ]
 
 /// Words that change nothing.
