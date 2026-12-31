@@ -39,9 +39,11 @@ People put the bar anywhere on any screen, lying or standing. `app/state/place.b
 
 ## Voice control
 
-The bar wears a face for voice control (`app/kit/assistant.blood`, `face.blood`). Everything it shows comes from `app/state/live.blood`, which only reads what `control/` does, so the work never waits for the interface.
+For voice control the bar is a drop of blue gel with a dark pill under it (`app/kit/drop.blood`, `assistant.blood`). Everything it shows comes from `app/state/live.blood`, which only reads what `control/` does, so the work never waits for the interface.
 
-- **The face** looks at the pointer while it works, at the person's own pointer when that is near, and blinks. `look` decides its mood. Give a new state a mood instead of an icon.
+- **The drop** is worked out anew for every picture, as triangles with light on them, so it can follow a voice. `look` decides its mood. Give a new state a mood instead of an icon. Its liquid only goes on while something happens, apart from a breath now and then, so that it costs nothing at rest.
+- **The pointer** leaves in a small drop, and goes back into the large one when nothing is left to do. The bar's window draws the two flowing into each other, and the layer draws the small one everywhere else, so both must agree on where it is (`drop_x`, `drop_y`).
+- **The pill** says one thing: what is heard, what is done now, what it asks, or what came of it. A second line is only for what the person has to know (`tells`). Presses beside the drop go to what lies under the window.
 - **The layer** (`app/kit/layer.blood`) is a window over the whole screen that lets every press through. It shows the glow, the frame around what is used next, the working pointer and the notes. It is one point lower than the screen, or Windows takes it for a game, and voice control never sees it in its own pictures. The bar always lies in front of it (`raise_bar`).
 - **The card** (`app/kit/answer.blood`) stays until it is closed or something else is asked. No button on it may take the keyboard from the box the person is in.
 - **The pictures** on the idea cards (`app/kit/sketch.blood`) appear from a certain height on. Look at the page at both sizes.

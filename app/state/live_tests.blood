@@ -34,7 +34,7 @@ test "the button that agrees says what it does" {
     assert dictation.state.yes_to("Go on") == "Yes"
 }
 
-test "the face looks at the person's pointer when that is close, and at the work while it works" {
+test "the drop leans towards the person's pointer when that is close" {
     let s = dictation.state.with_control()
     s.settings.to_control = true
     s.bar_x = 900.0
@@ -47,10 +47,32 @@ test "the face looks at the person's pointer when that is close, and at the work
     assert s.look(.Did).mood == .Happy && s.look(.DidNot).mood == .Sorry && s.look(.Asking).mood == .Asking
 }
 
-test "it blinks now and then, and only for a moment" {
-    let shut = 0u64
-    for ms in 0..3900u64 { if dictation.state.blink(39000u64 + ms) > 0.0 { shut += 1u64 } }
-    assert shut > 100u64 && shut <= dictation.state.BLINK_MS
+test "it takes a breath now and then, and rests in between" {
+    let moves = 0u64
+    for ms in 0..BREATH_EVERY_MS { if dictation.state.breath(10u64 * BREATH_EVERY_MS + ms) > 0.0 { moves += 1u64 } }
+    assert moves > 1000u64 && moves <= BREATH_MS
+    let s = dictation.state.with_control()
+    s.settings.to_control = true
+    s.ms = 6300u64
+    assert !s.face_moves()
+    s.flows(16u64)
+    assert s.look(.Resting).flow == 0.0
+    s.commanding = true
+    s.flows(16u64)
+    assert s.look(.Resting).flow > 0.0
+}
+
+test "the drop knows where its pointer is, and that it is back" {
+    let s = dictation.state.at_work()
+    s.live.drop_x = 960.0
+    s.live.drop_y = 940.0
+    s.ms = 5000u64
+    assert !s.look(.Working).out
+    s.pointer.go(400.0, 300.0, .Press, "Play", dictation.state.Area { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0 }, 960.0, 940.0, 5000u64)
+    assert !s.look(.Working).out
+    s.ms = 6000u64
+    let look = s.look(.Working)
+    assert look.out && look.out_x == -560.0 && look.out_y == -640.0
 }
 
 test "the frame lies around what is used, on the screen that it is on" {

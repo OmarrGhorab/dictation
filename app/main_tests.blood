@@ -106,7 +106,7 @@ test "whatever the bar shows fits in it, and is on the screen wherever the bar i
                 let scene = ui.Scene.open<dictation.state.Msg>(256, dictation.screens.BAR_W, dictation.screens.BAR_H)
                 let shell = ui.Window.headless(.Dark)
                 let _ = scene.step_with(g, mut shell, ui.OutlineText {}) { g, mut v => dictation.draw(.Bar, g, mut v) }
-                let bar = ui.key("bar-window").child("bar")
+                let bar = ui.key("bar-window").child("at").child("bar")
                 let .Some(r) = scene.rect_of(bar) else { assert false; return }
                 // Its shadow needs some room in the window too.
                 assert r.w > 0.0 && r.x >= 24.0 && r.y >= 24.0 && r.x + r.w <= dictation.screens.BAR_W - 24.0 && r.y + r.h <= dictation.screens.BAR_H - 24.0
@@ -116,10 +116,11 @@ test "whatever the bar shows fits in it, and is on the screen wherever the bar i
                 // At rest the bar is no more than its face.
                 if face && state == .Resting { continue }
                 let upright = stands && !face && (state == .Held || state == .HandsFree)
-                let turn = bar.child("turn-$state").child("held")
+                let pill = bar.child("under").child("pill")
+                let turn = pill.child("turn-$state").child("held")
                 let said = turn.child("says")
-                let speaking = bar.child("sound-false").child("held").child("speaking")
-                let says = if !face { if upright { bar.child("sound-true").child("held").child("upright").child("sound") } else if state.speaking() { speaking.child("controls").child("sound") } else { said } } else {
+                let speaking = pill.child("sound-false").child("held").child("speaking")
+                let says = if !face { if upright { pill.child("sound-true").child("held").child("upright").child("sound") } else if state.speaking() { speaking.child("controls").child("sound") } else { said } } else {
                     match state {
                         .Held | .HandsFree | .LiveWords => speaking.child("words")
                         .Answer => turn.child("card").child("foot").child("copy")

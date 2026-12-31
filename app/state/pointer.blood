@@ -4,7 +4,9 @@ namespace dictation.state
 /// How long the ring of a press takes, one round of the dots, and how long the pointer stays when nothing is left to do.
 const PRESS_MS: u64 = 420u64
 const ROUND_MS: u64 = 900u64
-const STAYS_MS: u64 = 1100u64
+const STAYS_MS: u64 = 800u64
+/// How long it takes back into the drop it came from.
+const HOME_MS: u64 = 380u64
 /// How much of what it does fits beside it.
 const LABEL: u64 = 32u64
 
@@ -26,6 +28,8 @@ pub struct Pointer {
     pub above: bool = false
     /// Since when there is nothing to do.
     idle: u64 = 0u64
+    /// It is on its way back.
+    home: bool = false
 }
 
 /// Sends it to a place in `area`, the usable part of that screen. When it isn't there yet it comes from `(x0, y0)`.
@@ -44,6 +48,7 @@ pub fn Pointer.go(mut p: dictation.state.Pointer, x: f32, y: f32, hand: control.
     p.left = x + 300.0 > area.x + area.w && x - 300.0 > area.x
     p.above = y + 70.0 > area.y + area.h
     p.idle = 0u64
+    p.home = false
     p.there = true
 }
 
@@ -52,20 +57,36 @@ pub fn Pointer.at(p: dictation.state.Pointer, ms: u64) -> (f32, f32) {
     let gone = ms - std.num.min(p.since, ms)
     if gone >= p.way { return (p.to_x, p.to_y) }
     let left = 1.0 - gone.to_f32() / p.way.to_f32()
-    let part = 1.0 - left * left * left
+    // Back it goes softly at both ends, so that it is seen to melt in.
+    let part = if p.home { 1.0 - left * left * (3.0 - 2.0 * left) } else { 1.0 - left * left * left }
     (p.from_x + (p.to_x - p.from_x) * part, p.from_y + (p.to_y - p.from_y) * part)
 }
 
-/// Moves it on. `busy`: voice control has something to do. True while there is something new to draw.
-pub fn Pointer.turn(mut p: dictation.state.Pointer, busy: bool, ms: u64) -> bool {
+/// Moves it on. `busy`: voice control has something to do. When there is nothing left, it goes back to where it came from, at
+/// `(x0, y0)`. True while there is something new to draw.
+pub fn Pointer.turn(mut p: dictation.state.Pointer, busy: bool, x0: f32, y0: f32, ms: u64) -> bool {
     if !p.there { return false }
+    if p.home {
+        // The drop may still be on its way to another place itself.
+        p.to_x = x0
+        p.to_y = y0
+        if ms >= p.since + p.way { p.there = false }
+        return true
+    }
     if busy { p.idle = 0u64 } else if p.idle == 0u64 { p.idle = ms }
-    if p.idle != 0u64 && ms > std.num.max(p.idle, p.since + p.way) + dictation.state.STAYS_MS { p.there = false }
+    if p.idle != 0u64 && ms > std.num.max(p.idle, p.since + p.way) + dictation.state.STAYS_MS {
+        p.from_x = p.to_x
+        p.from_y = p.to_y
+        p.since = ms
+        p.way = dictation.state.HOME_MS
+        p.home = true
+    }
     true
 }
 
 /// What it shows, and how far that is along.
 pub fn Pointer.shows(p: dictation.state.Pointer, ms: u64) -> (dictation.kit.PointerState, f32) {
+    if p.home { return (.Home, 0.0) }
     let arrives = p.since + p.way
     if ms < arrives { return (.OnItsWay, 0.0) }
     let here = ms - arrives
