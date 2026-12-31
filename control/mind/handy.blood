@@ -309,6 +309,20 @@ fn prays(said: str) -> bool {
     control.mind.among(when.split(" ")[0u64], control.mind.PRAYERS)
 }
 
+/// Days that fall on another date every year, and matches: only a search knows them.
+const FEASTS: [str; 24] = ["ramadan", "eid", "eid al fitr", "eid al adha", "easter", "sham el nessim", "mothers day", "fathers day", "thanksgiving", "chinese new year", "diwali", "hanukkah", "black friday", "the world cup", "رمضان", "العيد", "عيد الفطر", "العيد الكبير", "العيد الصغير", "عيد الاضحي", "شم النسيم", "عيد الام", "المولد النبوي", "كاس العالم"]
+const WHEN_IS: [str; 27] = ["when is", "whens", "when does", "when will", "what day is", "what date is", "how many days until", "how many days till", "how many days to", "how many days left until", "how many days are left until", "how long until", "days until", "امتي", "امتى", "كام يوم فاضل علي", "فاضل كام يوم علي", "فاضل كام علي", "كام يوم لحد", "كام يوم علي", "باقي كام يوم علي", "كام باقي علي", "كم يوم باقي علي", "فاضل قد ايه علي", "ميعاد", "معاد", "موعد"]
+const WON: [str; 16] = ["who won the match", "who won the game", "who won yesterday", "who won last night", "who won today", "who won the champions league", "who won the world cup", "who is playing today", "whos playing today", "who is playing tonight", "whos playing tonight", "مين كسب ماتش", "مين كسب الماتش", "مين كسب امبارح", "مين بيلعب النهارده", "مين هيلعب النهارده"]
+
+fn moves_about(said: str) -> bool {
+    if said.split(" ").len() > 9u64 { return false }
+    if control.mind.past(said, control.mind.WON) is .Some(_) || control.mind.among(said, control.mind.WON) { return true }
+    if said.contains("سعر") && (said.contains("الدهب عيار") || said.contains("الذهب عيار")) { return true }
+    let day = control.mind.past(said, control.mind.WHEN_IS) ?? control.words.before(said, "امتي") ?? control.words.before(said, "امتى") ?? control.words.before(said, "فاضل عليه كام يوم") ?? return false
+    for tail in ["this year", "next year", "start", "begin", "السنه دي", "السنه الجايه", "هيبدا", "يبدا"] { day = control.words.before(day, tail) ?? day }
+    control.mind.among(day, control.mind.FEASTS)
+}
+
 const NEWS: [str; 18] = ["todays news", "whats in the news", "what s in the news", "whats new in the world", "read me the news", "tell me the news", "whats happening in the world", "اخبار النهارده", "هات الاخبار", "هات اخبار النهارده", "وريني الاخبار", "وريني اخبار النهارده", "ايه الاخبار النهارده", "ايه اخبار النهارده", "ايه اخر الاخبار", "اخر الاخبار", "هاتلي الاخبار", "قولي الاخبار"]
 
 /// What changes from day to day, and stands in the first line of a search: "how much is 200 dollars in euros", "is it going to rain".
@@ -317,7 +331,7 @@ fn looked_up(asks: str) -> Option<str> {
     let said = control.mind.past(asks, ["هي", "هو"]) ?? asks
     if control.mind.among(said, control.mind.NEWS) { return .Some(if control.words.is_arabic(said) { "اخبار النهارده" } else { "news today" }) }
     if control.words.before(said, "الساعه كام") is .Some(what) { if what.contains("ماتش") || what.contains("مباراه") { return .Some(said.clone()) } }
-    if control.mind.prays(said) { return .Some(said.clone()) }
+    if control.mind.prays(said) || control.mind.moves_about(said) { return .Some(said.clone()) }
     // "I'm looking for a cheap hotel in Dubai", and not for something of their own or on this computer.
     if control.mind.past(said, ["i m looking for", "im looking for", "i am looking for"]) is .Some(what) {
         let own = false

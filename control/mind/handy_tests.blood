@@ -242,3 +242,15 @@ test "more that Egyptians ask of the computer itself" {
     assert control.mind.about_field("اكتب في البحث قطط") && !control.mind.about_field("اكتب في الورقة دي حاجة")
     assert control.mind.converted("ميه كيلو كام ميل") == .Some("100 km ≈ 62.14 mi")
 }
+
+test "days that move and who won a match are looked up at once" {
+    let wrong: Vec<str> = []
+    let s = control.mind.Sight { title: "Notepad" }
+    for said in ["How many days until Ramadan?", "When is Eid al-Adha?", "when does ramadan start this year", "رمضان امتى؟", "كام يوم فاضل على رمضان", "سعر الدهب عيار ٢١", "Who won the match yesterday?", "مين كسب ماتش امبارح"] {
+        let searches = false
+        if control.mind.handy(said, s) is .Some(t) { for step in t.steps { if step is .Search { site, words } { if site == "google" && !words.is_empty() { searches = true } } } }
+        if !searches { wrong.push(said.clone()) }
+    }
+    for said in ["When is my birthday?", "When is the meeting?", "Who won the argument?", "What is Ramadan?", "العيد كان حلو"] { if control.mind.handy(said, s) is .Some(_) { wrong.push("not $said") } }
+    assert std.text.join(wrong, " | ") == ""
+}
