@@ -135,6 +135,9 @@ pub struct State {
     clause: bool = false
     stood: Vec<(str, u64)> = []
     due: str = ""
+    /// The words that were looked through last for something to begin. They come again in every turn until there are others.
+    firm_seen: str = ""
+    first_seen: str = ""
     pub mind: control.state.Mind = .Missing
     /// The model on this computer came with its eyes.
     own_eyes: bool = false
@@ -494,6 +497,8 @@ pub fn State.talk(mut s: control.state.State) {
     s.clause = false
     s.stood = []
     s.due = ""
+    s.firm_seen = ""
+    s.first_seen = ""
     s.guess = ""
     s.guessed = .None
     s.sees_first = ""

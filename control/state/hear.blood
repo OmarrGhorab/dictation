@@ -174,8 +174,8 @@ pub fn State.begin(mut s: control.state.State, words: str) {
         return
     }
     if s.begin_clause(words) || (s.busy() && !s.only_looks()) || s.held() { return }
-    let first: Option<control.words.Goal> = .None
-    if control.words.first_part(words) is .Some(part) {
+    let first: Option<control.words.Goal> = if s.first_seen == words { s.first.clone() } else { .None }
+    if s.first_seen != words { s.first_seen = words.clone(); if control.words.first_part(words) is .Some(part) {
         let read = s.book.read(part, true)
         if read.steps.len() == 1u64 && read.steps[0u64].exact {
             match read.steps[0u64].goal {
@@ -184,7 +184,7 @@ pub fn State.begin(mut s: control.state.State, words: str) {
                 _ => {}
             }
         }
-    }
+    } }
     if first != s.first { s.first = first; s.first_at = s.ms; return }
     if s.ms - s.first_at < control.state.BEGIN_MS { return }
     if s.first.take() is .Some(goal) { s.peek = false; s.start_early(goal) }

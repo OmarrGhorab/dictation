@@ -76,9 +76,12 @@ fn State.begin_clause(mut s: control.state.State, said: str) -> bool {
     let firm = s.firm(said)
     if !s.plans() || firm.is_empty() || s.asking() || s.noting is .Some(_) || s.held() || s.flinched || s.follows || !s.early.is_empty() || !s.waits.is_empty() || !s.pending.is_empty() { return s.clause }
     if s.errand is .Some(_) || (s.busy() && !s.only_looks()) || s.plays() { return s.clause }
-    let from = if s.clause { s.after_begun(firm) ?? return true } else { firm }
-    let one = control.state.first_clause(from) ?? return s.clause
-    if !s.may_begin(one) { return s.clause }
+    if firm == s.firm_seen { return s.clause }
+    let from = if s.clause { s.after_begun(firm) ?? return true } else { firm.clone() }
+    let part = control.state.first_clause(from)
+    if part is .None { s.firm_seen = firm; return s.clause }
+    let one = part ?? ""
+    if !s.may_begin(one) { s.firm_seen = firm; return s.clause }
     if s.open && !s.surely() {
         // Their own computer may know it at once. Otherwise somebody has to say first whom it is for.
         if s.judged.is_empty() && s.worth(one) { s.judge(one) }
