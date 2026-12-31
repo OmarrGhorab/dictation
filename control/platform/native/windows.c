@@ -685,13 +685,19 @@ bool desk_same(void) { return g_same; }
 enum { SOUND_TO = 100 }; // from here on it is how loud it should be, in percent
 static uint32_t sound(int32_t what);
 
+// Every window hears of it. Some take their time to answer, which nobody has to wait for.
+static DWORD WINAPI tell_all(void *what) {
+    DWORD_PTR got;
+    SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)what, SMTO_ABORTIFHUNG, 100, &got);
+    return 0;
+}
+
 static uint32_t shade(bool light) { // the dark or the light look, for programs and for the taskbar
     static const wchar_t *const WHERE = L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
     DWORD on = light;
-    DWORD_PTR got;
     if (RegSetKeyValueW(HKEY_CURRENT_USER, WHERE, L"AppsUseLightTheme", REG_DWORD, &on, sizeof on) != ERROR_SUCCESS) return CTL_FAILED;
     RegSetKeyValueW(HKEY_CURRENT_USER, WHERE, L"SystemUsesLightTheme", REG_DWORD, &on, sizeof on);
-    SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet", SMTO_ABORTIFHUNG, 100, &got);
+    QueueUserWorkItem(tell_all, (void *)L"ImmersiveColorSet", WT_EXECUTELONGFUNCTION);
     return CTL_OK;
 }
 

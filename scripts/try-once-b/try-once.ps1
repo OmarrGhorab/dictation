@@ -11,6 +11,8 @@ $env:TRY_LLAMA = "$PSScriptRoot\try-once-llama.py"
 New-Item -Force "HKLM:\SOFTWARE\Policies\Microsoft\Edge" | Out-Null
 Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Edge" HideFirstRunExperience 1
 Start-Process calc; Start-Process notepad; Start-Process msedge "https://en.wikipedia.org/wiki/Main_Page"; Start-Sleep 8
+New-Item -ItemType Directory -Force seen | Out-Null
+gcc "$PSScriptRoot\panels.c" -o "$env:TEMP\panels.exe" -ldwmapi -lgdi32; & "$env:TEMP\panels.exe"
 function Go([string[]]$say) {
     Set-Content $log ""
     & $Exe @say 2>&1 | Out-String -Stream | Where-Object { $_ } | ForEach-Object { Write-Host "   $_" }
