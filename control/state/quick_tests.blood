@@ -207,7 +207,7 @@ test "when ChatGPT says that something is left to do, the model here says what c
     s.finish(.Done)
     assert s.does() == "nothing" && s.looks(control.state.SHOP)
     let asked = s.ask_quick.take() ?? ""
-    assert asked.contains("Done so far for this:\\nclick “Green tea”\\nThe person said: the usual and then")
+    assert asked.contains("Done so far for this:\\nclick “Green tea”, and nothing in the list changed\\nThe person said: the usual and then")
     // The same once more would lead nowhere.
     s.quick_said(control.state.sure("click \"Green tea\" 2", -0.05))
     assert s.does() == "nothing" && s.live().mode == .Thinking

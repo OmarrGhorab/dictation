@@ -352,7 +352,11 @@ fn State.close_answer(mut s: dictation.state.State) {
 /// The steps of the request that is being done, for the page.
 pub fn State.steps(s: dictation.state.State) -> Vec<(str, dictation.kit.Going)> {
     let out: Vec<(str, dictation.kit.Going)> = []
-    for one in s.live.now.steps { out.push((one.words.clone(), match one.stand { .Done => .Done, .Now => .Now, .Next => .Next, .Failed => .Failed })) }
+    // Between two steps something goes on, too.
+    let all = s.live.now.steps
+    let rests = !all.is_empty() && all[all.len() - 1u64].stand != .Now && all[all.len() - 1u64].stand != .Next
+    for one in all { out.push((one.words.clone(), match one.stand { .Done => .Done, .Now => .Now, .Next => .Next, .Failed => .Failed })) }
+    if rests && s.live.now.mode == .Elsewhere { out.push(("Waiting for you to come back to that window", .Now)) } else if rests && s.live.now.mode == .Thinking { out.push((if s.live.now.shows { "Looking at your screen" } else { "Seeing what that did" }, .Now)) }
     out
 }
 
@@ -364,6 +368,9 @@ const HOLDS_MS: u64 = 400u64
 
 /// Thinking that was over sooner than this isn't worth a word. It often is when the answer was begun while the person still spoke.
 const NOTICED_MS: u64 = 100u64
+
+/// What came of a request. When a model understood it, that says as what.
+pub fn came_of(e: control.state.Entry) -> str { if e.note == "Done" && !e.plan.is_empty() { "Done: ${e.plan}" } else { e.note.clone() } }
 
 /// How long a request took, for the end of its line: how long it took to hear it, how much of the rest a model was thinking, and
 /// all of it together. One that was typed says so, because nothing had to be heard. Nothing for one that didn't work.

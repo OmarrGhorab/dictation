@@ -72,6 +72,9 @@ pub struct Errand {
     again: bool = false
     /// Where the pointer waits while it is being thought about.
     leans: Option<control.state.Target> = .None
+    /// What was last pressed, and the list from before that. Empty once something else was done.
+    pressed_on: str = ""
+    pressed_what: str = ""
     /// The last step was a press of a button.
     pressed: bool = false
     /// How to look at what the last step did (`control.mind.look_after`).
@@ -505,6 +508,9 @@ fn State.put_errand(mut s: control.state.State) {
     }
     let shows = s.worth_showing(wanted)
     if s.errand.take() is .Some(e) {
+        // Told now, it finds another way at once. Otherwise it would do the same again first.
+        if !e.pressed_on.is_empty() && e.pressed_on == s.saw && e.done.len() > 0u64 { let last = e.done.len() - 1u64; if e.done[last].starts_with("click ") || e.done[last].starts_with("point ") { e.done[last].push(control.mind.NOTHING_NEW) } }
+        e.pressed_on = ""
         let (words, done) = (e.words.clone(), e.done.clone())
         let next = e.thoughts > 0u64 && s.went_far && !e.anew && !(e.auto && e.thoughts % control.state.ONE_TALK == 0u64)
         e.anew = false
@@ -676,8 +682,9 @@ pub fn State.think(mut s: control.state.State, body: Option<str>) {
             let round = e.same > 1u64 && !again.contains("scroll")
             if e.steps.contains(.Look) && again == e.plan && (s.saw == e.saw || again == "look" || round) {
                 // What it did so far worked, and only the person can tell whether it is enough.
+                let stuck = if e.pressed_what.is_empty() { "I got stuck there" } else { "I pressed “${control.state.short(e.pressed_what)}”, but that didn’t help" }
                 let far = again == "look" && !e.done.is_empty() && e.slips == 0u64
-                if e.stuck && !(e.auto && e.nudges < control.state.NUDGES) { s.errand = .Some(move e); s.end(number, far, if far { "That’s as far as I got" } else { "I got stuck there" }); return }
+                if e.stuck && !(e.auto && e.nudges < control.state.NUDGES) { s.errand = .Some(move e); s.end(number, far, if far { "That’s as far as I got" } else { stuck }); return }
                 if e.stuck { e.nudges += 1u64; e.wants = true }
                 e.stuck = true
                 e.done.push(control.mind.NOTHING_CHANGED.clone())
@@ -868,6 +875,7 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
             s.videos_at = if t.a.contains("youtube.com/results?") || t.a == "https://www.youtube.com/" { s.ms } else { 0u64 }
         } }
         if task is .Some(_) { e.planned_on = ""; if brings is .Some(ms) { s.said_on = .None; e.moves = true; e.brings_until = s.ms + ms } }
+        if task is .Some(t) { e.pressed_on = ""; if t.job == .Press || t.job == .Touch { e.pressed_on = s.saw.clone(); e.pressed_what = t.a.clone() } else if t.job != .At { e.pressed_what = "" } }
         if task is .Some(_) { s.now = .Some(number); s.untouched = false; if !touches { s.shot_at = 0u64 } }
         s.errand = .Some(move e)
         return task

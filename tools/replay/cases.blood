@@ -1578,4 +1578,374 @@ goes 500 other
 says 2500 get these newsletters out of my sight
 want press Archive all @ other
 never press Sort @ other
+
+# five steps across two programs; tasks
+screen mail = Inbox - Mail | Mail | 1
+  row Invoice from Nile Prints
+  button Compose
+  go press Invoice from Nile Prints -> invoice
+screen invoice = Invoice from Nile Prints - Mail | Mail | 1
+  text Total 4,250 due 14 March
+  button Reply
+  go open Ledger -> ledger
+screen ledger = Ledger | Ledger | 2
+  button New entry
+  go press New entry -> entry
+screen entry = Ledger | Ledger | 2
+  edit Amount
+  edit Due
+  button Save entry
+  go fill Due* -> filled
+screen filled = Ledger | Ledger | 2
+  edit Amount | 4,250
+  edit Due | 14 March
+  button Save entry
+  go press Save entry -> saved
+screen saved = Ledger | Ledger | 2
+  text Entry saved, 4,250 due 14 March
+  button New entry
+plan mail
+  goal "Enter the invoice"
+  click "Invoice from Nile Prints"
+  look
+plan invoice
+  goal "Enter the invoice"
+  open "Ledger"
+  look
+plan ledger needs open
+  goal "Enter the invoice"
+  click "New entry"
+  look
+plan entry
+  goal "Enter the invoice"
+  fill "Amount" 1 "4,250"
+  fill "Due" 2 "14 March"
+  look
+plan filled
+  goal "Enter the invoice"
+  click "Save entry"
+  look
+plan saved needs Entry saved
+  goal "Enter the invoice"
+  done
+say take the invoice from nile prints and enter it in ledger
+want press Invoice from Nile Prints @ mail; open Ledger; press New entry @ ledger; fill Amount: 4,250 @ entry; fill Due: 14 March @ entry; press Save entry @ filled
+ends saved
+
+# go on after a stop; tasks
+screen list = Photos | Photos | 1
+  button Select all
+  button Album
+  go press Select all -> chosen
+screen chosen = Photos | Photos | 1
+  text 12 chosen
+  button Album
+  go press Album -> albums
+screen albums = Photos | Photos | 1
+  row Summer
+  row Winter
+  go press Summer -> added
+screen added = Photos | Photos | 1
+  text 12 added to Summer
+plan list
+  goal "Add all to Summer"
+  click "Select all"
+  look
+plan chosen needs put all of these; go on; click “Select all”
+  goal "Add all to Summer"
+  click "Album"
+  look
+plan chosen needs put all of these
+  goal "Add all to Summer"
+  click "Album"
+  look
+plan albums
+  goal "Add all to Summer"
+  click "Summer"
+  done
+plan added
+  goal "Add all to Summer"
+  done
+say put all of these in the summer album
+stops 2600
+say go on
+want press Album; press Summer
+never press Select all @ chosen
+ends added
+
+# a button that does nothing, then another way; tasks
+screen page = Tickets | Kestrel | 1
+  button Export
+  button More
+  go press More -> more
+screen more = Tickets | Kestrel | 1
+  item Export as table
+  go press Export as table -> saved
+screen saved = Tickets | Kestrel | 1
+  text Exported 40 tickets
+plan page needs nothing in the list changed
+  goal "Export the tickets"
+  click "More"
+  look
+plan page
+  goal "Export the tickets"
+  click "Export"
+  look
+plan more
+  goal "Export the tickets"
+  click "Export as table"
+  done
+plan saved
+  goal "Export the tickets"
+  done
+say get me these tickets as a table
+want press Export; press More; press Export as table
+ends saved
+calls 4
+
+# nothing works, so it says what is in the way; tasks
+screen page = Tickets | Kestrel | 1
+  button Export
+  text You need the owner's permission to export
+plan page
+  goal "Export the tickets"
+  click "Export"
+  look
+say get me these tickets as a table
+want press Export
+asks I pressed “Export”
+calls 3
+
+# done too early; tasks
+screen page = Settings | Kestrel | 1
+  checkbox Weekly report | | off
+  button Apply
+  go press Weekly report -> ticked
+screen ticked = Settings | Kestrel | 1
+  checkbox Weekly report | | on
+  button Apply
+  text Changes not saved
+  go press Apply -> applied
+screen applied = Settings | Kestrel | 1
+  checkbox Weekly report | | on
+  text Saved
+plan page
+  goal "Turn on the weekly report"
+  click "Weekly report"
+  done
+plan ticked
+  goal "Turn on the weekly report"
+  click "Apply"
+  done
+plan applied
+  goal "Turn on the weekly report"
+  done
+say i want that report every week
+want press Weekly report; press Apply
+ends applied
+
+# three that build on each other; tasks
+screen shelf = Shelf | Hoard | 1
+  row Red mug
+  row Blue mug
+  row Green mug
+  go press Red mug -> red
+screen red = Red mug | Hoard | 1
+  button Back
+  button Reserve
+  text Red mug, 80
+  go press Back -> shelf2
+  go press Reserve -> kept
+screen shelf2 = Shelf | Hoard | 1
+  row Red mug
+  row Blue mug
+  row Green mug
+  go press Blue mug -> blue
+screen blue = Blue mug | Hoard | 1
+  button Back
+  button Reserve
+  text Blue mug, 95
+  go press Back -> shelf3
+  go press Reserve -> kept
+screen shelf3 = Shelf | Hoard | 1
+  row Red mug
+  row Blue mug
+  row Green mug
+  go press Red mug -> red
+screen kept = Shelf | Hoard | 1
+  text Reserved
+plan shelf
+  goal "Open the red mug"
+  click "Red mug"
+  done
+plan red needs keep the first
+  goal "Reserve the red mug"
+  click "Reserve"
+  done
+plan red needs something blue
+  goal "Open the blue mug"
+  click "Back"
+  look
+plan red
+  goal "Open the red mug"
+  done
+plan shelf2
+  goal "Open the blue mug"
+  click "Blue mug"
+  done
+plan blue needs keep the first; click “Red mug”; click “Blue mug”
+  goal "Reserve the red mug"
+  click "Back"
+  look
+plan blue
+  goal "Open the blue mug"
+  done
+plan shelf3 needs keep the first
+  goal "Reserve the red mug"
+  click "Red mug"
+  look
+plan kept
+  goal "Reserve the red mug"
+  done
+say what does the red cup cost, have a look
+want press Red mug
+ends red
+say and something blue
+want press Back; press Blue mug
+ends blue
+say okay keep the first one for me
+want press Back @ blue; press Red mug; press Reserve @ red
+never press Reserve @ blue
+ends kept
+
+# changes its mind after half of it; tasks
+screen cart = Order | Basil | 1
+  button Add tea
+  button Add coffee
+  button Add milk
+  go press Add tea -> tea
+screen tea = Order | Basil | 1
+  text In the order: tea
+  button Add tea
+  button Add coffee
+  button Add milk
+  go press Add milk -> teamilk
+  go press Add coffee -> coffee
+screen teamilk = Order | Basil | 1
+  text In the order: tea, milk
+  button Add coffee
+screen coffee = Order | Basil | 1
+  text In the order: tea, coffee
+  button Add milk
+plan cart
+  goal "Order tea and milk"
+  click "Add tea"
+  look
+plan tea needs coffee instead; click “Add tea”
+  goal "Order tea and coffee"
+  click "Add coffee"
+  done
+plan tea needs coffee instead
+  goal "Order coffee"
+  click "Add tea"
+  look
+plan tea
+  goal "Order tea and milk"
+  click "Add milk"
+  done
+plan coffee
+  goal "Order tea and coffee"
+  done
+plan teamilk
+  goal "Order tea and milk"
+  done
+say get us a tea and something white for it
+says 1700 no coffee instead of the milk
+want press Add tea; press Add coffee
+never press Add milk; press Add tea @ tea
+ends coffee
+
+# what is greyed out isn't pressed again; tasks; unseen
+screen form = Booking | Harbour | 1
+  button Confirm | | greyed out
+  checkbox I accept the terms | | off
+  go press I accept the terms -> ready
+screen ready = Booking | Harbour | 1
+  button Confirm
+  checkbox I accept the terms | | on
+  go press Confirm -> booked
+screen booked = Booking | Harbour | 1
+  text Booked
+plan form needs nothing in the list changed
+  goal "Finish the booking"
+  click "I accept the terms"
+  look
+plan form
+  goal "Finish the booking"
+  click "Confirm"
+  look
+plan ready
+  goal "Finish the booking"
+  click "Confirm"
+  done
+plan booked
+  goal "Finish the booking"
+  done
+say finish this booking for me
+want press I accept the terms; press Confirm @ ready
+ends booked
+
+# carry on in other words; tasks; unseen
+screen inbox = Queue | Pigeon | 1
+  row Parcel 11
+  row Parcel 12
+  go press Parcel 11 -> parcel
+screen parcel = Parcel 11 | Pigeon | 1
+  button Print label
+  go press Print label -> printed
+screen printed = Parcel 11 | Pigeon | 1
+  text Label printed
+plan inbox
+  goal "Print the label"
+  click "Parcel 11"
+  look
+plan parcel needs label for number eleven
+  goal "Print the label"
+  click "Print label"
+  done
+plan printed
+  goal "Print the label"
+  done
+say i need the label for number eleven
+stops 2500
+say carry on where you left off
+want press Print label
+ends printed
+
+# كمل after a stop; tasks; unseen
+screen inbox = Queue | Pigeon | 1
+  row Parcel 11
+  row Parcel 12
+  go press Parcel 11 -> parcel
+screen parcel = Parcel 11 | Pigeon | 1
+  button Print label
+  go press Print label -> printed
+screen printed = Parcel 11 | Pigeon | 1
+  text Label printed
+plan inbox
+  goal "Print the label"
+  click "Parcel 11"
+  look
+plan parcel needs الورقه
+  goal "Print the label"
+  click "Print label"
+  done
+plan printed
+  goal "Print the label"
+  done
+say عايز الورقه بتاعه رقم حداشر
+stops 2500
+say كمل
+want press Print label
+ends printed
 "#

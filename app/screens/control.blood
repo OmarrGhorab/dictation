@@ -148,11 +148,11 @@ fn how_it_works(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
             dictation.kit.panel_title(mut v, t, "dictated", "When you dictate")
             dictation.kit.setting(mut v, t, "mend", "Fix what I misheard", "Your words, your names and the app’s name go to ${s.control.far_name()}.", 64.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", "Fix what I misheard", s.settings.mend, .Mend) }
             dictation.kit.room(mut v, "mend-room", if s.settings.mend { 44.0 } else { 0.0 }) { mut v =>
-                if s.settings.mend {
+                if s.settings.mend { dictation.kit.unfold(mut v, "is", 0.0, 0.0) { mut v =>
                     dictation.kit.setting(mut v, t, "mend-wait", "Wait for it up to", "", 44.0, .Primary) { mut v =>
                         dictation.kit.segments(mut v, t, "by", ["0.35 s", "1 s", "2 s"], dictation.screens.mend_wait_at(s)) { ix => .MendWait { ix } }
                     }
-                }
+                } }
             }
         }
         dictation.kit.panel_title(mut v, t, "when", "When I listen")
@@ -304,6 +304,6 @@ fn asked_for(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: d
         i = i - 1u64
         let e = s.control.list[i]
         if e.stage != .Done && e.stage != .Failed { continue }
-        dictation.kit.request(mut v, t, i, dictation.state.without_stop(dictation.state.asked_words(e.goal)), e.note, e.stage == .Failed, dictation.state.time_of(e), e.stage == .Done && e.thoughts == 0u64, w, .AskAgain { ix: i })
+        dictation.kit.request(mut v, t, i, dictation.state.without_stop(dictation.state.asked_words(e.goal)), dictation.state.came_of(e), e.stage == .Failed, dictation.state.time_of(e), e.stage == .Done && e.thoughts == 0u64, w, .AskAgain { ix: i })
     }
 }

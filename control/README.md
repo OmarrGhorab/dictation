@@ -83,6 +83,15 @@ The one in front when the person began to speak, and then the one that its own s
 - **What they say there** is a new request, unless it begins with "no".
 - The control that has the cursor isn't kept, only the window. What is written for the person goes back to their text box all the same, because the app keeps that (`State.aims`).
 
+## Dictated words that were misheard
+
+"Fix what I misheard" is off until the person chooses it (`app/state/mend.blood`, `mind/mend.blood`). The words, the app's name and the person's own names then go to ChatGPT or Claude on a line of their own (`Line.Dictation`), and never through what reads steps.
+
+- **Asked early:** whenever the words stand still, and the answer only counts for exactly the final words. After the last word they wait 0.35, 1 or 2 seconds for it, as chosen, and are then written as they were heard. A late answer is dropped.
+- **Refused:** anything but the agreed JSON, and a text that changes a number, a negation, a link, a quotation, one of their names or more than a third of the words.
+- **Never sent:** the text of a snippet, because it's put in afterwards.
+- **The way back:** the list on the Home page keeps what was heard, and "Copy it as I first heard it" brings that back.
+
 ## Why it is quick
 
 | What | How |
