@@ -289,7 +289,7 @@ fn State.certain(s: control.state.State, read: control.words.Reading, text: str)
     if s.can_try(text) { for step in read.steps { if step.goal is .Result { .. } { return false } } }
     for step in read.steps { if !step.exact { return !control.mind.presses(text) && s.known(text) is .None && s.by_name(text) is .None } }
     // "Search Amazon for headphones" isn't about "Amazon for headphones", and "make it bold" doesn't change a search.
-    if control.mind.elsewhere(text) || control.mind.handy(text, s.sight) is .Some(_) { return false }
+    if control.mind.elsewhere(text) || control.mind.handy(text, s.sight) is .Some(_) || s.turns(text, s.sight) is .Some(_) { return false }
     for step in read.steps { if step.goal is .Change { .. } { if s.known(text) is .Some(_) || (s.searched is .None && s.can_try(text)) { return false } } }
     // "Type cats in the search bar": where it goes isn't to be typed either.
     for step in read.steps { if step.goal is .Type { .. } | .Search { .. } { if control.mind.about_field(text) { return false } } }

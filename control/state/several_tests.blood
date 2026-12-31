@@ -181,3 +181,13 @@ test "the first page of a search is opened once the list is there" {
     let tab = control.state.done_for("open a new tab and search for cats and open the first result")
     assert "$tab" == "Keys 0 ctrl+t ; Replace 0 https://www.google.com/search?q=cats* ; Look 1 https"
 }
+
+test "a tab that is open is gone back to by its name" {
+    let s = control.state.thinking()
+    s.sight = control.mind.sight("Red pandas - Wikipedia - Brave\nRed pandas - Wikipedia - Brave\nedit\tAddress and search bar\twikipedia.org\t\ntab\tRed pandas - Wikipedia\t\t\ntab\tLofi - YouTube\t\t\ntab\tInbox - Gmail\t\t")
+    let turn = s.turns("Go back to YouTube.", s.sight) ?? control.mind.Thought {}
+    assert turn.steps == [.Press { n: 3i32 }, .Done] && turn.goal == "Go to YouTube"
+    for words in ["switch to youtube", "go to the youtube tab", "switch to my lofi tab"] { let t = s.turns(words, s.sight) ?? control.mind.Thought {}; assert "$words ${t.steps == [.Press { n: 3i32 }, .Done]}" == "$words true" }
+    for words in ["go to youtube", "open youtube", "go back", "switch to spotify", "go to the second tab"] { assert "$words ${s.turns(words, s.sight) is .Some(_)}" == "$words false" }
+    assert !s.certain(s.book.read("switch to youtube", true), "switch to youtube")
+}

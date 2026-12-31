@@ -63,6 +63,7 @@ fn switches(said: str) -> Option<control.mind.Thought> {
         if said == "restart $what" || said == "reboot $what" { return control.mind.switched("Restart the computer", "restart windows") }
         if said == "shut down $what" || said == "shutdown $what" || said == "turn off $what" || said == "switch off $what" || said == "power off $what" || said == "shut $what down" || said == "turn $what off" { return control.mind.switched("Shut the computer down", "shut down windows") }
         if said == "put $what to sleep" || said == "send $what to sleep" { return control.mind.switched("Put the computer to sleep", "sleep windows") }
+        if said == "log off" || said == "log me off" || said == "sign me out of windows" || said == "سجل خروج من الويندوز" { return control.mind.switched("Sign out of Windows", "sign out of windows") }
         if said == "sign out of $what" || said == "log out of $what" { return control.mind.switched("Sign out of Windows", "sign out of windows") }
     }
     .None

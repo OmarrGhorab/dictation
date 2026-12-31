@@ -2,7 +2,16 @@
 namespace control.mind
 
 /// What people say, and what the buttons are called: the first of these that is there once.
-const INTENTS: [(str, str); 17] = [
+const INTENTS: [(str, str); 26] = [
+    ("compose a new email|compose an email|compose a message|new email|write a new email|write an email|start a new email|create a new email|new mail|اكتب ايميل جديد|ايميل جديد", "compose|new mail|new email|new message|write"),
+    ("reply to this email|reply to this|reply to it|reply|reply to him|reply to her|reply to them|رد علي الايميل|رد عليه", "reply"),
+    ("reply all|reply to all|reply to everyone|reply to everybody|رد علي الكل", "reply all|reply to all"),
+    ("forward this email|forward this|forward it|forward the email", "forward"),
+    ("archive this email|archive this|archive it|archive the email", "archive"),
+    ("mark it as read|mark this as read|mark as read|mark this email as read", "mark as read"),
+    ("mark it as unread|mark this as unread|mark as unread|mark this email as unread", "mark as unread"),
+    ("add this to my cart|add this to the cart|add it to my cart|add it to the cart|add to cart|ضيفه للسله|حطه في السله", "add to cart|add to basket|add to bag|add to trolley"),
+    ("follow this person|follow them|follow him|follow her|follow this account|follow this page|اعمل فولو", "follow"),
     ("mute my mic|mute my microphone|turn off my mic|turn off my microphone|mute me|mute myself|turn my mic off|اكتم المايك|اقفل المايك", "mute my microphone|turn off microphone|turn microphone off|mute mic|mute"),
     ("unmute my mic|unmute my microphone|turn on my mic|turn on my microphone|unmute me|unmute myself|turn my mic on|افتح المايك", "unmute my microphone|turn on microphone|turn microphone on|unmute mic|unmute"),
     ("turn off my camera|turn my camera off|stop my video|turn off my video|camera off|اقفل الكاميرا", "turn off camera|turn camera off|stop video|stop my video|turn off my camera"),

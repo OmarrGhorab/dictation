@@ -29,3 +29,20 @@ test "some keys only mean something in one program" {
     assert control.mind.pressed("next slide", control.mind.COOKIES) == "" && control.mind.pressed("find and replace", control.mind.COOKIES) == ""
     assert control.mind.pressed("save this file", control.mind.SLIDES) == "key ctrl+s"
 }
+
+test "what Windows itself does with a key needs no thought" {
+    let desk = "Red pandas - Wikipedia - Brave\nRed pandas - Wikipedia - Brave"
+    let folder = "Downloads - File Explorer\nDownloads - File Explorer"
+    let cases: [(str, str); 8] = [
+        ("delete that word", "key ctrl+backspace"), ("delete this line", "key home ; key shift+end ; key backspace"), ("move this to the second monitor", "key win+shift+right"), ("open the emoji panel", "key win+dot"), ("show my notifications", "key win+n"),
+        ("cast my screen", "key win+k"), ("go to the next desktop", "key win+ctrl+right"), ("copy the path", ""),
+    ]
+    for (words, want) in cases { assert "$words: ${control.mind.pressed(words, desk)}" == "$words: $want" }
+    assert control.mind.pressed("copy the path", folder) == "key ctrl+shift+c" && control.mind.pressed("go up one folder", folder) == "key alt+up"
+}
+
+test "the buttons of a mail program are known by what they do" {
+    let mail = "Inbox - Gmail - Brave\nInbox - Gmail - Brave\nedit\tAddress and search bar\tmail.google.com\t\nbutton\tCompose\t\t\nbutton\tReply\t\t\nbutton\tReply all\t\t\nbutton\tForward\t\t\nbutton\tArchive\t\t"
+    let cases: [(str, str); 6] = [("compose a new email", "click “Compose”"), ("reply to this email", "click “Reply”"), ("reply to everyone", "click “Reply all”"), ("forward it", "click “Forward”"), ("archive this email", "click “Archive”"), ("mark it as read", "")]
+    for (words, want) in cases { assert "$words: ${control.mind.pressed(words, mail)}" == "$words: $want" }
+}
