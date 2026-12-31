@@ -405,6 +405,8 @@ pub fn State.bar(s: dictation.state.State) -> Option<dictation.kit.BarState> {
             if s.live.answer is .Some(_) { return .Some(.Answer) }
             if s.control.busy() { return .Some(.Working) }
             if s.notice != .Resting { return .Some(s.notice) }
+            // It doesn't grow small only to grow again at once.
+            if s.ms < s.live.holds { return .Some(.Working) }
             if s.hidden { return .None }
             .Some(if s.over { .PointerOver } else { .Resting })
         }

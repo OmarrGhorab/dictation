@@ -193,3 +193,19 @@ test "a number doesn't lie on the word before" {
 }
 
 test "a request stands without its full stop" { assert dictation.state.without_stop("Open Notepad.") == "Open Notepad" && dictation.state.without_stop("And then...") == "And then..." }
+
+test "the bar doesn't grow small between the last word and the first step" {
+    let s = dictation.state.with_control()
+    s.ms = 5000u64
+    s.commanding = true
+    s.phase = .Finishing
+    s.settled = "Open Calculator"
+    let _ = s.follow_live()
+    s.phase = .Resting
+    s.commanding = false
+    s.ms += 100u64
+    let _ = s.follow_live()
+    assert s.bar() == .Some(.Working) && s.bar_info(.Working).does.title == "Open Calculator"
+    s.ms += 400u64
+    assert s.bar() != .Some(.Working)
+}

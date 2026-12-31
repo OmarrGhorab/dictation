@@ -23,6 +23,8 @@ pub struct Live {
     notes: Vec<dictation.kit.Note> = []
     /// What the bar said last. It is still seen for a moment while it goes.
     says: dictation.kit.Does = dictation.kit.Does {}
+    /// Until when the bar stays as it is although nothing goes on. Between the last word and the first step there is a moment like that.
+    holds: u64 = 0u64
     /// The same for its last question, and for what came of the last request.
     asks: dictation.kit.Does = dictation.kit.Does {}
     ends: dictation.kit.Does = dictation.kit.Does {}
@@ -116,6 +118,7 @@ pub fn State.shows_live(mut s: dictation.state.State, move now: control.state.Li
             changed = true
         }
     }
+    if s.control.busy() || (s.commanding && s.phase == .Finishing) { s.live.holds = s.ms + dictation.state.HOLDS_MS }
     if s.for_face() {
         let says = s.does_now()
         if s.commanding && s.phase == .Finishing { if says != s.live.says { s.live.says = move says; changed = true } }
@@ -301,6 +304,9 @@ pub fn State.steps(s: dictation.state.State) -> Vec<(str, dictation.kit.Going)> 
 
 /// How long the request that is being done has taken so far: "1.4 s".
 pub fn State.so_far(s: dictation.state.State) -> str { let ms = s.ms - std.num.min(s.live.since, s.ms); "${ms / 1000u64}.${ms % 1000u64 / 100u64} s" }
+
+/// How long the bar waits for the next thing before it grows small.
+const HOLDS_MS: u64 = 300u64
 
 /// Thinking that was over sooner than this isn't worth a word. It often is when the answer was begun while the person still spoke.
 const NOTICED_MS: u64 = 100u64
