@@ -340,6 +340,21 @@ fn begins_text(s: str) -> bool {
     !rest.is_empty()
 }
 
+/// Without the marks around what was heard as somebody's words: «Lofi hip hop». `end`: nor with a full stop.
+pub fn unquoted(text: str, end: bool) -> str {
+    let s = text.trim().clone()
+    let bare = s.clone()
+    while bare.ends_with(".") || bare.ends_with(",") || bare.ends_with("!") || bare.ends_with("?") { bare = bare[0u64..bare.len() - 1u64].clone() }
+    for (open, close) in [("«", "»"), ("\"", "\""), ("“", "”"), ("„", "“"), ("‘", "’")] {
+        if bare.len() > open.len() + close.len() && bare.starts_with(open) && bare.ends_with(close) {
+            let within = bare[open.len()..bare.len() - close.len()].trim().clone()
+            // "“Yes” and “no”" isn't one thing in marks.
+            if !within.contains(open) && !within.contains(close) { return within }
+        }
+    }
+    if end && !bare.is_empty() { bare } else { s }
+}
+
 /// The words to type, as they were heard: everything after "type", or after what "type" was taken for.
 fn typed(raw: str) -> str {
     let at = 0u64
@@ -353,7 +368,9 @@ fn typed(raw: str) -> str {
         if found { break }
     }
     while at < raw.len() && !control.words.keeps(std.text.ascii_lower(raw.byte(at))) { at += 1u64 }
-    raw[at..raw.len()].trim().clone()
+    // A mark before the words belongs to them.
+    for open in ["«", "“", "„", "‘", "\""] { if at >= open.len() { if raw[0u64..at].ends_with(open) { at -= open.len(); break } } }
+    control.words.unquoted(raw[at..raw.len()], false)
 }
 
 /// Words that begin a request of their own. "Upload a photo" only sounds like "play a photo", and "load more" like "louder".

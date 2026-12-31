@@ -202,3 +202,9 @@ test "requests of their own aren't taken for a command that sounds alike" {
     }
     assert std.text.join(wrong, ", ") == ""
 }
+
+test "the marks around what somebody says aren't typed" {
+    for (heard, typed) in [("Type «Lofi hip hop».", "Lofi hip hop"), ("type \"hello there\"", "hello there"), ("Type “Yes” and “no”.", "“Yes” and “no”."), ("type see you at five.", "see you at five."), ("Type I said «no».", "I said «no».")] {
+        assert "$heard: ${control.words.typed(heard)}" == "$heard: $typed"
+    }
+}

@@ -31,7 +31,7 @@ fn as_said(text: str, words: str) -> str {
         if !same { continue }
         let out: Vec<str> = []
         for i in 0u64..want.len() { out.push(all[from + i].clone()) }
-        return std.text.join(out, " ")
+        return control.words.unquoted(std.text.join(out, " "), true)
     }
     words.clone()
 }

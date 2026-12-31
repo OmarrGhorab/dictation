@@ -123,7 +123,7 @@ fn State.wish(mut s: control.state.State, words: str, done: Vec<str>) {
     if done.is_empty() && e.phase == .Looking {
         if s.known(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting; e.looks = 1u64 }
         // What is asked for by its name on the screen needs no model, when that name is there once.
-        if e.phase == .Looking && s.sight_known() { if s.by_name(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting; e.looks = 1u64 } }
+        if e.phase == .Looking && s.sight_known() && !control.mind.about_field(words) { if s.by_name(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting; e.looks = 1u64 } }
         if e.phase == .Looking { if s.again(words) is .Some(l) { let t = l.thought(s.sight); e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting; s.used_again(l.words); s.trail.push("0 ms | done before: ${std.text.join(l.lines, ", ")}") } }
     }
     if e.phase == .Looking { if s.rest_of(words, done) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting; e.looks = 1u64 } }
@@ -299,7 +299,7 @@ pub fn State.see(mut s: control.state.State, text: str) {
             for k in e.at..e.steps.len() { e.missing.push(e.steps[k].clone()) }
         }
         let fills = control.mind.about_field(e.words)
-        let known: Option<control.mind.Thought> = if !hoped && e.done.is_empty() && (e.looks <= 1u64 || (fills && e.looks <= control.state.FIELD_LOOKS)) { s.by_name(e.words) } else { .None }
+        let known: Option<control.mind.Thought> = if !hoped && e.done.is_empty() && (e.looks <= 1u64 || (fills && e.looks <= control.state.FIELD_LOOKS)) { if fills && e.looks < control.state.FIELD_LOOKS { s.in_field(e.words) } else { s.by_name(e.words) } } else { .None }
         if fills && known is .None && !hoped {
             // The sign to search with was pressed, and now there is something to write in.
             if e.done.len() == 1u64 && e.looks <= control.state.FIELD_LOOKS { if s.by_name(e.words) is .Some(t) { if t.steps[0u64] is .Fill { .. } { known = .Some(t) } } }
