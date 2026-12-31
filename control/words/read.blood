@@ -58,6 +58,8 @@ fn before(s: str, end: str) -> Option<str> {
 /// A command that never changes and the words for it.
 struct Known {
     core: str
+    /// As it is said.
+    say: str
     /// Its first word.
     verb: str
     /// Empty where too much sounds like it: "done" is not "down".
@@ -75,7 +77,7 @@ fn Book.add(mut b: control.words.Book, say: str, move goal: control.words.Goal) 
     for k in b.known { if k.core == core { return } }
     let words = control.words.plain(say)
     let opens = control.words.sound(control.words.after(words, "open") ?? "")
-    b.known.push(control.words.Known { verb: control.words.first_of(words), sound: if core == "up" || core == "down" { "" } else { control.words.sound(words) }, core, opens, goal: move goal })
+    b.known.push(control.words.Known { say: words.clone(), verb: control.words.first_of(words), sound: if core == "up" || core == "down" { "" } else { control.words.sound(words) }, core, opens, goal: move goal })
 }
 
 /// `installed` holds the names of the programs on this computer.
@@ -157,6 +159,21 @@ const VERBS: [str; 62] = [
 
 fn first_of(words: str) -> str { words.split(" ")[0u64].clone() }
 
+/// Farther apart than this it is something else: "turn it off" isn't "turn it up", but "next step" is "next tab".
+const REST: f32 = 0.45
+/// Nobody hears these in a command that is about one thing: "close all tabs", "close other windows".
+const MANY: [str; 5] = ["all", "every", "other", "others", "both"]
+
+/// How far apart these are after the words that both begin with, or 0 when there are none or nothing is left.
+fn rest_apart(a: str, b: str) -> f32 {
+    let x = a.split(" ")
+    let y = b.split(" ")
+    let same = 0u64
+    while same < x.len() && same < y.len() && x[same] == y[same] { same += 1u64 }
+    if same == 0u64 || same == x.len() || same == y.len() { return 0.0 }
+    control.words.apart(control.words.sound(std.text.join(x[same..x.len()].to_vec(), " ")), control.words.sound(std.text.join(y[same..y.len()].to_vec(), " ")))
+}
+
 /// The known command these words sound most like. After a clear "open" only what follows it is compared,
 /// so that "open dis" isn't close to every short name.
 pub fn Book.closest(b: control.words.Book, text: str) -> control.words.Closest {
@@ -170,10 +187,13 @@ pub fn Book.closest(b: control.words.Book, text: str) -> control.words.Closest {
     let verb = control.words.first_of(words)
     let own = false
     for v in control.words.VERBS { if v == verb { own = true } }
+    for k in b.known { if k.verb == verb && verb.len() > 3u64 { own = true } }
     for k in b.known {
         if own && k.verb != verb { continue }
         if (if opened.is_empty() { k.sound.is_empty() } else { k.opens.is_empty() }) { continue }
         let d = control.words.apart(sound, if opened.is_empty() { k.sound } else { k.opens })
+        // "Go to sleep" begins like "go to the top", so the rest of it has to sound alike by itself.
+        if opened.is_empty() && d < best { if control.words.rest_apart(words, k.say) > control.words.REST { continue } }
         let same = if goal is .Some(g) { g == k.goal } else { false }
         if d < best {
             if !same { second = best }
@@ -212,7 +232,8 @@ const ENDS: [str; 34] = [
 ]
 
 /// What a speech model writes when somebody says one of these words at the start.
-const MISHEARD: [(str, str); 26] = [
+const MISHEARD: [(str, str); 28] = [
+    ("scroll out", "scroll up"), ("scroll app", "scroll up"),
     ("ive been", "open"), ("obin", "open"), ("obins", "open"), ("oben", "open"), ("oven", "open"), ("opens", "open"), ("opened", "open"),
     ("opening", "open"), ("often", "open"), ("happen", "open"), ("having", "open"), ("urban", "open"), ("auburn", "open"), ("abin", "open"),
     ("tide", "type"), ("tied", "type"), ("tight", "type"), ("typed", "type"), ("types", "type"), ("tie", "type"),
@@ -222,7 +243,7 @@ const MISHEARD: [(str, str); 26] = [
 /// The same words with a misheard start put right, or nothing.
 fn mended(s: str) -> Option<str> {
     for (heard, said) in control.words.MISHEARD {
-        if control.words.after(s, heard) is .Some(rest) { if !rest.is_empty() { return .Some("$said $rest") } }
+        if control.words.after(s, heard) is .Some(rest) { return .Some(if rest.is_empty() { said.clone() } else { "$said $rest" }) }
     }
     .None
 }
@@ -331,6 +352,7 @@ fn Book.guess(b: control.words.Book, raw: str, s: str) -> Option<control.words.G
         if control.words.free(raw, better) is .Some(goal) { return .Some(goal) }
         words = better
     }
+    for many in control.words.MANY { if words.split(" ").contains(many) { return .None } }
     // An advert is no song.
     for ad in ["ad", "ads", "advert", "adverts", "commercial"] { if control.words.before(s, ad) is .Some(_) { return .None } }
     // The start of only one command is that command: "open the first".

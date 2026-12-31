@@ -2,13 +2,13 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 118] = [
+const ALWAYS: [(str, str); 119] = [
     ("copy everything", "ctrl+a ctrl+c"), ("copy all of it", "ctrl+a ctrl+c"), ("copy all of this", "ctrl+a ctrl+c"), ("copy the whole thing", "ctrl+a ctrl+c"),
     ("minimize everything", "win+d"), ("minimize all", "win+d"), ("minimize all windows", "win+d"), ("minimize all the windows", "win+d"), ("hide everything", "win+d"), ("hide all windows", "win+d"),
     ("clipboard history", "win+v"), ("show clipboard history", "win+v"), ("show my clipboard history", "win+v"), ("open clipboard history", "win+v"), ("open my clipboard history", "win+v"),
     ("start menu", "win"), ("open start", "win"), ("open start menu", "win"), ("open the start menu", "win"), ("show the start menu", "win"), ("close the start menu", "escape"), ("close start", "escape"), ("close the search", "escape"), ("close task view", "escape"),
     ("open the emoji picker", "win+dot"), ("show emojis", "win+dot"), ("open emojis", "win+dot"), ("show all windows", "win+tab"), ("show me all windows", "win+tab"), ("show me all my windows", "win+tab"), ("show all my windows", "win+tab"),
-    ("print this page", "ctrl+p"), ("print the page", "ctrl+p"), ("print it", "ctrl+p"),
+    ("take a screenshot and save it", "win+printscreen"), ("print this page", "ctrl+p"), ("print the page", "ctrl+p"), ("print it", "ctrl+p"),
     ("صغر كل حاجه", "win+d"), ("صغر كل النوافذ", "win+d"), ("وريني سطح المكتب", "win+d"), ("سطح المكتب", "win+d"), ("انسخ كل حاجه", "ctrl+a ctrl+c"), ("انسخ الكل", "ctrl+a ctrl+c"), ("قايمه ابدا", "win"), ("اطبع الصفحه", "ctrl+p"), ("اطبع", "ctrl+p"),
     ("اقفل النافذه دي", "alt+f4"), ("اقفل النافذه", "alt+f4"), ("اقفل الشباك", "alt+f4"), ("انسخ ده", "ctrl+c"), ("انسخ دي", "ctrl+c"), ("انسخها", "ctrl+c"), ("انسخه", "ctrl+c"), ("الصق هنا", "ctrl+v"), ("الصقها", "ctrl+v"), ("الصقه", "ctrl+v"),
     ("احفظ الملف", "ctrl+s"), ("احفظه", "ctrl+s"), ("احفظها", "ctrl+s"), ("حدد الكل", "ctrl+a"), ("حدد كل حاجه", "ctrl+a"), ("صور الشاشه", "win+printscreen"), ("خد سكرين شوت", "win+printscreen"), ("سكرين شوت", "win+printscreen"),
@@ -43,7 +43,7 @@ const TO_TAB: [str; 9] = ["go to", "switch to", "open", "show me", "show", "jump
 const WEATHER: [str; 18] = ["whats the weather", "whats the weather like", "what is the weather", "what is the weather like", "hows the weather", "how is the weather", "show me the weather", "check the weather", "weather", "the weather", "whats the weather going to be", "weather forecast", "show me the weather forecast", "الجو عامل ايه", "الجو ايه", "الطقس", "حاله الطقس", "الجو"]
 const IMAGES: [str; 14] = ["show me pictures of", "show me photos of", "show me images of", "show pictures of", "find pictures of", "find me pictures of", "find photos of", "find images of", "search for pictures of", "search for images of", "pictures of", "وريني صور", "هات صور", "دور علي صور"]
 const WAYS: [str; 8] = ["show me directions to", "get directions to", "get me directions to", "give me directions to", "find directions to", "directions to", "show me the way to", "الطريق الي"]
-const IN_PC: [str; 10] = ["search my computer for", "search this computer for", "search my pc for", "search this pc for", "search the computer for", "search windows for", "search my files for", "search on my computer for", "look on my computer for", "دور في الكمبيوتر علي"]
+const IN_PC: [str; 20] = ["find the file called", "find a file called", "find my file called", "find the file named", "find the document called", "find the folder called", "where is the file called", "where is my file called", "look for the file called", "look for a file called", "search my computer for", "search this computer for", "search my pc for", "search this pc for", "search the computer for", "search windows for", "search my files for", "search on my computer for", "look on my computer for", "دور في الكمبيوتر علي"]
 const SKIPS: [str; 12] = ["skip ad", "skip ads", "skip the ad", "skip the ads", "skip this ad", "skip the advert", "skip intro", "skip the intro", "skip recap", "skip the recap", "تخطي الاعلان", "عدي الاعلان"]
 /// Only in a folder's window.
 const IN_FOLDER: [(str, str); 14] = [

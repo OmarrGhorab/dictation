@@ -14,11 +14,26 @@ const BEHIND: [str; 9] = ["go back", "rewind", "skip back", "back", "jump back",
 /// More key presses than this look like something went wrong. Three minutes fit in.
 const MOST_KEYS: i32 = 18i32
 
+/// Buttons under a video whose names say more than people do: "like this video along with 1,234 other people".
+const BUTTONS: [(str, str); 16] = [
+    ("like this video", "like this video"), ("like the video", "like this video"), ("like it", "like this video"), ("give it a like", "like this video"), ("اعمل لايك", "like this video"), ("dislike this video", "dislike this video"), ("dislike the video", "dislike this video"),
+    ("subscribe", "subscribe"), ("subscribe to this channel", "subscribe"), ("subscribe to the channel", "subscribe"), ("subscribe to him", "subscribe"), ("subscribe to her", "subscribe"), ("subscribe to them", "subscribe"), ("اشترك في القناه", "subscribe"),
+    ("save this video", "save to playlist"), ("share this video", "share"),
+]
+
 /// The keys for such a request while a video's page is in front, or none. Keys written into a field would only be letters there.
 fn player(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if !s.title.contains("YouTube") || !s.browses() { return .None }
-    for t in s.things { if t.how == "cursor here" && control.mind.takes_text(t.kind) { return .None } }
     let goal = control.mind.sentence(said)
+    for (say, starts) in control.mind.BUTTONS {
+        if said != say { continue }
+        for t in s.things {
+            let name = control.words.letters(t.name)
+            if control.mind.is_button(t.kind) && t.how != "greyed out" && (name == starts || (starts != "share" && name.starts_with("$starts "))) { return .Some(control.mind.Thought { goal, steps: [.Press { n: t.number }, .Done] }) }
+        }
+        return .None
+    }
+    for t in s.things { if t.how == "cursor here" && control.mind.takes_text(t.kind) { return .None } }
     for (say, keys) in control.mind.PLAYER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
     let keys = control.mind.wound(said, control.mind.AHEAD, "l", "right") ?? control.mind.wound(said, control.mind.BEHIND, "j", "left")?
     .Some(control.mind.typed_keys(goal, keys))
