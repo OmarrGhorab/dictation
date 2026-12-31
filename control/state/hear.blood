@@ -49,6 +49,33 @@ fn State.meanwhile(mut s: control.state.State, text: str) -> bool {
     false
 }
 
+/// Who says "take a note" and then thinks for a moment is waited for this long.
+const NOTING_MS: u64 = 15000u64
+
+/// "Take a note." … "Buy milk." The second sentence is the note, and so is what follows it without a pause. True when it was
+/// written down. What is a command by itself stays one.
+fn State.notes_down(mut s: control.state.State, said: str) -> bool {
+    let at = s.noting.take() ?? return false
+    let text = said.trim().clone()
+    if text.is_empty() || s.asking() || s.ms - at > control.state.NOTING_MS || (s.noted && !s.follows) || s.about_numbers(text) || s.certain(s.book.read(text, true), text) || s.known(text) is .Some(_) { return false }
+    let step: control.mind.Step = .Write { text: if s.noted { " ${control.mind.sentence(text)}" } else { control.mind.sentence(text) } }
+    if s.errand.take() is .Some(e) {
+        // Notepad is still opening.
+        let waits = e.goal == control.mind.TAKES_NOTE && e.at < e.steps.len()
+        if waits { let last = e.steps.len() - 1u64; e.steps[last] = step; e.steps.push(.Done) }
+        s.errand = .Some(e)
+        if !waits { return false }
+    } else {
+        s.add(.Wish { words: text.clone() }, .Waiting, "")
+        s.errand = .Some(control.state.Errand { number: s.last_number, words: text, began: s.ms, goal: control.mind.TAKES_NOTE, steps: [step, .Done], phase: .Acting, looks: 1u64 })
+    }
+    s.noting = .Some(s.ms)
+    s.noted = true
+    s.used_at = .Some(s.ms)
+    s.half_at = s.ms
+    true
+}
+
 /// Keeps what was said without a key, in case the rest of it is still to come. What was clear needs no rest.
 fn State.keep_half(mut s: control.state.State, text: str) {
     let whole = !s.open || s.certain(s.book.read(text, true), text) || s.clear(text) || s.about_numbers(text) || s.again(text) is .Some(_) || (s.sight_known() && s.by_name(text) is .Some(_))

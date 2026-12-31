@@ -337,14 +337,15 @@ THREAD_FN(play) {
 }
 
 void dict_sound(const uint8_t *path, size_t len) {
-    static uint8_t b[1 << 22];
+    enum { MOST = 1 << 25 }; // seventeen minutes
     static Thread thread;
     static bool playing;
     char *name = dup_n(path, len);
     FILE *f = name ? OPEN_READ(name) : NULL;
     free(name);
     if (!f) return;
-    size_t size = fread(b, 1, sizeof b, f), n = 0;
+    uint8_t *b = malloc(MOST);
+    size_t size = b ? fread(b, 1, MOST, f) : 0, n = 0;
     fclose(f);
     bool right = false;
     float *pcm = NULL;
@@ -358,6 +359,7 @@ void dict_sound(const uint8_t *path, size_t len) {
         }
         at += 8 + part + (part & 1);
     }
+    free(b);
     if (!pcm) { fprintf(stderr, "I can't play that recording\n"); return; }
     lock(&g_lock);
     free(g_file);

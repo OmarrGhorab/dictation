@@ -293,17 +293,42 @@ bool table_step(Table *t, const uint8_t *pixels, int wide, int high, uint32_t (*
         ChessMove went[2];
         int n = chess_follow(&t->now, at, t->tries ? &t->mine : NULL, went);
         if (n == 2 && !t->tries) n = -1; // this side has done nothing, so it can't have moved
+        // What still slid over the board was taken to be there already: the last move was another one.
+        if (n < 0 && t->prior_count) {
+            bool own = t->prior.black == t->black;
+            n = chess_follow(&t->prior, at, own ? &t->mine : NULL, went);
+            if (n == 1 || (n == 2 && (own || t->tries))) t->now = t->prior, t->past.count = t->prior_count, t->tries = 0; else n = -1;
+        }
+        // After a guess it may have been the other side's turn.
+        if (n < 0) {
+            Chess turned = t->now;
+            if (chess_guess(&turned, t->now.at, !t->now.black) && chess_follow(&turned, at, NULL, went) == 1) n = 1, t->now = turned, t->tries = 0;
+        }
         if (n >= 0) t->covered = false;
-        else if ((t->covered || now - t->sure_at > 700) && now - t->last_at > STRANGE_MS) { n = chess_follow_covered(&t->now, at, t->tries ? &t->mine : NULL, went); t->covered = n >= 0; }
-        for (int i = 0; i < n; i++) { chess_make(&t->now, went[i]); chess_note(&t->past, &t->now); }
-        if (n > 0) { t->tries = 0; t->done_at = now; if (!t->covered) chess_learn(pixels, wide, high, &t->board, &t->now, t->black, &t->look); } // a new kind may have come
+        else if ((t->covered || now - t->sure_at > 700) && now - t->last_at > STRANGE_MS) {
+            int left = 0, less = 0;
+            ChessMove other[2];
+            bool own = t->prior.black == t->black;
+            n = chess_follow_covered(&t->now, at, t->tries ? &t->mine : NULL, went, &left);
+            int m = t->prior_count ? chess_follow_covered(&t->prior, at, own ? &t->mine : NULL, other, &less) : -1;
+            if ((m == 1 || (m == 2 && own)) && (n < 0 || less < left)) { n = m; memcpy(went, other, sizeof went); t->now = t->prior; t->past.count = t->prior_count; t->tries = 0; }
+            t->covered = n >= 0;
+        }
+        for (int i = 0; i < n; i++) {
+            t->prior = t->now;
+            t->prior_count = t->past.count;
+            chess_make(&t->now, went[i]);
+            chess_note(&t->past, &t->now);
+        }
+        if (n > 0) { t->tries = t->picks = 0; t->thought = false; t->done_at = now; if (!t->covered) chess_learn(pixels, wide, high, &t->board, &t->now, t->black, &t->look); } // a new kind may have come
         if (n >= 0) t->sure_at = now;
         mine = t->now.black == t->black;
         bool black;
         Chess c;
         if (n < 0 && now - t->sure_at > 700 && chess_begins(pixels, wide, high, &t->board, &t->look, &black, &c)) { t->found = false; t->tries = 0; return false; } // a new game
     }
-    if (still && now - t->sure_at > GUESS_MS && chess_guess(&t->now, at, t->black)) { t->sure_at = t->done_at = now; t->tries = 0; t->past.count = 0; chess_note(&t->past, &t->now); return false; }
+    bool made = t->tries && !at[t->mine.from] && at[t->mine.to] && (at[t->mine.to] < 0) == t->black; // then it's the other side's turn
+    if (still && now - t->sure_at > GUESS_MS && chess_guess(&t->now, at, t->black != made)) { t->sure_at = t->done_at = now; t->tries = t->prior_count = 0; t->thought = false; t->past.count = 0; chess_note(&t->past, &t->now); return false; }
     if (t->tries && now - t->sure_at > COVERED_MS) { // many games show who won right over the board
         Chess then = t->now;
         ChessMove after[CHESS_MOVES];
@@ -313,7 +338,13 @@ bool table_step(Table *t, const uint8_t *pixels, int wide, int high, uint32_t (*
     if (t->tries && t->mine.into && now - t->moved_at > PICK_MS && now - t->sure_at > PICK_MS / 2) { // which piece it shall be is asked right there, the queen first
         t->moved_at = t->sure_at = now;
         if (++t->tries > TRIES) return ends(t, "The board doesn't let me choose a queen");
-        middle(t, t->mine.to, &m->x, &m->y);
+        if (!chess_choices(pixels, wide, high, &t->board, &m->x, &m->y)) middle(t, t->mine.to, &m->x, &m->y);
+        *m = (TableMove){ .x = m->x, .y = m->y, .to_x = m->x, .to_y = m->y };
+        return true;
+    }
+    if (now - t->sure_at > PICK_MS * 2 && now - t->moved_at > PICK_MS * 2 && t->picks < TRIES && chess_choices(pixels, wide, high, &t->board, &m->x, &m->y)) { // it asks, whatever was read of the board
+        t->moved_at = now;
+        t->picks++;
         *m = (TableMove){ .x = m->x, .y = m->y, .to_x = m->x, .to_y = m->y };
         return true;
     }
@@ -334,7 +365,8 @@ bool table_step(Table *t, const uint8_t *pixels, int wide, int high, uint32_t (*
     if (!mine) return now - t->done_at > LONELY_MS ? ends(t, "The other side doesn't move any more") : false;
     if (t->tries && now - t->moved_at < AGAIN_MS) return false;
     if (t->tries >= TRIES) { char says[96]; snprintf(says, sizeof says, "The board doesn't take my move %s", named(t->mine)); return ends(t, says); }
-    if (!t->tries && !chess_think(&t->now, &t->past, t->think_ms, clock, &t->mine)) return false;
+    // It takes a while to find a move. Only when the board looks the same after that is it done.
+    if (!t->tries && !t->thought) { t->thought = chess_think(&t->now, &t->past, t->think_ms, clock, &t->mine); return false; }
     if (!t->tries) t->moves++;
     // Most boards take two clicks, and some only dragging.
     *m = (TableMove){ .drag = t->tries++ & 1 };

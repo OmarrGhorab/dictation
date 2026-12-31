@@ -129,7 +129,10 @@ fn State.wish(mut s: control.state.State, words: str, done: Vec<str>) {
     if picked is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting }
     if control.mind.hides_numbers(words) { e.goal = "Hide the numbers"; e.steps = [.Done]; e.phase = .Acting }
     if done.is_empty() && e.phase == .Looking {
-        if s.known(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting; e.looks = 1u64 }
+        if s.known(words) is .Some(t) {
+            e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting; e.looks = 1u64
+            if control.mind.empty_note(t) { s.noting = .Some(s.ms); s.noted = false }
+        }
         // What is asked for by its name on the screen needs no model, when that name is there once.
         if e.phase == .Looking && s.sight_known() && !control.mind.about_field(words) { if s.by_name(words) is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting; e.looks = 1u64 } }
         // A song by its name, which nobody has to look for on this screen.

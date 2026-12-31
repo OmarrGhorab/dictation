@@ -164,7 +164,7 @@ test "a key needs no look, unless it may send or take away something" {
 
 test "a note is written into a new page of Notepad, wherever they are" {
     let away = "Inbox - Gmail - Brave\nInbox - Gmail - Brave\nlink\tHome\t\t"
-    for (said, does) in [("Take a note: buy milk and call Ahmed.", "open Notepad, ctrl+n, write Buy milk and call Ahmed"), ("take a note that the wifi is banana", "open Notepad, ctrl+n, write The wifi is banana"), ("اكتب ملاحظة اشتري لبن", "open Notepad, ctrl+n, write اشتري لبن"), ("make a note", "open Notepad, ctrl+n"),
+    for (said, does) in [("Take a note: buy milk and call Ahmed.", "open Notepad, ctrl+shift+n, write Buy milk and call Ahmed"), ("take a note that the wifi is banana", "open Notepad, ctrl+shift+n, write The wifi is banana"), ("اكتب ملاحظة اشتري لبن", "open Notepad, ctrl+shift+n, write اشتري لبن"), ("make a note", "open Notepad, ctrl+shift+n"),
         ("make a note of this", ""), ("take note of the time", ""), ("write this down", ""), ("take a note in OneNote", "")] { assert "$said: ${control.mind.does_here(said, away)}" == "$said: $does" }
 }
 

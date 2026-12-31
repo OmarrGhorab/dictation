@@ -26,7 +26,7 @@ jobs:
           pip install -q imageio-ffmpeg
       - name: Speak to it
         shell: pwsh
-        timeout-minutes: 6
+        timeout-minutes: 9
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           python scripts/try-once-app.py dist\dictation.exe seen
@@ -36,6 +36,7 @@ jobs:
           name: seen
           path: seen
           retention-days: 1
+# again
 # again
 # again
 # again

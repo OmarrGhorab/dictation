@@ -611,9 +611,13 @@ static int others(const Chess *c, const int8_t at[64], int most) {
     return n;
 }
 
-static bool shows(const Chess *c, const int8_t at[64], ChessMove m) { return !at[m.from] && at[m.to] != CHESS_SOME && at[m.to] && (at[m.to] > 0) == (c->at[m.to] > 0); }
+// Where it came from may be what is covered, and looks like anything then, but not like the piece itself.
+static bool shows(const Chess *c, const int8_t at[64], ChessMove m) {
+    int moved = m.into ? c->at[m.to] > 0 ? P : -P : c->at[m.to];
+    return at[m.from] != moved && at[m.to] != CHESS_SOME && at[m.to] && (at[m.to] > 0) == (c->at[m.to] > 0);
+}
 
-int chess_follow_covered(const Chess *c, const int8_t at[64], const ChessMove *hope, ChessMove went[2]) {
+int chess_follow_covered(const Chess *c, const int8_t at[64], const ChessMove *hope, ChessMove went[2], int *left) {
     enum { COVERED = 6 };
     ChessMove one[CHESS_MOVES], two[CHESS_MOVES];
     int least = others(c, at, COVERED), found = 0, n = chess_moves(c, one);
@@ -626,7 +630,8 @@ int chess_follow_covered(const Chess *c, const int8_t at[64], const ChessMove *h
             int u = others(&t, at, COVERED);
             if (u < least) least = u, found = 1, went[0] = one[i], sure = true; else if (u == least && found) sure = false;
         }
-        int m = hoped ? chess_moves(&t, two) : 0;
+        bool stayed = at[one[i].from] && (at[one[i].from] > 0) == (c->at[one[i].from] > 0); // what stands there still can't have gone
+        int m = hoped && !stayed ? chess_moves(&t, two) : 0;
         for (int k = 0; k < m; k++) {
             Chess v = t;
             chess_make(&v, two[k]);
@@ -635,7 +640,36 @@ int chess_follow_covered(const Chess *c, const int8_t at[64], const ChessMove *h
             if (u < least) least = u, found = 2, went[0] = one[i], went[1] = two[k], sure = true; else if (u == least && found) sure = false;
         }
     }
+    *left = least;
     return least > COVERED || !sure ? -1 : found;
+}
+
+bool chess_choices(const uint8_t *pixels, int wide, int high, const ChessBoard *b, int *x, int *y) {
+    int most = (int)b->square, from_x = b->x - most * 2 < 0 ? 0 : b->x - most * 2, to_x = b->x + most * 10 > wide ? wide : b->x + most * 10;
+    int from_y = b->y < 0 ? 0 : b->y, to_y = b->y + most * 8 > high ? high : b->y + most * 8;
+    bool *full = malloc((size_t)wide);
+    bool found = false;
+    // A row of four things as large as pieces, with nothing but one colour around them.
+    for (int cy = from_y + most / 2; full && !found && cy < to_y - most / 2; cy += most / 8 + 1) for (int start = from_x; !found && start < to_x - most * 3; start += most / 2) {
+        const uint8_t *ground = pixels + ((size_t)cy * (size_t)wide + (size_t)start) * 4;
+        int top = cy - most * 6 / 10, low = cy + most * 6 / 10, end = start, last = -1, n = 0, left[4] = { 0 }, right[4] = { 0 };
+        if (top < 0 || low >= high) continue;
+        for (; end < to_x; end++) {
+            int others = 0;
+            for (int v = top; v < low; v += 2) others += apart(pixels + ((size_t)v * (size_t)wide + (size_t)end) * 4, ground) > TOLERANT;
+            full[end] = others > 0;
+            if (others * 2 > low - top - 4) break; // the edge of what they lie on
+            if (!full[end]) continue;
+            if (last < 0 || end - last > most / 12 + 2) { if (n == 4) { n = 5; break; } left[n++] = end; }
+            right[n - 1] = last = end;
+        }
+        if (n != 4 || left[0] - start < 2 || end - last < 3) continue;
+        found = true;
+        for (int i = 0; i < 4; i++) { int size = right[i] - left[i]; found &= size > most * 4 / 10 && size < most * 13 / 10 && (!i || abs((left[i] + right[i]) - (left[i - 1] + right[i - 1]) - (left[1] + right[1] - left[0] - right[0])) < most / 2); }
+        if (found) *x = (left[0] + right[0]) / 2, *y = cy;
+    }
+    free(full);
+    return found;
 }
 
 bool chess_dead(const Chess *c) {

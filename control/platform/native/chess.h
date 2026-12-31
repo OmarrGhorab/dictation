@@ -39,8 +39,11 @@ int chess_see(const uint8_t *pixels, int wide, int high, const ChessBoard *b, co
 // Finds the one or two moves that lead from the position to what is seen. How many, 0 when nothing has changed, or -1. `hope`: what
 // the first one should be, or NULL.
 int chess_follow(const Chess *c, const int8_t at[64], const ChessMove *hope, ChessMove went[2]);
-int chess_follow_covered(const Chess *c, const int8_t at[64], const ChessMove *hope, ChessMove went[2]); // the same when something lies over a few squares
+// The same when something lies over a few squares. `left`: how many show something else after that.
+int chess_follow_covered(const Chess *c, const int8_t at[64], const ChessMove *hope, ChessMove went[2], int *left);
 // Takes what is seen for the position when the moves to it are lost. False when that can't be.
 bool chess_guess(Chess *c, const int8_t at[64], bool black);
+// Where the queen is when four pieces are shown to choose from, over the board or beside it: she comes first everywhere.
+bool chess_choices(const uint8_t *pixels, int wide, int high, const ChessBoard *b, int *x, int *y);
 bool chess_dead(const Chess *c);                              // nobody can win any more
 #endif

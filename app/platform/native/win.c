@@ -372,6 +372,14 @@ static DWORD WINAPI hidden_thread(void *arg) {
     return 0;
 }
 
+// Whoever speaks waits for the words, also while a browser or a game takes all it can get. Listening needs little, but it needs it
+// at once, and Windows slows programs down whose window can't be seen.
+static void first_in_line(void) {
+    PROCESS_POWER_THROTTLING_STATE slow = { PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED, 0 };
+    SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
+    SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &slow, sizeof slow);
+}
+
 bool sys_start(void) {
     g_once = CreateMutexW(NULL, FALSE, L"Local\\DictationOneCopy");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
@@ -382,6 +390,7 @@ bool sys_start(void) {
         if (other) PostMessageW(other, WM_REOPEN, 0, 0);
         return false;
     }
+    first_in_line();
     g_ready = CreateEventW(NULL, TRUE, FALSE, NULL);
     g_mic_stop = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (!aim_start()) return false;

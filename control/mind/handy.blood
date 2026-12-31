@@ -134,10 +134,10 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
         let vague = false
         for one in ["of", "about", "for", "in", "on", "to", "with", "this", "it", "عن", "في"] { if control.words.after(bare, one) is .Some(_) { vague = true } }
         if !vague && !control.mind.among(control.mind.app_of(s.title), ["OneNote", "Notion", "Obsidian", "Evernote", "Google Keep", "Sticky Notes"]) {
-            let steps: Vec<control.mind.Step> = [.Open { name: "Notepad" }, .Keys { keys: "ctrl+n" }]
+            let steps: Vec<control.mind.Step> = [.Open { name: "Notepad" }, .Keys { keys: "ctrl+shift+n" }]
             if !bare.is_empty() { steps.push(.Write { text: control.mind.sentence(control.mind.as_said(text, bare)) }) }
             steps.push(.Done)
-            return .Some(control.mind.Thought { goal: "Take a note", steps })
+            return .Some(control.mind.Thought { goal: control.mind.TAKES_NOTE, steps })
         }
     }
     // "Where is the nearest pharmacy"
@@ -285,6 +285,11 @@ fn looked_up(said: str) -> Option<str> {
 }
 
 /// How somebody begins who wants something written down, wherever they are.
+pub const TAKES_NOTE: str = "Take a note"
+
+/// Whether a note is begun and nothing is said yet that belongs in it.
+pub fn empty_note(t: control.mind.Thought) -> bool { t.goal == control.mind.TAKES_NOTE && t.steps.len() == 3u64 }
+
 const NOTES: [str; 16] = ["take a note", "take note", "take a quick note", "make a note", "make a quick note", "write a note", "write down a note", "note down", "write this down", "jot this down", "jot down", "add a note", "اكتب ملاحظه", "سجل ملاحظه", "خد ملاحظه", "اكتب نوت"]
 
 

@@ -72,6 +72,9 @@ pub struct State {
     last: str = ""
     last_at: u64 = 0u64
     half_at: u64 = 0u64
+    /// When "take a note" was said, or the last sentence of one, and whether something was written since. What is said next goes there.
+    noting: Option<u64> = .None
+    noted: bool = false
     follows: bool = false
     /// "No …", "wait …": nothing new is begun until it is known what they mean.
     flinched: bool = false
@@ -377,7 +380,7 @@ pub fn State.overhear(mut s: control.state.State) {
     s.peek = false
     s.open = true
     s.starts_so = false
-    s.follows = !s.half.is_empty() && s.ms - s.half_at < control.state.HALVES_MS && (s.meant != .Some(false) || control.words.undone(s.half))
+    s.follows = (!s.half.is_empty() || s.noted) && s.ms - s.half_at < control.state.HALVES_MS && (s.meant != .Some(false) || control.words.undone(s.half))
 }
 
 /// Whether words heard without a key are worth a thought. A single word is only ever a command, and while it waits for a yes
@@ -397,7 +400,8 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if s.asking() { if !last { return }; if s.answered(said) { s.drop(); return } }
     // In a game "up" is a move, and nothing scrolls.
     if !last && s.plays() && !control.words.halts(said) { return }
-    if last && s.meanwhile(said) { s.half = ""; s.drop(); return }
+    if last && s.meanwhile(said) { s.half = ""; s.noting = .None; s.drop(); return }
+    if last && s.notes_down(said) { s.half = ""; s.drop(); return }
     let whole = s.joined(said)
     let text = if whole.is_empty() { said.clone() } else { whole.clone() }
     if last { text = s.as_meant(text) }
@@ -550,6 +554,7 @@ pub fn State.stop(mut s: control.state.State, note: str) {
     s.waits = ""
     s.later = ""
     s.half = ""
+    s.noting = .None
     s.paused = false
     s.halt = true
     s.hide_numbers()

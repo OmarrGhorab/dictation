@@ -14,13 +14,15 @@ typedef struct {
     int moves;            // own ones so far
     // From here on only table.c looks at it.
     bool found, black, asked_black, has_place;
-    Chess now;
+    Chess now, prior;     // and before the last move, which may have been read while the piece was still sliding
     ChessPast past;
+    int prior_count;      // of `past` then, or 0
+    bool thought;         // `mine` is found, and waits for one more look at the board
     ChessLook look;
     ChessBoard board;
     int8_t last[64];
     uint32_t last_at, began, find_at, sure_at, moved_at, done_at;
-    int tries;
+    int tries, picks;     // `picks`: how often a queen was chosen without the pawn getting there
     ChessMove mine;
     uint32_t think_ms;
     int game;             // 0 chess, or a GRID_... number

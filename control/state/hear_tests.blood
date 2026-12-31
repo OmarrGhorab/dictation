@@ -194,3 +194,39 @@ test "a plain order needs nobody to say whom it was meant for" {
     }
     assert std.text.join(wrong, " | ") == ""
 }
+
+test "what is said after \"take a note\" is the note" {
+    for pause in [600u64, 6000u64] {
+        let s = control.state.thinking()
+        s.book = control.words.book(["Notepad", "Calculator"])
+        s.overhear()
+        s.listen("Take a note.", .Last)
+        assert s.take_up()
+        let out: Vec<str> = []
+        // The second sentence comes while Notepad is still opening, or long after that.
+        if pause > 1000u64 { for _ in 0u64..4u64 { let did = s.does(); if did != "nothing" { out.push(did); s.finish(.Done) } } }
+        s.ms += pause
+        s.overhear()
+        s.listen("Buy milk and you can do it.", .Last)
+        assert s.waits.is_empty()
+        for _ in 0u64..5u64 { let did = s.does(); if did != "nothing" { out.push(did); s.finish(.Done) } }
+        // It goes on without a pause.
+        s.ms += 500u64
+        s.overhear()
+        s.listen("Call Ahmed.", .Last)
+        for _ in 0u64..5u64 { let did = s.does(); if did != "nothing" { out.push(did); s.finish(.Done) } }
+        assert std.text.join(out, " ; ") == "App 0 Notepadnotepad ; Keys 0 ctrl+shift+n ; Type 0 Buy milk and you can do it. ; Type 0  Call Ahmed."
+        // After a pause it's for the computer again, and so is every command.
+        s.ms += 5000u64
+        s.overhear()
+        s.listen("What is this page about", .Last)
+        assert s.waits == "What is this page about"
+    }
+    let s = control.state.thinking()
+    s.overhear()
+    s.listen("Take a note.", .Last)
+    assert s.take_up()
+    s.overhear()
+    s.listen("Scroll down.", .Last)
+    assert s.list[s.list.len() - 1u64].goal is .Act { .. }
+}

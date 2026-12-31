@@ -633,8 +633,12 @@ static void note_windows(Before *b) {
 // It may take a program long to show one, and then it's still a success.
 static void wait_for_window(HWND was, bool browser, DWORD ms, Before *b) {
     ULONGLONG begin = GetTickCount64();
+    wchar_t name[256] = L"", now[256] = L"";
+    GetWindowTextW(was, name, 256);
     while (GetTickCount64() - begin < ms) {
         HWND w = GetForegroundWindow();
+        // The Explorer may open a folder as another tab of the window that is in front already.
+        if (w == was && !browser && is_place(w) && GetWindowTextW(w, now, 256) && wcscmp(name, now) && has_pages(w)) return;
         // When the overview or the Start menu was in front, the window before it comes back first, and isn't what was opened.
         bool early = !is_place(was) && !browser && GetTickCount64() - begin < 700, old = false;
         for (int i = 0; early && i < b->count; i++) old = old || b->all[i] == w;
@@ -1181,6 +1185,20 @@ static bool page_came(HWND w, DWORD more) {
     return true;
 }
 
+// A new window for a note. Older Notepads take a moment to open it, and what is typed meanwhile would go into the old one.
+static uint32_t press_new_note(HWND w) {
+    wchar_t name[64] = L"";
+    GetWindowTextW(w, name, 64);
+    if (!wcscmp(name, L"Untitled - Notepad")) return rest(80) ? CTL_OK : CTL_STOPPED; // it was just opened, and is empty
+    if (press_named(L"ctrl+shift+n") != CTL_OK) return stopped() ? CTL_STOPPED : CTL_FAILED;
+    for (int i = 0; i < 100; i++) {
+        HWND now = GetForegroundWindow();
+        if (now != w && is_place(now) && one_of(now, (const wchar_t *const[]){ L"notepad" }, 1)) return rest(80) ? CTL_OK : CTL_STOPPED;
+        if (!rest(20)) return CTL_STOPPED;
+    }
+    return CTL_FAILED;
+}
+
 // The key for the full screen does nothing while the player of a video that was just chosen is still coming.
 static uint32_t press_full(HWND w) {
     bool was = fills_screen(w);
@@ -1225,7 +1243,7 @@ static uint32_t work_window(const Job *j, HWND w) {
         case CTL_CLOSE_TAB: ok = press(VK_CONTROL, 'W', 0); break;
         case CTL_FULL_SCREEN: ok = press(VK_F11, 0, 0); break;
         case CTL_TYPE: ok = write_text(j->a); break;
-        case CTL_KEYS: return new_video ? press_full(w) : is_browser(w) && !_wcsicmp(j->a, L"ctrl+l") ? to_address_bar() : press_copies(j->a);
+        case CTL_KEYS: return new_video ? press_full(w) : !_wcsicmp(j->a, L"ctrl+shift+n") && one_of(w, (const wchar_t *const[]){ L"notepad" }, 1) ? press_new_note(w) : is_browser(w) && !_wcsicmp(j->a, L"ctrl+l") ? to_address_bar() : press_copies(j->a);
     }
     return ok ? CTL_OK : stopped() ? CTL_STOPPED : CTL_FAILED;
 }
