@@ -27,8 +27,8 @@ fn State.think_with(mut s: dictation.state.State, chatgpt: bool) {
     s.job(.SaveSettings)
 }
 
-/// Whether the model on this computer has something to do: the thinking, or telling whom words are meant for when it always listens.
-pub fn State.needs_mind(s: dictation.state.State) -> bool { s.settings.control && (!s.settings.chatgpt || !s.settings.by_key) }
+/// Whether the model on this computer has something to do: the thinking, or telling whom words are meant for while it listens without a key.
+pub fn State.needs_mind(s: dictation.state.State) -> bool { s.settings.control && (!s.settings.chatgpt || s.awake) }
 
 fn State.choose_model(mut s: dictation.state.State, ix: u64) {
     if ix >= s.control.cloud.models.len() { return }
@@ -42,7 +42,7 @@ fn State.choose_model(mut s: dictation.state.State, ix: u64) {
 /// What the person should know about their choice: who gets to see and hear what.
 pub fn State.thinker_note(s: dictation.state.State) -> str {
     if !s.settings.chatgpt { return if s.control.cloud.stage == .Ready { "Nothing you say or see leaves this ${s.computer()}. Codex is signed in, so ChatGPT works too." } else { "Nothing you say or see leaves this ${s.computer()}." } }
-    if s.settings.control && !s.settings.by_key && s.control.shares_talk() { return "What I hear and what’s on your screen go to OpenAI, sometimes as a picture of all of it." }
+    if s.settings.control && s.control.shares_talk() { return "While voice control is on, what I hear and what’s on your screen go to OpenAI, sometimes as a picture of all of it." }
     "Your request and what’s on your screen go to OpenAI, sometimes as a picture of all of it."
 }
 

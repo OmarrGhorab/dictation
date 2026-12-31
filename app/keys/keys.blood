@@ -9,23 +9,25 @@ pub struct Chord { pub mods: u32 = 0u32, pub key: u32 = 0u32 }
 pub fn Chord.is_none(c: dictation.keys.Chord) -> bool { c.mods == 0u32 && c.key == 0u32 }
 
 /// The shortcuts in the order Settings lists them.
-pub const ALL: [dictation.platform.Key; 7] = [.Hold, .HandsFree, .Command, .PasteLast, .Language, .Cancel, .Open]
+pub const ALL: [dictation.platform.Key; 8] = [.Hold, .HandsFree, .Command, .Awake, .PasteLast, .Language, .Cancel, .Open]
 
 /// What a shortcut is called in the settings file.
 pub fn saved_as(what: dictation.platform.Key) -> str {
-    match what { .Hold => "talk", .HandsFree => "hands-free", .PasteLast => "paste", .Language => "language", .Cancel => "cancel", .Open => "open", .Command => "command" }
+    match what { .Hold => "talk", .HandsFree => "hands-free", .PasteLast => "paste", .Language => "language", .Cancel => "cancel", .Open => "open", .Command => "command", .Awake => "voice-control" }
 }
 
 /// What a shortcut is called on the screen. `press` is how the person talks: with one press instead of holding.
-pub fn label(what: dictation.platform.Key, press: bool) -> str {
+/// `control`: the keys to talk are for voice control now.
+pub fn label(what: dictation.platform.Key, press: bool, control: bool) -> str {
     match what {
-        .Hold => if press { "Start and stop" } else { "Hold to talk" }
-        .HandsFree => "Talk hands-free"
+        .Hold => if !press { "Hold to talk" } else if control { "Start and stop" } else { "Dictation on or off" }
+        .HandsFree => "Dictation on or off"
         .PasteLast => "Paste the last one"
         .Language => "Switch language"
         .Cancel => "Cancel"
         .Open => "Open this window"
-        .Command => if press { "Start and stop voice control" } else { "Hold for voice control" }
+        .Command => if press { "Ask voice control once" } else { "Hold for voice control" }
+        .Awake => "Voice control on or off"
     }
 }
 
@@ -41,6 +43,7 @@ pub fn default(what: dictation.platform.Key, os: dictation.platform.Os) -> dicta
         .Open => dictation.keys.Chord { mods: dictation.platform.ALT | dictation.platform.SHIFT, key: 'S' }
         // Mac keyboards have no Control on the right.
         .Command => dictation.keys.Chord { key: if os == .Mac { dictation.keys.RIGHT_ALT } else { dictation.keys.RIGHT_CTRL } }
+        .Awake => dictation.keys.Chord { mods: dictation.platform.ALT | dictation.platform.SHIFT, key: 'V' }
     }
 }
 

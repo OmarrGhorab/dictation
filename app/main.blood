@@ -367,6 +367,7 @@ fn follow_pointer(mut g: dictation.Stage, shape: Option<(f32, f32, f32, f32)>, p
         g.state.menu = true
         g.state.menu_hidden = g.state.hidden
         g.state.menu_stands = g.state.settings.bar_stands
+        g.state.menu_awake = g.state.is_on()
         dictation.place_menu(mut g, if g.state.menu_asked { bar } else { dictation.state.Area { x: g.state.menu_x, y: g.state.menu_y, w: 0.0, h: 0.0 } })
         g.state.menu_asked = false
         return true

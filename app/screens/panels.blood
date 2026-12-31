@@ -16,8 +16,8 @@ pub fn bar_window(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State,
 
 pub const MENU_W: f32 = 344.0
 
-/// How tall the menu's window is: the switch between dictation and voice control is only there where that works.
-pub fn menu_h(s: dictation.state.State) -> f32 { if s.controls { 391.0 } else { 346.0 } }
+/// How tall the menu's window is: what is about voice control is only there where that works.
+pub fn menu_h(s: dictation.state.State) -> f32 { if s.controls { 427.0 } else { 346.0 } }
 
 pub fn tray_menu(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, open: bool) {
     let t = dictation.screens.theme(s)
@@ -28,6 +28,7 @@ pub fn tray_menu(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, 
                 v.row("for", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 44.0 }, align: .Center, justify: .Center }) { mut v =>
                     dictation.kit.segments(mut v, t, "modes", ["Dictation", "Voice control"], if s.for_control() { 1u64 } else { 0u64 }) { i => .SwitchTo { control: i == 1u64 } }
                 }
+                dictation.kit.menu_item(mut v, t, "awake", .Bolt, if s.menu_awake { "Turn voice control off" } else { "Turn voice control on" }, s.spoken(.Awake), .Awake)
                 dictation.kit.divider(mut v, t, "top")
             }
             dictation.kit.menu_item(mut v, t, "open", .House, "Open Dictation", "", .Open)

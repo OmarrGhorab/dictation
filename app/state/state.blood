@@ -153,8 +153,8 @@ pub enum Msg {
     Sounds
     Dark
     Talk { press: bool }
-    /// Whether voice control listens all the time.
-    Always { on: bool }
+    /// Turns voice control on, so that it listens until it is turned off again, or off.
+    Awake
     Shortcut { what: dictation.platform.Key }
     ShortcutStop
     ShortcutBack { what: dictation.platform.Key }
@@ -201,9 +201,10 @@ pub struct State {
     pub menu_asked: bool = false
     pub menu_x: f32 = 0.0
     pub menu_y: f32 = 0.0
-    /// What the menu says about the bar. It keeps saying that while it closes.
+    /// What the menu says about the bar and voice control. It keeps saying that while it closes.
     pub menu_hidden: bool = false
     pub menu_stands: bool = false
+    pub menu_awake: bool = false
 
     pub page: dictation.state.Page = .Home
     pub step: dictation.state.Step = .Done
@@ -246,8 +247,6 @@ pub struct State {
     pub near_since: u64 = 0u64
     /// Until when the keys do nothing, on the `now` clock.
     pub paused: i64 = 0i64
-    /// Whether somebody only told it to stop listening. The keys go on, and end the pause.
-    pub hushed: bool = false
     pub levels: [f32; 14] = [0.0; 14]
     pub heard_ms: u64 = 0u64
     pub settled: str = ""
@@ -284,6 +283,8 @@ pub struct State {
 
     /// Voice control: whether this system has it, what it was asked and what it does.
     pub controls: bool = false
+    /// Voice control is on: it listens without a key until it is turned off. It never is when the app opens.
+    pub awake: bool = false
     pub control: control.state.State = control.state.State {}
     pub pointer: dictation.state.Pointer = dictation.state.Pointer {}
     pub live: dictation.state.Live = dictation.state.Live {}
@@ -300,8 +301,9 @@ pub struct State {
     cancels: bool = false
     /// When the keys were let go, while the last word may still be ending. 0: not now.
     ending_at: u64 = 0u64
-    /// What the bar says about it.
+    /// What the bar says about it, and whether that is about the request that was done last.
     pub news: str = ""
+    pub about_request: bool = false
     pub ask: str = ""
     /// The models in the ChatGPT account are shown, to choose one.
     pub choosing_model: bool = false
@@ -355,8 +357,13 @@ pub fn State.chord(s: dictation.state.State, what: dictation.platform.Key) -> di
 /// Whether the person gave a shortcut other keys than it came with.
 pub fn State.is_changed(s: dictation.state.State, what: dictation.platform.Key) -> bool { s.chord(what) != dictation.keys.default(what, s.os) }
 
-/// Whether a shortcut does anything. With one press to start and stop there is nothing left for hands-free.
-pub fn State.in_use(s: dictation.state.State, what: dictation.platform.Key) -> bool { if what == .Command { s.controls && s.settings.control } else { !(s.settings.press && what == .HandsFree) } }
+/// Whether a shortcut does anything. Where one press of the keys to talk already turns dictation on and off, it needs no other.
+pub fn State.in_use(s: dictation.state.State, what: dictation.platform.Key) -> bool {
+    match what { .Command => s.controls && s.settings.control, .Awake => s.controls, .HandsFree => !s.settings.press || s.for_control(), _ => true }
+}
+
+/// What a shortcut is called now.
+pub fn State.label(s: dictation.state.State, what: dictation.platform.Key) -> str { dictation.keys.label(what, s.settings.press, s.for_control()) }
 
 /// The names of a shortcut's keys, the way this system's keyboards print them.
 pub fn State.keys_of(s: dictation.state.State, what: dictation.platform.Key) -> Vec<str> { dictation.keys.names(s.chord(what), s.os) }
@@ -411,7 +418,8 @@ pub fn State.bar(s: dictation.state.State) -> Option<dictation.kit.BarState> {
             if s.notice != .Resting { return .Some(s.notice) }
             // It doesn't grow small only to grow again at once.
             if s.ms < s.live.holds { return .Some(.Working) }
-            if s.hidden { return .None }
+            // Somebody who hid the bar still has to see that it listens.
+            if s.hidden && !s.is_on() { return .None }
             .Some(if s.over { .PointerOver } else { .Resting })
         }
     }
@@ -430,7 +438,7 @@ pub fn State.bar_info(s: dictation.state.State, state: dictation.kit.BarState) -
         seconds: s.heard_ms / 1000u64
         keys: s.spoken(.Hold)
         press: s.settings.press
-        always: s.ear || s.by_ear
+        always: s.is_on()
         command: s.shows_face()
         look: s.look(state)
         does: s.live.says.clone()

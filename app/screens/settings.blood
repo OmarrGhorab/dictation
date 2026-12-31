@@ -1,5 +1,8 @@
 namespace dictation.screens
 
+/// How tall the sheet with the shortcuts is. The one with the habits gets the rest of the window.
+const KEYS_H: f32 = 360.0
+
 fn settings(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, dx: f32, dy: f32) {
     let t = dictation.screens.theme(s)
     let set = s.settings
@@ -9,10 +12,12 @@ fn settings(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: di
     let y = 273.0 + dy * 0.36 - 305.0 * (k - 1.0) / 2.0
     dictation.screens.actor(mut v, p, x, y, k)
     dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "Set me up.", "", 72.0) }
-    // Voice control has a shortcut too, and it goes in the same sheet.
-    let more = s.in_use(.Command)
+    // Voice control's shortcuts go in the same sheet, so its rows move together.
+    let rows: f32 = 0.0
+    for what in dictation.keys.ALL { if s.in_use(what) { rows += 1.0 } }
+    let row = std.num.min((KEYS_H - 98.0) / rows, 44.0)
     dictation.screens.at(mut v, "keys", 224.0, 156.0) { mut v =>
-        dictation.kit.sheet(mut v, t, "sheet", 440.0, 340.0, ui.Insets { left: 28.0, right: 22.0, top: if more { 14.0 } else { 20.0 } }) { mut v =>
+        dictation.kit.sheet(mut v, t, "sheet", 440.0, KEYS_H, ui.Insets { left: 28.0, right: 22.0, top: 16.0 }) { mut v =>
             v.row("name", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 34.0 } }) { mut v =>
                 dictation.kit.text(mut v, t, "text", "Keys", .Title, .Primary)
                 v.spacer("gap", .Fill, ui.Sizing.Fixed { pt: 1.0 })
@@ -25,12 +30,11 @@ fn settings(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: di
                     dictation.kit.segments(mut v, t, "how", ["Hold keys", "Press once"], if set.press { 1u64 } else { 0u64 }) { ix => .Talk { press: ix == 1u64 } }
                 }
             }
-            let h = if more { if set.press { 40.5 } else { 34.5 } } else if set.press { 44.0 } else { 38.0 }
-            for what in dictation.keys.ALL { if s.in_use(what) { dictation.screens.shortcut(mut v, s, t, what, h) } }
+            for what in dictation.keys.ALL { if s.in_use(what) { dictation.screens.shortcut(mut v, s, t, what, row) } }
         }
     }
-    dictation.screens.at(mut v, "habits", 224.0, 512.0) { mut v =>
-        dictation.kit.sheet(mut v, t, "sheet", 440.0, 232.0, ui.Insets { left: 28.0, right: 28.0, top: 11.0 }) { mut v =>
+    dictation.screens.at(mut v, "habits", 224.0, 156.0 + KEYS_H + 16.0) { mut v =>
+        dictation.kit.sheet(mut v, t, "sheet", 440.0, 744.0 - 156.0 - KEYS_H - 16.0, ui.Insets { left: 28.0, right: 28.0, top: 11.0 }) { mut v =>
             let start = match s.os { .Windows => "Start with Windows", .Mac => "Start with this Mac", .Linux => "Start when I log in" }
             dictation.screens.habit(mut v, t, "start", start, set.autostart, .Autostart)
             dictation.screens.habit(mut v, t, "live", "Show words as I speak", set.live, .Live)
@@ -57,7 +61,7 @@ fn microphones(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, w:
 
 /// A shortcut and its keys. While it waits for new ones, it says so in the place of its name.
 fn shortcut(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme, what: dictation.platform.Key, h: f32) {
-    let name = dictation.keys.label(what, s.settings.press)
+    let name = s.label(what)
     let waiting = s.recording == .Some(what)
     let label = if !waiting { name.clone() } else if !s.refusal.is_empty() { s.refusal.clone() } else if what == .Hold { "Press the new keys" } else { "New keys, or Delete for none" }
     let ink: dictation.kit.Ink = if !waiting { .Primary } else if s.refusal.is_empty() { .Live } else { .Danger }
@@ -69,5 +73,5 @@ fn shortcut(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: di
 }
 
 fn habit(mut v: ui.View<dictation.state.Msg>, t: dictation.kit.Theme, key: str, label: str, on: bool, move msg: dictation.state.Msg) {
-    dictation.kit.setting(mut v, t, key, label, "", 42.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", label, on, msg.clone()) }
+    dictation.kit.setting(mut v, t, key, label, "", 38.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", label, on, msg.clone()) }
 }

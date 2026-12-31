@@ -155,7 +155,7 @@ fn State.does_now(s: dictation.state.State) -> dictation.kit.Does {
         return dictation.kit.Does { title: if wish.is_empty() { "Working it out" } else { move wish }, under, done, now: done + left > 0u64, left }
     }
     let took = ""
-    if s.notice == .Did && s.control.list.len() > 0u64 { let e = s.control.list[s.control.list.len() - 1u64]; if e.stage == .Done && !s.live.asked && !s.gave_up() { took = dictation.state.span(e.ms) } }
+    if s.notice == .Did && s.about_request && s.control.list.len() > 0u64 { let e = s.control.list[s.control.list.len() - 1u64]; if e.stage == .Done && !s.live.asked && !s.gave_up() { took = dictation.state.span(e.ms) } }
     dictation.kit.Does { title: s.news.clone(), took }
 }
 
@@ -170,8 +170,9 @@ pub fn State.notice_mouse(mut s: dictation.state.State, x: f32, y: f32) -> bool 
     s.shows_face()
 }
 
-/// The bar is for voice control now, and has its face on.
-pub fn State.shows_face(s: dictation.state.State) -> bool { s.commanding || (s.phase == .Resting && (s.for_control() || s.ear)) }
+/// The bar has its face on. At rest that means that voice control is on, so a bar whose keys are only for voice control
+/// gets it when the pointer is there and it says so.
+pub fn State.shows_face(s: dictation.state.State) -> bool { s.commanding || (s.phase == .Resting && (s.is_on() || (s.over && s.for_control()))) }
 
 /// Whether the face moves by itself at this moment, so that it has to be drawn again.
 pub fn State.face_moves(s: dictation.state.State) -> bool {
