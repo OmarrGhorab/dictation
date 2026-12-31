@@ -335,3 +335,16 @@ test "Arabic looks for things on a site, and asks for prices, without a model" {
 test "a switch in the settings is one page of them" {
     assert control.state.done_for("open settings and turn on night light") == "App 0 ms-settings:display ; Look 1 Night light"
 }
+
+test "what was copied before isn't pasted when nothing could be copied" {
+    let s = control.state.thinking()
+    s.ask("copy this and open notepad and paste it")
+    assert s.does() == "Keys 0 ctrl+c"
+    s.finish(.NotThere)
+    assert s.does() == "nothing" && !s.busy() && s.note() == "There was nothing to copy"
+    let t = control.state.thinking()
+    t.ask("set the volume to 30%")
+    assert t.does() == "App 0 volume:30"
+    t.finish(.Failed)
+    assert !t.busy() && t.note() == "I can’t find a speaker to set"
+}

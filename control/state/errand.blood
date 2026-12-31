@@ -302,7 +302,7 @@ pub fn State.see(mut s: control.state.State, text: str) {
         if hoped {
             if e.come_true(s.sight) { e.calmly = false; s.errand = .Some(move e); return }
             // It was looked for the moment it appeared, and there may be two of it for a moment.
-            if !e.calmly && s.sight.any(e.hope()) { e.calmly = true; e.hopes = true; e.phase = .Looking; s.errand = .Some(move e); return }
+            if !e.calmly && e.downs == 0u64 && s.sight.any(e.hope()) { e.calmly = true; e.hopes = true; e.phase = .Looking; s.errand = .Some(move e); return }
             e.calmly = false
             if e.downs < control.state.DOWNS && e.at < e.steps.len() && s.sight.pages_below() { if e.steps[e.at] is .Then { line } { if control.mind.result_of(line) is .Some(_) {
                 // An answer or a map fills the window, and the pages stand below it.
@@ -350,7 +350,7 @@ pub fn State.see(mut s: control.state.State, text: str) {
 const FIELD_MS: u64 = 4000u64
 const STILL: u64 = 2u64
 /// How often a list of pages is looked for farther down.
-const DOWNS: u64 = 3u64
+const DOWNS: u64 = 5u64
 
 /// Asks about the request that is being worked on, with the screen as it is now.
 fn State.put_errand(mut s: control.state.State) {
@@ -778,6 +778,13 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
         if answer == .NotThere && e.at > 0u64 {
             let shut = if e.steps[e.at - 1u64] is .Open { name } { if name.starts_with(control.state.CLOSE) { name[control.state.CLOSE.len()..name.len()].clone() } else { "" } } else { "" }
             if !shut.is_empty() { s.errand = .Some(move e); s.end(number, false, "$shut isn’t open"); return }
+            // What was copied before must not be taken for this.
+            if e.steps[e.at - 1u64] is .Keys { .. } && !e.quick { s.errand = .Some(move e); s.end(number, false, "There was nothing to copy"); return }
+        }
+        // A computer without a speaker.
+        if answer == .Failed && !e.quick && e.at > 0u64 {
+            let loud = if e.steps[e.at - 1u64] is .Open { name } { (control.mind.switch_named(name) ?? "").starts_with("volume:") } else { false }
+            if loud { s.errand = .Some(move e); s.end(number, false, "I can’t find a speaker to set"); return }
         }
         // The page changed just before the press, so it is looked for on the one that is there now.
         if answer == .Gone && !e.quick && !e.again && e.at > 0u64 {

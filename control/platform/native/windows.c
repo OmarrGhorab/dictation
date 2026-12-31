@@ -1059,13 +1059,32 @@ static bool fills_screen(HWND w) {
            r.right >= m.rcMonitor.right && r.bottom >= m.rcMonitor.bottom && !(GetWindowLongPtrW(w, GWL_STYLE) & WS_CAPTION);
 }
 
+static bool is_terminal(HWND w) {
+    wchar_t name[64];
+    return GetClassNameW(w, name, 64) && (!wcscmp(name, L"ConsoleWindowClass") || !wcscmp(name, L"CASCADIA_HOSTING_WINDOW_CLASS") || !wcscmp(name, L"mintty"));
+}
+
+// A question of the browser, such as whether a page may know where they are, keeps the keys from the address. Escape leaves it open.
+static bool past_bubble(HWND w) {
+    HWND front = GetForegroundWindow();
+    if (front == w || GetAncestor(front, GA_ROOTOWNER) != w) return true;
+    if (!press(VK_ESCAPE, 0, 0)) return false;
+    for (int i = 0; i < 40 && IsWindowVisible(front); i++) if (!rest(5)) return false;
+    return true;
+}
+
 // Whatever comes next may be about to paste it, and a busy program takes a while to copy.
 static uint32_t press_copies(const wchar_t *keys) {
     bool copies = !_wcsicmp(keys, L"ctrl+c") || !_wcsicmp(keys, L"ctrl+x");
     DWORD before = GetClipboardSequenceNumber();
     uint32_t went = press_named(keys);
     if (!copies || went != CTL_OK) return went;
-    for (int i = 0; i < 80 && GetClipboardSequenceNumber() == before; i++) if (!rest(5)) return CTL_STOPPED;
+    ULONGLONG from = GetTickCount64();
+    while (GetClipboardSequenceNumber() == before) {
+        // In a terminal these keys end what is running there.
+        if (GetTickCount64() - from > 1500) return is_terminal(GetForegroundWindow()) ? CTL_OK : CTL_NOT_THERE;
+        if (!rest(5)) return CTL_STOPPED;
+    }
     for (int i = 0; i < 20 && GetOpenClipboardWindow(); i++) if (!rest(5)) return CTL_STOPPED;
     return CTL_OK;
 }
@@ -1081,6 +1100,7 @@ static uint32_t work_window(const Job *j, HWND w) {
     if (j->job == CTL_SCROLL) return turn_wheel(w, j->n == 1 ? -6 : j->n == -1 ? 6 : j->n == 2 ? -240 : 240, abs(j->n) == 1) ? CTL_OK : CTL_FAILED;
     if (j->job == CTL_FULL_SCREEN && j->n == 2) return ShowWindowAsync(w, SW_MINIMIZE) ? CTL_OK : CTL_FAILED;
     if (j->job == CTL_FULL_SCREEN && fills_screen(w) == (j->n == 1)) return CTL_OK;
+    if (j->job == CTL_KEYS && !_wcsicmp(j->a, L"ctrl+l") && !(hands_off() && past_bubble(w))) return stopped() ? CTL_STOPPED : CTL_FAILED;
     if (!bring_front(w) || !hands_off()) return stopped() ? CTL_STOPPED : CTL_FAILED;
     window_spot(w, j->job == CTL_TYPE);
     bool ok = false;

@@ -21,6 +21,8 @@ fn keeps(b: u8) -> bool { b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b >= 1
 
 /// Small letters and single spaces, without punctuation: "what's up?" is "whats up".
 pub fn plain(text: str) -> str {
+    // The marks around what the speech model takes for a name aren't a part of it: "turn on «Do Not Disturb»".
+    if !text.is_ascii() { for mark in ["«", "»", "“", "”", "„"] { if text.contains(mark) { return control.words.plain(text.replace("«", " ").replace("»", " ").replace("“", " ").replace("”", " ").replace("„", " ")) } } }
     let out: Vec<u8> = []
     for i in 0..text.len() {
         let b = std.text.ascii_lower(text.byte(i))
