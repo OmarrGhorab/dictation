@@ -169,13 +169,14 @@ pub fn wants_play(text: str) -> bool {
 }
 
 /// The games that this computer plays by itself once somebody says which one it is (`native/table.c`), and what people call them.
-const GAMES: [(str, str); 15] = [
+const GAMES: [(str, str); 16] = [
+    ("connect for", "four"),
     ("chess", "chess"), ("الشطرنج", "chess"), ("شطرنج", "chess"), ("tic tac toe", "three"), ("tictactoe", "three"), ("noughts and crosses", "three"), ("اكس او", "three"), ("xo", "three"),
     ("connect four", "four"), ("connect 4", "four"), ("four in a row", "four"), ("4 in a row", "four"), ("2048", "2048"), ("twenty forty eight", "2048"), ("two thousand forty eight", "2048"),
 ]
 
 pub fn game_of(text: str) -> str {
-    let s = " ${control.words.plain(text)} "
+    let s = " ${control.words.plain(control.words.urged(text))} "
     for (said, game) in control.mind.GAMES { if s.contains(if said == "xo" { " xo " } else { said }) { return game.clone() } }
     ""
 }
@@ -193,7 +194,7 @@ pub fn is_table(address: str) -> bool { for (_, at, _) in control.mind.TABLES { 
 fn sits_down(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     let game = control.mind.game_of(text)
     if game.is_empty() { return .None }
-    let said = " ${control.words.letters(text)} "
+    let said = " ${control.words.letters(control.words.urged(text))} "
     let begins = false
     for one in [" lets play ", " let s play ", " can you play ", " could you play ", " please play ", " i want you to play ", " open and play ", " start ", " play ", " العب ", " العبلي ", " عايزك تلعب "] { if said.starts_with(one) { said = " ${said[one.len()..said.len()].trim()} "; begins = true; break } }
     if !begins { return .None }

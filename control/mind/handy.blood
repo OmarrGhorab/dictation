@@ -126,6 +126,20 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if control.mind.past(said, control.mind.IMAGES) is .Some(what) { if !what.starts_with("my ") && !what.starts_with("me ") && what != "me" && !what.contains(" on ") { return .Some(control.mind.Thought { goal: "Pictures of $what", steps: [.Search { site: "images", words: what }, .Done] }) } }
     // "Open localhost 3000"
     if control.mind.past(control.mind.past(said, ["open", "go to", "show me", "take me to", "افتح"]) ?? "", ["localhost port", "local host port", "localhost", "local host"]) is .Some(port) { if control.mind.count_of(port) is .Some(n) { if n > 0i32 && n < 65536i32 { return .Some(control.mind.Thought { goal, steps: [.Web { address: "http://localhost:$n/" }, .Done] }) } } }
+    // "Take a note: buy milk"
+    let noted = control.mind.past(said, control.mind.NOTES)
+    if noted is .None && control.mind.among(said, control.mind.NOTES) && !said.ends_with("down") { noted = .Some("") }
+    if noted is .Some(note) {
+        let bare = control.mind.past(note, ["that", "saying", "which says", "says", "ان", "اني"]) ?? note
+        let vague = false
+        for one in ["of", "about", "for", "in", "on", "to", "with", "this", "it", "عن", "في"] { if control.words.after(bare, one) is .Some(_) { vague = true } }
+        if !vague && !control.mind.among(control.mind.app_of(s.title), ["OneNote", "Notion", "Obsidian", "Evernote", "Google Keep", "Sticky Notes"]) {
+            let steps: Vec<control.mind.Step> = [.Open { name: "Notepad" }, .Keys { keys: "ctrl+n" }]
+            if !bare.is_empty() { steps.push(.Write { text: control.mind.sentence(control.mind.as_said(text, bare)) }) }
+            steps.push(.Done)
+            return .Some(control.mind.Thought { goal: "Take a note", steps })
+        }
+    }
     // "Where is the nearest pharmacy"
     let near = control.mind.past(said, ["where is the", "wheres the", "find the", "find me the", "show me the", "take me to the", "what is the", "whats the", "فين", "فين اقرب", "وريني"]) ?? said
     if near.starts_with("nearest ") || near.starts_with("closest ") || near.starts_with("اقرب ") { if near.split(" ").len() <= 5u64 && !control.mind.among(near.split(" ")[1u64], ["button", "tab", "window", "link", "one"]) { return .Some(control.mind.Thought { goal: control.mind.sentence(near), steps: [.Search { site: "google maps", words: near.clone() }, .Done] }) } }
@@ -268,6 +282,10 @@ fn looked_up(said: str) -> Option<str> {
     }
     .None
 }
+
+/// How somebody begins who wants something written down, wherever they are.
+const NOTES: [str; 16] = ["take a note", "take note", "take a quick note", "make a note", "make a quick note", "write a note", "write down a note", "note down", "write this down", "jot this down", "jot down", "add a note", "اكتب ملاحظه", "سجل ملاحظه", "خد ملاحظه", "اكتب نوت"]
+
 
 const NEW_FOLDER: [str; 14] = ["create a folder called", "create a folder named", "create a new folder called", "create a new folder named", "make a folder called", "make a folder named", "make a new folder called", "make a new folder named", "new folder called", "new folder named", "add a folder called", "اعمل فولدر اسمه", "اعمل فولدر جديد اسمه", "اعمل مجلد اسمه"]
 const NEW_NAME: [str; 12] = ["rename this file to", "rename this folder to", "rename this to", "rename it to", "rename the file to", "rename the folder to", "call this file", "call this folder", "change the name to", "change the name of this file to", "غير الاسم الى", "سمي الملف ده"]

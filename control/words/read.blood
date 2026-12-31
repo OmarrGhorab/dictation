@@ -236,7 +236,7 @@ const STARTS: [(str, str); 25] = [
 ]
 
 /// Names that the speech model writes as something that is no word, or that nobody says.
-const INSIDE: [(str, str); 8] = [("despecito", "Despacito"), ("nightlight", "night light"), ("carro", "Cairo"), ("zamilok", "Zamalek"), ("low feet", "lofi"), ("disposito", "Despacito"), ("us to egg", "USD to EGP"), ("usd to egg", "USD to EGP")]
+const INSIDE: [(str, str); 11] = [("playtic tacto", "play tic tac toe"), ("tic tacto", "tic tac toe"), ("tick tack toe", "tic tac toe"), ("despecito", "Despacito"), ("nightlight", "night light"), ("carro", "Cairo"), ("zamilok", "Zamalek"), ("low feet", "lofi"), ("disposito", "Despacito"), ("us to egg", "USD to EGP"), ("usd to egg", "USD to EGP")]
 
 /// The request without what only urges to do it, "go ahead and close this tab", and with its first words as they were meant.
 pub fn urged(text: str) -> str {

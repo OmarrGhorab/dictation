@@ -161,3 +161,19 @@ test "a key needs no look, unless it may send or take away something" {
     for said in ["press enter", "press delete", "press control enter", "press space", "press down"] { if control.mind.handy(said, away) is .Some(_) { wrong.push("$said isn't looked at first") } }
     assert std.text.join(wrong, " | ") == ""
 }
+
+test "a note is written into a new page of Notepad, wherever they are" {
+    let away = "Inbox - Gmail - Brave\nInbox - Gmail - Brave\nlink\tHome\t\t"
+    for (said, does) in [("Take a note: buy milk and call Ahmed.", "open Notepad, ctrl+n, write Buy milk and call Ahmed"), ("take a note that the wifi is banana", "open Notepad, ctrl+n, write The wifi is banana"), ("اكتب ملاحظة اشتري لبن", "open Notepad, ctrl+n, write اشتري لبن"), ("make a note", "open Notepad, ctrl+n"),
+        ("make a note of this", ""), ("take note of the time", ""), ("write this down", ""), ("take a note in OneNote", "")] { assert "$said: ${control.mind.does_here(said, away)}" == "$said: $does" }
+}
+
+test "the nearest place is found on the map, and what changes from day to day is looked up" {
+    let away = control.mind.sight("Inbox - Gmail - Brave\nInbox - Gmail - Brave\nlink\tHome\t\t")
+    for (said, words) in [("Where is the nearest pharmacy?", "nearest pharmacy"), ("closest petrol station", "closest petrol station"), ("What is the dollar to Egyptian pound rate?", "dollar to egyptian pound rate"), ("one hundred dollars in Egyptian pounds", "100 dollars in egyptian pounds")] {
+        let t = control.mind.handy(said, away) ?? control.mind.Thought {}
+        let got = if t.steps.is_empty() { "" } else if t.steps[0u64] is .Search { words: w, .. } { w } else { "something else" }
+        assert "$said: $got" == "$said: $words"
+    }
+    for said in ["press the nearest button", "closest tab", "what is my heart rate"] { assert control.mind.handy(said, away) is .None }
+}

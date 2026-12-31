@@ -4,7 +4,7 @@ from ctypes import wintypes as w
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 app, out = os.path.abspath(sys.argv[1]), pathlib.Path(sys.argv[2]); out.mkdir(exist_ok=True)
 here = pathlib.Path(__file__).resolve().parent
-SAY = [(8, 'Minimize everything.'), (6, 'Show my windows again.'), (7, 'Play Despacito.'), (12, 'Pause the video.'), (6, 'Where is the nearest pharmacy?'), (8, 'What is the dollar to Egyptian pound rate?'), (8, 'I am looking for a cheap hotel in Dubai.'), (8, 'Play tic tac toe.'), (14, 'Play Connect Four.'), (60, 'Stop listening.')]
+SAY = [(8, 'Play chess.'), (30, 'Stop.'), (6, 'Minimize everything.'), (6, 'Show my windows again.'), (7, 'I am looking for a cheap hotel in Dubai.'), (7, 'Take a note. Buy milk and call Ahmed.'), (8, 'Scroll down.'), (5, 'Open Wikipedia.'), (6, 'Go back.'), (6, 'Open a new tab.'), (6, 'Close this tab.'), (6, 'Mute.'), (6, 'Play tic tac toe.'), (14, 'Search YouTube for red pandas.'), (8, 'Play the first video.'), (8, 'What is fifteen percent of eighty?'), (7, 'Stop listening.')]
 ssml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US">' + ''.join(f'<break time="{n}s"/>{t}' for n, t in SAY) + '<break time="10s"/></speak>'
 wav = str(out / 'said.wav')
 subprocess.run(['powershell', '-NoProfile', '-Command', "Add-Type -AssemblyName System.Speech; $f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('" + wav + "', $f); $s.SpeakSsml('" + ssml.replace("'", "''") + "'); $s.Dispose()"], check=True)
@@ -29,7 +29,7 @@ subprocess.Popen(['cmd', '/c', 'start', 'msedge', 'https://en.wikipedia.org/wiki
 import imageio_ffmpeg
 film = subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(), '-y', '-loglevel', 'error', '-f', 'gdigrab', '-framerate', '12', '-i', 'desktop', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '26', '-pix_fmt', 'yuv420p', str(out / 'film.mp4')], stdin=subprocess.PIPE)
 time.sleep(1); t0 = time.time(); print('the film begins at 0', flush=True)
-env = os.environ | {'APPDATA': str(home), 'DICTATION_SOUND': wav, 'DICTATION_MIND': str(mind).replace('\\', '/'), 'TRY_LLAMA': str(here / 'try-once-llama.py'), 'PATH': str(codex) + ';' + os.environ['PATH'], 'TRY_T0': str(t0)}
+env = os.environ | {'APPDATA': str(home), 'DICTATION_SOUND': wav, 'DICTATION_MIND': str(mind).replace('\\', '/'), 'TRY_LLAMA': str(here / 'try-once-llama.py'), 'PATH': str(codex) + ';' + os.environ['PATH'], 'TRY_T0': str(t0), 'TRY_TIMES': str(out / 'times.txt')}
 p = subprocess.Popen([app], env=env)
 user = ctypes.WinDLL('user32'); seen = ''; end = t0 + len(a) / 16000 + 12; b = ctypes.create_unicode_buffer(256)
 while time.time() < end and p.poll() is None:
@@ -38,6 +38,12 @@ while time.time() < end and p.poll() is None:
     time.sleep(.02)
 print('the app is', 'still running' if p.poll() is None else 'gone: %s' % p.returncode)
 film.communicate(b'q', timeout=20)
+# How long after the last word its text was there, and how long until something began to be done.
+rows = [l.split() for l in (out / 'times.txt').read_text().splitlines()] if (out / 'times.txt').exists() else []
+start = next((float(r[0]) for r in rows if r[1] == 'sound'), t0); print('the recording begins at %.2f' % (start - t0))
+for (_, said), e in zip(SAY, ends):
+    after = [(float(r[0]) - start - e, r[1], r[2]) for r in rows if -1 < float(r[0]) - start - e < 5 and r[1] != 'sound']
+    print('%-45s' % said, ', '.join('%s %s %d ms' % (w, n, t * 1000) for t, w, n in after[:8]))
 print(log.read_text(encoding='utf-8'))
 for n in ('learned.json', 'history.json'):
     if (data / n).exists(): print(n, (data / n).read_text(encoding='utf-8')[:3000])

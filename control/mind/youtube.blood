@@ -95,7 +95,8 @@ const NOT_NAMED: [str; 34] = [
 ]
 
 /// "Play Despacito", without a word about where: the first video of that name, unless a program for music or films is there.
-pub fn plays_named(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+pub fn plays_named(words_said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    let text = control.words.urged(words_said)
     let said = control.words.letters(text)
     while control.mind.past(said, control.mind.BEGS) is .Some(rest) { said = rest }
     if said.ends_with(" please") { said = said[0u64..said.len() - 7u64].trim().clone() }

@@ -1143,7 +1143,16 @@ static uint32_t show_again(void) {
         first = w;
     }
     g_hid_count = 0;
-    if (!first) return hands_off() ? press_named(L"win+shift+m") : CTL_FAILED; // somebody else hid them
+    if (!first) { // somebody else hid them, with one of two keys, and each has another one that brings them back
+        if (!hands_off() || press_named(L"win+shift+m") != CTL_OK) return stopped() ? CTL_STOPPED : CTL_FAILED;
+        for (int i = 0; i < 20; i++) {
+            wchar_t kind[64] = L"";
+            GetClassNameW(GetForegroundWindow(), kind, 64);
+            if (wcscmp(kind, L"Progman") && wcscmp(kind, L"WorkerW")) return CTL_OK;
+            if (!rest(20)) return CTL_STOPPED;
+        }
+        return press_named(L"win+d");
+    }
     for (int i = 0; i < 40 && IsIconic(first); i++) if (!rest(10)) return CTL_STOPPED;
     // The others come after it, and one of them may take the front.
     for (int i = 0, stays = 0; i < 40 && stays < 8 && IsWindow(first); i++) {

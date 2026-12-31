@@ -21,6 +21,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
+          python scripts/try-once-times.py
           blood build dictation.main --target windows-x64 -o dist/dictation.exe
           pip install -q imageio-ffmpeg
       - name: Speak to it
@@ -35,6 +36,7 @@ jobs:
           name: seen
           path: seen
           retention-days: 1
+# again
 # again
 # again
 # again

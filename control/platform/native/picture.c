@@ -60,7 +60,9 @@ static BOOL CALLBACK hide_layer(HWND w, LPARAM arg) {
     Hiding *h = (Hiding *)arg;
     DWORD pid = 0, now = 0;
     GetWindowThreadProcessId(w, &pid);
-    if (pid == GetCurrentProcessId() && IsWindowVisible(w) && is_layer(w) && GetWindowDisplayAffinity(w, &now) && now != h->how && SetWindowDisplayAffinity(w, h->how)) h->some = true;
+    // What was left out comes back in any case: the bar may be hidden just then, or let clicks through only at times.
+    bool meant = h->how == WDA_NONE || (IsWindowVisible(w) && is_layer(w));
+    if (pid == GetCurrentProcessId() && meant && GetWindowDisplayAffinity(w, &now) && now != h->how && SetWindowDisplayAffinity(w, h->how)) h->some = true;
     return TRUE;
 }
 
