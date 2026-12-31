@@ -49,8 +49,13 @@ fn State.several(s: control.state.State, text: str) -> Option<control.mind.Thoug
     for i in 0u64..parts.len() {
         let part = parts[i].trim().clone()
         let before = steps.len()
-        if control.mind.direct(part) is .Some(t) {
-            for step in t.steps { match step.clone() { .Look | .Numbers | .Play { .. } | .Say { .. } => return .None, .Done => {}, one => steps.push(one) } }
+        // What only means something on this page doesn't on the one that was opened before it.
+        let away = false
+        for step in steps { match step { .Open { name } => if control.mind.switch_named(name) is .None { away = true }, .Web { .. } | .Search { .. } => away = true, _ => {} } }
+        let easy = control.mind.direct(part) ?? control.mind.handy(part, if away { control.mind.Sight {} } else { s.sight.clone() }) ?? control.mind.Thought {}
+        if easy.steps.is_empty() && s.thinks() { easy = control.mind.on_youtube(part) ?? control.mind.Thought {} }
+        if !easy.steps.is_empty() {
+            for step in easy.steps { match step.clone() { .Look | .Numbers | .Play { .. } | .Say { .. } => return .None, .Done => {}, one => steps.push(one) } }
         } else {
             // "Open the calculator and Notepad" says "open" once.
             let opened = before > 0u64 && part.split(" ").len() <= 3u64 && (steps[before - 1u64] is .Open { .. } || steps[before - 1u64] is .Web { .. })

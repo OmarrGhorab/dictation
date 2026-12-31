@@ -52,6 +52,9 @@ test "several things that are known one by one are known together" {
     assert control.state.done_for("select all and copy") == "Keys 0 ctrl+a ; Keys 0 ctrl+c"
     assert control.state.done_for("Open the calculator and Notepad") == "App 0 Calculatorcalc ; App 0 Notepadnotepad"
     assert control.state.done_for("take a screenshot, then open Paint") == "Keys 0 win+printscreen ; App 0 Paintmspaint"
+    assert control.state.done_for("turn on dark mode and set the volume to 30%") == "App 0 theme:dark ; App 0 volume:30"
+    assert control.state.done_for("set the volume to 20 percent and play some lofi on YouTube") == "App 0 volume:20 ; Page 0 https://www.youtube.com/results?search_query=lofi&sp=EgIQAQ%253D%253D ; Look 1 Action menu"
+    assert control.state.done_for("open Notepad and bookmark this page") == "think"
     assert control.state.done_for("copy this and send it to Sara") == "think"
     assert control.state.done_for("open Notepad and the third file") == "think"
 }

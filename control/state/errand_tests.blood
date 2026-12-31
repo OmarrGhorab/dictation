@@ -138,7 +138,7 @@ test "a step that fails is told to the model, and it gives up after three" {
     for i in 0..3u64 {
         s.think(control.state.says("goal \"Mute\"\nclick 3\ndone"))
         assert s.does() == "Press 3 Mute"
-        s.finish(.Gone)
+        s.finish(.Failed)
         if i == 2u64 { break }
         assert s.does() == "nothing"
         assert s.does() == "Look 1"
@@ -148,6 +148,28 @@ test "a step that fails is told to the model, and it gives up after three" {
     }
     assert !s.busy()
     assert s.list[0].stage == .Failed
+}
+
+test "what has gone just before it is pressed is looked for on the page that came, without asking again" {
+    let s = control.state.thinking()
+    s.ask("mute me in this channel now")
+    assert s.looks(control.state.CHAT)
+    s.think(control.state.says("goal \"Mute\"\nclick 3\ndone"))
+    assert s.does() == "Press 3 Mute"
+    s.finish(.Gone)
+    assert s.does() == "nothing"
+    assert s.does() == "Look 3"
+    s.finish(.Done)
+    s.see("Settings - Chat\nChat\tChat\nbutton\tDeafen\t\t\nbutton\tMute\t\t")
+    assert s.ask_mind is .None
+    assert s.does() == "Press 2 Mute"
+    // Gone a second time in a row is something to tell the model.
+    s.finish(.Gone)
+    assert s.does() == "nothing"
+    assert s.does() == "Look 1"
+    s.finish(.Done)
+    s.see(control.state.CHAT)
+    assert (s.ask_mind.take() ?? "").contains("which didn’t work")
 }
 
 test "the screen is read while the person still speaks" {

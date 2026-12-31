@@ -57,6 +57,8 @@ pub struct Errand {
     resumes: bool = false
     /// What it hopes for isn't clear yet, so it waits until the screen stands still.
     calmly: bool = false
+    /// What it was about to press had gone, which is worth a second look once.
+    again: bool = false
     /// Where the pointer waits while it is being thought about.
     leans: Option<control.state.Target> = .None
     /// The last step was a press of a button.
@@ -727,6 +729,20 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
         }
         if e.at > 0u64 && answer == .Done { if e.steps[e.at - 1u64] is .Touch { sure, .. } | .Grip { sure, .. } { if !sure { e.sure(app); s.errand = .Some(move e); return } } }
         if answer == .Protected || answer == .Unsupported || answer == .Stopped { s.errand = .Some(move e); s.end(number, false, control.state.failed(.Wish { words: "" }, answer, app)); return }
+        // The page changed just before the press, so it is looked for on the one that is there now.
+        if answer == .Gone && !e.quick && !e.again && e.at > 0u64 {
+            if e.steps[e.at - 1u64] is .Press { n } {
+                if s.sight.thing(n) is .Some(t) {
+                    s.trail.push("${s.ms - e.began} ms | “${t.name}” had gone")
+                    e.again = true
+                    e.at -= 1u64
+                    e.steps[e.at] = .Then { line: "click \"${t.name}\"" }
+                    e.calmly = true
+                    s.errand = .Some(move e)
+                    return
+                }
+            }
+        }
         if e.at > 0u64 && e.at <= e.steps.len() {
             let did = control.mind.told(e.steps[e.at - 1u64], s.sight)
             let line = if answer == .Done { did } else { "$did, which didn’t work" }
@@ -736,6 +752,7 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
             if !words.is_empty() { e.past.push(control.state.Bit { words, stand: if answer == .Done { .Done } else { .Failed } }) }
             if answer == .Done {
                 let step = e.steps[e.at - 1u64].clone()
+                e.again = false
                 e.pressed = if step is .Press { n } { if s.sight.thing(n) is .Some(t) { t.kind == "button" } else { false } } else { false }
                 e.keep(step, s.sight)
             }

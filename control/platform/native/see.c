@@ -853,6 +853,9 @@ static bool open_up(IUIAutomationElement *e) {
     return ok;
 }
 
+// Something else lies where the thing to click was.
+static bool g_lost;
+
 // Clicks there, and puts the pointer back. Only when that spot really belongs to the window that was looked at.
 static bool click_spot(POINT at, HWND in_window) {
     POINT back;
@@ -867,10 +870,42 @@ static bool click_spot(POINT at, HWND in_window) {
     return ok;
 }
 
+// Whether one of these is in the other, as text is in a link and a link in a page.
+static bool within(IUIAutomationTreeWalker *walk, IUIAutomationElement *what, IUIAutomationElement *of, int up) {
+    IUIAutomationElement *at = what, *next;
+    BOOL same = FALSE;
+    IUIAutomationElement_AddRef(at);
+    for (int i = 0; at && i < up; i++) {
+        if (SUCCEEDED(IUIAutomation2_CompareElements(g_ui, at, of, &same)) && same) break;
+        if (FAILED(IUIAutomationTreeWalker_GetParentElement(walk, at, &next))) next = NULL;
+        IUIAutomationElement_Release(at);
+        at = next;
+    }
+    if (at) IUIAutomationElement_Release(at);
+    return same;
+}
+
+// Whether that thing is what lies at that spot. A page that has gone still says where its links were, and another page is there now.
+static bool lies_at(const Seen *s, POINT at) {
+    IUIAutomationTreeWalker *walk = NULL;
+    IUIAutomationElement *e = NULL;
+    BSTR name = NULL;
+    wchar_t called[NAME] = L"";
+    if (FAILED(IUIAutomation2_ElementFromPoint(g_ui, at, &e)) || !e) return true;
+    if (SUCCEEDED(IUIAutomationElement_get_CurrentName(e, &name)) && name) clean(name, called, NAME);
+    SysFreeString(name);
+    bool there = (called[0] && !wcscmp(called, s->name)) || FAILED(IUIAutomation2_get_RawViewWalker(g_ui, &walk)) || !walk || within(walk, e, s->at, 8) || within(walk, s->at, e, 40);
+    if (walk) IUIAutomationTreeWalker_Release(walk);
+    IUIAutomationElement_Release(e);
+    return there;
+}
+
 static bool click_at(const Seen *s) {
     RECT r = s->where;
     if (s->at) IUIAutomationElement_get_CurrentBoundingRectangle(s->at, &r);
-    return r.right > r.left && click_spot((POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 }, s->in ? s->in : g_seen_in);
+    POINT at = { (r.left + r.right) / 2, (r.top + r.bottom) / 2 };
+    g_lost = r.right > r.left && s->at && !s->in && !lies_at(s, at);
+    return r.right > r.left && !g_lost && click_spot(at, s->in ? s->in : g_seen_in);
 }
 
 // The thing with this number, if it's still the one that was seen.
@@ -938,6 +973,7 @@ uint32_t see_press(int32_t n, const wchar_t *name) {
     RECT r = place_of(s);
     desk_spot((r.left + r.right) / 2, (r.top + r.bottom) / 2, CTL_SPOT_PRESS);
     bool ok = false;
+    g_lost = false;
     if (!s->at) {
         wchar_t app[64] = L"";
         desk_program(g_seen_in, app);
@@ -951,7 +987,7 @@ uint32_t see_press(int32_t n, const wchar_t *name) {
         case UIA_ComboBoxControlTypeId: ok = open_up(s->at) || point_at(s->at) || click_at(s); break;
         default: ok = invoke(s->at) || toggle(s->at) || open_up(s->at) || choose(s->at) || click_at(s);
     }
-    return ok ? CTL_OK : CTL_FAILED;
+    return ok ? CTL_OK : g_lost ? CTL_GONE : CTL_FAILED;
 }
 
 uint32_t see_fill(int32_t n, const wchar_t *text) {
