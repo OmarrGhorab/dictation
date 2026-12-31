@@ -463,7 +463,7 @@ static void add_taskbar(void) {
 
 // A reading that nobody asked for makes way as soon as there is something to do. The last whole list stays.
 static bool g_own;
-static bool makes_way(void) { return g_own && desk_waits(); }
+static bool makes_way(void) { return (g_own && desk_waits()) || desk_let_go(); }
 static ULONGLONG g_read_from; // when the last whole reading began
 
 // `early`: says so as soon as there is something to read, when the rest takes longer. False when it made way for a job.
@@ -647,9 +647,9 @@ static bool is_web(HWND w) {
 
 // What tells one page from another: the title, and unless `title` is all that counts, everything that can be pressed or written in.
 // What is written there and plain text don't count, because a clock changes all the time and a form shows what was just typed.
-static uint32_t page_sum(bool title) {
-    const char *line = g_text, *end = g_text + g_text_size;
-    const char *tab = memchr(line, '\t', g_text_size);
+static uint32_t page_sum(const Scene *of, bool title) {
+    const char *line = of->text, *end = of->text + of->text_size;
+    const char *tab = memchr(line, '\t', of->text_size);
     uint32_t h = sum(line, tab ? (size_t)(tab - line) : 0);
     for (int i = 0; !title && line < end; i++) {
         const char *stop = memchr(line, '\n', (size_t)(end - line));
@@ -705,13 +705,15 @@ static uint32_t g_step_text, g_step_page[2];
 static ULONGLONG g_step_end;
 static bool g_stepped;
 
+// From any thread. The list that is shown is never written to.
 void see_step(void) {
     if (!g_ui) return;
-    as_shown();
-    g_step_text = sum(g_text, g_text_size);
-    g_step_page[0] = page_sum(false);
-    g_step_page[1] = page_sum(true);
+    text_lock();
+    g_step_text = sum(g_shown->text, g_shown->text_size);
+    g_step_page[0] = page_sum(g_shown, false);
+    g_step_page[1] = page_sum(g_shown, true);
     g_stepped = true;
+    text_free();
 }
 
 void see_stepped(void) { g_step_end = GetTickCount64(); }
@@ -750,7 +752,7 @@ static uint32_t look(int32_t how, const wchar_t *next, bool had) {
     as_shown();
     if (how == 2 && g_text_size && g_seen_in == looked_at() && desk_known(g_seen_in)) return CTL_OK;
     ULONGLONG begin = GetTickCount64();
-    uint32_t before = 0, last = sum(g_text, g_text_size), page = page_sum(how == 4);
+    uint32_t before = 0, last = sum(g_text, g_text_size), page = page_sum(S, how == 4);
     if (after && g_stepped) { last = g_step_text; page = g_step_page[how == 4]; }
     g_stepped = false;
     if (after && next[0]) {
@@ -763,10 +765,11 @@ static uint32_t look(int32_t how, const wchar_t *next, bool had) {
     bool waited = false;
     for (int i = 0;; i++) {
         take_in(looked_at(), false);
+        if (desk_let_go()) return CTL_STOPPED;
         if (bar_old()) renew_taskbar();
         uint32_t now = sum(g_text, g_text_size);
         int found = g_in_window;
-        bool other = page_sum(how == 4) != page;
+        bool other = page_sum(S, how == 4) != page;
         ULONGLONG spent = GetTickCount64() - begin;
         // Browsers and the programs built from them only describe their pages once somebody asks, and need a moment for it.
         // Any other window may still be opening, and many just have little in them.
@@ -782,7 +785,7 @@ static uint32_t look(int32_t how, const wchar_t *next, bool had) {
         }
         if ((!settle && !thin) || (i && now == before && !thin) || spent > 4000) return CTL_OK;
         before = now;
-        if (!desk_rest(180)) return CTL_STOPPED;
+        for (int k = 0; k < 9; k++) if (!desk_rest(20) || desk_let_go()) return CTL_STOPPED;
     }
 }
 

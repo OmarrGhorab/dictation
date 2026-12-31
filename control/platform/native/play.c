@@ -184,6 +184,17 @@ static bool drag_there(const TableMove *m) {
     return ok;
 }
 
+// Whether nearly all of the window below its top has one colour, as before a page has come.
+static bool is_blank(const uint8_t *pixels, int wide, int high) {
+    int same = 0, all = 0;
+    const uint8_t *first = pixels + ((size_t)(high / 2) * (size_t)wide + (size_t)(wide / 2)) * 4;
+    for (int y = high / 4; y < high * 9 / 10; y += 16) for (int x = 16; x < wide - 16; x += 16, all++) {
+        const uint8_t *p = pixels + ((size_t)y * (size_t)wide + (size_t)x) * 4;
+        same += abs(p[0] - first[0]) + abs(p[1] - first[1]) + abs(p[2] - first[2]) < 24;
+    }
+    return same * 100 > all * 97;
+}
+
 // Plays a board game to its end, on the thread of the jobs: nothing else has to be done meanwhile, and stopping ends it.
 static uint32_t play_table(const char *what, char *told, size_t cap) {
     static Table t;
@@ -191,7 +202,7 @@ static uint32_t play_table(const char *what, char *told, size_t cap) {
     uint8_t *pixels = malloc(size);
     uint32_t ok = pixels ? CTL_OK : CTL_FAILED;
     if (!table_begin(&t, what, milliseconds())) ok = CTL_FAILED;
-    uint32_t began = milliseconds();
+    uint32_t came = 0; // when there was something on the page
     int lower = 0, edge = 0;
     // Around a window is a frame that can't be seen, and through which what lies below it shows. A board that reaches into it is cut off.
     RECT seen;
@@ -204,7 +215,7 @@ static uint32_t play_table(const char *what, char *told, size_t cap) {
         if (!in_front()) { ok = CTL_GONE; break; }
         if (person_ago() < 900) { table_rests(&t, milliseconds()); continue; } // it goes on when they let go of the mouse
         // On a small screen the page may begin above the board and end below it. It has had time to appear by now.
-        if (!t.found && lower < 2 && milliseconds() - began > 1300u * (uint32_t)(lower + 1) && desk_browser(g_window)) {
+        if (!t.found && came && lower < 2 && milliseconds() - came > 1300u * (uint32_t)(lower + 1) && desk_browser(g_window)) {
             lower++;
             HANDS.move(NULL, (g_room.right - g_room.left) / 2, (g_room.bottom - g_room.top) * 2 / 3);
             HANDS.wheel(NULL, -2);
@@ -212,6 +223,7 @@ static uint32_t play_table(const char *what, char *told, size_t cap) {
         }
         TableMove m;
         if (!live_copy(g_room, pixels, 10, NULL) && !copy_slowly(g_room, pixels)) { ok = CTL_FAILED; break; }
+        if (!came && !is_blank(pixels, g_room.right - g_room.left, g_room.bottom - g_room.top)) came = milliseconds();
         if (!table_step(&t, pixels, g_room.right - g_room.left, g_room.bottom - g_room.top - edge, milliseconds, &m)) continue;
         bool done = m.key ? key_there(m.key) : m.away ? click_there(m.x, m.y) && (HANDS.move(NULL, m.to_x, m.to_y), true) : m.drag ? drag_there(&m) : click_there(m.x, m.y) && (m.x == m.to_x && m.y == m.to_y ? true : click_there(m.to_x, m.to_y));
         if (!done) ok = CTL_STOPPED;

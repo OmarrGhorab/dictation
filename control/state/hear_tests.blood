@@ -230,3 +230,21 @@ test "what is said after \"take a note\" is the note" {
     s.listen("Scroll down.", .Last)
     assert s.list[s.list.len() - 1u64].goal is .Act { .. }
 }
+
+test "a look that is still going on holds up nothing that is known" {
+    let out: Vec<str> = []
+    for said in ["Open Notepad.", "Take a note.", "Scroll down.", "Minimize everything.", "Search YouTube for red pandas.", "Press the red one."] {
+        let s = control.state.thinking()
+        s.book = control.words.book(["Notepad", "Calculator"])
+        s.overhear()
+        s.peek = true
+        assert s.does().starts_with("Look")
+        s.listen(said, .Last)
+        s.meant = .Some(true)
+        let _ = s.take_up()
+        out.push(s.does().split(" ")[0u64].clone())
+        // The look says that it is over when nobody waits for it any more.
+        if out[out.len() - 1u64] != "nothing" { s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" }); assert !s.look_at; assert s.now is .Some(_) }
+    }
+    assert std.text.join(out, " ") == "App App Scroll Keys Replace nothing"
+}

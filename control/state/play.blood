@@ -78,7 +78,7 @@ fn State.put_play(mut s: control.state.State) {
                 p.turns = 1u64
                 p.wide = 1000u32
                 p.high = 1000u32
-                p.play = control.mind.Play { lines: [known.clone()] }
+                p.play = control.mind.Play { lines: [if e.alone { "$known comes" } else { known.clone() }] }
                 p.whole = true
                 p.done = false
                 p.given = 0u64

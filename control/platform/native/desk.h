@@ -1,4 +1,4 @@
-// What windows.c lends to the other Windows files. All of it runs on the thread that does the jobs.
+// What windows.c lends to the other Windows files. All of it runs on the thread that does the jobs, unless it says so.
 #ifndef CONTROL_DESK_H
 #define CONTROL_DESK_H
 #include <windows.h>
@@ -27,6 +27,7 @@ bool desk_reports(void);              // whether Windows reports what changes, s
 void desk_seen(bool other);           // ctl_sight has news, and `other`: of another window or tab
 bool desk_same(void);                 // the last job only brought a window to the front that was there already, so nothing will come of it
 bool desk_waits(void);                // a job waits, so whatever only keeps up with the screen can come later
+bool desk_let_go(void);               // something was asked for while a look went on, so nobody waits for that look any more
 void desk_spot(int32_t x, int32_t y, int32_t how); // says where something is about to be done, with a CTL_SPOT_... number
 void desk_narrow(const wchar_t *s, char *out, int cap);
 void desk_program(HWND w, wchar_t out[64]); // the program's file name, without its ending
@@ -34,7 +35,7 @@ void desk_program(HWND w, wchar_t out[64]); // the program's file name, without 
 // see.c: what is on the screen, and working it.
 uint32_t see_look(int32_t how, const wchar_t *next, bool had); // takes in the window in front; all as with CTL_LOOK
 bool see_again(bool anyway);          // takes it in once more and says so when there is something else to see, or `anyway`; true when there was
-void see_step(void);                  // something is about to be done, and
+void see_step(void);                  // something is about to be done (from any thread), and
 void see_stepped(void);               // it has been done
 uint32_t see_press(int32_t n, const wchar_t *name);
 uint32_t see_fill(int32_t n, const wchar_t *text);

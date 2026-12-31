@@ -260,9 +260,30 @@ static bool is_protected(HWND w) {
 
 // ---- Waiting ----
 
-static LONG g_job_halts; // g_halts when the job began
+static LONG g_job_halts, g_beside_halts; // g_halts when the job began
+static DWORD g_beside_id;
 
-static bool stopped(void) { return g_halts != g_job_halts; }
+// A page can take seconds to say what is on it, and a step that doesn't need to know that shouldn't have to wait. While one thread
+// reads, such a step is done on another one. Never two steps at once: what comes after it waits until it's over.
+static volatile LONG g_reads;
+static HANDLE g_beside, g_beside_go;
+static Job g_beside_job;
+static bool g_beside_on; // guarded by g_lock
+static volatile LONG g_let_go;
+bool desk_let_go(void) { return g_let_go != 0; }
+static void reads(bool on) { hold(); g_reads = on; g_let_go = 0; release(); }
+
+static bool stopped(void) { return g_halts != (GetCurrentThreadId() == g_beside_id ? g_beside_halts : g_job_halts); }
+
+// Whether a step can be done without the list of what is on the screen, or the thread that reads it.
+static bool can_beside(const Job *j) {
+    switch (j->job) {
+        case CTL_APP: case CTL_PAGE: case CTL_MEDIA: case CTL_SOUND: case CTL_SCROLL: case CTL_BACK: case CTL_FORWARD: case CTL_REFRESH: case CTL_FULL_SCREEN:
+        case CTL_NEW_TAB: case CTL_CLOSE_TAB: case CTL_NEXT_TAB: case CTL_PREVIOUS_TAB: return true;
+        case CTL_KEYS: return _wcsicmp(j->a, L"ctrl+l") != 0; // it looks whether the address bar has the keyboard
+        default: return false;
+    }
+}
 
 // Waits without letting this thread's windows and COM calls get stuck. False when the job was stopped.
 static bool rest(DWORD ms) {
@@ -1304,6 +1325,7 @@ static void run(const Job *j) {
         SendMessageTimeoutW(to, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, 500, &got);
         bring_front(from);
     }
+    if (GetCurrentThreadId() == g_beside_id) { hold(); g_beside_on = false; release(); SetEvent(g_work); } // the next one may come as soon as this is told
     tell(CTL_EV_DONE, (int32_t)j->number, (int32_t)answer, took, name);
 }
 
@@ -1388,11 +1410,12 @@ void desk_looked(void) { g_first_change = 0; }
 void desk_again(void) { g_changed = GetTickCount64(); if (!g_first_change) g_first_change = g_changed; }
 
 void desk_seen(bool other) { tell(CTL_EV_SEEN, other, 0, 0, NULL); }
-bool desk_waits(void) { hold(); bool some = g_job_count > 0; release(); return some; }
+bool desk_waits(void) { hold(); bool some = g_job_count > 0 || g_beside_on; release(); return some; }
 
 // Looks again when something has changed. Says after how many milliseconds it has to be asked again.
 static DWORD keep_up(void) {
     follow_changes();
+    if (g_beside_on) return INFINITE; // its end wakes this
     if (!g_watch) return INFINITE;
     ULONGLONG now = GetTickCount64();
     HWND w = place();
@@ -1400,7 +1423,9 @@ static DWORD keep_up(void) {
     // Not everything that changes is reported: scrolling often isn't, and what a program draws by itself never is.
     DWORD glance = g_watch < 2 ? INFINITE : GLANCE_MS;
     if (g_watch == 2 && !g_first_change && now >= max(g_glance, g_job_end + STEP_MS)) {
+        reads(true);
         int parts = live_news(w);
+        reads(false);
         ULONGLONG then = GetTickCount64();
         g_glance = then + max(GLANCE_MS, OFTEN * (then - now)); // without a graphics card a glance takes long
         now = then;
@@ -1416,7 +1441,9 @@ static DWORD keep_up(void) {
     if (now < due) return min(glance, (DWORD)(due - now));
     bool drawn = g_only_drawn;
     g_only_drawn = false;
+    reads(true);
     g_useless = see_again(InterlockedExchange(&g_say_anyway, 0)) || !drawn ? 0 : min(g_useless + 1, 5);
+    reads(false);
     g_look_end = GetTickCount64();
     g_look_took = g_look_end - now;
     return 0;
@@ -1446,6 +1473,27 @@ void ctl_watch(uint32_t how) {
     if (g_work) SetEvent(g_work);
 }
 
+static DWORD WINAPI beside_thread(void *arg) {
+    (void)arg;
+    g_beside_id = GetCurrentThreadId();
+    OleInitialize(NULL);
+    HANDLE wake[2] = { g_quit, g_beside_go };
+    static Job j;
+    for (DWORD what; (what = MsgWaitForMultipleObjects(2, wake, FALSE, INFINITE, QS_ALLINPUT)) != WAIT_OBJECT_0;) {
+        MSG m;
+        while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
+        if (what != WAIT_OBJECT_0 + 1) continue;
+        hold();
+        j = g_beside_job;
+        bool off = stopped(); // before it began
+        if (off) g_beside_on = false;
+        release();
+        if (off) SetEvent(g_work); else run(&j);
+    }
+    OleUninitialize();
+    return 0;
+}
+
 static DWORD WINAPI work_thread(void *arg) {
     (void)arg;
     OleInitialize(NULL);
@@ -1456,16 +1504,19 @@ static DWORD WINAPI work_thread(void *arg) {
     while (WaitForSingleObject(g_quit, 0) != WAIT_OBJECT_0) {
         static Job j;
         hold();
-        bool some = g_job_count > 0;
+        bool some = g_job_count > 0 && !g_beside_on;
         if (some) {
             j = g_jobs[g_job_first];
             g_job_first = (g_job_first + 1) % JOBS;
             g_job_count--;
             g_job_halts = g_halts;
+            g_reads = j.job == CTL_LOOK || j.job == CTL_PICTURE;
+            g_let_go = 0;
         }
         release();
         if (some) {
             run(&j);
+            reads(false);
             if (j.job == CTL_LOOK) live_warm(place()); // a picture may be next
             continue;
         }
@@ -1484,14 +1535,19 @@ static DWORD WINAPI work_thread(void *arg) {
 
 void ctl_do(uint32_t number, uint32_t job, int32_t n, const uint8_t *a, size_t a_len, const uint8_t *b, size_t b_len) {
     hold();
+    bool beside = false;
     if (g_job_count < JOBS) {
-        Job *j = &g_jobs[(g_job_first + g_job_count++) % JOBS];
+        Job *j = &g_jobs[(g_job_first + g_job_count) % JOBS];
         *j = (Job){ .number = number, .job = job & ~(uint32_t)CTL_COME_BACK, .n = n, .back = (job & CTL_COME_BACK) != 0, .asked = GetTickCount64() };
         wide(a, a_len, j->a, TEXT);
         wide(b, b_len, j->b, 256);
+        beside = g_beside && g_reads && !g_beside_on && can_beside(j);
+        for (uint32_t i = 0; i < g_job_count; i++) if (g_jobs[(g_job_first + i) % JOBS].job != CTL_LOOK) beside = false;
+        if (g_reads && j->job != CTL_LOOK && j->job != CTL_LEARN && j->job != CTL_PICTURE) g_let_go = 1;
+        if (beside) { g_beside_job = *j; g_beside_on = true; g_beside_halts = g_halts; } else g_job_count++;
     }
     release();
-    SetEvent(g_work);
+    SetEvent(beside ? g_beside_go : g_work);
 }
 
 void ctl_halt(void) {
@@ -1527,6 +1583,8 @@ uint32_t ctl_start(void) {
     if (g_thread) return 0;
     g_quit = CreateEventW(NULL, TRUE, FALSE, NULL);
     g_work = CreateEventW(NULL, FALSE, FALSE, NULL);
+    g_beside_go = CreateEventW(NULL, FALSE, FALSE, NULL);
+    g_beside = CreateThread(NULL, 0, beside_thread, NULL, 0, NULL);
     g_thread = CreateThread(NULL, 0, work_thread, NULL, 0, NULL);
     return g_thread ? 0 : 2;
 }
@@ -1536,4 +1594,5 @@ void ctl_quit(void) {
     ctl_halt();
     SetEvent(g_quit);
     WaitForSingleObject(g_thread, 2000);
+    if (g_beside) WaitForSingleObject(g_beside, 500);
 }

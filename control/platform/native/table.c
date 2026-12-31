@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { FIND_MS = 4000, STILL_MS = 45, STRANGE_MS = 250, AGAIN_MS = 1100, TOOK_MOST = 2500, PICK_MS = 280, GUESS_MS = 2500, LOST_MS = 6000, COVERED_MS = 1200, LONELY_MS = 120000, DOUBT_MS = 3000, SECOND_MS = 700, TRIES = 5, THINK_MS = 150, TILES_MS = 12, TAKEN_MS = 1300, ALONE_MS = 5000 };
+enum { FIND_MS = 4000, COMES_MS = 25000, STILL_MS = 45, STRANGE_MS = 250, AGAIN_MS = 1100, TOOK_MOST = 2500, PICK_MS = 280, GUESS_MS = 2500, LOST_MS = 6000, COVERED_MS = 1200, LONELY_MS = 120000, DOUBT_MS = 3000, SECOND_MS = 700, TRIES = 5, THINK_MS = 150, TILES_MS = 12, TAKEN_MS = 1300, ALONE_MS = 5000 };
 
 bool table_begin(Table *t, const char *what, uint32_t now) {
     static const struct { const char *name; int game; } GAMES[] = { { "chess", 0 }, { "three", GRID_THREE }, { "four", GRID_FOUR }, { "2048", GRID_TILES } };
@@ -20,6 +20,9 @@ bool table_begin(Table *t, const char *what, uint32_t now) {
         for (char *next; n < 16; n++, what = next) { while (*what && (*what < '0' || *what > '9')) what++; long v = strtol(what, &next, 10); if (next == what) break; for (t->own[n] = 0; v > 1; v /= 2) t->own[n]++; }
         t->has_place = n == 16;
     }
+    // Its page was opened just now, and may take long to come.
+    t->find_ms = FIND_MS;
+    if (!strncmp(what, "comes", 5)) { what += 5; t->find_ms = COMES_MS; }
     if (t->game) return true;
     if (!strncmp(what, "white", 5)) what += 5;
     else if (!strncmp(what, "black", 5)) { what += 5; t->asked_black = true; }
@@ -211,7 +214,7 @@ static bool grid_step(Table *t, const uint8_t *pixels, int wide, int high, uint3
         if (t->find_at && now - t->find_at < 150) return false;
         t->find_at = now;
         t->found = grid_find(pixels, wide, high, t->game, &t->grid);
-        if (!t->found) return now - t->began > FIND_MS ? ends(t, "I can't find the board of this game here") : false;
+        if (!t->found) return now - t->began > t->find_ms ? ends(t, "I can't find the board of this game here") : false;
         t->last_at = now;
         memset(t->cells, -1, sizeof t->cells);
     }
@@ -276,7 +279,7 @@ bool table_step(Table *t, const uint8_t *pixels, int wide, int high, uint32_t (*
         t->find_at = now;
         t->found = find(t, pixels, wide, high);
         t->sure_at = t->done_at = now = clock();
-        if (!t->found && now - t->began > FIND_MS) return ends(t, t->has_place ? "There is no chess board here that I can read" : "This isn't the beginning of a game of chess. Write chess with the side and the position");
+        if (!t->found && now - t->began > t->find_ms) return ends(t, t->has_place ? "There is no chess board here that I can read" : "This isn't the beginning of a game of chess. Write chess with the side and the position");
         if (!t->found) return false;
     }
     int odd = chess_see(pixels, wide, high, &t->board, &t->look, t->black, at);
