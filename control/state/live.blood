@@ -26,9 +26,9 @@ pub enum Stand { Done, Now, Next, Failed }
 @derive(Eq, Show)
 pub struct Bit { pub words: str, pub stand: control.state.Stand }
 
-/// What is about to be done to a place.
+/// What is about to be done to a place. To `Lean` is to wait there, while it isn't sure yet that it's the right one.
 @derive(Copy, Eq, Show)
-pub enum Deed { Press, DoublePress, RightPress, Write, Scroll, Drag, Look }
+pub enum Deed { Press, DoublePress, RightPress, Write, Scroll, Drag, Look, Lean }
 
 /// Where it is about to do something, in pixels of the screen. A place without a size is a point. A drag ends at `to_x` and `to_y`.
 @derive(Eq, Show)
@@ -140,6 +140,7 @@ fn State.mode(s: control.state.State) -> control.state.Mode {
 
 /// The place of the step that is being done, or of the next one that has a place.
 fn State.target(s: control.state.State, e: control.state.Errand) -> Option<control.state.Target> {
+    if e.phase == .Thinking { return e.leans.clone() }
     if e.phase != .Acting && e.phase != .Asking { return .None }
     let from = if s.now is .Some(_) { if e.at > 0u64 { e.at - 1u64 } else { 0u64 } } else { e.at }
     if from < e.steps.len() { if e.steps[from].clone() is .Grip { how, at, to, what, .. } {
@@ -175,6 +176,7 @@ fn in_words(step: control.mind.Step, s: control.mind.Sight) -> str {
         .Scroll { n } => if n == -1i32 { "Scroll up" } else if n == 1i32 { "Scroll down" } else if n == -2i32 { "Go to the top" } else { "Go to the bottom" }
         .Then { line } => {
             let plain = if control.words.after(line, "now") is .Some(rest) { rest } else { line.clone() }
+            if control.mind.row_of(plain) is .Some(n) { return "Play video $n" }
             if control.mind.quoted(plain) is .Some((name, more)) {
                 if plain.starts_with("fill") { if control.mind.quoted(more) is .Some((text, _)) { "Write “${control.state.short(text.replace("\n", " "))}”" } else { "" } } else { "Press ${control.state.short(name)}" }
             } else { "" }

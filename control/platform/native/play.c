@@ -212,7 +212,7 @@ uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap) {
     uint8_t *file = ctl_picture(&size);
     Seen seen = { 0 };
     if (file) { BITMAPINFOHEADER i; memcpy(&i, file + sizeof(BITMAPFILEHEADER), sizeof i); seen = (Seen){ file + HEAD, i.biWidth, i.biHeight }; }
-    picture_hide_ours();
+    picture_hide_ours(true);
     uint8_t *before = look(r), *after = NULL;
     lock();
     g_window = w;
@@ -268,7 +268,9 @@ uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap) {
 
 void play_stop(void) {
     lock();
+    bool played = g_plays;
     if (g_plays) game_drop(&g_game, &HANDS);
     g_plays = false;
     LeaveCriticalSection(&g_lock);
+    if (played) picture_hide_ours(false);
 }

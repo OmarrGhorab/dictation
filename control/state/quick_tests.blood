@@ -3,10 +3,7 @@ namespace control.state
 const SHOP: str = "Tea shop - Browser\nBrowser\nedit\tSearch tea\t\t\nlink\tGreen tea\t\t\nlink\tCheckout\t\t\nbutton\tOpen basket\t\t\nbutton\tMenu\t\t"
 
 @derive(std.Json)
-struct Sure { token: str, logprob: f64 }
-
-@derive(std.Json)
-struct SureReply { content: str, completion_probabilities: Vec<control.state.Sure> }
+struct SureReply { content: str, first: f64, least: f64 }
 
 /// The model on this computer has started, and read what stands before every sentence and every screen.
 fn State.starts_mind(mut s: control.state.State, eyes: bool) {
@@ -16,7 +13,7 @@ fn State.starts_mind(mut s: control.state.State, eyes: bool) {
 }
 
 /// What the model on this computer says, and how sure it is of its first word.
-fn sure(line: str, logprob: f64) -> Option<str> { .Some(std.json.encode(control.state.SureReply { content: line.clone(), completion_probabilities: [control.state.Sure { token: "a", logprob }, control.state.Sure { token: "b", logprob: -0.1 }] })) }
+fn sure(line: str, chance: f64) -> Option<str> { .Some(std.json.encode(control.state.SureReply { content: line.clone(), first: chance, least: std.num.min(chance, -0.1) })) }
 
 fn at_shop(words: str) -> control.state.State {
     let s = control.state.with_chatgpt(true)
@@ -407,4 +404,46 @@ test "what was said to somebody else is forgotten, and never leaves this compute
     s.ask_quick = .None
     s.judge_said(control.state.says("computer"))
     assert s.take_up() && s.does() == "nothing"
+}
+
+test "the pointer waits at what is likely meant, and nothing is pressed" {
+    let shop = control.state.at_shop("get me the usual")
+    shop.see("${control.state.SHOP}\nplaces\t10 10 80 20\t10 40 80 20\t10 70 80 20\t10 100 80 20\t10 130 80 20")
+    let s = shop
+    s.quick_sight = s.sight.clone()
+    s.quick_for = "get me the usual"
+    s.quick_said(control.state.sure("click \"Open basket\" 4", -0.5))
+    assert s.does() == "nothing" && s.live().mode == .Thinking
+    if s.live().target is .Some(to) { assert to.deed == .Lean && to.name == "Open basket" && to.place.y == 100i32 } else { assert false }
+    // ChatGPT means something else.
+    s.think_start("goal \"The menu\"\nclick \"Menu\" 5\n")
+    if s.live().target is .Some(to) { assert to.deed == .Press && to.name == "Menu" } else { assert false }
+    let t = control.state.at_shop("get me the usual")
+    t.quick_said(control.state.sure("click \"Open basket\" 4", -0.9))
+    assert t.live().target is .None
+}
+
+test "a press is known before its name is written out" {
+    let s = control.state.at_shop("show me what I'm about to buy")
+    for soon in ["cl", "click \"", "click \"O", "open \"Open"] { s.quick_writes(control.state.sure(soon, -0.05) ?? "") }
+    assert s.does() == "nothing"
+    s.quick_writes(control.state.sure("click \"Open", -0.05) ?? "")
+    assert s.does() == "Press 4 Open basket"
+    // The rest of it says nothing new.
+    s.quick_said(control.state.sure("click \"Open basket\" 4", -0.05))
+    s.finish(.Done)
+    assert s.does() == "Look 1"
+    let t = control.state.at_shop("show me what I'm about to buy")
+    t.quick_writes(control.state.sure("click \"Open", -0.4) ?? "")
+    assert t.does() == "nothing"
+    // Two of them begin like that.
+    let u = control.state.at_shop("get me the usual")
+    u.see("Tea - Browser\nBrowser\nlink\tGreen tea\t\t\nlink\tGreen cup\t\t")
+    u.quick_sight = u.sight.clone()
+    u.quick_for = "get me the usual"
+    u.quick_writes(control.state.sure("click \"Green", -0.01) ?? "")
+    assert u.does() == "nothing"
+    let v = control.state.at_shop("get my notes")
+    v.quick_writes(control.state.sure("open \"Notepad\"", -0.05) ?? "")
+    assert v.does() == "App 0 Notepadnotepad"
 }

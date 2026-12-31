@@ -130,7 +130,7 @@ test "what is needed next is looked for the moment it appears, and calmly when t
     s.finish(.Done)
     s.see("Results - Player\nResults\tPlayer\nbutton\tFirst song\t\t\nbutton\tFirst song\t\t")
     assert s.ask_mind is .None
-    assert s.does() == "Look 1"
+    assert s.does() == "Look 3"
     s.finish(.Done)
     s.see(control.state.RESULTS)
     assert s.does() == "Press 2 First song"

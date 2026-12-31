@@ -652,6 +652,9 @@ static bool find_file(const wchar_t *name, wchar_t out[1024]) {
     return h.score > 0;
 }
 
+static bool g_same;
+bool desk_same(void) { return g_same; }
+
 static uint32_t open_app(const Job *j) {
     static wchar_t file[1024];
     static Before before;
@@ -666,7 +669,7 @@ static uint32_t open_app(const Job *j) {
     if (app) {
         Search s = { .app = app };
         EnumWindows(window_of, (LPARAM)&s);
-        if (s.found && bring_front(s.found)) return CTL_OK;
+        if (s.found && bring_front(s.found)) { g_same = s.found == was; return CTL_OK; }
         wchar_t what[400];
         swprintf_s(what, 400, L"shell:AppsFolder\\%s", app->id);
         if (!start(what)) return CTL_FAILED;
@@ -902,6 +905,7 @@ static uint32_t work_window(const Job *j, HWND w) {
     if (is_protected(w)) return CTL_PROTECTED;
     if (j->job == CTL_SCROLL) window_spot(w, false);
     if (j->job == CTL_SCROLL) return turn_wheel(w, j->n == 1 ? -6 : j->n == -1 ? 6 : j->n == 2 ? -240 : 240) ? CTL_OK : CTL_FAILED;
+    if (j->job == CTL_FULL_SCREEN && j->n == 2) return ShowWindowAsync(w, SW_MINIMIZE) ? CTL_OK : CTL_FAILED;
     if (j->job == CTL_FULL_SCREEN && fills_screen(w) == (j->n == 1)) return CTL_OK;
     if (!bring_front(w) || !hands_off()) return stopped() ? CTL_STOPPED : CTL_FAILED;
     window_spot(w, j->job == CTL_TYPE);
@@ -926,6 +930,7 @@ static void run(const Job *j) {
     HWND from = GetForegroundWindow(), w = place();
     uint32_t answer;
     if (j->job != CTL_PLAY && j->job != CTL_PICTURE && j->job != CTL_AT && j->job != CTL_LEARN) play_stop(); // the hands are needed for something else
+    if (j->job != CTL_LOOK) g_same = false;
     switch (j->job) {
         case CTL_APP: answer = open_app(j); break;
         case CTL_PAGE: answer = open_page(j->a); break;
@@ -965,9 +970,12 @@ static void run(const Job *j) {
 // What changes in a window is read once it has stood still for QUIET_MS, or after AT_MOST_MS when it never does. Another window or
 // tab is read at once, and again and again for FRESH_MS while the rest of it comes. Between two looks there is as long as OFTEN
 // times what the last one took, so that keeping up never takes more than a part of one core.
-enum { QUIET_MS = 50, AT_MOST_MS = 200, BETWEEN_MS = 60, OFTEN = 3, FRESH_MS = 1500, FRESH_BETWEEN_MS = 15 };
+enum { QUIET_MS = 50, AT_MOST_MS = 200, BETWEEN_MS = 60, OFTEN = 3, FRESH_MS = 1500, FRESH_BETWEEN_MS = 15, GLANCE_MS = 50, PARTS = 4 };
 static volatile LONG g_watch, g_say_anyway;
 static ULONGLONG g_look_took, g_look_end, g_fresh; // `g_fresh`: when another window or tab came to the front, or 0 once it is read
+static ULONGLONG g_glance;
+static bool g_only_drawn; // Windows said nothing, only the picture is another
+static int g_useless;     // how many looks in a row found nothing new after that. There are fewer and fewer of them then
 static HWINEVENTHOOK g_changes;
 static HWND g_changes_in;           // the window whose changes are reported
 static ULONGLONG g_changed, g_first_change; // the last change, and the first one since the last look
@@ -1004,6 +1012,7 @@ static void CALLBACK on_change(HWINEVENTHOOK h, DWORD event, HWND w, LONG object
     if (w && restless(event, w, object, child)) return;
     g_changed = GetTickCount64();
     if (!g_first_change) g_first_change = g_changed;
+    g_only_drawn = false;
     if (event == EVENT_OBJECT_NAMECHANGE && object == OBJID_WINDOW && w == g_changes_in) g_fresh = g_changed; // another tab or page
 }
 
@@ -1041,16 +1050,26 @@ bool desk_waits(void) { hold(); bool some = g_job_count > 0; release(); return s
 // Looks again when something has changed. Says after how many milliseconds it has to be asked again.
 static DWORD keep_up(void) {
     follow_changes();
-    if (!g_watch || !g_first_change) return INFINITE;
+    if (!g_watch) return INFINITE;
     ULONGLONG now = GetTickCount64();
     HWND w = place();
     if (!w || fills_screen(w)) return INFINITE; // a film or a game
+    // Not everything that changes is reported: scrolling often isn't, and what a program draws by itself never is.
+    DWORD glance = g_watch < 2 ? INFINITE : GLANCE_MS;
+    if (g_watch == 2 && now - g_glance >= GLANCE_MS) {
+        g_glance = now;
+        if (live_news(w) >= PARTS) { g_changed = now; if (!g_first_change) { g_first_change = now; g_only_drawn = true; } }
+    }
+    if (!g_first_change) return glance;
     bool fresh = g_fresh && now - g_fresh < FRESH_MS;
     if (!fresh && g_watch < 2) return INFINITE;
+    if (!g_only_drawn) g_useless = 0;
     ULONGLONG due = fresh ? g_first_change : min(g_changed + QUIET_MS, g_first_change + AT_MOST_MS);
-    due = max(due, g_look_end + (fresh ? max(FRESH_BETWEEN_MS, g_look_took / 2) : max(BETWEEN_MS, OFTEN * g_look_took)));
-    if (now < due) return (DWORD)(due - now);
-    see_again(InterlockedExchange(&g_say_anyway, 0));
+    due = max(due, g_look_end + (fresh ? max(FRESH_BETWEEN_MS, g_look_took / 2) : max(BETWEEN_MS, OFTEN * g_look_took) << g_useless));
+    if (now < due) return min(glance, (DWORD)(due - now));
+    bool drawn = g_only_drawn;
+    g_only_drawn = false;
+    g_useless = see_again(InterlockedExchange(&g_say_anyway, 0)) || !drawn ? 0 : min(g_useless + 1, 5);
     g_look_end = GetTickCount64();
     g_look_took = g_look_end - now;
     return 0;

@@ -4,7 +4,7 @@ from ctypes import wintypes as w
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 app, out = os.path.abspath(sys.argv[1]), pathlib.Path(sys.argv[2]); out.mkdir(exist_ok=True)
 here = pathlib.Path(__file__).resolve().parent
-SAY = [(9, 'Open Notepad.'), (7, 'Start a shopping note.'), (9, 'Work out seven times eight for me.'), (9, 'Get me the red panda and its past.'), (12, 'Explain why the sky is blue.'), (12, 'Mute the sound.'), (6, 'Scroll down.')]
+SAY = [(9, 'Open Notepad.'), (7, 'Start a shopping note.'), (9, 'Work out seven times eight for me.'), (9, 'Get me the red panda and its past.'), (12, 'Explain why the sky is blue.'), (12, 'Play some lofi on YouTube.'), (12, 'Open Notepad.'), (6, 'Select all and copy.')]
 ssml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US">' + ''.join(f'<break time="{n}s"/>{t}' for n, t in SAY) + '<break time="10s"/></speak>'
 wav = str(out / 'said.wav')
 subprocess.run(['powershell', '-NoProfile', '-Command', "Add-Type -AssemblyName System.Speech; $f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('" + wav + "', $f); $s.SpeakSsml('" + ssml.replace("'", "''") + "'); $s.Dispose()"], check=True)

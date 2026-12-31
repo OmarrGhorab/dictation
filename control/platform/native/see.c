@@ -740,6 +740,7 @@ static uint32_t look(int32_t how, const wchar_t *next, bool had) {
         uint32_t found = see_until(next, had, begin);
         if (found != CTL_FAILED) return found;
     }
+    if (after && desk_same()) { take_in(looked_at(), false); return CTL_OK; }
     if (after && !desk_settle()) return CTL_STOPPED;
     if (!next[0]) begin = GetTickCount64();
     bool waited = false;

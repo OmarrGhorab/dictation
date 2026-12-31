@@ -34,13 +34,15 @@ pub fn is_question(words: str) -> bool {
 }
 
 @derive(std.Json)
-struct Quick { prompt: str, n_predict: u64, temperature: f64, cache_prompt: bool, id_slot: u64, grammar: str, n_probs: u64 }
+struct Quick { prompt: str, n_predict: u64, temperature: f64, cache_prompt: bool, id_slot: u64, grammar: str, n_probs: u64, stream: bool }
 
+/// What it has written so far, how likely the first word was and how likely the least likely one, as `control.h` tells it.
 @derive(std.Json)
-struct Chance { token: str, logprob: f64 }
+struct QuickReply { content: str, first: f64, least: f64 }
 
-@derive(std.Json)
-struct QuickReply { content: str, completion_probabilities: Vec<control.mind.Chance> }
+fn quick_reply(body: str) -> Option<control.mind.QuickReply> {
+    match try std.json.decode<control.mind.QuickReply>(body) { .Ok(r) => if r.first <= 0.0 && r.least <= 0.0 { .Some(r) } else { .None }, .Err(_) => .None }
+}
 
 /// The question for the next action. It begins as the question for all of it does, so that nothing is read twice. `may_end`: it may
 /// be that nothing is left to do.
@@ -49,26 +51,62 @@ pub fn first(s: control.mind.Sight, words: str, done: [str], eyes: bool, may_end
     let shape: Vec<str> = [if may_end { "root ::= \"think\" | \"done\" | step" } else { "root ::= \"think\" | step" }]
     for line in control.mind.SHAPE { if !line.starts_with("root") && !line.starts_with("last") && !line.starts_with("note") { shape.push(line.clone()) } }
     let prompt = "${control.mind.before(s, eyes)}\n${so_far}The person said: $words\n${if may_end { control.mind.NEXT } else { control.mind.FIRST }}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
-    std.json.encode(control.mind.Quick { prompt, n_predict: 48u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: std.text.join(shape, "\n"), n_probs: 1u64 })
+    std.json.encode(control.mind.Quick { prompt, n_predict: 48u64, temperature: 0.0, cache_prompt: true, id_slot: 0u64, grammar: std.text.join(shape, "\n"), n_probs: 1u64, stream: true })
 }
 
 /// The step in that answer, if it was sure of it and nobody minds when it is done. Pressing, opening and searching are. Keys aren't,
 /// because it takes the sound of the whole computer for the microphone of a call.
 pub fn first_step(body: str, words: str, s: control.mind.Sight, next: bool) -> Option<control.mind.Step> {
-    let r = match try std.json.decode<control.mind.QuickReply>(body) { .Ok(r) => r, .Err(_) => return .None }
-    if r.completion_probabilities.is_empty() || r.completion_probabilities[0u64].logprob < (if next { control.mind.SURE_NEXT } else { control.mind.SURE }) { return .None }
-    for one in r.completion_probabilities { if one.logprob < (if next { control.mind.RATHER_NEXT } else { control.mind.RATHER }) { return .None } }
-    if control.mind.step(r.content.trim(), s) is .Some(step) {
-        let good = match step {
-            // Going into a box alone is nothing. What to write there is left to ChatGPT.
-            .Press { n } => if s.thing(n) is .Some(t) { !control.mind.takes_text(t.kind) && !control.mind.says(t.name, control.mind.RINGS) && !(next && control.mind.says(t.name, control.mind.UNDOES)) } else { false }
-            .Open { .. } | .Search { .. } => true
-            _ => false
-        }
-        let safe = control.mind.guard(control.mind.Thought { goal: words.clone(), steps: [step.clone()] }, s)
-        if good && safe.steps.len() == 1u64 && safe.steps[0u64] == step { return .Some(step) }
+    if control.mind.quick_reply(body) is .Some(r) {
+        if !r.sure(next) { return .None }
+        if control.mind.step(r.content.trim(), s) is .Some(step) { return control.mind.harmless(step, words, s, next) }
     }
     .None
+}
+
+fn QuickReply.sure(r: control.mind.QuickReply, next: bool) -> bool { r.first >= (if next { control.mind.SURE_NEXT } else { control.mind.SURE }) && r.least >= (if next { control.mind.RATHER_NEXT } else { control.mind.RATHER }) }
+
+/// The same while it is still being written: as soon as only one thing on the screen has a name that begins like that. More than
+/// half of the words are never waited for.
+pub fn first_begun(body: str, words: str, s: control.mind.Sight, next: bool) -> Option<control.mind.Step> {
+    if control.mind.quick_reply(body) is .Some(r) {
+        if !r.sure(next) { return .None }
+        // Nothing can follow the last quotation mark of these.
+        let parts = r.content.split("\"").len()
+        if (r.content.starts_with("open \"") && parts == 3u64) || (r.content.starts_with("search \"") && parts == 5u64) { return control.mind.first_step(body, words, s, next) }
+        if !r.content.starts_with("click \"") { return .None }
+        let name = r.content["click \"".len()..r.content.len()].clone()
+        let whole = name.contains("\"")
+        if whole { name = name.split("\"")[0u64].clone() }
+        if name.trim().len() < 2u64 { return .None }
+        let (n, count) = (0i32, 0u64)
+        for t in s.things { if t.number > 0i32 && (if whole { t.name == name } else { t.name.starts_with(name) }) { n = t.number; count += 1u64 } }
+        if count == 1u64 { return control.mind.harmless(.Press { n }, words, s, next) }
+    }
+    .None
+}
+
+/// The step, when nobody minds that it is done on a guess.
+fn harmless(step: control.mind.Step, words: str, s: control.mind.Sight, next: bool) -> Option<control.mind.Step> {
+    let good = match step {
+        // Going into a box alone is nothing. What to write there is left to ChatGPT.
+        .Press { n } => if s.thing(n) is .Some(t) { !control.mind.takes_text(t.kind) && !control.mind.says(t.name, control.mind.RINGS) && !(next && control.mind.says(t.name, control.mind.UNDOES)) } else { false }
+        .Open { .. } | .Search { .. } => true
+        _ => false
+    }
+    let safe = control.mind.guard(control.mind.Thought { goal: words.clone(), steps: [step.clone()] }, s)
+    if good && safe.steps.len() == 1u64 && safe.steps[0u64] == step { .Some(step.clone()) } else { .None }
+}
+
+/// How likely every word has to be for the pointer to go there already. Nothing is pressed, so more may be wrong: 0.5.
+const LEANS: f64 = -0.6931
+
+/// Where the pointer can wait when nobody is sure enough to press: the number of what that answer means, or 0.
+pub fn leaning(body: str, s: control.mind.Sight) -> i32 {
+    let r = control.mind.quick_reply(body) ?? control.mind.QuickReply { content: "", first: -9.0, least: -9.0 }
+    if r.least < control.mind.LEANS { return 0i32 }
+    if control.mind.step(r.content.trim(), s) is .Some(step) { match step { .Press { n } | .Fill { n, .. } => if n > 0i32 { return n }, _ => {} } }
+    0i32
 }
 
 /// Whether both do the same, in other words perhaps. The one was done on the screen `on`, and the other is said about `s`.
