@@ -495,7 +495,8 @@ pub fn Reading.sure(r: control.words.Reading, text: str) -> bool {
     for step in r.steps {
         match step.goal {
             .Refused { .. } | .Result { .. } => return false
-            .Search { site, words, .. } => if words.split(" ").len() > 6u64 || (site == .Here && control.words.elsewhere(words)) { return false }
+            // "Find and replace" is no search.
+            .Search { site, words, .. } => if words.split(" ").len() > 6u64 || words.starts_with("and ") || (site == .Here && control.words.elsewhere(words)) { return false }
             _ => {}
         }
         // A short command that was misheard is still a command. In a longer sentence a likeness is chance.

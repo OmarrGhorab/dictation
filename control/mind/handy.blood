@@ -2,7 +2,8 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 144] = [
+const ALWAYS: [(str, str); 156] = [
+    ("save this file", "ctrl+s"), ("save the file", "ctrl+s"), ("save my work", "ctrl+s"), ("save this document", "ctrl+s"), ("save the document", "ctrl+s"), ("go to the end of the document", "ctrl+end"), ("go to the end of the file", "ctrl+end"), ("go to the beginning of the document", "ctrl+home"), ("go to the start of the document", "ctrl+home"), ("go to the beginning of the file", "ctrl+home"), ("go to the end of the line", "end"), ("go to the beginning of the line", "home"),
     ("let me see my desktop", "win+d"), ("let me see the desktop", "win+d"),
     ("go to the next window", "alt+tab"), ("next window", "alt+tab"),
     ("make this window full screen", "win+up"), ("make the window full screen", "win+up"), ("make this window fullscreen", "win+up"), ("make the window fullscreen", "win+up"), ("make this window as big as possible", "win+up"), ("restore this window", "win+down"),
@@ -88,6 +89,7 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     for (say, page) in control.mind.PAGES { if said == say { return .Some(control.mind.Thought { goal, steps: [.Open { name: page.clone() }, .Done] }) } }
     if control.mind.switches(said) is .Some(t) { return .Some(t) }
     if control.mind.player(said, s) is .Some(t) { return .Some(t) }
+    if control.mind.buttons(said, s) is .Some(t) { return .Some(t) }
     for start in control.mind.WEATHER {
         if control.words.after(said, start) is .Some(when) {
             when = control.words.after(when, "like") ?? control.words.after(when, "going to be like") ?? control.words.after(when, "going to be") ?? when

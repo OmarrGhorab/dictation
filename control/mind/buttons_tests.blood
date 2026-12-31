@@ -1,0 +1,29 @@
+namespace control.mind
+
+const CALL: str = "Weekly meeting | Microsoft Teams\nWeekly meeting | Microsoft Teams\nbutton\tTurn camera off (Ctrl+Shift+O)\t\t\nbutton\tMute (Ctrl+Shift+M)\t\t\nbutton\tShare content\t\t\nbutton\tRaise your hand\t\t\nbutton\tLeave (Ctrl+Shift+H)\t\t"
+const SLIDES: str = "Budget - PowerPoint\nBudget - PowerPoint\nbutton\tNew Slide\t\t"
+const COOKIES: str = "News - Brave\nNews - Brave\nedit\tAddress and search bar\tnews.example\t\nbutton\tAccept all\t\t\nbutton\tReject all\t\t\nbutton\tMore options\t\t"
+
+fn pressed(words: str, screen: str) -> str {
+    let s = control.mind.sight(screen)
+    let out: Vec<str> = []
+    if control.mind.handy(words, s) is .Some(t) { for step in t.steps { if !(step is .Done) { out.push(control.mind.told(step, s)) } } }
+    std.text.join(out, " ; ")
+}
+
+test "the buttons of a call are known by what they do" {
+    let cases: [(str, str); 7] = [
+        ("mute my mic", "click “Mute (Ctrl+Shift+M)”"), ("Turn off my camera please", "click “Turn camera off (Ctrl+Shift+O)”"), ("share my screen", "click “Share content”"), ("raise my hand", "click “Raise your hand”"), ("hang up", "click “Leave (Ctrl+Shift+H)”"),
+        // It is on already, and the same button would turn it off.
+        ("unmute my mic", ""), ("turn on my camera", ""),
+    ]
+    for (words, want) in cases { assert "$words: ${control.mind.pressed(words, control.mind.CALL)}" == "$words: $want" }
+    assert control.mind.pressed("accept the cookies", control.mind.COOKIES) == "click “Accept all”" && control.mind.pressed("reject all cookies", control.mind.COOKIES) == "click “Reject all”"
+    assert control.mind.pressed("mute my mic", control.mind.COOKIES) == "" && control.mind.pressed("hang up", control.mind.SLIDES) == ""
+}
+
+test "some keys only mean something in one program" {
+    assert control.mind.pressed("next slide", control.mind.SLIDES) == "key pagedown" && control.mind.pressed("start the presentation", control.mind.SLIDES) == "key f5"
+    assert control.mind.pressed("next slide", control.mind.COOKIES) == "" && control.mind.pressed("find and replace", control.mind.COOKIES) == ""
+    assert control.mind.pressed("save this file", control.mind.SLIDES) == "key ctrl+s"
+}
