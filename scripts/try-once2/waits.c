@@ -26,7 +26,7 @@ int main(int argc, char **argv) {
     uint32_t number = 10;
     for (int kind = 0; kind < 4; kind++) {
         double all[64], sum = 0; int n = 0;
-        for (int round = 0; round < 4; round++) for (int i = 0; i < 9; i++) {
+        for (int round = 0; round < 3; round++) for (int i = 0; i < 9; i++) {
             if (kind != 1) press(VK_CONTROL, (WORD)('1' + (n % 5))); else { if (!i) press(VK_CONTROL, (WORD)('2' + round)), Sleep(900); press(VK_F5, 0); }
             if (kind == 3) { Sleep(900); ctl_do(++number, CTL_KEYS, 0, (const uint8_t *)"pagedown", 8, NULL, 0); done(number); }
             Sleep((DWORD)AFTER[i]);
