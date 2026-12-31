@@ -54,7 +54,7 @@ fn count_of(said: str) -> Option<i32> {
     let small_one = false
     for word in said.split(" ") {
         if word.is_empty() || word == "and" || word == "a" { continue }
-        if word == "hundred" || word == "ميه" { total = if total == 0i32 { 100i32 } else { total * 100i32 }; some = true; small_one = false; continue }
+        if word == "hundred" || word == "ميه" || word == "ميت" { total = if total == 0i32 { 100i32 } else { total * 100i32 }; some = true; small_one = false; continue }
         let found: Option<i32> = control.mind.digits_of(word)
         let ten = false
         for bare in [word.clone(), if word.starts_with("و") { word[2u64..word.len()].clone() } else { word.clone() }] {

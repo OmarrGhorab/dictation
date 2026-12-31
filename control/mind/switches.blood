@@ -21,9 +21,10 @@ fn among(what: str, all: [str]) -> bool { for one in all { if one == what { retu
 /// Whether opening this ends every program, which is always asked first.
 fn ends_all(name: str) -> bool { if control.mind.switch_named(name) is .Some(run) { control.mind.among(run, control.mind.ENDS_ALL) } else { false } }
 
-const VOLUME: [str; 26] = [
+const VOLUME: [str; 27] = [
     "set the volume to", "set volume to", "set the volume at", "set volume at", "set the volume", "set my volume to", "set the sound to", "turn the volume up to", "turn the volume down to", "turn up the volume to", "turn down the volume to", "turn the volume to",
     "change the volume to", "put the volume at", "put the volume to", "put the volume on", "make the volume", "volume to", "volume at", "volume", "خلي الصوت علي", "خلي الصوت", "الصوت علي", "turn the volume", "turn the sound", "turn it",
+    "الصوت",
 ]
 const ON: [str; 12] = ["فعل", "خلي الشاشه", "خلي الجهاز", "turn on", "switch on", "enable", "activate", "use", "switch to", "go to", "go", "شغل"]
 const OFF: [str; 8] = ["الغي", "طفي", "عطل", "turn off", "switch off", "disable", "deactivate", "اقفل"]
@@ -98,6 +99,7 @@ fn switches(said: str) -> Option<control.mind.Thought> {
     if control.mind.past(asked, control.mind.ON) is .Some(what) { if control.mind.mode(what) is .Some(dark) { return control.mind.shaded(dark) } }
     if control.mind.past(asked, control.mind.OFF) is .Some(what) { if control.mind.mode(what) is .Some(dark) { return control.mind.shaded(!dark) } }
     if control.mind.flips(asked) is .Some(t) { return .Some(t) }
+    if control.mind.among(said, ["الكمبيوتر ينام", "نيم الكمبيوتر", "خلي الكمبيوتر ينام", "نيم الجهاز", "الجهاز ينام", "خلي الجهاز ينام", "حط الكمبيوتر في وضع السكون", "وضع السكون"]) { return control.mind.switched("Put the computer to sleep", "sleep windows") }
     if control.mind.among(said, control.mind.SHUTS) { return control.mind.switched("Shut the computer down", "shut down windows") }
     for what in control.mind.MACHINE {
         if said == "اعمل ريستارت" || said == "اعمل ريستارت للجهاز" || said == "اعاده تشغيل الجهاز" { return control.mind.switched("Restart the computer", "restart windows") }

@@ -232,3 +232,13 @@ test "the way from one place to another, and nothing else one gets" {
         assert "$said $way" == "$said $to"
     }
 }
+
+test "more that Egyptians ask of the computer itself" {
+    let page = control.mind.sight("Lofi - YouTube - Brave\nLofi - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com/watch\t")
+    for (said, does) in [("الصوت سبعين", "open volume 70"), ("الكمبيوتر ينام", "open sleep windows"), ("رجع الفيديو للاول", "keys 0"), ("قص ده", "keys ctrl+x"), ("حط ده في المفضلة", "keys ctrl+d"), ("حول ميت دولار لجنيه", "search 100 دولار in جنيه"), ("الوقت كام في لندن", "search time in لندن")] {
+        let first = if control.mind.handy(said, page) is .Some(t) { match t.steps[0] { .Keys { keys } => "keys $keys", .Open { name } => "open $name", .Search { words, .. } => "search $words", _ => "something else" } } else { "nothing" }
+        assert "$said: $first" == "$said: $does"
+    }
+    assert control.mind.about_field("اكتب في البحث قطط") && !control.mind.about_field("اكتب في الورقة دي حاجة")
+    assert control.mind.converted("ميه كيلو كام ميل") == .Some("100 km ≈ 62.14 mi")
+}

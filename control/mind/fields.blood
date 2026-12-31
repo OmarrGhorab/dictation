@@ -62,6 +62,8 @@ fn written(said: str) -> Option<(str, str)> {
         }
     }
     let rest = control.mind.past(said, control.mind.WRITES)?
+    // "Type in the search bar cats"
+    for bar in control.mind.SEARCH_BARS { for into in ["في", "in the", "into the"] { if control.words.after(rest, "$into $bar") is .Some(words) { if !words.is_empty() && !control.mind.says(words, ["bar", "box", "field"]) { return .Some((words, "")) } } } }
     for into in control.mind.INTO {
         // The last one counts: "type cats in the box in the search bar".
         let at = rest.rfind(" $into ") ?? 0u64

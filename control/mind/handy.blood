@@ -2,7 +2,8 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 367] = [
+const ALWAYS: [(str, str); 369] = [
+    ("قص ده", "ctrl+x"), ("قص دي", "ctrl+x"), 
     ("بدل للشباك التاني", "alt+tab"), ("روح للشباك التاني", "alt+tab"), ("هات الشباك التاني", "alt+tab"),
     ("take a screenshot of this window", "alt+printscreen"), ("screenshot this window", "alt+printscreen"), ("take a picture of this window", "alt+printscreen"), ("take a screenshot of the window", "alt+printscreen"), ("copy a picture of this window", "alt+printscreen"), ("صور الشباك ده", "alt+printscreen"), ("صور النافذه دي", "alt+printscreen"),
     ("switch between windows", "alt+tab"), ("switch between my windows", "alt+tab"), ("switch between the windows", "alt+tab"), ("switch between apps", "alt+tab"), ("بدل بين الشبابيك", "alt+tab"),
@@ -43,7 +44,8 @@ const ALWAYS: [(str, str); 367] = [
     ("open the snipping tool", "win+shift+s"), ("snip the screen", "win+shift+s"), ("take a screenshot of part of the screen", "win+shift+s"), ("take a screenshot of an area", "win+shift+s"),
 ]
 /// Only where pages are.
-const IN_BROWSER: [(str, str); 161] = [
+const IN_BROWSER: [(str, str); 166] = [
+    ("حط ده في المفضله", "ctrl+d"), ("حط الصفحه في المفضله", "ctrl+d"), ("حط الصفحه دي في المفضله", "ctrl+d"), ("احفظ الصفحه في المفضله", "ctrl+d"), ("ضيف ده للمفضله", "ctrl+d"), 
     ("افتح شباك جديد", "ctrl+n"), ("شباك جديد", "ctrl+n"), ("افتح نافذه جديده", "ctrl+n"),
     ("search this page", "ctrl+f"), ("search the page", "ctrl+f"), ("search in this page", "ctrl+f"), ("search on this page", "ctrl+f"), ("search in the page", "ctrl+f"), ("ابحث في الصفحه", "ctrl+f"), ("ابحث في الصفحه دي", "ctrl+f"), ("دور في الصفحه", "ctrl+f"), ("دور في الصفحه دي", "ctrl+f"),
     ("reopen the window i just closed", "ctrl+shift+t"), ("reopen the window i closed", "ctrl+shift+t"), ("open the window i just closed", "ctrl+shift+t"), ("bring back the window i closed", "ctrl+shift+t"), ("bring back the window i just closed", "ctrl+shift+t"),
@@ -342,7 +344,7 @@ fn looked_up(asks: str) -> Option<str> {
         for word in rate.split(" ") { if control.mind.among(word, control.mind.MONEY) { return .Some(rate) } }
     }
     // Somewhere else it's another time.
-    for start in ["what time is it in", "whats the time in", "what is the time in", "time in", "الساعه كم في", "what time is it now in", "whats the time now in", "الساعه كام في"] { if control.words.after(said, start) is .Some(place) { if !place.is_empty() && place.split(" ").len() <= 3u64 { return .Some("time in $place") } } }
+    for start in ["what time is it in", "whats the time in", "what is the time in", "time in", "الساعه كم في", "الوقت كام في", "الوقت في", "what time is it now in", "whats the time now in", "الساعه كام في"] { if control.words.after(said, start) is .Some(place) { if !place.is_empty() && place.split(" ").len() <= 3u64 { return .Some("time in $place") } } }
     // "How many Egyptian pounds is 100 dollars"
     if control.mind.past(said, ["how many", "how much", "كام"]) is .Some(asks) { for middle in [" is ", " are ", " for ", " in ", " في "] {
         let at = asks.find(middle) ?? continue
@@ -351,7 +353,7 @@ fn looked_up(asks: str) -> Option<str> {
     } }
     // "How much is $100 in euros"
     let sum = control.mind.past(said, ["how much is", "how much are", "convert", "change", "what is", "whats", "كام", "حول"]) ?? said
-    for middle in [" in ", " to ", " into ", " كام ", " بال"] {
+    for middle in [" in ", " to ", " into ", " كام ", " بكام ", " بال", " لل", " ل"] {
         let at = sum.find(middle) ?? 0u64
         if at == 0u64 { continue }
         let (left, right) = (sum[0u64..at].clone(), sum[at + middle.len()..sum.len()].trim().clone())

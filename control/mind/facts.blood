@@ -41,6 +41,7 @@ fn other_sum(text: str) -> Option<str> {
     for i in 1u64..text.len() { if text.byte(i - 1u64) == '.' && text.byte(i) >= '0' && text.byte(i) <= '9' { return .None } }
     let s = control.mind.asked_plainly(text.replace("%", " percent "))
     for start in control.mind.WANTS_SUM { if control.words.after(s, start) is .Some(rest) { s = rest; break } }
+    if control.words.before(s, "كام") is .Some(rest) { s = rest }
     for (say, part) in [("half of", 2i64), ("a third of", 3i64), ("one third of", 3i64), ("a quarter of", 4i64), ("quarter of", 4i64), ("a tenth of", 10i64), ("نص", 2i64), ("ربع", 4i64)] {
         if control.words.after(s, say) is .Some(rest) { let n = control.mind.count_of(rest)?.to_i64(); return .Some("$n ÷ $part ${if n * 100i64 % part == 0i64 { "=" } else { "≈" }} ${control.mind.hundredths((n * 1000i64 / part + 5i64) / 10i64)}") }
     }

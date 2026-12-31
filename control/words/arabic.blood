@@ -17,7 +17,8 @@ const POLITE: [str; 28] = [
 const POLITE_LAST: [str; 10] = ["بسرعه", "حالا", "بعد اذنك", "من فضلك", "لو سمحت", "لو سمحتي", "دلوقتي", "الان", "شويه", "قليلا"]
 
 /// A few are how a speech model writes them.
-const SAID: [(str, str); 221] = [
+const SAID: [(str, str); 223] = [
+    ("سكت الكمبيوتر", "mute"), ("سكت الجهاز", "mute"), 
     ("اعمل سكرول", "scroll down"), ("سكرول", "scroll down"), ("اعمل سكرول تحت", "scroll down"), ("اعمل سكرول فوق", "scroll up"), ("اعمل سكرول لتحت", "scroll down"), ("اعمل سكرول لفوق", "scroll up"), ("سكت الصوت", "mute"), ("اسكت الصوت", "mute"), ("بطل", "stop"), ("بس بطل", "stop"),
     ("اقفل الصفحه دي", "close this tab"), ("اقفل الصفحه", "close this tab"), ("افتح لي تاب جديد", "new tab"), ("افتحلي تاب جديد", "new tab"), ("ارجع خطوه", "go back"), ("قدام", "go forward"), ("روح قدام", "go forward"), ("علي الصوت شويه كمان", "volume up"), ("علي الصوت كمان", "volume up"), ("وطي الصوت شويه كمان", "volume down"), ("وطي الصوت كمان", "volume down"), ("عدي الاغنيه دي", "next song"), ("عدي الاغنيه", "next song"), ("انسخ الكلام ده", "copy"), ("انسخ النص ده", "copy"), ("ارجع في اللي عملته", "undo"), ("خد صوره للشاشه", "take a screenshot"), ("خد صوره الشاشه", "take a screenshot"),
     ("اخرج من الفول سكرين", "exit full screen"), ("اعمل اسكيب", "press escape"), ("اعمل كوبي للينك", "copy the link of this page"), ("اعمل كوبي للرابط", "copy the link of this page"),
@@ -53,7 +54,8 @@ const SAID: [(str, str); 221] = [
 /// What opens something, with its name behind it.
 const OPEN: [str; 22] = ["وريني", "هاتلي", "هات لي", "افتحلي", "افتح لي", "افتح", "تفتحلي", "تفتح لي", "تفتح", "يفتح", "فتح", "روح علي", "روح الي", "روح", "اذهب الي", "ادخل علي", "ادخل الي", "ادخل", "وديني علي", "شغلي", "شغل", "انتقل الي"]
 
-const NAMES: [(str, str); 110] = [
+const NAMES: [(str, str); 116] = [
+    ("ملفاتي", "file explorer"), ("القرص دي", "drive d"), ("القرص سي", "drive c"), ("درايف دي", "drive d"), ("درايف سي", "drive c"), ("البارتشن دي", "drive d"),
     ("اعدادات الشاشه", "display settings"), ("اعدادات الصوت", "sound settings"), ("اعدادات البلوتوث", "bluetooth settings"), ("اعدادات الواي فاي", "wifi settings"), ("اعدادات الشبكه", "network settings"), ("اعدادات الاشعارات", "notification settings"), ("اعدادات البطاريه", "battery settings"), ("اعدادات الماوس", "mouse settings"), ("اعدادات التحديثات", "update settings"),
     ("برايف", "brave"), ("بريف", "brave"), ("متصفح برايف", "brave"),
     ("الكلكوليتا", "calculator"), ("الكلكوليطه", "calculator"),

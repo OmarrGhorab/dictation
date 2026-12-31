@@ -60,6 +60,12 @@ fn converted(said: str) -> Option<str> {
         let far = parts[1u64].ends_with("ميل") || parts[1u64].ends_with("متر")
         return control.mind.converted("how many ${if far && parts[0u64] == "كيلو" { "كيلومتر" } else { parts[0u64].clone() }} in ${parts[1u64]}")
     } }
+    // "ميه كيلو كام ميل"
+    let sides = said.split(" كام ")
+    if sides.len() == 2u64 && (control.mind.unit(sides[1u64]) is .Some(_) || control.mind.time_unit(sides[1u64]) is .Some(_)) { 
+        let of = if sides[1u64] == "ميل" && sides[0u64].ends_with("كيلو") { "${sides[0u64]}متر" } else { sides[0u64].clone() }
+        return control.mind.converted("كام ${sides[1u64]} في $of")
+    }
     if control.words.after(said, "how many") is .Some(rest) {
         // "Kilometers are in ten miles"
         let at = rest.find(" ") ?? rest.len()
