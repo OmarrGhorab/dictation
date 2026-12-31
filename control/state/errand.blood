@@ -306,6 +306,8 @@ pub fn State.see(mut s: control.state.State, text: str) {
             // A page that is still coming has no field yet.
             if known is .None && e.done.is_empty() && e.looks < control.state.FIELD_LOOKS && s.sight.browses() { e.look = 3i32; s.errand = .Some(move e); return }
         }
+        // What only means something in the program that is in front: "turn on subtitles", "create a new folder".
+        if known is .None && !hoped && !fills && e.done.is_empty() && e.looks <= 1u64 && !e.turned { known = s.known(e.words) }
         if known is .Some(t) {
             if !t.goal.is_empty() { e.goal = t.goal.clone() }
             e.steps = t.steps.clone()

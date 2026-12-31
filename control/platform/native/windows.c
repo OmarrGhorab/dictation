@@ -786,6 +786,16 @@ static uint32_t open_app(const Job *j) {
     if (!wcscmp(j->b, L"close:")) return close_app(app);
     HWND was = GetForegroundWindow();
     note_windows(&before);
+    // The settings have one window, which only turns to another page when it is open already.
+    if (!app && !wcsncmp(j->b, L"ms-settings:", 12)) {
+        Search s = { .app = find_app(L"Settings") };
+        if (s.app) EnumWindows(window_of, (LPARAM)&s);
+        if (s.found) {
+            if (!start(j->b)) return CTL_NOT_FOUND;
+            bring_front(s.found);
+            return rest(120) ? CTL_OK : CTL_STOPPED;
+        }
+    }
     if (app) {
         Search s = { .app = app };
         EnumWindows(window_of, (LPARAM)&s);
