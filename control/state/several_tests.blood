@@ -575,6 +575,13 @@ test "searching while a shop or an encyclopedia is in front searches there" {
     }
     // An article is left for the web, and so is a page that only talks about a shop.
     for (address, title) in [("https://en.wikipedia.org/wiki/Rome", "Rome - Wikipedia"), ("https://blog.example.com/amazon.com", "Selling on Amazon")] { assert control.state.searched_at(address, title).starts_with("https://www.google.com/search?q=red+pandas") }
+    // YouTube was opened while they still spoke, and the window has the old page's name.
+    let early = control.state.fresh()
+    early.ask("open youtube")
+    let _ = early.does()
+    early.finish(.Done)
+    early.ask("search for music")
+    if early.next(control.platform.Front { title: "red pandas - Google Search", app: "Brave" }) is .Some(t) { assert t.a.starts_with("https://www.youtube.com/results") } else { assert false }
     // Right after it was opened nobody has read it yet.
     let s = control.state.fresh()
     s.ask("open amazon")

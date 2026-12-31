@@ -822,6 +822,8 @@ fn State.search_there(mut s: control.state.State, i: u64, name: str, words: str)
 /// The site a search goes to: the one named, the one in front, or the one that was opened a moment ago.
 fn State.site_for(s: control.state.State, asked: control.words.Site, front: control.platform.Front) -> control.words.Site {
     if asked != .Here { return asked }
+    // "Open YouTube", and then "and search for music": the window still has the name of the page before it.
+    if s.site != .Here && s.site_at != 0u64 && s.ms - s.site_at < 2500u64 { return s.site }
     if front.title.contains("YouTube") { return .YouTube }
     if front.title.contains("Google Search") || control.state.at_google(front) { return .Google }
     if s.site == .YouTube && s.ms - s.site_at < 20000u64 { return .YouTube }
