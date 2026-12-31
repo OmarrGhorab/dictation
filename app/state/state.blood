@@ -246,6 +246,8 @@ pub struct State {
     pub near_since: u64 = 0u64
     /// Until when the keys do nothing, on the `now` clock.
     pub paused: i64 = 0i64
+    /// Whether somebody only told it to stop listening. The keys go on, and end the pause.
+    pub hushed: bool = false
     pub levels: [f32; 14] = [0.0; 14]
     pub heard_ms: u64 = 0u64
     pub settled: str = ""

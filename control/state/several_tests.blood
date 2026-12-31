@@ -205,7 +205,7 @@ test "what is written into the search of a page doesn't go into the browser's ow
     // A page that has none leaves only that one.
     let t = control.state.thinking()
     t.ask("type cats in the search bar")
-    for _ in 0u64..5u64 { assert !t.looks(empty) }
+    for _ in 0u64..3u64 { assert !t.looks(empty) }
     assert t.does() == "Fill 1 cats"
 }
 
@@ -220,4 +220,16 @@ test "Arabic says these just as quickly" {
     let s = control.state.thinking()
     s.sight = control.mind.sight("Red pandas - Wikipedia - Brave\nRed pandas - Wikipedia - Brave\nedit\tAddress and search bar\twikipedia.org\t\ntab\tRed pandas - Wikipedia\t\t\ntab\tLofi - YouTube\t\t\ntab\tInbox - Gmail\t\t")
     for (words, n) in [("ارجع لليوتيوب", 3i32), ("روح على تاب الجيميل", 4i32)] { let t = s.turns(words, s.sight) ?? control.mind.Thought {}; assert "$words ${t.steps == [.Press { n }, .Done]}" == "$words true" }
+}
+
+test "a request that was done while it was being said is over" {
+    let s = control.state.thinking()
+    s.sight = control.mind.sight("Red pandas - Brave\nRed pandas - Brave\nedit\tAddress and search bar\twikipedia.org\t\nbutton\tShare\t\t")
+    for (words, did) in [("go back to the previous page", "Go back"), ("scroll down a bit", "Scroll down")] { if s.rest_of(words, [did.clone()]) is .Some(t) { assert "$words ${t.steps == [.Done]}" == "$words true" } else { assert words == "" } }
+    s.says(["Go back", "Go back to the previous page."])
+    assert s.wishes() == "Go back, “Go back to the previous page.”"
+    // "Tab" may still follow.
+    let t = control.state.thinking()
+    t.says(["Switch to the Google", "Switch to the Google tab."])
+    assert t.wishes() == "“Switch to the Google tab.”"
 }

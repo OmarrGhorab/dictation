@@ -334,6 +334,7 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .Pause => {
             s.paused = if s.now < s.paused { 0i64 } else { s.now + 3600i64 }
             s.menu = false
+            s.hushed = false
             s.job(.KeysOff { off: s.paused != 0i64 })
         }
 

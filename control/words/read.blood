@@ -112,6 +112,8 @@ fn Book.exact(b: control.words.Book, text: str) -> Option<control.words.Goal> {
     if control.words.after(core, "it is") is .Some(rest) { return b.exact("its $rest") }
     for o in control.words.OPENERS {
         if control.words.after(core, o) is .Some(rest) {
+            // "Show me what's on my desktop" asks a question.
+            for ask in ["what", "whats", "how", "where", "who", "why", "when", "which"] { if control.words.after(rest, ask) is .Some(_) { return .None } }
             let open = "open $rest"
             for k in b.known { if k.core == open { return .Some(k.goal.clone()) } }
         }
@@ -133,8 +135,13 @@ fn Book.grows_into(b: control.words.Book, text: str) -> Vec<control.words.Goal> 
 /// Whether more words could turn this into something else: "open google" may become "open google maps".
 fn Book.may_change(b: control.words.Book, text: str, goal: control.words.Goal) -> bool {
     for g in b.grows_into(text) { if g != goal { return true } }
+    // "Switch to the Google" may still become "tab".
+    if goal is .App { .. } || goal is .Page { .. } { let said = control.words.plain(text); for way in control.words.GOES { if control.words.after(said, way) is .Some(_) { return true } } }
     false
 }
+
+/// Ways to go to something that may be open already.
+const GOES: [str; 7] = ["switch to", "switch back to", "go to the", "go back to", "back to", "jump to", "move to"]
 
 /// How far a phrase may be from a known command, and how much closer than the next one it has to be.
 const FAR: f32 = 0.36
@@ -396,7 +403,7 @@ fn Book.guess(b: control.words.Book, raw: str, s: str) -> Option<control.words.G
     if grown.len() == 1u64 { return .Some(grown[0].clone()) }
     if grown.len() > 1u64 { return .None }
     for own in control.words.OWN { if control.words.after(words, own) is .Some(_) { return .None } }
-    if control.words.after(words, "next to") is .Some(_) { return .None }
+    for own in ["next to", "take a note", "take note"] { if control.words.after(words, own) is .Some(_) { return .None } }
     let near = b.closest(words)
     let name = control.words.after(words, "open") ?? ""
     let heard = control.words.sound(if name.is_empty() { words } else { name })

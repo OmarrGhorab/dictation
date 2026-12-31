@@ -115,6 +115,22 @@ const THANKS: [str; 9] = ["thank you", "thanks", "thank you so much", "thank you
 const NO_MORE: [str; 5] = ["never mind", "nevermind", "forget it", "forget about it", "خلاص مش مهم"]
 const ASKS_HELP: [str; 8] = ["what can you do", "what can you do for me", "what can i say", "what can i ask", "what can i ask you", "help", "how can you help me", "بتعرف تعمل ايه"]
 const HELP: str = "Whatever you do with the mouse and the keyboard. Say it as you’d say it to a friend: “open Notepad and write a shopping list”, “play some lofi on YouTube”, “press the blue button”, “close this tab”. Say “stop” and I stop at once."
+/// What needs no more than a word back.
+const TALK: [(str, str); 7] = [
+    ("hello|hi|hey|hi there|hello there|hey there|good morning|good afternoon|good evening|السلام عليكم|اهلا|مرحبا|صباح الخير|مساء الخير", "Hello! What can I do for you?"),
+    ("are you there|can you hear me|do you hear me|are you listening|hello are you there|سامعني|انت سامعني", "I hear you."),
+    ("how are you|how are you doing|how are you today|hows it going|ازيك|عامل ايه", "Wide awake. What shall I do?"),
+    ("who are you|whats your name|what is your name|what are you|انت مين|اسمك ايه", "I’m the assistant in Dictation. Tell me what to do on this computer."),
+    ("good night|goodbye|bye|bye bye|see you|see you later|تصبح علي خير|مع السلامه|باي", "See you later."),
+    ("good job|well done|nice|perfect|awesome|great|great job|good|amazing|برافو|جامد|تمام", "Glad that worked."),
+    ("sorry|im sorry|i m sorry|اسف|معلش", "No harm done."),
+]
+/// Ends listening without a key.
+const STOPS_EAR: [str; 18] = [
+    "stop listening", "stop listening to me", "dont listen", "don t listen", "dont listen to me", "don t listen to me", "pause listening", "stop listening now", "go to sleep", "take a break", "turn yourself off", "turn off voice control", "بطل تسمع", "متسمعش", "ما تسمعش", "نام", "اقفل التحكم بالصوت", "وقف التحكم بالصوت",
+]
+pub fn stops_ear(text: str) -> bool { control.mind.among(control.mind.asked_plainly(text), control.mind.STOPS_EAR) }
+
 const DAYS: [str; 7] = ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"]
 const MONTHS: [str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 
@@ -145,6 +161,7 @@ pub fn fact(text: str, clock: i64) -> Option<control.mind.Thought> {
     if clock > 0i64 { for ask in ["what year is it", "what year is this", "which year is it", "احنا في سنه كام"] { if s == ask { let d = control.mind.date(clock / 86400i64); answer = d[d.len() - 4u64..d.len()].clone() } } }
     if answer.is_empty() { answer = control.mind.converted(s) ?? "" }
     for say in control.mind.THANKS { if s == say { answer = "You’re welcome." } }
+    for (says, back) in control.mind.TALK { if control.mind.one_of(s, says) { answer = back.clone() } }
     for say in control.mind.ASKS_HELP { if s == say { answer = control.mind.HELP } }
     for say in control.mind.NO_MORE { if s == say { return .Some(control.mind.Thought { goal: "Never mind", steps: [.Done] }) } }
     if answer.is_empty() { .None } else { .Some(control.mind.Thought { goal: answer.clone(), steps: [.Answer { text: answer }] }) }

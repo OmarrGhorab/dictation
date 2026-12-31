@@ -290,20 +290,21 @@ fn State.several(s: control.state.State, text: str) -> Option<control.mind.Thoug
     .Some(control.mind.Thought { goal: std.text.join(told, ", then "), steps })
 }
 
-/// What is left of such a request when its first parts were done while it was still being said.
+/// What is left of such a request when its first parts were done while it was still being said. Done, when that was all of it.
 fn State.rest_of(s: control.state.State, text: str, done: [str]) -> Option<control.mind.Thought> {
     if done.is_empty() { return .None }
-    let t = s.several(text)?
+    let t = s.several(text) ?? s.known(text)?
     for did in done {
         let read = s.book.read(did, true)
-        if read.steps.len() != 1u64 { return .None }
+        if read.steps.len() != 1u64 || t.steps.is_empty() { return .None }
         let step = control.state.step_of(read.steps[0u64].goal.clone())?
         // "Open settings and click display" goes to that page, whether the settings are open by now or not.
         if step is .Open { name } { if t.steps[0u64] is .Open { name: page } { if control.words.plain(name) == "settings" && page.ends_with(" settings") { continue } } }
         if t.steps[0u64] != step { return .None }
         let _ = try t.steps.remove(0u64)
     }
-    if t.steps.is_empty() { .None } else { .Some(t) }
+    if t.steps.is_empty() { t.steps = [.Done] }
+    .Some(t)
 }
 
 /// What to do about something to write in that was named. Nothing yet when only the browser's own bar is there: the page may still be coming.

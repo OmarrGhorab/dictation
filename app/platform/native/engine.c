@@ -155,7 +155,8 @@ static void begin_take(void) {
     g_heard_ms = 0;
     text_clear(&g_settled);
     text_clear(&g_open);
-    text_clear(&g_final);
+    // The last sentence stays until the next one is finished: who goes on talking at once must not take it
+    // away before the app has fetched it.
 }
 
 static void hear_room(const float *pcm, size_t n) {
@@ -229,6 +230,7 @@ void dict_listen(uint32_t how) {
     sys_mic_close();
     lock(&g_lock);
     begin_take();
+    text_clear(&g_final);
     g_plays++;
     g_mode = how == 2 ? WAITING : how ? LISTENING : MEASURING;
     g_ear = how == 2;

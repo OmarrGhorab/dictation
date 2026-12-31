@@ -27,6 +27,8 @@ const WHICH: [str; 22] = ["first", "second", "third", "fourth", "fifth", "last",
 
 /// A folder or file of theirs that is named, as in "my homework folder on the desktop". "The newest file" has to be looked for.
 fn theirs(name: str) -> Option<str> {
+    // "What's on my desktop" is a question.
+    for ask in ["what", "whats", "what s", "how", "where", "who", "why", "which", "everything", "all"] { if control.words.after(name, ask) is .Some(_) { return .None } }
     let s = name.clone()
     let placed = false
     for place in control.mind.PLACES { if s.ends_with(" $place") { s = s[0u64..s.len() - place.len() - 1u64].clone(); placed = true; break } }

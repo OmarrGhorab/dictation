@@ -20,6 +20,7 @@ def turn(p, u):
     said = x.split('The person said:')[-1]
     a = 'computer' if x.startswith('Sentence:') else next((a for w, a in ANSWERS if w in said), 'goal "Nothing"\ndone')
     if 'Done so far' in x: a = 'goal "Nothing"\ndone'
+    if 'Google Search' in x: log.write('google: ' + ' ;; '.join(l[:110] for l in x.split('\n') if 'link' in l or 'http' in l)[:5000] + '\n')
     log.write('%7.2f ' % (time.time() - T0) + 'asked: effort %s, picture %s, %r, screen %r, so far %r\n' % (e, any(i['type'] == 'image' for i in p['input']), said, x.split('\n')[0][:80], x.split('Done so far')[-1][:300] if 'Done so far' in x else '')); log.write(x if 'click settings' in said else ''); log.flush()
     time.sleep(1.35 if e == 'none' else 1.85)
     for i in range(0, len(a), 4):
