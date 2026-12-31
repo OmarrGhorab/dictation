@@ -29,6 +29,7 @@ $env:DICTATION_CHATGPT = "1"
 $plain = "open youtube and search for red pandas", "search red pandas on youtube and play the first video", "open wikipedia", "copy the link of this page", "go to the previous tab", "open notepad", "select all and copy", "what is 15% of 80", "open the calculator", "close the calculator", "open my downloads"
 Write-Host "== nothing to think about"; Go $plain
 $shot = "$env:TEMP\panels.exe"
+Go "press escape", "open wikipedia"; Start-Sleep 2
 Go "play connect four"; Start-Sleep 1; & $shot "seen\a-four.bmp"
 Go "play chess"; Start-Sleep 1; & $shot "seen\b-chess.bmp"
 Go "open notepad", "put this window on the left", "maximize this window"; Start-Sleep 1; & $shot "seen\c-full.bmp"
