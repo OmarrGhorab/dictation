@@ -16,6 +16,7 @@ bool desk_hands_off(void);            // waits until no Ctrl, Alt, Shift or Wind
 bool desk_press(const WORD *keys, UINT n); // together: down in order, up in reverse
 bool desk_write(const wchar_t *text); // types it; a new line is Shift and Enter, so that no message is sent
 bool desk_protected(HWND w);          // runs as administrator
+bool desk_browser(HWND w);            // shows pages, which can be longer than the window
 bool desk_known(HWND w);              // nothing has changed in this window since the last look
 void desk_looked(void);               // a look begins
 void desk_again(void);                // that look made way for a job, so there has to be another one

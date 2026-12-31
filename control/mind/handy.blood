@@ -126,6 +126,9 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if control.mind.past(said, control.mind.IMAGES) is .Some(what) { if !what.starts_with("my ") && !what.starts_with("me ") && what != "me" && !what.contains(" on ") { return .Some(control.mind.Thought { goal: "Pictures of $what", steps: [.Search { site: "images", words: what }, .Done] }) } }
     // "Open localhost 3000"
     if control.mind.past(control.mind.past(said, ["open", "go to", "show me", "take me to", "افتح"]) ?? "", ["localhost port", "local host port", "localhost", "local host"]) is .Some(port) { if control.mind.count_of(port) is .Some(n) { if n > 0i32 && n < 65536i32 { return .Some(control.mind.Thought { goal, steps: [.Web { address: "http://localhost:$n/" }, .Done] }) } } }
+    // "Where is the nearest pharmacy"
+    let near = control.mind.past(said, ["where is the", "wheres the", "find the", "find me the", "show me the", "take me to the", "what is the", "whats the", "فين", "فين اقرب", "وريني"]) ?? said
+    if near.starts_with("nearest ") || near.starts_with("closest ") || near.starts_with("اقرب ") { if near.split(" ").len() <= 5u64 && !control.mind.among(near.split(" ")[1u64], ["button", "tab", "window", "link", "one"]) { return .Some(control.mind.Thought { goal: control.mind.sentence(near), steps: [.Search { site: "google maps", words: near.clone() }, .Done] }) } }
     // "Show me Cairo on the map"
     for end in ["on the map", "on a map", "on maps", "علي الخريطه"] { if control.words.before(said, end) is .Some(ask) { if control.mind.past(ask, ["show me", "show", "find", "where is", "whereis", "look up", "وريني", "فين"]) is .Some(where) { if where != "me" && where != "this" && where != "it" { return .Some(control.mind.Thought { goal: "$where on the map", steps: [.Search { site: "google maps", words: where }, .Done] }) } } } }
     if control.mind.past(said, control.mind.WAYS) is .Some(to) { let where = control.mind.past(to, ["علي", "الي"]) ?? to; return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) }
@@ -244,6 +247,11 @@ fn looked_up(said: str) -> Option<str> {
     let price = control.words.before(asked, "today") ?? control.words.before(asked, "right now") ?? control.words.before(asked, "النهارده") ?? control.words.before(asked, "دلوقتي") ?? asked
     let priced = control.mind.past(price, ["whats the price of", "what is the price of", "how much is", "how much is one", "price of", "the price of", "سعر", "كام سعر", "بكام"]) ?? control.words.before(price, "price") ?? control.words.before(price, "بكام") ?? control.words.before(price, "بكام دلوقتي") ?? ""
     if control.mind.among(control.mind.past(priced, ["a", "one", "an", "the"]) ?? priced, control.mind.PRICED) { return .Some(said.clone()) }
+    // "What's the dollar to pound rate"
+    let rate = control.mind.past(asked, ["whats the", "what is the", "whats", "what is", "the", "show me the", "check the", "how is the", "hows the"]) ?? asked
+    if rate.ends_with(" rate") || rate.ends_with(" exchange rate") || rate.starts_with("exchange rate ") || rate.ends_with(" exchange rate today") || rate.ends_with(" rate today") {
+        for word in rate.split(" ") { if control.mind.among(word, control.mind.MONEY) { return .Some(rate) } }
+    }
     // Somewhere else it's another time.
     for start in ["what time is it in", "whats the time in", "what is the time in", "time in", "what time is it now in", "whats the time now in", "الساعه كام في"] { if control.words.after(said, start) is .Some(place) { if !place.is_empty() && place.split(" ").len() <= 3u64 { return .Some("time in $place") } } }
     // "How much is $100 in euros"
@@ -252,6 +260,8 @@ fn looked_up(said: str) -> Option<str> {
         let at = sum.find(middle) ?? 0u64
         if at == 0u64 { continue }
         let (left, right) = (sum[0u64..at].clone(), sum[at + middle.len()..sum.len()].trim().clone())
+        // "One hundred dollars" has two words before the money.
+        for (few, digits) in [("a hundred ", "100 "), ("one hundred ", "100 "), ("two hundred ", "200 "), ("five hundred ", "500 "), ("a thousand ", "1000 "), ("one thousand ", "1000 "), ("two thousand ", "2000 "), ("five thousand ", "5000 "), ("ten thousand ", "10000 ")] { if left.starts_with(few) { left = "$digits${left[few.len()..left.len()]}"; break } }
         let space = left.find(" ") ?? 0u64
         if space == 0u64 || control.mind.count_of(left[0u64..space]) is .None { continue }
         if control.mind.among(left[space + 1u64..left.len()], control.mind.MONEY) && control.mind.among(right, control.mind.MONEY) { return .Some("$left in $right") }

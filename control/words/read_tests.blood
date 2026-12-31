@@ -8,3 +8,8 @@ test "what the speech model wrote for a request is understood all the same" {
     for (heard, said) in [("Switch to Notepair.", "switch to notepad"), ("Minimise all windows", "minimize all windows"), ("Close, Yuzu.", "close youtube"), ("Open the sea drive", "open the c drive")] { assert control.words.plain(heard) == said }
     for (heard, said) in [("Type hello.", "hello"), ("Type cats and dogs.", "cats and dogs"), ("Type I am on my way.", "I am on my way."), ("Type 3.5.", "3.5.")] { assert "$heard: ${control.words.typed(heard)}" == "$heard: $said" }
 }
+
+test "names that are no words when misheard are what they were meant to be" {
+    for (heard, meant) in [("Find flights from Carro to Istanbul.", "Find flights from Cairo to Istanbul."), ("Play Disposito on YouTube.", "Play Despacito on YouTube."), ("Search for low feet in a new tab.", "Search for lofi in a new tab."), ("OpenCloud.ai.", "open claude.ai."), ("Bo to the top.", "go to the top."),
+        ("One hundred us to egg.", "One hundred USD to EGP."), ("Unmeared.", "unmute."), ("Lawler", "louder"), ("Open Carrot Weather", "Open Carrot Weather"), ("carro and Carro", "Cairo and Cairo"), ("open cloud storage", "open cloud storage")] { assert control.words.urged(heard) == meant }
+}

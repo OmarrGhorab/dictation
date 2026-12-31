@@ -228,15 +228,26 @@ pub fn Book.closest(b: control.words.Book, text: str) -> control.words.Closest {
 const EAGER: [str; 5] = ["go ahead and ", "go on and ", "hurry up and ", "go and ", "come on and "]
 
 /// How a request may begin when the speech model misheard its first words.
-const STARTS: [(str, str); 15] = [
+const STARTS: [(str, str); 25] = [
     ("bill back", "go back"), ("phil back", "go back"), ("phil, back", "go back"), ("fill back", "go back"), ("feel back", "go back"), ("bill to", "go to"), ("phil to", "go to"), ("phil, to", "go to"), ("fill to", "go to"), ("boom in", "zoom in"),
-    ("boom out", "zoom out"), ("zoom outer little", "zoom out a little"), ("ray is the volume", "raise the volume"), ("paced from", "paste from"), ("rider", "redo"), 
+    ("boom out", "zoom out"), ("zoom outer little", "zoom out a little"), ("ray is the volume", "raise the volume"), ("paced from", "paste from"), ("rider", "redo"),
+    ("bo to", "go to"), ("lawler", "louder"), ("unmeared", "unmute"), ("open chord desktop", "open Claude desktop"), ("open cloud desktop", "open Claude desktop"), ("opencloud.ai", "open claude.ai"), ("open cloud.ai", "open claude.ai"),
+    ("photo local host", "go to local host"), ("photo local hosts", "go to local host"), ("press stabbed", "press tab"),
 ]
+
+/// Names that the speech model writes as something that is no word, or that nobody says.
+const INSIDE: [(str, str); 8] = [("despecito", "Despacito"), ("nightlight", "night light"), ("carro", "Cairo"), ("zamilok", "Zamalek"), ("low feet", "lofi"), ("disposito", "Despacito"), ("us to egg", "USD to EGP"), ("usd to egg", "USD to EGP")]
 
 /// The request without what only urges to do it, "go ahead and close this tab", and with its first words as they were meant.
 pub fn urged(text: str) -> str {
     let low = text.lower()
     if low.len() != text.len() { return text.clone() }
+    for (heard, said) in control.words.INSIDE {
+        let at = low.find(heard) ?? low.len()
+        let end = at + heard.len()
+        if at == low.len() || at > 0u64 && control.words.keeps(low.byte(at - 1u64)) || end < low.len() && control.words.keeps(low.byte(end)) { continue }
+        return control.words.urged("${text[0u64..at]}$said${text[end..text.len()]}")
+    }
     for start in control.words.EAGER { if low.starts_with(start) { return control.words.urged(text[start.len()..text.len()].clone()) } }
     for (heard, said) in control.words.STARTS {
         if !low.starts_with(heard) { continue }

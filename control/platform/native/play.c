@@ -190,6 +190,8 @@ static uint32_t play_table(const char *what, char *told, size_t cap) {
     uint8_t *pixels = malloc(size);
     uint32_t ok = pixels ? CTL_OK : CTL_FAILED;
     if (!table_begin(&t, what, milliseconds())) ok = CTL_FAILED;
+    uint32_t began = milliseconds();
+    int lower = 0;
     while (ok == CTL_OK && !t.over) {
         if (!desk_rest(10)) { ok = CTL_STOPPED; break; }
         RECT now;
@@ -197,6 +199,13 @@ static uint32_t play_table(const char *what, char *told, size_t cap) {
         g_room = now;
         if (!in_front()) { ok = CTL_GONE; break; }
         if (person_ago() < 900) { table_rests(&t, milliseconds()); continue; } // it goes on when they let go of the mouse
+        // On a small screen the page may begin above the board and end below it. It has had time to appear by now.
+        if (!t.found && lower < 2 && milliseconds() - began > 1300u * (uint32_t)(lower + 1) && desk_browser(g_window)) {
+            lower++;
+            HANDS.move(NULL, (g_room.right - g_room.left) / 2, (g_room.bottom - g_room.top) * 2 / 3);
+            HANDS.wheel(NULL, -2);
+            if (!desk_rest(350)) { ok = CTL_STOPPED; break; }
+        }
         TableMove m;
         if (!live_copy(g_room, pixels, 10, NULL) && !copy_slowly(g_room, pixels)) { ok = CTL_FAILED; break; }
         if (!table_step(&t, pixels, g_room.right - g_room.left, g_room.bottom - g_room.top, milliseconds, &m)) continue;

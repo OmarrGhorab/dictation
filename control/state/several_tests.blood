@@ -412,3 +412,23 @@ test "a song that is named is played without a word about where" {
     for said in ["شغل اغنية تملي معاك", "عايز اسمع اغاني فيروز", "شغل سورة البقرة"] { if control.mind.plays_named(said, away) is .None { wrong.push(said.clone()) } }
     assert std.text.join(wrong, " | ") == ""
 }
+
+test "a song by its name isn't asked about when the screen is known already" {
+    let s = control.state.with_chatgpt(true)
+    s.open = false
+    s.ms = 5000u64
+    s.ask("press the brush")
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see(control.mind.NOTE)
+    s.stop("Stopped")
+    s.untouched = true
+    s.look_at = false
+    let _ = s.ask_mind.take()
+    assert "${s.sight_known()}" == "true"
+    s.think_ahead("play despacito")
+    assert s.ask_mind.take() is .None
+    s.ask("play despacito")
+    let first = s.does()
+    assert first == "Page 0 https://www.youtube.com/results?search_query=despacito&sp=EgIQAQ%253D%253D" && s.ask_mind.take() is .None
+}

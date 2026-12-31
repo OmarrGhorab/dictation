@@ -1028,6 +1028,7 @@ bool desk_rest(DWORD ms) { return rest(ms); }
 bool desk_hands_off(void) { return hands_off(); }
 bool desk_write(const wchar_t *text) { return write_text(text); }
 bool desk_protected(HWND w) { return is_protected(w); }
+bool desk_browser(HWND w) { return is_browser(w); }
 void desk_narrow(const wchar_t *s, char *out, int cap) { narrow(s, out, cap); }
 void desk_program(HWND w, wchar_t out[64]) { wchar_t path[MAX_PATH]; program_of(w, path); short_name(path, out); }
 void desk_spot(int32_t x, int32_t y, int32_t how) { tell(CTL_EV_SPOT, x, y, how, NULL); }
@@ -1105,26 +1106,52 @@ static uint32_t to_address_bar(void) {
     return CTL_OK; // a browser that doesn't say where the cursor is
 }
 
-// "Show my windows again" after the desktop was shown: the key that showed it brings them back, and the other one only some.
-// The desktop itself stays in front then, so the window that was there comes to the front.
-static bool g_desktop;
-static HWND g_before_desktop;
-static uint32_t press_desk(const wchar_t *keys) {
-    wchar_t kind[64] = L"";
-    GetClassNameW(GetForegroundWindow(), kind, 64);
-    bool shown = g_desktop && (!wcscmp(kind, L"Progman") || !wcscmp(kind, L"WorkerW"));
-    bool back = shown && (!_wcsicmp(keys, L"win+shift+m") || !_wcsicmp(keys, L"win+d"));
-    if (!_wcsicmp(keys, L"win+d") && !shown) g_before_desktop = place();
-    g_desktop = !_wcsicmp(keys, L"win+d") && !shown;
-    uint32_t went = press_named(back ? L"win+d" : keys);
-    if (!back || went != CTL_OK) return went;
-    // The desktop may take the front again while the windows are still on their way.
-    for (int i = 0, stays = 0; i < 50 && stays < 10 && IsWindow(g_before_desktop); i++) {
-        if (GetForegroundWindow() == g_before_desktop) stays++;
-        else if (stays = 0, !IsIconic(g_before_desktop)) bring_front(g_before_desktop);
-        if (!rest(20)) return CTL_STOPPED;
+// "Show the desktop" and "show my windows again". Windows' own key for it forgets what it hid as soon as another window appears, and
+// ours may, so this remembers them: from front to back, and which of them filled the screen.
+typedef struct { HWND w; bool full; } Hid;
+static Hid g_hid[64];
+static int g_hid_count;
+
+static BOOL CALLBACK hide_one(HWND w, LPARAM out) {
+    (void)out;
+    // The window of this app goes too, but not its bar.
+    bool own = ours(w) && IsWindowVisible(w) && !(GetWindowLongPtrW(w, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST));
+    if (!(own || is_place(w)) || IsIconic(w) || !GetWindowTextLengthW(w) || !(GetWindowLongPtrW(w, GWL_STYLE) & WS_MINIMIZEBOX) || is_protected(w)) return TRUE;
+    if (g_hid_count == sizeof g_hid / sizeof *g_hid) return FALSE;
+    g_hid[g_hid_count++] = (Hid){ w, IsZoomed(w) != 0 };
+    return TRUE;
+}
+
+static uint32_t show_desk(void) {
+    Hid before[64];
+    int many = g_hid_count;
+    memcpy(before, g_hid, sizeof before);
+    g_hid_count = 0;
+    EnumWindows(hide_one, 0);
+    if (!g_hid_count) { memcpy(g_hid, before, sizeof before); g_hid_count = many; } // they are hidden already
+    SetForegroundWindow(GetShellWindow());
+    for (int i = 0; i < g_hid_count; i++) if (!IsIconic(g_hid[i].w)) ShowWindowAsync(g_hid[i].w, SW_SHOWMINNOACTIVE);
+    return CTL_OK;
+}
+
+static uint32_t show_again(void) {
+    HWND first = NULL;
+    for (int i = g_hid_count - 1; i >= 0; i--) {
+        HWND w = g_hid[i].w;
+        if (!IsWindow(w) || !IsIconic(w)) continue;
+        ShowWindowAsync(w, g_hid[i].full ? SW_SHOWMAXIMIZED : SW_SHOWNOACTIVATE);
+        first = w;
     }
-    return went;
+    g_hid_count = 0;
+    if (!first) return hands_off() ? press_named(L"win+shift+m") : CTL_FAILED; // somebody else hid them
+    for (int i = 0; i < 40 && IsIconic(first); i++) if (!rest(10)) return CTL_STOPPED;
+    // The others come after it, and one of them may take the front.
+    for (int i = 0, stays = 0; i < 40 && stays < 8 && IsWindow(first); i++) {
+        if (GetForegroundWindow() == first) stays++;
+        else stays = 0, bring_front(first);
+        if (!rest(15)) return CTL_STOPPED;
+    }
+    return CTL_OK;
 }
 
 // A page that was asked for a moment ago has to come before it can be scrolled. Its name shows when it does.
@@ -1160,10 +1187,10 @@ static uint32_t press_full(HWND w) {
 
 static uint32_t work_window(const Job *j, HWND w) {
     bool tabs = j->job >= CTL_NEXT_TAB && j->job <= CTL_CLOSE_TAB, pages = j->job >= CTL_BACK && j->job <= CTL_REFRESH;
+    if (j->job == CTL_KEYS && (!_wcsicmp(j->a, L"win+d") || !_wcsicmp(j->a, L"win+m"))) return show_desk();
+    if (j->job == CTL_KEYS && !_wcsicmp(j->a, L"win+shift+m")) return show_again();
     // Windows' own keys need no window: "close this desktop" is asked for in front of an empty one.
-    // Those that hide all windows or bring them back need none in front either, and one put there would change what they do.
-    bool all_of_them = !_wcsicmp(j->a, L"win+d") || !_wcsicmp(j->a, L"win+m") || !_wcsicmp(j->a, L"win+shift+m");
-    if (j->job == CTL_KEYS && (all_of_them || (!w && !_wcsnicmp(j->a, L"win", 3)))) return hands_off() ? press_desk(j->a) : CTL_FAILED;
+    if (!w && j->job == CTL_KEYS && !_wcsnicmp(j->a, L"win", 3)) return hands_off() ? press_named(j->a) : CTL_FAILED;
     if (!w) return CTL_NO_WINDOW;
     if ((tabs && !has_tabs(w)) || (pages && !has_pages(w))) return CTL_NOT_THERE;
     if (is_protected(w)) return CTL_PROTECTED;
@@ -1189,7 +1216,7 @@ static uint32_t work_window(const Job *j, HWND w) {
         case CTL_CLOSE_TAB: ok = press(VK_CONTROL, 'W', 0); break;
         case CTL_FULL_SCREEN: ok = press(VK_F11, 0, 0); break;
         case CTL_TYPE: ok = write_text(j->a); break;
-        case CTL_KEYS: return new_video ? press_full(w) : !_wcsnicmp(j->a, L"win", 3) ? press_desk(j->a) : is_browser(w) && !_wcsicmp(j->a, L"ctrl+l") ? to_address_bar() : press_copies(j->a);
+        case CTL_KEYS: return new_video ? press_full(w) : is_browser(w) && !_wcsicmp(j->a, L"ctrl+l") ? to_address_bar() : press_copies(j->a);
     }
     return ok ? CTL_OK : stopped() ? CTL_STOPPED : CTL_FAILED;
 }
