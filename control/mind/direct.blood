@@ -131,7 +131,11 @@ fn keys_named(said: str) -> Option<str> {
 /// The key in "press enter", and nothing else.
 pub fn pressed_key(text: str) -> Option<str> {
     let what = control.mind.past(control.mind.asked_plainly(text), control.mind.PRESSES)?
-    control.mind.keys_named(control.mind.past(what, ["the"]) ?? what)
+    let name = control.mind.past(what, ["the"]) ?? what
+    let keys = control.mind.keys_named(name)?
+    // "Click the home button" is about something on the screen.
+    if control.mind.among(keys, ["home", "end", "delete", "insert", "space"]) && !name.ends_with(" key") && control.mind.past(control.mind.asked_plainly(text), ["click on", "click", "tap on", "tap"]) is .Some(_) { return .None }
+    .Some(keys)
 }
 
 /// What is to be pressed by its name in "click sign in" and "press the subscribe button". None when it is about an order, as "the first one" is.
