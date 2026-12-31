@@ -782,6 +782,11 @@ test "a page moves on by itself until they say stop, or want something else" {
         s.talk()
         s.listen(then, .Last)
         assert !s.rolls()
-        if then == "open notepad" { assert s.does() == "App 0 Notepadnotepad" } else { assert !s.busy() }
+        if then == "open notepad" {
+            s.peek = false
+            assert s.does() == "App 0 Notepadnotepad"
+        } else {
+            assert !s.busy()
+        }
     }
 }

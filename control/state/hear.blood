@@ -39,8 +39,8 @@ fn State.flinching(s: control.state.State) -> bool { s.flinched && (s.talking ||
 
 /// Takes care of a sentence that is only about what is being done now: "stop", "wait", "go on". True when it was one.
 fn State.meanwhile(mut s: control.state.State, text: str) -> bool {
-    // "Stop" itself is a command, which also stops the music.
-    if s.busy() && control.words.halts(text) && !s.certain(s.book.read(text, true), text) { s.stop("Stopped"); return true }
+    // "Stop" itself is a command, which also stops the music. Not while a game or a page goes on by itself: then it's about that.
+    if s.busy() && control.words.halts(text) && (s.plays() || s.rolls() || !s.certain(s.book.read(text, true), text)) { s.stop("Stopped"); return true }
     if s.errand is .None { return false }
     if s.plays() && control.words.moves(text) { return s.redirect(text) }
     // "No, send it to Karim" is an answer, too.
