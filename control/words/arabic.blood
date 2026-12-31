@@ -56,10 +56,11 @@ const NAMES: [(str, str); 60] = [
 ]
 
 /// What begins a search, and the English for it.
-const SEEK: [(str, str); 15] = [
+const SEEK: [(str, str); 23] = [
     ("ابحث في يوتيوب عن", "search youtube for"), ("ابحث علي يوتيوب عن", "search youtube for"), ("ابحث في اليوتيوب عن", "search youtube for"), ("دور في يوتيوب علي", "search youtube for"), ("دور علي يوتيوب علي", "search youtube for"), ("دور في اليوتيوب علي", "search youtube for"),
     ("ابحث يوتيوب عن", "search youtube for"), ("ابحث في جوجل عن", "search google for"), ("ابحث علي جوجل عن", "search google for"), ("ابحث في غوغل عن", "search google for"), ("دور في جوجل علي", "search google for"), ("دور علي جوجل علي", "search google for"),
     ("سيرش في يوتيوب علي", "search youtube for"), ("سيرش في جوجل علي", "search google for"), ("ابحث في الانترنت عن", "search google for"),
+    ("ابحث لي عن", "search for"), ("ابحثلي عن", "search for"), ("ابحث عن", "search for"), ("دور لي علي", "search for"), ("دورلي علي", "search for"), ("دور علي", "search for"), ("سيرش علي", "search for"), ("اعمل سيرش علي", "search for"),
 ]
 
 /// The same as `plain`, and Arabic words get one spelling each.
@@ -94,12 +95,27 @@ fn bare_request(text: str) -> str {
     s
 }
 
+const SEEK_AT: [(str, str); 12] = [("في يوتيوب", "youtube"), ("علي يوتيوب", "youtube"), ("في اليوتيوب", "youtube"), ("علي اليوتيوب", "youtube"), ("في جوجل", "google"), ("علي جوجل", "google"), ("في النت", "google"), ("علي النت", "google"), ("علي الانترنت", "google"), ("في الانترنت", "google"), ("في غوغل", "google"), ("علي غوغل", "google")]
+
+/// So many words before the last few, as they were said.
+fn in_middle(text: str, count: u64, after: u64) -> str {
+    let words = text.trim().split(" ")
+    let out = ""
+    for i in 0u64..words.len() { if i + after < words.len() && i + after + count >= words.len() { if !out.is_empty() { out.push(" ") }; out.push(words[i]) } }
+    out
+}
+
 /// A request in English when it is one of these in Arabic. Otherwise the same as before.
 pub fn english(text: str) -> str {
     if !control.words.is_arabic(text) { return text.clone() }
     let s = control.words.bare_request(text)
     for (say, to) in control.words.SEEK {
-        if control.words.after(s, say) is .Some(rest) { if !rest.is_empty() { return "$to ${control.words.last_words(text, rest.split(" ").len())}" } }
+        if control.words.after(s, say) is .Some(rest) {
+            if rest.is_empty() { continue }
+            // "Search for cats on YouTube"
+            if to == "search for" { for (at, site) in control.words.SEEK_AT { if control.words.before(rest, at) is .Some(what) { if !what.is_empty() { return "search $site for ${control.words.in_middle(text, what.split(" ").len(), at.split(" ").len())}" } } } }
+            return "$to ${control.words.last_words(text, rest.split(" ").len())}"
+        }
     }
     for turn in 0..2 {
         for (say, to) in control.words.SAID { if s == say { return to.clone() } }

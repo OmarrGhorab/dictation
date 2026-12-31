@@ -69,6 +69,23 @@ fn count_of(said: str) -> Option<i32> {
     if some && total > 0i32 { .Some(total) } else { .None }
 }
 
+/// What to do and how often, for "scroll down three times", "zoom in twice" and "go back two pages".
+pub fn times(text: str) -> Option<(str, u64)> {
+    let said = control.mind.asked_plainly(text)
+    for (end, n) in [("twice", 2u64), ("a couple of times", 2u64), ("a few times", 3u64), ("مرتين", 2u64)] { if control.words.before(said, end) is .Some(what) { return .Some((what, n)) } }
+    for end in ["times", "time", "pages", "tabs", "مرات"] {
+        if control.words.before(said, end) is .Some(rest) {
+            let words = rest.split(" ")
+            if words.len() < 2u64 { return .None }
+            let last = words[words.len() - 1u64].clone()
+            let what = rest[0u64..rest.len() - last.len()].trim().clone()
+            let n = control.mind.count_of(last) ?? 0i32
+            return if n >= 1i32 && n <= 20i32 { .Some((what, n.to_u64())) } else { .None }
+        }
+    }
+    .None
+}
+
 const HAND_WORDS: [(str, control.mind.Grip); 10] = [
     ("right click on", .Right), ("right click", .Right), ("double click on", .Double), ("double click", .Double), ("hover over", .Hover), ("hover on", .Hover), ("hover", .Hover), ("hold", .Hold), ("middle click", .Middle), ("كليك يمين علي", .Right),
 ]

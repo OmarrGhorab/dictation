@@ -43,6 +43,8 @@ pub enum Step {
     Web { address: str }
     Search { site: str, words: str }
     Scroll { n: i32 }
+    /// One of the fixed commands, as a part of more.
+    Act { act: control.words.Act }
     /// A step for a control that the next screen surely has, as it was written.
     Then { line: str }
     /// Something is left to do, and the next screen is needed for it.
@@ -699,6 +701,7 @@ pub fn told(step: control.mind.Step, s: control.mind.Sight) -> str {
         .Web { address } => "web “$address”"
         .Search { site, words } => "search “$site” for “$words”"
         .Scroll { n } => "scroll ${match n { -1i32 => "up", -2i32 => "top", 2i32 => "bottom", _ => "down" }}"
+        .Act { act } => "$act"
         .Then { line } => line.clone()
         .Look | .See | .Done => ""
         .Numbers => "show numbers"

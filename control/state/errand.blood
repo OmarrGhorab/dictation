@@ -596,9 +596,11 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
             .Write { text } => .Some(control.state.Task { number, job: .Type, a: text })
             .Keys { keys } => .Some(control.state.Task { number, job: .Keys, a: keys })
             .Open { name } => .Some(s.open_named(number, e.closer(name)))
-            .Web { address } => .Some(if control.mind.address(address) is .Some(url) { control.state.Task { number, job: .Page, a: url } } else { s.open_named(number, address) })
-            .Search { site, words } => .Some(control.state.Task { number, job: .Page, a: control.mind.results(site, words) })
+            // In the tab or the private window that was opened for it, and not in one more.
+            .Web { address } => .Some(if control.mind.address(address) is .Some(url) { control.state.Task { number, job: if e.fresh_tab() { .Replace } else { .Page }, a: url, b: if e.fresh_tab() { "*" } else { "" } } } else { s.open_named(number, address) })
+            .Search { site, words } => .Some(control.state.Task { number, job: if e.fresh_tab() { .Replace } else { .Page }, a: control.mind.results(site, words), b: if e.fresh_tab() { "*" } else { "" } })
             .Scroll { n } => .Some(control.state.Task { number, job: .Scroll, n })
+            .Act { act } => .Some(control.state.act(number, act))
             .Then { line } => {
                 e.at = e.at - 1u64
                 // It was looked at while the model was still writing.
@@ -683,6 +685,9 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
     .None
 }
 
+/// Whether the step before the one that is next opened an empty tab or window.
+fn Errand.fresh_tab(e: control.state.Errand) -> bool { if e.at < 2u64 || e.at > e.steps.len() { return false }; if e.steps[e.at - 2u64] is .Keys { keys } { keys == "ctrl+t" || keys == "ctrl+n" || keys == "ctrl+shift+n" } else { false } }
+
 /// The model often only says "Settings". What the person wants tells which page of them it takes: "change my wallpaper".
 fn Errand.closer(e: control.state.Errand, name: str) -> str {
     let low = control.words.plain(name)
@@ -694,6 +699,7 @@ fn Errand.closer(e: control.state.Errand, name: str) -> str {
 /// Opens a program, site, folder or settings page by its name.
 fn State.open_named(mut s: control.state.State, number: u32, name: str) -> control.state.Task {
     if control.mind.known(name) is .Some(run) { return control.state.Task { number, job: .App, b: run } }
+    if name.starts_with(control.state.CLOSE) { return control.state.Task { number, job: .App, a: name[control.state.CLOSE.len()..name.len()].clone(), b: "close:" } }
     // ChatGPT may leave a name in the letters the person said it in.
     let said = s.book.read("open $name", true)
     if said.steps.is_empty() { said = s.book.read("افتح $name", true) }
@@ -729,6 +735,11 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
         }
         if e.at > 0u64 && answer == .Done { if e.steps[e.at - 1u64] is .Touch { sure, .. } | .Grip { sure, .. } { if !sure { e.sure(app); s.errand = .Some(move e); return } } }
         if answer == .Protected || answer == .Unsupported || answer == .Stopped { s.errand = .Some(move e); s.end(number, false, control.state.failed(.Wish { words: "" }, answer, app)); return }
+        // There was nothing to close, and nobody has to think about that.
+        if answer == .NotThere && e.at > 0u64 {
+            let shut = if e.steps[e.at - 1u64] is .Open { name } { if name.starts_with(control.state.CLOSE) { name[control.state.CLOSE.len()..name.len()].clone() } else { "" } } else { "" }
+            if !shut.is_empty() { s.errand = .Some(move e); s.end(number, false, "$shut isn’t open"); return }
+        }
         // The page changed just before the press, so it is looked for on the one that is there now.
         if answer == .Gone && !e.quick && !e.again && e.at > 0u64 {
             if e.steps[e.at - 1u64] is .Press { n } {

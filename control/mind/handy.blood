@@ -2,7 +2,10 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 119] = [
+const ALWAYS: [(str, str); 140] = [
+    ("make this window full screen", "win+up"), ("make the window full screen", "win+up"), ("make this window fullscreen", "win+up"), ("make the window fullscreen", "win+up"), ("make this window as big as possible", "win+up"), ("restore this window", "win+down"),
+    ("go to the desktop", "win+d"), ("go to my desktop", "win+d"), ("show me my desktop", "win+d"), ("show me the desktop", "win+d"), ("show the desktop", "win+d"), ("show my desktop", "win+d"), ("take me to the desktop", "win+d"), ("take me to my desktop", "win+d"),
+    ("maximize this window", "win+up"), ("maximize the window", "win+up"), ("maximize it", "win+up"), ("make this window bigger", "win+up"), ("make the window bigger", "win+up"), ("maximize", "win+up"), ("كبر النافذه", "win+up"),
     ("copy everything", "ctrl+a ctrl+c"), ("copy all of it", "ctrl+a ctrl+c"), ("copy all of this", "ctrl+a ctrl+c"), ("copy the whole thing", "ctrl+a ctrl+c"),
     ("minimize everything", "win+d"), ("minimize all", "win+d"), ("minimize all windows", "win+d"), ("minimize all the windows", "win+d"), ("hide everything", "win+d"), ("hide all windows", "win+d"),
     ("clipboard history", "win+v"), ("show clipboard history", "win+v"), ("show my clipboard history", "win+v"), ("open clipboard history", "win+v"), ("open my clipboard history", "win+v"),
@@ -22,7 +25,8 @@ const ALWAYS: [(str, str); 119] = [
     ("open the snipping tool", "win+shift+s"), ("snip the screen", "win+shift+s"), ("take a screenshot of part of the screen", "win+shift+s"), ("take a screenshot of an area", "win+shift+s"),
 ]
 /// Only where pages are.
-const IN_BROWSER: [(str, str); 64] = [
+const IN_BROWSER: [(str, str); 70] = [
+    ("open two tabs", "ctrl+t ctrl+t"), ("open two new tabs", "ctrl+t ctrl+t"), ("open three tabs", "ctrl+t ctrl+t ctrl+t"), ("open three new tabs", "ctrl+t ctrl+t ctrl+t"), ("close these two tabs", "ctrl+w ctrl+w"), ("close two tabs", "ctrl+w ctrl+w"),
     ("make the text bigger", "ctrl+plus"), ("make the page bigger", "ctrl+plus"), ("make the text smaller", "ctrl+minus"), ("make the page smaller", "ctrl+minus"), ("reset the zoom", "ctrl+0"), ("normal size", "ctrl+0"),
     ("last tab", "ctrl+9"), ("go to the last tab", "ctrl+9"), ("open the last tab", "ctrl+9"), ("switch to the last tab", "ctrl+9"),
     ("open the last tab i closed", "ctrl+shift+t"), ("open the tab i closed", "ctrl+shift+t"), ("open the tab i just closed", "ctrl+shift+t"), ("bring back the last tab", "ctrl+shift+t"), ("bring back the tab i closed", "ctrl+shift+t"), ("reopen the tab i closed", "ctrl+shift+t"), ("reopen the closed tab", "ctrl+shift+t"), ("restore the last tab", "ctrl+shift+t"),
@@ -62,11 +66,16 @@ fn typed_keys(goal: str, keys: str) -> control.mind.Thought {
     control.mind.Thought { goal: goal.clone(), steps }
 }
 
+fn always(said: str) -> Option<control.mind.Thought> {
+    for (say, keys) in control.mind.ALWAYS { if said == say { return .Some(control.mind.typed_keys(control.mind.sentence(said), keys)) } }
+    .None
+}
+
 /// The steps for such a request, or none when it is none of them.
 pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     let said = control.mind.asked_plainly(text)
     let goal = control.mind.sentence(said)
-    for (say, keys) in control.mind.ALWAYS { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
+    if control.mind.always(said) is .Some(t) { return .Some(t) }
     if control.mind.switches(said) is .Some(t) { return .Some(t) }
     if control.mind.player(said, s) is .Some(t) { return .Some(t) }
     for start in control.mind.WEATHER {

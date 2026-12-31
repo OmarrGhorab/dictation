@@ -39,6 +39,9 @@ fn theirs(name: str) -> Option<str> {
     .Some(s)
 }
 
+/// Whether this is the name of one of Windows' own folders.
+pub fn is_folder(name: str) -> bool { let bare = control.words.before(control.words.plain(name), "folder") ?? control.words.plain(name); for (say, _) in control.mind.FOLDERS { if bare == say { return true } }; false }
+
 /// The steps for a request like that, or none when it has to be thought about.
 pub fn direct(text: str) -> Option<control.mind.Thought> {
     if control.mind.shows_numbers(text) { return .Some(control.mind.Thought { goal: "Show numbers", steps: [.Numbers, .Done] }) }
@@ -46,6 +49,7 @@ pub fn direct(text: str) -> Option<control.mind.Thought> {
     let s = control.words.plain(text)
     while control.mind.past(s, control.mind.POLITE) is .Some(rest) { s = rest }
     if s.ends_with(" please") { s = s[0u64..s.len() - 7u64].trim().clone() }
+    if control.mind.always(control.mind.asked_plainly(text)) is .Some(t) { return .Some(t) }
     for (say, keys) in control.mind.SHORTCUTS { if s == say || control.words.letters(text) == say { return .Some(control.mind.Thought { goal: "Press $keys", steps: [.Keys { keys: keys.clone() }, .Done] }) } }
     // The way to the next page of a list is at its end, where nobody sees it before going there.
     if control.words.plain(control.mind.past(s, control.mind.GOES) ?? s).replace("the ", "") == "next page" { return .Some(control.mind.Thought { goal: "Go to the next page", steps: [.Scroll { n: 2i32 }, .Look] }) }
@@ -93,7 +97,8 @@ const OPENS: [str; 8] = ["open up", "open", "go to", "switch to", "show me", "sh
 /// What people add to the name of a thing, and which kinds that leaves.
 const SORTS: [(str, str); 12] = [("button", "button"), ("link", "link"), ("tab", "tab"), ("menu", ""), ("icon", ""), ("option", ""), ("checkbox", "checkbox"), ("box", "edit"), ("bar", "edit"), ("field", "edit"), ("video", "link"), ("channel", "link")]
 
-const KEYS: [(str, str); 30] = [
+const KEYS: [(str, str); 44] = [
+    ("انتر", "enter"), ("الانتر", "enter"), ("اسكيب", "escape"), ("هروب", "escape"), ("تاب", "tab"), ("مسافه", "space"), ("المسافه", "space"), ("باك سبيس", "backspace"), ("فوق", "up"), ("تحت", "down"), ("يمين", "right"), ("شمال", "left"), ("سهم فوق", "up"), ("سهم تحت", "down"),
     ("enter", "enter"), ("return", "enter"), ("escape", "escape"), ("esc", "escape"), ("tab", "tab"), ("space", "space"), ("space bar", "space"), ("spacebar", "space"), ("backspace", "backspace"), ("delete", "delete"),
     ("up", "up"), ("down", "down"), ("left", "left"), ("right", "right"), ("arrow up", "up"), ("arrow down", "down"), ("arrow left", "left"), ("arrow right", "right"), ("up arrow", "up"), ("down arrow", "down"),
     ("left arrow", "left"), ("right arrow", "right"), ("page up", "pageup"), ("page down", "pagedown"), ("home", "home"), ("end", "end"), ("control", "ctrl"), ("ctrl", "ctrl"), ("alt", "alt"), ("shift", "shift"),
@@ -115,6 +120,26 @@ fn keys_named(said: str) -> Option<str> {
     }
     .Some(out)
 }
+
+/// The key in "press enter", and nothing else.
+pub fn pressed_key(text: str) -> Option<str> {
+    let what = control.mind.past(control.mind.asked_plainly(text), control.mind.PRESSES)?
+    control.mind.keys_named(control.mind.past(what, ["the"]) ?? what)
+}
+
+/// What is to be pressed by its name in "click sign in" and "press the subscribe button". None when it is about an order, as "the first one" is.
+pub fn named_press(text: str) -> Option<str> {
+    let what = control.mind.past(control.mind.asked_plainly(text), control.mind.PRESSES)?
+    let name = control.mind.past(what, ["the", "my", "on the", "on"]) ?? what
+    for (say, _) in control.mind.SORTS { if say != "tab" && say != "menu" { name = control.words.before(name, say) ?? name } }
+    if name.len() < 2u64 || name.split(" ").len() > 4u64 || name.contains("\"") { return .None }
+    for word in name.split(" ") { for which in control.mind.WHICH { if word == which { return .None } } }
+    if name == "it" || name == "all" || name == "everything" { return .None }
+    .Some(name)
+}
+
+/// Whether these keys lead to another page, tab or window.
+fn other_page(keys: str) -> bool { for one in ["alt+left", "alt+right", "ctrl+tab", "ctrl+shift+tab", "ctrl+t", "ctrl+w", "ctrl+n", "ctrl+shift+n", "ctrl+shift+t", "alt+tab", "alt+f4", "win", "win+d", "enter"] { if keys == one { return true } }; (keys.starts_with("ctrl+") && keys.len() == 6u64 && keys.byte(5u64) >= '1' && keys.byte(5u64) <= '9') }
 
 /// Whether this asks to press something, whatever that is.
 pub fn presses(text: str) -> bool {

@@ -288,6 +288,8 @@ fn State.certain(s: control.state.State, read: control.words.Reading, text: str)
     // "Search Amazon for headphones" isn't about "Amazon for headphones", and "make it bold" doesn't change a search.
     if control.mind.elsewhere(text) || control.mind.handy(text, s.sight) is .Some(_) { return false }
     for step in read.steps { if step.goal is .Change { .. } { if s.known(text) is .Some(_) { return false } } }
+    // "Type hello and press enter": the key isn't to be typed.
+    for step in read.steps { if step.goal is .Type { words } { let parts = words.split(" and "); if control.mind.pressed_key(parts[parts.len() - 1u64]) is .Some(_) { if s.several(text) is .Some(_) { return false } } } }
     // Who says "play" doesn't only want to see what there is.
     if s.thinks() && control.mind.on_youtube(text) is .Some(_) { return false }
     true
@@ -616,7 +618,9 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
                 let same = to == s.site
                 s.site = to
                 s.site_at = s.ms
-                control.state.Task { number, job: if tab { .Page } else { .Replace }, n: if same && !tab { fresh } else { 0i32 }, a: control.state.address(to, words), b: if tab { "" } else { control.state.mark_of(to, front, same && fresh == 1i32) } }
+                // The empty tab they asked for a moment ago is where it belongs.
+                let empty = i > 0u64 && s.list[i - 1u64].goal == (control.words.Goal.Act { act: .NewTab }) && s.list[i - 1u64].stage == .Done && s.ms - s.list[i - 1u64].ended_at < 6000u64
+                if empty { control.state.Task { number, job: .Replace, a: control.state.address(to, words), b: "*" } } else { control.state.Task { number, job: if tab { .Page } else { .Replace }, n: if same && !tab { fresh } else { 0i32 }, a: control.state.address(to, words), b: if tab { "" } else { control.state.mark_of(to, front, same && fresh == 1i32) } } }
             }
             .Change { words } => {
                 let to = if s.searched is .Some((site, _)) { site } else { control.words.Site.Google }

@@ -363,6 +363,15 @@ static WORD key_named(const wchar_t *s) {
     return 0;
 }
 
+// Waits for the empty window that a browser opens for these keys, and for the cursor in its address bar.
+static bool await_browser(const WORD *vk, UINT n, HWND from) {
+    if (n < 2 || n > 3 || vk[0] != VK_CONTROL || vk[n - 1] != 'N' || (n == 3 && vk[1] != VK_SHIFT) || !is_browser(from)) return true;
+    HWND w = from;
+    for (int i = 0; i < 300 && (w == from || !is_browser(w)); i++, w = GetForegroundWindow()) if (!rest(10)) return false;
+    for (int i = 0; w != from && i < 60 && !see_writes(); i++) if (!rest(10)) return false;
+    return true;
+}
+
 // Waits for what these keys open. What is written next would go to the window before it otherwise.
 static bool await_opened(const WORD *vk, UINT n, HWND from) {
     enum { FRONT_MS = 1500, AGAIN_MS = 300, FIELD_MS = 600, EACH_MS = 10 };
@@ -398,7 +407,7 @@ static uint32_t press_named(const wchar_t *keys) {
         for (UINT i = 0; i < n; i++) key(&in[i], vk[n - 1 - i], true); // also when it was stopped
         return SendInput(n, in, sizeof *in) == n && ok ? CTL_OK : CTL_FAILED;
     }
-    return n && desk_press(vk, n) && await_opened(vk, n, from) ? CTL_OK : CTL_FAILED;
+    return n && desk_press(vk, n) && await_opened(vk, n, from) && await_browser(vk, n, from) ? CTL_OK : CTL_FAILED;
 }
 
 // A place in the window that no other one covers, as near to its middle as there is. When all of it is covered, the middle.
@@ -727,6 +736,21 @@ static uint32_t power(const wchar_t *how) { // programs with unsaved work still 
     return ExitWindowsEx(what, SHTDN_REASON_FLAG_PLANNED) ? CTL_OK : CTL_FAILED;
 }
 
+// Closes the window of a program, wherever that is. It comes to the front when it asks what to do with something that isn't saved.
+static uint32_t close_app(const App *app) {
+    Search s = { .app = app };
+    if (app) EnumWindows(window_of, (LPARAM)&s);
+    if (!s.found) return CTL_NOT_THERE;
+    if (is_protected(s.found)) return CTL_PROTECTED;
+    if (!PostMessageW(s.found, WM_CLOSE, 0, 0)) return CTL_FAILED;
+    for (int i = 0; i < 25; i++) {
+        if (!IsWindow(s.found) || !IsWindowVisible(s.found) || hidden_by_system(s.found)) return CTL_OK;
+        if (!rest(20)) return CTL_STOPPED;
+    }
+    bring_front(s.found);
+    return CTL_OK;
+}
+
 static uint32_t open_app(const Job *j) {
     static wchar_t file[1024];
     static Before before;
@@ -740,6 +764,7 @@ static uint32_t open_app(const Job *j) {
         wcsncpy_s(name, 128, j->a, _TRUNCATE);
         while (!app && cut_kind(name)) app = find_app(name);
     }
+    if (!wcscmp(j->b, L"close:")) return close_app(app);
     HWND was = GetForegroundWindow();
     note_windows(&before);
     if (app) {
@@ -764,7 +789,8 @@ static uint32_t open_page(const wchar_t *address) {
     return CTL_OK;
 }
 
-static bool title_has(HWND w, const wchar_t *what) {
+static bool title_has(HWND w, const wchar_t *what) { // "*" for any page
+    if (!wcscmp(what, L"*")) return true;
     wchar_t title[512] = L"";
     GetWindowTextW(w, title, 512);
     return what[0] && wcsstr(title, what);

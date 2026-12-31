@@ -69,7 +69,7 @@ pub struct Step {
 struct Phrase { say: str, act: control.words.Act }
 
 /// Every way to say a command that is always the same.
-const PHRASES: [control.words.Phrase; 85] = [
+const PHRASES: [control.words.Phrase; 100] = [
     Phrase { say: "scroll down", act: .ScrollDown }
     Phrase { say: "down", act: .ScrollDown }
     Phrase { say: "page down", act: .ScrollDown }
@@ -125,6 +125,21 @@ const PHRASES: [control.words.Phrase; 85] = [
     Phrase { say: "volume down", act: .Quieter }
     Phrase { say: "turn the volume down", act: .Quieter }
     Phrase { say: "turn it down", act: .Quieter }
+    Phrase { say: "play the next song", act: .NextTrack }
+    Phrase { say: "play the next video", act: .NextTrack }
+    Phrase { say: "play the next one", act: .NextTrack }
+    Phrase { say: "play the previous song", act: .PreviousTrack }
+    Phrase { say: "play the previous video", act: .PreviousTrack }
+    Phrase { say: "play the last song again", act: .PreviousTrack }
+    Phrase { say: "turn up the volume", act: .Louder }
+    Phrase { say: "turn up the sound", act: .Louder }
+    Phrase { say: "raise the volume", act: .Louder }
+    Phrase { say: "increase the volume", act: .Louder }
+    Phrase { say: "turn down the volume", act: .Quieter }
+    Phrase { say: "turn down the sound", act: .Quieter }
+    Phrase { say: "lower the volume", act: .Quieter }
+    Phrase { say: "decrease the volume", act: .Quieter }
+    Phrase { say: "reduce the volume", act: .Quieter }
     Phrase { say: "quieter", act: .Quieter }
     Phrase { say: "make it quieter", act: .Quieter }
     Phrase { say: "go back", act: .Back }

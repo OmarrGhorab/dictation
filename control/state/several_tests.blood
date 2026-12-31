@@ -59,10 +59,33 @@ test "several things that are known one by one are known together" {
     assert control.state.done_for("open Notepad and the third file") == "think"
 }
 
+test "a part may be done again and again, or be about what was opened before it" {
+    let cases: [(str, str); 23] = [
+        ("scroll down three times", "Scroll 1 ; Scroll 1 ; Scroll 1"), ("press down twice and enter", "Keys 0 down ; Keys 0 down ; Keys 0 enter"), ("go back two pages", "Keys 0 alt+left ; Keys 0 alt+left"), ("turn up the volume twice", "Sound 2 ; Sound 2"),
+        ("scroll down 50 times", "think"), ("open Notepad three times", "think"),
+        ("open Notepad and put it on the left", "App 0 Notepadnotepad ; Keys 0 win+left"), ("open the calculator and close it", "App 0 Calculatorcalc ; App 0 Calculatorclose:"), ("close Notepad and open Paint", "App 0 Notepadclose: ; App 0 Paintmspaint"),
+        ("open my downloads and create a new folder", "App 0 shell:Downloads ; Keys 0 ctrl+shift+n"), ("copy everything and paste it into Notepad", "Keys 0 ctrl+a ; Keys 0 ctrl+c ; App 0 Notepadnotepad ; Keys 0 ctrl+v"),
+        ("open settings and click bluetooth", "App 0 ms-settings:bluetooth"), ("go to github.com and press the sign in button", "Page 0 https://github.com/ ; Look 1 sign in"), ("open settings and click the first one", "think"), ("open settings and click find my device", "App 0 ms-settings: ; Look 1 find my device"),
+        ("open a new tab and go to github.com", "Keys 0 ctrl+t ; Replace 0 https://github.com/*"), ("open a new tab and search for lofi", "NewTab 0 ; Replace 0 https://www.google.com/search?q=lofi*"),
+        ("type hello and press enter", "Type 0 hello ; Keys 0 enter"), ("type bread and butter", "Type 0 bread and butter"), ("print this page and close it", "think"),
+        ("افتح يوتيوب ودور على قطط", "Page 0 https://www.youtube.com/results?search_query=%D9%82%D8%B7%D8%B7"), ("انزل تحت مرتين", "Scroll 1 ; Scroll 1"), ("اقفل نوتباد وافتح الحاسبة", "App 0 Notepadclose: ; App 0 Calculatorcalc"),
+    ]
+    for (words, want) in cases { assert "$words: ${control.state.done_for(words)}" == "$words: $want" }
+}
+
+test "closing a tab by its name leaves the others alone" {
+    let s = control.state.thinking()
+    s.book = control.words.book(["Notepad"])
+    s.sight = control.mind.sight("Red pandas - YouTube - Brave\nRed pandas - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com\t\ntab\tRed pandas - YouTube\t\t\ntab\tInbox - Gmail\t\t\ntab\tGmail help\t\t")
+    if s.closes("close YouTube", s.sight) is .Some(t) { assert t.steps[0u64] == .Press { n: 2i32 } && t.steps[1u64] == .Keys { keys: "ctrl+w" } } else { assert false }
+    // Two of them, so somebody has to say which.
+    assert s.closes("close gmail", s.sight) is .None && s.closes("close this tab", s.sight) is .None && s.closes("close the window", s.sight) is .None
+}
+
 test "what was opened while they were still talking isn't opened again" {
     let s = control.state.thinking()
     s.book = control.words.book(["Notepad", "Calculator"])
-    if s.rest_of("open the calculator and press nothing", ["open Calculator"]) is .Some(_) { assert false }
+    if s.rest_of("open the calculator and work out the tip", ["open Calculator"]) is .Some(_) { assert false }
     if s.rest_of("open Notepad and select all and copy", ["open Notepad"]) is .Some(t) { assert t.steps.len() == 3u64 } else { assert false }
 }
 

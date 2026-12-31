@@ -170,10 +170,11 @@ fn in_words(step: control.mind.Step, s: control.mind.Sight) -> str {
         .Grip { how, what, .. } => "${match how { .Right => "Right click", .Double => "Double click", .Middle => "Middle click", .Hover => "Point at", .Hold => "Hold", .Drag => "Drag", .Wheel => "Scroll", .Press => "Press" }} ${control.state.short(what)}"
         .Fill { text, .. } | .Write { text } => "Write “${control.state.short(text.replace("\n", " "))}”"
         .Keys { keys } => control.state.on_keyboard(keys)
-        .Open { name } => if control.mind.switch_named(name) is .Some(_) { control.mind.sentence(name) } else { "Open ${control.state.short(name)}" }
+        .Open { name } => if control.mind.switch_named(name) is .Some(_) { control.mind.sentence(name) } else if name.starts_with(control.state.CLOSE) { "Close ${control.state.short(name[control.state.CLOSE.len()..name.len()].clone())}" } else { "Open ${control.state.short(name)}" }
         .Web { address } => "Open ${control.state.short(address)}"
         .Search { site, words } => "Search $site for “${control.state.short(words)}”"
         .Scroll { n } => if n == -1i32 { "Scroll up" } else if n == 1i32 { "Scroll down" } else if n == -2i32 { "Go to the top" } else { "Go to the bottom" }
+        .Act { act } => control.state.wish(control.words.Goal.Act { act })
         .Then { line } => {
             let plain = if control.words.after(line, "now") is .Some(rest) { rest } else { line.clone() }
             if control.mind.row_of(plain) is .Some(n) { return "Play video $n" }
