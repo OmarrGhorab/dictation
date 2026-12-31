@@ -22,8 +22,8 @@ pub struct Hand {
 
 pub const HANDS_KNOWN: [control.mind.Hand; 41] = [
     Hand { id: "click", kind: .Mouse, name: "Click", does: "click", more: true, say: "click|click here|left click|click this|click now|just click|clique|klick|كليك|اضغط هنا|دوس هنا|كليك هنا|كلك|كليك شمال" }
-    Hand { id: "double", kind: .Mouse, name: "Double click", does: "double", more: true, say: "double click|double click here|double click this|دبل كليك|دابل كليك|دبل كليك هنا|اضغط مرتين|دوس مرتين" }
-    Hand { id: "right", kind: .Mouse, name: "Right click", does: "right", more: true, say: "right click|right click here|right click this|كليك يمين|رايت كليك|كليك يمين هنا" }
+    Hand { id: "double", kind: .Mouse, name: "Double click", does: "double", more: true, say: "double click|double click here|double click this|دبل كليك|دابل كليك|دبل كليك هنا|ديبل كليك|دبل كلك|اضغط مرتين|دوس مرتين" }
+    Hand { id: "right", kind: .Mouse, name: "Right click", does: "right", more: true, say: "right click|right click here|right click this|كليك يمين|رايت كليك|كليك يمين هنا|كليكي يمين|كليك اليمين" }
     Hand { id: "middle", kind: .Mouse, name: "Middle click", does: "middle", more: true, say: "middle click|middle click here|ميدل كليك" }
     Hand { id: "hold", kind: .Mouse, name: "Hold the button", does: "hold", say: "hold the mouse|hold the mouse button|hold the click|start dragging|grab this|امسك الماوس|ابدا السحب" }
     Hand { id: "drop", kind: .Mouse, name: "Let the button go", does: "drop", say: "let go|release the mouse|let go of the mouse|release the mouse button|drop it here|stop dragging|سيب الماوس|افلت|افلت الماوس" }
@@ -32,12 +32,12 @@ pub const HANDS_KNOWN: [control.mind.Hand; 41] = [
     Hand { id: "mouse-left", kind: .Mouse, name: "Mouse left", does: "go-left", soon: true, say: "move the mouse left|mouse left|move the mouse to the left|move the cursor left|move the pointer left|حرك الماوس شمال|الماوس شمال" }
     Hand { id: "mouse-right", kind: .Mouse, name: "Mouse right", does: "go-right", soon: true, say: "move the mouse right|mouse right|move the mouse to the right|move the cursor right|move the pointer right|حرك الماوس يمين|الماوس يمين" }
     Hand { id: "mouse-middle", kind: .Mouse, name: "Mouse to the middle", does: "go-middle", soon: true, say: "center the mouse|mouse to the middle|move the mouse to the middle|move the mouse to the center|put the mouse in the middle|حط الماوس في النص" }
-    Hand { id: "scroll-down", kind: .Scroll, name: "Scroll down", does: "down", soon: true, say: "scroll down|scroll|down|page down|scrol|انزل|سكرول|انزل تحت|اسكرول" }
+    Hand { id: "scroll-down", kind: .Scroll, name: "Scroll down", does: "down", soon: true, say: "scroll down|scroll|down|page down|scrol|انزل|سكرول|انزل تحت|اسكرول|سيكرول|سيكروه" }
     Hand { id: "scroll-up", kind: .Scroll, name: "Scroll up", does: "up", soon: true, say: "scroll up|up|page up|اطلع|اطلع فوق|سكرول فوق" }
     Hand { id: "scroll-left", kind: .Scroll, name: "Scroll left", does: "turn-left", soon: true, say: "scroll left|scroll to the left|سكرول شمال|مرر شمال" }
     Hand { id: "scroll-right", kind: .Scroll, name: "Scroll right", does: "turn-right", soon: true, say: "scroll right|scroll to the right|سكرول يمين|مرر يمين" }
-    Hand { id: "top", kind: .Scroll, name: "To the top", does: "top", soon: true, say: "scroll to the top|go to the top|اول الصفحه|اطلع لاول الصفحه" }
-    Hand { id: "bottom", kind: .Scroll, name: "To the bottom", does: "bottom", soon: true, say: "scroll to the bottom|go to the bottom|اخر الصفحه|انزل لاخر الصفحه" }
+    Hand { id: "top", kind: .Scroll, name: "To the top", does: "top", soon: true, say: "scroll to the top|go to the top|اول الصفحه|اطلع لاول الصفحه|اطلع اول الصفحه" }
+    Hand { id: "bottom", kind: .Scroll, name: "To the bottom", does: "bottom", soon: true, say: "scroll to the bottom|go to the bottom|اخر الصفحه|انزل لاخر الصفحه|انزل اخر الصفحه" }
     Hand { id: "enter", kind: .Keys, name: "Enter", does: "keys enter", say: "press enter|enter|hit enter|انتر|اضغط انتر|دوس انتر" }
     Hand { id: "escape", kind: .Keys, name: "Escape", does: "keys escape", say: "press escape|escape|hit escape|اسكيب|اضغط اسكيب|دوس اسكيب" }
     Hand { id: "tab", kind: .Keys, name: "Tab", does: "keys tab", say: "press tab|hit tab|next field|اضغط تاب|دوس تاب" }

@@ -18,7 +18,7 @@ test "words for the mouse and the keys are done without asking a model" {
     for (said, does) in [
         ("Scroll.", "Scroll 1"), ("scroll down", "Scroll 1"), ("Scroll up.", "Scroll -1"), ("scroll to the top", "Scroll -2"), ("scroll left", "Hand 11 1Scroll left"), ("Click.", "Hand 0 1Click"), ("double click", "Hand 1 1Double click"), ("right click", "Hand 2 1Right click"),
         ("middle click", "Hand 3 1Middle click"), ("hold the mouse", "Hand 4 1Hold the button"), ("let go of the mouse", "Hand 5 1Let the button go"), ("move the mouse left", "Hand 8 1Mouse left"), ("mouse up three times", "Hand 6 3Mouse up"), ("click twice", "Hand 0 2Click"),
-        ("press escape", "Keys 0 escape"), ("press tab three times", "Keys 3 tab"), ("select all", "Keys 0 ctrl+a"), ("press enter", "Keys 0 enter"), ("scroll down twice", "Scroll 1, Scroll 1"), ("سكرول", "Scroll 1"), ("دبل كليك", "Hand 1 1Double click"), ("حرك الماوس شمال", "Hand 8 1Mouse left"), ("please scroll down", "Scroll 1"),
+        ("press escape", "Keys 0 escape"), ("press tab three times", "Keys 3 tab"), ("select all", "Keys 0 ctrl+a"), ("press enter", "Keys 0 enter"), ("scroll down twice", "Scroll 1, Scroll 1"), ("سكرول", "Scroll 1"), ("دبل كليك", "Hand 1 1Double click"), ("ديبل كليك.", "Hand 1 1Double click"), ("كليكي يمين.", "Hand 2 1Right click"), ("انزل آخر الصفحة.", "Scroll 2"), ("حرك الماوس شمال", "Hand 8 1Mouse left"), ("please scroll down", "Scroll 1"),
     ] {
         let s = control.state.wide()
         let did = control.state.at_hand(mut s, said)
