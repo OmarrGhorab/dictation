@@ -14,11 +14,11 @@ def answer(x):
     if x.startswith('Sentence:'): return 'computer'
     said = x.split('The person said:')[-1].split('Work toward')[0].lower()
     done = x.split('Done so far')[-1].split('The person said:')[0] if 'Done so far' in x else ''
-    if 'changed' in said:
-        if 'View history' in done: return 'goal "Show who changed it"\ndone'
-        if 'discussion' in said and 'Talk' not in done: return 'goal "Show who changed it"\nclick "Talk" %s\nthen click "View history"\ndone' % number(x, 'Talk')
-        return 'goal "Show who changed it"\nclick "View history" %s\ndone' % number(x, 'View history')
-    if 'discussion' in said: return 'goal "Open the discussion"\ndone' if 'Talk' in done else 'goal "Open the discussion"\nclick "Talk" %s\ndone' % number(x, 'Talk')
+    if 'bought' in said or 'newest' in said:
+        if 'Office chair' in done: return 'goal "Open the newest order"\ndone'
+        if 'In front: My orders' in x: return 'goal "Open the newest order"\nclick "Office chair" %s\ndone' % number(x, 'Office chair') if 'newest' in said else 'goal "Open the orders"\ndone'
+        if 'newest' in said: return 'goal "Open the newest order"\nclick "My orders" %s\nthen click "Office chair"\ndone' % number(x, 'My orders')
+        return 'goal "Open the orders"\nclick "My orders" %s\ndone' % number(x, 'My orders')
     if 'answered' in done or 'type “Dear' in done or 'write “Dear' in done or 'insert' in done: return 'goal "Finished"\ndone'
     if 'cake' in said or 'thank' in said: return 'goal "Write a thank-you note"\ninsert\nDear Sara,\n\nThank you so much for the birthday cake. It was delicious, and it made my day!'
     if 'about' in said: return 'goal "Explain the page"\nanswer\nThe Giza pyramids: three great royal tombs near Cairo, built around 2600 to 2500 BC, with the Great Sphinx beside them.'
