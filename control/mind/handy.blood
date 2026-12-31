@@ -2,7 +2,8 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 455] = [
+const ALWAYS: [(str, str); 465] = [
+    ("minimize all other windows", "win+home"), ("minimize all the other windows", "win+home"), ("minimize the other windows", "win+home"), ("minimize other windows", "win+home"), ("minimize every other window", "win+home"), ("minimize everything else", "win+home"), ("hide the other windows", "win+home"), ("hide all other windows", "win+home"), ("صغر الويندوز التانيه", "win+home"), ("صغر الشبابيك التانيه", "win+home"),
     ("paste the last thing i copied", "ctrl+v"), ("paste what i copied", "ctrl+v"), ("paste what i just copied", "ctrl+v"), ("paste from my clipboard", "ctrl+v"), ("الصق اللي نسخته", "ctrl+v"), ("insert an emoji", "win+dot"), ("insert a smiley", "win+dot"), ("add an emoji", "win+dot"), ("add a smiley", "win+dot"), ("insert emoji", "win+dot"), ("pick an emoji", "win+dot"), ("choose an emoji", "win+dot"),
     ("علم علي كله", "ctrl+a"), ("علم علي كل حاجه", "ctrl+a"), ("علم علي الكل", "ctrl+a"), ("ظلل كله", "ctrl+a"), ("ظلل الكل", "ctrl+a"), ("اختار كله", "ctrl+a"),
     ("اقفل الشباك ده", "alt+f4"), ("اقفل الشباك دا", "alt+f4"), ("اقفل الشباك دي", "alt+f4"), ("اقفل النافذه ده", "alt+f4"),

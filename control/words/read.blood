@@ -282,7 +282,10 @@ const ASKED: [(str, str); 30] = [
 ]
 
 /// How somebody asks for plain things who speaks another language at home, all of the sentence, and how it is said.
-const PLAIN_ASKS: [(str, str); 25] = [
+const PLAIN_ASKS: [(str, str); 28] = [
+    ("snap this to the right half|snap this window to the right half|put this on the right half|put this window on the right half", "put this window on the right"),
+    ("close this tab and open a new one|close the tab and open a new one|close this one and open a new tab", "close this tab and open a new tab"),
+    ("snap this to the left half|snap this window to the left half|put this on the left half|put this window on the left half", "put this window on the left"),
     ("make the video full|make video full|make it full|full the screen|make the screen full", "full screen"),
     ("close this page|close the page|exit from this page|exit this page|exit the page|get out from this page|get out of this page|leave this page|delete this tab|remove this tab|delete the tab|remove the tab|exit this tab|exit from this tab|close me this tab|finish this tab", "close this tab"),
     ("exit from the full screen|exit from full screen|get out from the full screen|get out from full screen|go out from full screen|go out of full screen|cancel the full screen|cancel full screen|remove the full screen|close the full screen|make it small screen", "exit full screen"),
