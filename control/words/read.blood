@@ -2,7 +2,9 @@
 namespace control.words
 
 /// Two spellings of one thing. The left one is what a speech model may write.
-const SAME: [(str, str); 50] = [
+const SAME: [(str, str); 55] = [
+    ("a bit louder", "louder"), ("a little louder", "louder"), ("a bit quieter", "quieter"), ("a little quieter", "quieter"),
+    ("mute everything", "mute the sound"),
     // As they are written in Britain.
     ("minimise", "minimize"), ("maximise", "maximize"), ("colour", "color"), ("favourite", "favorite"), ("favourites", "favorites"), ("centre", "center"),
     // What the speech model writes for them.

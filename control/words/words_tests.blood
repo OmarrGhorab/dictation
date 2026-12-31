@@ -221,3 +221,14 @@ test "what is on this screen or this computer isn't looked for on the web" {
     }
     assert searches == 4u64
 }
+
+test "ways to say louder don't catch other words" {
+    let b = control.words.book(["Notepad"])
+    for (said, act) in [("mute everything", control.words.Act.Mute), ("a bit louder", control.words.Act.Louder), ("make it a little quieter", control.words.Act.Quieter)] {
+        let r = b.read(said, true)
+        assert r.steps.len() == 1u64 && r.steps[0].goal == (control.words.Goal.Act { act })
+    }
+    for said in ["undo everything", "move everything", "a bit later", "a bit larger", "a little lighter"] {
+        for step in b.read(said, true).steps { assert !(step.goal is .Act { .. }) }
+    }
+}
