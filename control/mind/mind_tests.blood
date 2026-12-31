@@ -233,6 +233,14 @@ test "the same name twice is only trusted when nothing has moved" {
     assert control.mind.moved(t, old, old) is .Some(_)
 }
 
+test "a long name of a tab isn't taken for the short one of a button" {
+    let title = "Red panda: Revision history - Wikipedia - Brave"
+    let before = "$title\n$title\ntab\tTalk:Red panda - Wikipedia\t\t\nwords\tW Talk:Red panda\t\t\ntab\tInbox - Gmail\t\t"
+    assert control.mind.came_true("click \"Talk\"", control.mind.sight(before)) is .None
+    assert control.mind.came_true("click \"Talk\"", control.mind.sight("$before\nlink\tTalk\t\t")) == .Some(.Press { n: 4i32 })
+    assert control.mind.came_true("click \"Gmail\"", control.mind.sight(before)) is .None && control.mind.came_true("click \"Inbox\"", control.mind.sight(before)) is .None
+}
+
 test "digits have two names" {
     let s = control.mind.sight("Calculator\t000\nCalculator\nbutton\t7\t\t\nbutton\tEight\t\t")
     assert s.only("seven", "", true) == 1i32 && s.only("8", "", true) == 2i32

@@ -13,7 +13,7 @@ typedef struct {
     char says[160];       // how it ended, or why it stopped
     int moves;            // own ones so far
     // From here on only table.c looks at it.
-    bool found, black, asked_black, has_place;
+    bool found, bare, black, asked_black, has_place;
     Chess now, prior;     // and before the last move, which may have been read while the piece was still sliding
     ChessPast past;
     int prior_count;      // of `past` then, or 0

@@ -535,7 +535,7 @@ fn State.overtakes(s: control.state.State, text: str) -> bool {
 }
 
 /// Lets go of a look that is still going on, when what comes next doesn't need it. It says something later, which nobody hears then.
-fn State.overtake(mut s: control.state.State) {
+pub fn State.overtake(mut s: control.state.State) {
     if !s.only_looks() || s.held() || s.flinching() { return }
     let goes = false
     for e in s.list { if e.stage == .Waiting && !(e.goal is .Wish { .. }) { goes = true } }
@@ -655,7 +655,6 @@ fn State.site_for(s: control.state.State, asked: control.words.Site, front: cont
 
 /// The next thing for the computer, when it has nothing to do. `front` is the window in front now.
 pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> Option<control.state.Task> {
-    s.overtake()
     if s.now is .Some(_) || ((s.held() || s.flinching()) && !s.peek) { return .None }
     // A look while the person still speaks. The request itself is then answered sooner.
     if s.peek {

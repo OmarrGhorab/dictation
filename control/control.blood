@@ -106,6 +106,7 @@ pub fn turn(mut s: control.state.State, folder: str) -> bool needs { control.pla
     if s.halt { s.halt = false; control.platform.Computer.halt() }
     // A turn without anything to do would only be a wait, so it goes on until the computer has something.
     for _ in 0u64..4u64 {
+        s.overtake()
         if !(s.busy() || s.peek || s.eyes == .Wanted) || s.now is .Some(_) { break }
         if s.next(control.platform.front()) is .Some(task) {
             let back = if s.hand(task) { control.platform.COME_BACK } else { 0u32 }

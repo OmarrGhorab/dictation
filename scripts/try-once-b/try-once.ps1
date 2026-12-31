@@ -30,9 +30,9 @@ $plain = "open youtube and search for red pandas", "search red pandas on youtube
 Write-Host "== nothing to think about"; Go $plain
 $shot = "$env:TEMP\panels.exe"
 Go "play chess"; Start-Sleep 1; & $shot "seen\a-chess.bmp"
-Go "take a note", "buy milk and call Ahmed"; Start-Sleep 1; & $shot "seen\b-note.bmp"
-Go "flights to Dubai", "scroll down", "open the first result"; Start-Sleep 1; & $shot "seen\c-flights.bmp"
-Go "شغل قرآن"; Start-Sleep 1; & $shot "seen\d-quran.bmp"
-Go "play tic tac toe"; Start-Sleep 1; & $shot "seen\e-three.bmp"
-Go "minimize everything", "show my windows again"; Start-Sleep 1; & $shot "seen\f-again.bmp"
+Go "search google for red pandas", "open the first result"; Start-Sleep 2; & $shot "seen\b-first.bmp"
+Go "search google for weather in Cairo", "open the first result"; Start-Sleep 2; & $shot "seen\c-below.bmp"
+Go "map of Cairo", "new tab", "recipe for pancakes", "go to the previous tab"; Start-Sleep 1; & $shot "seen\d-tabs.bmp"
+Go "play connect four"; Start-Sleep 1; & $shot "seen\e-four.bmp"
+Go "open my pictures", "minimize everything", "show my windows again", "turn the volume up", "open settings"; Start-Sleep 1; & $shot "seen\f-settings.bmp"
 exit 0

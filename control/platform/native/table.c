@@ -39,7 +39,9 @@ static bool find(Table *t, const uint8_t *pixels, int wide, int high) {
     ChessBoard b;
     Chess c;
     bool black;
+    t->bare = false;
     if (!chess_find(pixels, wide, high, &b)) return false;
+    t->bare = true; // until the pieces are there
     if (chess_begins(pixels, wide, high, &b, &t->look, &black, &c)) { t->now = c; t->black = black; }
     else if (t->has_place) { t->black = t->asked_black; chess_learn(pixels, wide, high, &b, &t->now, t->black, &t->look); }
     else return false;

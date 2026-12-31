@@ -242,6 +242,7 @@ test "a look that is still going on holds up nothing that is known" {
         s.listen(said, .Last)
         s.meant = .Some(true)
         let _ = s.take_up()
+        s.overtake()
         out.push(s.does().split(" ")[0u64].clone())
         // The look says that it is over when nobody waits for it any more.
         if out[out.len() - 1u64] != "nothing" { s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" }); assert !s.look_at; assert s.now is .Some(_) }

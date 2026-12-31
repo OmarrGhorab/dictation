@@ -22,6 +22,7 @@ static Game g_game;
 static HWND g_window;
 static bool g_plays, g_lost;    // `g_lost`: another window came to the front
 static ULONGLONG g_told_at, g_showed_at;
+static volatile LONG g_hid;     // what this program draws is kept out of pictures now
 static RECT g_room;
 static BOOL CALLBACK make_lock(PINIT_ONCE once, PVOID p, PVOID *q) { (void)once, (void)p, (void)q; InitializeCriticalSection(&g_lock); g_wake = CreateEventW(NULL, FALSE, FALSE, NULL); return TRUE; }
 static void lock(void) { InitOnceExecuteOnce(&g_once, make_lock, NULL, NULL); EnterCriticalSection(&g_lock); }
@@ -215,11 +216,12 @@ static uint32_t play_table(const char *what, char *told, size_t cap) {
         if (!in_front()) { ok = CTL_GONE; break; }
         if (person_ago() < 900) { table_rests(&t, milliseconds()); continue; } // it goes on when they let go of the mouse
         // On a small screen the page may begin above the board and end below it. It has had time to appear by now.
-        if (!t.found && came && lower < 2 && milliseconds() - came > 1300u * (uint32_t)(lower + 1) && desk_browser(g_window)) {
-            lower++;
+        // The pieces may come later than the board, so when there is none farther down either, it goes back up and begins again.
+        if (!t.found && !t.bare && came && milliseconds() - came > 1300u * (uint32_t)(lower + 1) && desk_browser(g_window)) {
             HANDS.move(NULL, (g_room.right - g_room.left) / 2, (g_room.bottom - g_room.top) * 2 / 3);
-            HANDS.wheel(NULL, -2);
+            HANDS.wheel(NULL, lower < 2 ? -2 : 4);
             if (!desk_rest(350)) { ok = CTL_STOPPED; break; }
+            if (++lower > 2) { lower = 0; came = milliseconds(); }
         }
         TableMove m;
         if (!live_copy(g_room, pixels, 10, NULL) && !copy_slowly(g_room, pixels)) { ok = CTL_FAILED; break; }
@@ -245,6 +247,7 @@ uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap) {
     uint8_t *file = ctl_picture(&size);
     Seen seen = { 0 };
     if (file) { BITMAPINFOHEADER i; memcpy(&i, file + sizeof(BITMAPFILEHEADER), sizeof i); seen = (Seen){ file + HEAD, i.biWidth, i.biHeight }; }
+    InterlockedExchange(&g_hid, 1);
     picture_hide_ours(true);
     uint8_t *before = look(r), *after = NULL;
     lock();
@@ -273,6 +276,7 @@ uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap) {
         char line[160] = "";
         snprintf(line, sizeof line, "%.*s", (int)strcspn(table, "\n"), table);
         uint32_t went = play_table(line, told, sizeof told);
+        play_stop(); // it's over, whatever came of it
         MultiByteToWideChar(CP_UTF8, 0, told, -1, report, cap);
         return went;
     }
@@ -302,9 +306,8 @@ uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap) {
 
 void play_stop(void) {
     lock();
-    bool played = g_plays;
     if (g_plays) game_drop(&g_game, &HANDS);
     g_plays = false;
     LeaveCriticalSection(&g_lock);
-    if (played) picture_hide_ours(false);
+    if (InterlockedExchange(&g_hid, 0)) picture_hide_ours(false);
 }

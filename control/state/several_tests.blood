@@ -305,6 +305,23 @@ test "the first page of a search is looked for farther down when an answer stand
     assert press == "Press 2 Red panda - Wikipedia https://en.wikipedia.org › wiki"
 }
 
+test "a page of a search that is already there is looked for farther down, too" {
+    let s = control.state.thinking()
+    let answer = "red pandas - Google Search - Brave\nred pandas - Google Search - Brave\nedit\tAddress and search bar\tgoogle.com/search\t"
+    for i in 0..24 { answer.push("\ntext\tRed pandas eat bamboo, part $i\t\t") }
+    s.see(answer)
+    s.untouched = true
+    s.ask("open the first result")
+    assert s.does() == "Scroll 1"
+    s.finish(.Done)
+    let look = s.does()
+    if look == "nothing" { look = s.does() }
+    assert "${look.starts_with("Look")} ${look.contains("https")}" == "true true"
+    s.finish(.Done)
+    s.see("$answer\nlink\tRed panda - Wikipedia https://en.wikipedia.org › wiki\t\t")
+    assert s.does() == "Press 2 Red panda - Wikipedia https://en.wikipedia.org › wiki"
+}
+
 test "pages that went by are counted, too" {
     let s = control.state.thinking()
     s.ask("search google for the nile and open the second result")

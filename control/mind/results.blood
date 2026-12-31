@@ -75,6 +75,13 @@ pub fn on_results(text: str, s: control.mind.Sight) -> Option<control.mind.Thoug
         let n = s.video(control.mind.place_named(what)?)?
         return .Some(control.mind.Thought { goal: "Play that video", steps: [.Press { n }, .Done] })
     }
-    let n = s.result(control.mind.picked(text)?)?
-    .Some(control.mind.Thought { goal: "Open that page", steps: [.Press { n }, .Done] })
+    let place = control.mind.picked(text)?
+    let goal = "Open that page"
+    if s.result(place) is .Some(n) { return .Some(control.mind.Thought { goal, steps: [.Press { n }, .Done] }) }
+    if !s.pages_below() { return .None }
+    // An answer or a map fills the window, and the pages stand below it.
+    let steps: Vec<control.mind.Step> = if s.pages().is_empty() { [.Scroll { n: 1i32 }] } else { [] }
+    steps.push(.Then { line: "${control.mind.RESULT}$place" })
+    steps.push(.Done)
+    .Some(control.mind.Thought { goal, steps })
 }
