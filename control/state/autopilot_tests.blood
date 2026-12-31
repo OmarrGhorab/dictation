@@ -181,7 +181,7 @@ test "it tries another way before it gives up, and gives up in the end" {
     assert !s.busy() && rounds > 1u64 && rounds < 10u64
 }
 
-test "a trigger can be for a game, which is still never played against other people" {
+test "a trigger respects a model request for clarification or an explicit end of play" {
     let s = control.state.with_triggers()
     s.ask("game on")
     s.looks_at(control.state.TABLE)
@@ -199,23 +199,16 @@ test "a trigger can be for a game, which is still never played against other peo
     assert t.does() == "nothing" && !t.busy()
 }
 
-test "on autopilot a game against a person ends with a no, and a yes is only for playing the computer" {
-    for said in ["no", ""] {
+test "autopilot stays on the current board until stopped" {
+    for screen in [control.state.LIVE, control.state.BOTS] {
         let s = control.state.with_triggers()
         s.ask("game on")
-        s.looks_at(control.state.LIVE)
-        assert s.does() == "nothing" && s.asking() && s.note().contains("against another person")
-        // Saying nothing for long is a no.
-        if said.is_empty() { s.ms += control.state.PATIENCE_MS + 1u64; assert s.tidy() } else { s.ask(said) }
-        assert "$said ${s.busy()} ${s.does()}" == "$said false nothing"
+        s.looks_at(screen)
+        assert s.does() == "Picture 0" && !s.asking() && s.on_autopilot()
+        assert if s.errand is .Some(e) { !e.allowed } else { false }
+        s.stop("Stopped")
+        assert s.halt && !s.busy() && !s.on_autopilot()
     }
-    let s = control.state.with_triggers()
-    s.ask("game on")
-    s.looks_at(control.state.LIVE)
-    let _ = s.does()
-    s.ask("yes")
-    assert s.does() == "Page 0 https://www.chess.com/play/computer" && s.on_autopilot()
-    assert if s.errand is .Some(e) { !e.allowed } else { false }
 }
 
 test "in a game every press that costs something needs its own yes" {

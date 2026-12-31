@@ -145,6 +145,7 @@ fn how_it_works(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
         if s.in_use(.Command) { dictation.screens.shortcut(mut v, s, t, .Command, 44.0) }
         v.col("when-note", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 2.0 } }) { mut v => dictation.kit.paragraph(mut v, t, "note", dictation.screens.when_note(s), .Body, .Secondary, dictation.kit.PANEL_W - 52.0) }
         dictation.kit.panel_title(mut v, t, "leaves", "What leaves this ${s.computer()}")
+        dictation.kit.setting(mut v, t, "early-search", "Search YouTube while I speak", "Send the search when I start the next instruction.", 64.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "early", "Search YouTube while I speak", s.settings.early_search, .EarlySearch) }
         v.col("leaves-note", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 2.0 } }) { mut v => dictation.kit.paragraph(mut v, t, "note", s.thinker_note(), .Body, .Secondary, dictation.kit.PANEL_W - 52.0) }
         // Its keys go back to other apps then.
         if s.settings.control { v.col("never", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 2.0, top: 14.0, bottom: 4.0 } }) { mut v => dictation.kit.link(mut v, t, "link", "I don’t want voice control at all", .Label, .Secondary, false, .Control) } }

@@ -150,7 +150,24 @@ const BEGIN_MS: u64 = 240u64
 /// "Open Notepad and …": what is to be opened is opened while the rest is still being said. YouTube and Google aren't, because a
 /// search there opens its own page.
 pub fn State.begin(mut s: control.state.State, words: str) {
-    if !s.talking || s.busy() || s.asking() || !s.early.is_empty() || s.may_trigger(words) { return }
+    if !s.talking || s.asking() || !s.early.is_empty() || !s.waits.is_empty() || !s.pending.is_empty() || s.errand is .Some(_) { return }
+    let text = words.trim().clone()
+    if s.preview != text {
+        s.preview = text.clone()
+        s.revision += 1u64
+        if s.may_trigger(text) {
+            s.trigger_preview = text.clone()
+            s.prepare_trigger(text, false)
+            return
+        }
+        s.trigger_preview = ""
+        if s.preview_search(text) { return }
+    }
+    if !s.trigger_preview.is_empty() {
+        if !s.sight_old() && s.draft_steps is .None && s.guess.is_empty() { s.prepare_trigger(text, false) }
+        return
+    }
+    if (s.busy() && !s.only_looks()) || s.held() { return }
     let first: Option<control.words.Goal> = .None
     if control.words.first_part(words) is .Some(part) {
         let read = s.book.read(part, true)
@@ -164,7 +181,7 @@ pub fn State.begin(mut s: control.state.State, words: str) {
     }
     if first != s.first { s.first = first; s.first_at = s.ms; return }
     if s.ms - s.first_at < control.state.BEGIN_MS { return }
-    if s.first.take() is .Some(goal) { s.early.push(goal.clone()); s.take(goal) }
+    if s.first.take() is .Some(goal) { s.peek = false; s.start_early(goal) }
 }
 
 /// What isn't a search or something to type when it comes first: "search my room", "type of thing".

@@ -124,3 +124,37 @@ pub fn plays_named(words_said: str, s: control.mind.Sight) -> Option<control.min
     if words.starts_with("غاني ") { words = "ا$words" }
     .Some(control.mind.row(words, 1u64))
 }
+
+/// The explicit site, search and following verb must all agree. An "and" inside a song title stays in the query.
+pub fn video_parts(text: str) -> Option<(str, str)> {
+    let s = control.words.letters(text)
+    if !s.contains("youtube") { return .None }
+    for end in control.mind.FULL_ENDINGS { if s.ends_with(end) { s = s[0u64..s.len() - end.len()].clone(); break } }
+    let rest = control.mind.past(s, ["open youtube and then search for", "open youtube and search for", "open youtube then search for", "go to youtube and search for", "search youtube for", "search on youtube for"])?
+    let next = ""
+    if control.mind.parted(rest, [" and then ", " then ", " and "]) is .Some((before, after)) {
+        for verb in ["play", "watch", "open", "choose", "pick", "click"] {
+            if after == verb || after.starts_with("$verb ") { next = after; rest = before; break }
+        }
+    }
+    if next.is_empty() { for end in [" and then", " and", " then"] { if rest.ends_with(end) { rest = rest[0u64..rest.len() - end.len()].trim().clone(); break } } }
+    if rest.is_empty() || control.mind.goes_on(rest) || control.mind.among(rest, ["it", "this", "that", "something", "my", "the"]) { return .None }
+    .Some((rest, next))
+}
+
+const FULL_ENDINGS: [str; 5] = [" and make it fullscreen", " and make it full screen", " and go fullscreen", " in full screen", " in fullscreen"]
+
+/// Corrections replace the selection, without changing the search or making it run twice.
+pub fn video_chain(text: str) -> Option<control.mind.Thought> {
+    let s = control.words.letters(text)
+    let full = false
+    for end in control.mind.FULL_ENDINGS {
+        if s.ends_with(end) { s = s[0u64..s.len() - end.len()].clone(); full = true; break }
+    }
+    let (query, next) = control.mind.video_parts(s)?
+    let what = control.mind.past(next, control.mind.PICKS)?
+    if control.mind.parted(what, [" no actually ", " no ", " actually ", " i mean "]) is .Some((_, corrected)) { what = control.mind.past(corrected, control.mind.PICKS) ?? corrected }
+    let t = control.mind.row(query, control.mind.place_named(what)?)
+    if full { let _ = t.steps.pop() ?? .Done; t.steps.push(.Keys { keys: "f" }); t.steps.push(.Done) }
+    .Some(t)
+}

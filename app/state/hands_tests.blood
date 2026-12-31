@@ -51,3 +51,15 @@ test "how far they go is kept, and leaving the page closes the panel" {
     dictation.state.send(mut s, .Go { page: .Home })
     assert !s.shows_hands
 }
+
+test "the early YouTube switch follows the saved voice control setting" {
+    let s = dictation.state.with_control()
+    s.page = .Control
+    assert s.settings.early_search && s.control.early_search
+    dictation.state.send(mut s, .EarlySearch)
+    assert !s.settings.early_search && !s.control.early_search
+    let fresh = dictation.state.with_control()
+    fresh.settings = s.settings.clone()
+    fresh.use_hands()
+    assert !fresh.control.early_search
+}

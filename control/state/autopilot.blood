@@ -1,5 +1,5 @@
 /// What the person's own trigger words begin, and how that goes on by itself (`control/mind/autopilot.blood`). What sends, buys or
-/// deletes something still asks, one yes is good for one of those, and a game against other people is never played.
+/// deletes something still asks, one yes is good for one of those.
 namespace control.state
 
 /// How often it may look and think, how many steps in a row may go wrong, and how often it is told to try something else.
@@ -51,7 +51,7 @@ pub fn State.no_trigger(s: control.state.State, say: str) -> str {
 pub fn State.on_autopilot(s: control.state.State) -> bool { if s.errand is .Some(e) { e.auto } else { false } }
 
 /// How to go about the request, for the model.
-fn State.manner(s: control.state.State) -> str { if s.on_autopilot() { control.mind.AUTOPILOT.clone() } else { "" } }
+fn State.manner(s: control.state.State) -> str { if s.on_autopilot() || (s.errand is .None && s.draft_auto) { control.mind.AUTOPILOT.clone() } else { "" } }
 
 /// Looks again with a word about why, instead of giving up. False when that was done often enough.
 fn Errand.nudge(mut e: control.state.Errand, why: str) -> bool {
@@ -89,7 +89,7 @@ fn Errand.used_yes(mut e: control.state.Errand, s: control.mind.Sight) {
 fn State.goes_without(mut s: control.state.State) -> bool {
     if s.errand.take() is .Some(e) {
         // Without playing the computer there is no game left to go on with.
-        let on = e.auto && e.play is .None && e.ask != control.state.INSTEAD && e.refused < control.state.REFUSALS && s.thinks()
+        let on = e.auto && e.play is .None && e.refused < control.state.REFUSALS && s.thinks()
         if on {
             e.refused += 1u64
             e.tell("They did not say yes to: ${e.ask}. Leave that out and never ask for it again. Do the rest, and end with done when nothing else is left.")

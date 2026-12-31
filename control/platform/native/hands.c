@@ -6,6 +6,7 @@
 #endif
 #include "desk.h"
 #include <stdlib.h>
+#include <math.h>
 #include "control.h"
 
 static bool put(INPUT *in, UINT n) { return SendInput(n, in, sizeof *in) == n; }
@@ -40,30 +41,37 @@ bool hands_wheel(int notches) {
 static volatile LONG g_holds;
 void hands_let_go(void) { if (InterlockedExchange(&g_holds, 0)) hands_button(0, false); }
 
-// Programs look at where the mouse is while a button is held, so it has to travel.
-static bool travel(POINT from, POINT to, DWORD ms) {
-    enum { STEP_MS = 8 };
-    int steps = max(4, (int)(ms / STEP_MS));
-    for (int i = 1; i <= steps; i++) {
-        POINT at = { from.x + MulDiv(to.x - from.x, i, steps), from.y + MulDiv(to.y - from.y, i, steps) };
-        if (!hands_move(at) || !desk_rest(STEP_MS)) return false;
+// Move on the worker, never the UI thread. Follow elapsed time so a slow frame never extends the trip.
+bool hands_glide(POINT to) {
+    POINT from;
+    if (!GetCursorPos(&from)) return false;
+    HWND front = GetForegroundWindow();
+    double dx = to.x - from.x, dy = to.y - from.y, distance = sqrt(dx * dx + dy * dy);
+    DWORD ms = distance < 2 ? 0 : 180 + (DWORD)min(270.0, distance * 0.18);
+    ULONGLONG started = GetTickCount64();
+    for (;;) {
+        ULONGLONG elapsed = GetTickCount64() - started;
+        if (person_ago() <= elapsed || GetForegroundWindow() != front || !desk_rest(0)) return false;
+        if (elapsed >= ms) break;
+        double t = (double)elapsed / ms, part = t * t * (3.0 - 2.0 * t);
+        POINT at = { from.x + (LONG)lround(dx * part), from.y + (LONG)lround(dy * part) };
+        if (!hands_move(at) || !desk_rest(8)) return false;
     }
-    return true;
+    POINT actual;
+    return hands_move(to) && desk_rest(1) && person_ago() > GetTickCount64() - started && GetForegroundWindow() == front
+        && GetCursorPos(&actual) && actual.x == to.x && actual.y == to.y;
 }
 
 static bool drag(POINT from, POINT to) {
-    LONG far_off = labs(to.x - from.x) + labs(to.y - from.y);
-    if (!hands_move(from) || !desk_rest(30) || !hands_button(0, true)) return false;
-    bool ok = desk_rest(40) && travel(from, to, (DWORD)min(400, 80 + far_off / 4)) && desk_rest(60);
-    return hands_button(0, false) && ok; // never leaves the button down
+    if (!hands_glide(from) || !hands_button(0, true)) return false;
+    bool ok = desk_rest(40) && hands_glide(to) && desk_rest(45);
+    return hands_button(0, false) && ok;
 }
 
 uint32_t hands_grip(int32_t how, POINT at, POINT to, int32_t much) {
-    POINT back;
     bool ok = true;
-    GetCursorPos(&back);
     if (how == CTL_GRIP_DRAG) return drag(at, to) ? CTL_OK : CTL_FAILED;
-    if (!hands_move(at) || !desk_rest(15)) return CTL_FAILED;
+    if (!hands_glide(at)) return CTL_STOPPED;
     int which = how == CTL_GRIP_RIGHT ? 1 : how == CTL_GRIP_MIDDLE ? 2 : 0;
     switch (how) {
         case CTL_GRIP_HOVER: return CTL_OK; // what shows there is gone when the mouse leaves
@@ -76,9 +84,6 @@ uint32_t hands_grip(int32_t how, POINT at, POINT to, int32_t much) {
         // fall through
         default: ok = ok && hands_button(which, true) && desk_rest(15); ok = hands_button(which, false) && ok;
     }
-    desk_rest(40);
-    // A menu opens where the mouse is, and going back over it would open what lies under it there.
-    if (how != CTL_GRIP_RIGHT) hands_move(back);
     return ok ? CTL_OK : CTL_FAILED;
 }
 
@@ -117,14 +122,14 @@ uint32_t hands_here(int32_t how, int32_t much) {
             RECT r = { 0 };
             HWND w = GetForegroundWindow();
             if (!w || !GetWindowRect(w, &r) || r.right <= r.left) SetRect(&r, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
-            return travel(at, (POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 }, 90) ? CTL_OK : CTL_FAILED;
+            return hands_glide((POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 }) ? CTL_OK : CTL_FAILED;
         }
         case CTL_HAND_UP: case CTL_HAND_DOWN: case CTL_HAND_LEFT: case CTL_HAND_RIGHTWARD: {
             int left = GetSystemMetrics(SM_XVIRTUALSCREEN), top = GetSystemMetrics(SM_YVIRTUALSCREEN), way = max(1, min(much, 20000));
             POINT to = { at.x + (how == CTL_HAND_LEFT ? -way : how == CTL_HAND_RIGHTWARD ? way : 0), at.y + (how == CTL_HAND_UP ? -way : how == CTL_HAND_DOWN ? way : 0) };
             to.x = max(left, min(to.x, left + GetSystemMetrics(SM_CXVIRTUALSCREEN) - 1));
             to.y = max(top, min(to.y, top + GetSystemMetrics(SM_CYVIRTUALSCREEN) - 1));
-            return travel(at, to, 90) ? CTL_OK : CTL_FAILED;
+            return hands_glide(to) ? CTL_OK : CTL_FAILED;
         }
         default: return CTL_FAILED;
     }

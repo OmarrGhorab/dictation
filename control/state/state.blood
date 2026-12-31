@@ -10,6 +10,10 @@ pub struct Entry {
     pub number: u32
     pub goal: control.words.Goal
     pub stage: control.state.Stage = .Waiting
+    pub utterance: u64 = 0u64
+    pub revision: u64 = 0u64
+    pub started_at: Option<u64> = .None
+    videos_only: bool = false
     pub note: str = ""
     /// The language model's own words for what a free request was after, once that is done.
     pub plan: str = ""
@@ -66,8 +70,22 @@ pub struct State {
     waits: str = ""
     /// The same as it was said the last time, when that is only the second half of it.
     half_two: str = ""
-    /// What of it was done while it was still being said.
-    waits_did: Vec<str> = []
+    /// The classifier has one slot. Separate utterances keep their own action IDs until their turn.
+    waits_ids: Vec<u32> = []
+    pending: Vec<control.state.Pending> = []
+    serial: u64 = 0u64
+    revision: u64 = 0u64
+    preview: str = ""
+    pub early_search: bool = true
+    query: str = ""
+    query_at: u64 = 0u64
+    launched: str = ""
+    early_ids: Vec<u32> = []
+    draft_auto: bool = false
+    draft_steps: Option<(str, str, control.mind.Thought)> = .None
+    trigger_preview: str = ""
+    dispatched_at: Option<u64> = .None
+    pub relative_ms: Option<i64> = .None
     /// "And then …": begun once this is done.
     later: str = ""
     /// What was said last without a key when more may belong to it, when that was, and whether what is said now came right after.
@@ -293,6 +311,7 @@ fn label(t: control.state.Task) -> str {
 pub fn State.hand(mut s: control.state.State, t: control.state.Task) -> bool {
     s.label = control.state.label(t)
     if t.job != .Picture && t.job != .At { s.look_away() }
+    if s.entry(t.number) is .Some(i) { if s.list[i].started_at is .None { s.list[i].started_at = .Some(s.ms) } }
     s.reacts(t.job)
     s.typed && s.errand is .None && t.job != .App && t.job != .Page && t.job != .Replace
 }
@@ -304,14 +323,14 @@ fn State.entry(s: control.state.State, number: u32) -> Option<u64> {
 
 fn State.add(mut s: control.state.State, move goal: control.words.Goal, stage: control.state.Stage, note: str) {
     s.last_number += 1u32
-    s.list.push(control.state.Entry { number: s.last_number, goal: move goal, stage, note: note.clone() })
+    s.list.push(control.state.Entry { number: s.last_number, goal: move goal, stage, note: note.clone(), utterance: s.serial, revision: s.revision })
     // The list is for looking back a little, not a record.
     if s.list.len() > 60u64 && s.list[0].stage != .Waiting && s.list[0].stage != .Working { let _ = try s.list.remove(0u64) }
 }
 
 /// Whether this is surely a known command. One that only sounds like it isn't, when the words are a key or a name on the screen.
 fn State.certain(s: control.state.State, read: control.words.Reading, text: str) -> bool {
-    if !read.sure(text) || s.triggered(text) is .Some(_) { return false }
+    if !read.sure(text) || s.triggered(text) is .Some(_) || control.mind.video_chain(text) is .Some(_) { return false }
     // "Play some lofi" isn't "play some music".
     if s.thinks() && control.mind.plays_named(text, s.sight) is .Some(_) { return false }
     // Which one that is depends on what is on the screen.
@@ -424,6 +443,17 @@ fn State.answered(mut s: control.state.State, text: str) -> bool {
 /// Somebody begins to speak to it.
 pub fn State.talk(mut s: control.state.State) {
     s.talking = true
+    s.serial += 1u64
+    s.revision = 0u64
+    s.preview = ""
+    s.query = ""
+    s.launched = ""
+    s.draft_auto = false
+    s.draft_steps = .None
+    s.trigger_preview = ""
+    s.early_ids = []
+    s.dispatched_at = .None
+    s.spoke_at = .None
     s.used_at = .Some(s.ms)
     s.typed = false
     s.early = []
@@ -457,12 +487,13 @@ fn State.worth(s: control.state.State, text: str) -> bool {
 }
 
 /// What was said is of no interest after all.
-pub fn State.drop(mut s: control.state.State) { s.talking = false; s.early = []; s.begun = ""; s.begun_hand = "" }
+pub fn State.drop(mut s: control.state.State) { s.talking = false; s.early = []; s.early_ids = []; s.begun = ""; s.begun_hand = "" }
 
 /// Takes in what was heard so far, or all of it once the person is done. While somebody still talks, only a command that
 /// stands still and that no further word can change is carried out. Nothing is ever taken back.
 pub fn State.listen(mut s: control.state.State, said: str, how: control.platform.Words) {
-    if !s.talking || how == .Changing { return }
+    if !s.talking { return }
+    if how == .Changing { s.begin(said); return }
     let last = how == .Last
     if s.asking() { if !last { return }; if s.answered(said) { s.drop(); return } }
     // In a game "up" is a move, and nothing scrolls.
@@ -473,7 +504,18 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     let text = if whole.is_empty() { said.clone() } else { whole.clone() }
     text = if last { s.as_meant(text) } else { s.without_ums(text) }
     if last && s.says_nothing(text) { s.half = ""; s.drop(); return }
+    if last && control.words.halts(text) && (!s.waits.is_empty() || !s.pending.is_empty() || !s.early.is_empty()) { s.stop("Stopped"); return }
     if last { s.keep_half(text) }
+    // Don't let a later partial replace an outstanding question to the classifier.
+    if !s.waits.is_empty() && whole.is_empty() && !control.mind.wrong(text) && !control.words.halts(text) {
+        if last && !text.trim().is_empty() {
+            s.pending.push(control.state.Pending { serial: s.serial, words: text.clone(), open: s.open })
+            s.drop()
+        }
+        return
+    }
+    if last && s.failed_early(s.early_ids) { s.drop(); return }
+    if !last && !s.launched.is_empty() { return }
     if last && s.early.is_empty() && s.about_reply(text) { s.drop(); return }
     if s.by_hand(text, last) { if last { s.half = ""; s.drop() }; return }
     if last { s.keep_last(text) }
@@ -486,7 +528,8 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
         if s.sight_old() && s.errand is .None && !s.plain_order(text) { s.peek = true }
     }
     // Their own trigger words may begin like something else, and that isn't done then.
-    if !last && s.may_trigger(text) { return }
+    if !last && s.may_trigger(text) { s.prepare_trigger(text, true); return }
+    if !last && s.defers_home(text) { return }
     if !last { s.think_ahead(text) }
     if !last && (!s.begun.is_empty() || (whole.is_empty() && s.begins_plain(text))) { return }
     // With nothing to stop, a "stop" may be how the start of something longer was heard: "اقفل الحاسبة" begins like "وقف".
@@ -500,8 +543,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
         s.judge(text)
         if !doubt && s.meant is .None && s.triggered(text) is .None && s.asks_far() && s.untouched && !s.look_at && s.now is .None { s.first_early(text) }
         s.waits = text.clone()
-        s.waits_did = []
-        for goal in s.early { s.waits_did.push(control.state.wish(goal)) }
+        s.waits_ids = s.early_ids.clone()
         s.half_two = if whole.is_empty() { "" } else { said.clone() }
         s.drop()
         return
@@ -512,16 +554,18 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     // The words of a command that was carried out may have changed since. What stands in its place isn't a new one.
     if done < s.early.len() { from = std.num.max(from, s.early.len()) }
     if last && s.can_try(text) && !text.trim().is_empty() && !s.certain(read, text) {
-        let did: Vec<str> = []
-        for goal in s.early { did.push(control.state.wish(goal)) }
-        s.request(text, did)
+        if s.early_waits(s.early_ids) {
+            s.waits = text.clone()
+            s.waits_ids = s.early_ids.clone()
+            s.half_two = ""
+            s.meant = .Some(true)
+        } else { s.request(text, s.completed(s.early_ids)) }
         s.drop()
         return
     }
     if last && !whole.is_empty() { let _ = s.take_back() }
     for i in from..read.steps.len() {
-        if !last { s.early.push(read.steps[i].goal.clone()) }
-        s.take(read.steps[i].goal.clone())
+        if last { s.take(read.steps[i].goal.clone()) } else { s.start_early(read.steps[i].goal.clone()) }
     }
     if !last { return }
     if !read.lost.is_empty() && s.early.is_empty() { s.add(.Refused { words: read.lost }, .Failed, s.unknown()) }
@@ -668,7 +712,7 @@ fn State.judge(mut s: control.state.State, text: str) {
     s.heard = text.clone()
     // It was for the computer the last time, too.
     let own = if s.triggered(text) is .Some((_, whole)) { whole } else { false }
-    if own || s.about_numbers(text) || s.again(text) is .Some(_) || s.plain_order(text) || s.in_a_row(text) { s.meant = .Some(true); return }
+    if own || control.mind.video_chain(text) is .Some(_) || s.about_numbers(text) || s.again(text) is .Some(_) || s.plain_order(text) || s.in_a_row(text) { s.meant = .Some(true); return }
     // Without a model only what is certain gets here.
     s.meant = if s.tells_whom() { .None } else { .Some(true) }
     // The model on this computer is asked when it is there, so that talk that isn't meant for the computer stays here.
@@ -682,7 +726,10 @@ pub fn State.judge_said(mut s: control.state.State, body: Option<str>) {
     s.meant = .Some(if body is .Some(b) { control.mind.is_meant(b) } else { false })
     if s.meant == .Some(false) { s.starts_so = false; s.forget_first() }
     s.look_closer()
-    if s.meant == .Some(true) && s.talking && s.asks_far() { let heard = s.heard.clone(); s.think_ahead(heard) }
+    if s.meant == .Some(true) && s.talking && s.asks_far() && s.waits.is_empty() {
+        let heard = s.heard.clone()
+        if s.may_trigger(heard) { s.prepare_trigger(heard, true) } else { s.think_ahead(heard) }
+    }
 }
 
 /// Whether nothing is being done but a look at the screen, or a picture of it, that nobody asked for.
@@ -724,7 +771,21 @@ pub fn State.take_up(mut s: control.state.State) -> bool {
         if s.certain(read, next) { for step in read.steps { s.take(step.goal.clone()) } } else { s.wish(next, []) }
         return true
     }
-    if s.waits.is_empty() || s.meant is .None { return false }
+    if s.waits.is_empty() && !s.pending.is_empty() && !s.talking && !s.busy() {
+        let p = s.pending[0u64].clone()
+        let _ = try s.pending.remove(0u64)
+        let serial = s.serial
+        if p.open { s.overhear() } else { s.talk() }
+        s.serial = p.serial
+        s.follows = false
+        s.peek = false
+        s.judged = ""
+        s.listen(p.words, .Last)
+        s.serial = serial
+        return true
+    }
+    if s.waits.is_empty() || s.meant is .None || s.early_waits(s.waits_ids) { return false }
+    if s.failed_early(s.waits_ids) { s.waits = ""; s.waits_ids = []; return false }
     if s.meant == .Some(false) { s.waits = ""; return false }
     // A command that is being done right now is over in a moment. A look may take long, and what is known needs none.
     if s.talking || (s.busy() && s.errand is .None && !control.mind.wrong(s.waits) && !s.overtakes(s.waits)) { return false }
@@ -735,8 +796,8 @@ pub fn State.take_up(mut s: control.state.State) -> bool {
     s.half_two = ""
     if s.puts_off(words) { return false }
     // Both halves in one, or what the second one says to the first, when that is already being done.
-    let did = move s.waits_did
-    s.waits_did = []
+    let did = s.completed(s.waits_ids)
+    s.waits_ids = []
     // A known command that people may say to each other, too. Now it's known to be one.
     if two.is_empty() && did.is_empty() && s.errand is .None {
         let read = s.book.read(words, true)
@@ -754,6 +815,15 @@ pub fn State.stop(mut s: control.state.State, note: str) {
     if s.errand is .Some(e) { s.end(e.number, false, note) }
     s.now = .None
     s.waits = ""
+    s.waits_ids = []
+    s.pending = []
+    s.draft_steps = .None
+    s.draft_auto = false
+    s.trigger_preview = ""
+    s.query = ""
+    s.launched = ""
+    s.guess = ""
+    s.guessed = .None
     s.later = ""
     s.half = ""
     s.noting = .None
@@ -908,7 +978,7 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
                 s.site_at = s.ms
                 s.lists_at = if to == .Google { s.ms } else { 0u64 }
                 s.videos_at = if to == .YouTube { s.ms } else { 0u64 }
-                if empty { control.state.Task { number, job: .Replace, a: control.state.address(to, words), b: "*" } } else { control.state.Task { number, job: if tab { .Page } else { .Replace }, n: if same && !tab { fresh } else { 0i32 }, a: control.state.address(to, words), b: if tab { "" } else { control.state.mark_of(to, front, same && fresh == 1i32) } } }
+                if s.list[i].videos_only { control.state.Task { number, job: .Page, a: control.mind.results("youtube videos", words) } } else if empty { control.state.Task { number, job: .Replace, a: control.state.address(to, words), b: "*" } } else { control.state.Task { number, job: if tab { .Page } else { .Replace }, n: if same && !tab { fresh } else { 0i32 }, a: control.state.address(to, words), b: if tab { "" } else { control.state.mark_of(to, front, same && fresh == 1i32) } } }
             }
             .Change { words } => {
                 if s.searched is .Some((site, _)) { if site == .Here { if s.finds_here(front) is .Some(name) { return .Some(s.search_there(i, name, words)) } } }

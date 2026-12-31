@@ -62,3 +62,14 @@ test "the label stays on the screen" {
     p.go(-1500.0, 20.0, .Press, "Close", dictation.state.Area { x: -1920.0, y: 0.0, w: 1920.0, h: 1080.0 }, 0.0, 0.0, 1000u64)
     assert !p.left && !p.above
 }
+
+test "the pointer accelerates gently and eases to a stop" {
+    let p = dictation.state.Pointer {}
+    p.go(800.0, 0.0, .Press, "Open", DESK, 0.0, 0.0, 1000u64)
+    assert p.way == 300u64
+    let (a, _) = p.at(1075u64)
+    let (b, _) = p.at(1150u64)
+    let (c, _) = p.at(1225u64)
+    assert a > 0.0 && a < 200.0 && b == 400.0 && c > 600.0 && c < 800.0
+    assert p.at(1300u64) == (800.0, 0.0)
+}

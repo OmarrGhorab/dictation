@@ -19,6 +19,7 @@ fn at_once(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
 fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought> {
     let text = control.words.urged(said)
     if s.last_again(text) is .Some(t) { return .Some(t) }
+    if control.mind.video_chain(text) is .Some(t) { return .Some(t) }
     // Where it goes has to be on the screen first.
     if control.mind.about_field(text) { return if s.sight_known() { s.in_field(text) } else { .None } }
     // "Close this" is about the whole window where there are no tabs to close.
@@ -447,6 +448,15 @@ fn State.several(s: control.state.State, text: str) -> Option<control.mind.Thoug
 /// What is left of such a request when its first parts were done while it was still being said. Done, when that was all of it.
 fn State.rest_of(s: control.state.State, text: str, done: [str]) -> Option<control.mind.Thought> {
     if done.is_empty() { return .None }
+    if done.len() == 1u64 {
+        if control.mind.video_chain(text) is .Some(t) {
+            if t.steps[0u64] is .Search { words, .. } {
+                let goal = control.words.Goal.Search { site: .YouTube, words: words.clone(), tab: true }
+                if control.state.wish(goal) == done[0u64] { let _ = try t.steps.remove(0u64) }
+                return .Some(t)
+            }
+        }
+    }
     let t = s.several(text) ?? s.known(text)?
     for did in done {
         let read = s.book.read(did, true)

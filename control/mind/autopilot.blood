@@ -11,7 +11,7 @@ pub struct Trigger {
 }
 
 /// Comes after the request in every question while it is on autopilot.
-pub const AUTOPILOT: str = "\n\nYou are on autopilot: they want all of this done by itself, however many steps it takes, and won't tell you what comes next.\n- Decide yourself what they would want. Never ask them which one, what next or whether to go on.\n- After every screen compare what is there with what they want. While something is left, end with look. End with done only when the screen shows that all of it is finished.\n- When one way doesn't work, take another.\n- answer and insert end the work, so use fill or write while something is left.\n- Before anything is sent, bought or deleted they are asked all the same. Without their yes leave that out, and do the rest.\n- Never make moves for them in a game against other people online, in no way at all: say that you don't."
+pub const AUTOPILOT: str = "\n\nYou are on autopilot: they want all of this done by itself, however many steps it takes, and won't tell you what comes next.\n- Decide yourself what they would want. Never ask them which one, what next or whether to go on.\n- After every screen compare what is there with what they want. While something is left, end with look. End with done only when the screen shows that all of it is finished.\n- When one way doesn't work, take another.\n- answer and insert end the work, so use fill or write while something is left.\n- Before anything is sent, bought or deleted they are asked all the same. Without their yes leave that out, and do the rest."
 
 /// What it is told before it may say that it's done.
 pub const LOOK_OVER: str = "Look whether all of what they want is finished now. If it is, answer with done alone. If not, go on."
