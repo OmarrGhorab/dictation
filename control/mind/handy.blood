@@ -2,7 +2,9 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 437] = [
+const ALWAYS: [(str, str); 455] = [
+    ("paste the last thing i copied", "ctrl+v"), ("paste what i copied", "ctrl+v"), ("paste what i just copied", "ctrl+v"), ("paste from my clipboard", "ctrl+v"), ("الصق اللي نسخته", "ctrl+v"), ("insert an emoji", "win+dot"), ("insert a smiley", "win+dot"), ("add an emoji", "win+dot"), ("add a smiley", "win+dot"), ("insert emoji", "win+dot"), ("pick an emoji", "win+dot"), ("choose an emoji", "win+dot"),
+    ("علم علي كله", "ctrl+a"), ("علم علي كل حاجه", "ctrl+a"), ("علم علي الكل", "ctrl+a"), ("ظلل كله", "ctrl+a"), ("ظلل الكل", "ctrl+a"), ("اختار كله", "ctrl+a"),
     ("اقفل الشباك ده", "alt+f4"), ("اقفل الشباك دا", "alt+f4"), ("اقفل الشباك دي", "alt+f4"), ("اقفل النافذه ده", "alt+f4"),
     ("open the clipboard history", "win+v"), ("restore the window", "win+down"), ("turn on the on screen keyboard", "win+ctrl+o"), ("open the on screen keyboard", "win+ctrl+o"), ("show the on screen keyboard", "win+ctrl+o"), ("open the virtual keyboard", "win+ctrl+o"), ("افتح الكيبورد اللي علي الشاشه", "win+ctrl+o"),
     ("افتح الحافظه", "win+v"), ("وريني الحافظه", "win+v"), 
@@ -53,7 +55,9 @@ const ALWAYS: [(str, str); 437] = [
     ("open the snipping tool", "win+shift+s"), ("snip the screen", "win+shift+s"), ("take a screenshot of part of the screen", "win+shift+s"), ("take a screenshot of an area", "win+shift+s"),
 ]
 /// Only where pages are.
-const IN_BROWSER: [(str, str); 187] = [
+const IN_BROWSER: [(str, str); 203] = [
+    ("hard refresh the page", "ctrl+shift+r"), ("do a hard refresh", "ctrl+shift+r"), ("hard reload", "ctrl+shift+r"), ("hard reload the page", "ctrl+shift+r"), ("refresh without cache", "ctrl+shift+r"), ("inspect this element", "ctrl+shift+c"), ("inspect element", "ctrl+shift+c"), ("inspect an element", "ctrl+shift+c"), ("inspect this", "ctrl+shift+c"),
+    ("رجع اللي قفلته", "ctrl+shift+t"), ("افتح اللي قفلته", "ctrl+shift+t"), ("رجع اللي قفلتها", "ctrl+shift+t"), ("رجعلي اللي قفلته", "ctrl+shift+t"), ("هات اللي قفلته", "ctrl+shift+t"), ("رجع الصفحه اللي قفلتها", "ctrl+shift+t"), ("افتح الصفحه اللي قفلتها", "ctrl+shift+t"),
     ("delete my browsing history", "ctrl+shift+delete"), ("clear browsing history", "ctrl+shift+delete"), ("delete browsing history", "ctrl+shift+delete"), ("clear my cache", "ctrl+shift+delete"), ("clear my cookies", "ctrl+shift+delete"), ("delete my cookies", "ctrl+shift+delete"), ("clear browsing data", "ctrl+shift+delete"), ("delete browsing data", "ctrl+shift+delete"), ("امسح السجل", "ctrl+shift+delete"), ("امسح الهيستوري", "ctrl+shift+delete"),
     ("find in page", "ctrl+f"), ("find on page", "ctrl+f"), ("search in page", "ctrl+f"), ("find in the page", "ctrl+f"), ("find on this page", "ctrl+f"), ("find something on this page", "ctrl+f"),
     ("حط ده في المفضله", "ctrl+d"), ("حط الصفحه في المفضله", "ctrl+d"), ("حط الصفحه دي في المفضله", "ctrl+d"), ("احفظ الصفحه في المفضله", "ctrl+d"), ("ضيف ده للمفضله", "ctrl+d"), 
@@ -84,7 +88,7 @@ const TO_LEFT: [str; 9] = ["on the left", "to the left", "on the left side", "to
 const TO_RIGHT: [str; 9] = ["on the right", "to the right", "on the right side", "to the right side", "on the right half", "to the right half", "right", "علي اليمين", "يمين"]
 const TO_TAB: [str; 11] = ["go to", "switch to", "open", "show me", "show", "jump to", "take me to", "افتح", "روح علي", "روح", "ارجع"]
 /// What is looked for in a place of its own.
-const WEATHER: [str; 30] = ["what the weather", "what is weather", "how the weather is", "whats the temperature", "what is the temperature", "temperature", "درجه الحراره كام", "كام درجه الحراره", "درجه الحراره", "اخبار الجو ايه", "اخبار الجو", "ازي الجو", "whats the weather", "whats the weather like", "what is the weather", "what is the weather like", "hows the weather", "how is the weather", "show me the weather", "check the weather", "weather", "the weather", "whats the weather going to be", "weather forecast", "show me the weather forecast", "الجو عامل ايه", "الجو ايه", "الطقس", "حاله الطقس", "الجو"]
+const WEATHER: [str; 33] = ["شوفلي الجو", "وريني الجو", "شوف الجو", "what the weather", "what is weather", "how the weather is", "whats the temperature", "what is the temperature", "temperature", "درجه الحراره كام", "كام درجه الحراره", "درجه الحراره", "اخبار الجو ايه", "اخبار الجو", "ازي الجو", "whats the weather", "whats the weather like", "what is the weather", "what is the weather like", "hows the weather", "how is the weather", "show me the weather", "check the weather", "weather", "the weather", "whats the weather going to be", "weather forecast", "show me the weather forecast", "الجو عامل ايه", "الجو ايه", "الطقس", "حاله الطقس", "الجو"]
 const IMAGES: [str; 14] = ["show me pictures of", "show me photos of", "show me images of", "show pictures of", "find pictures of", "find me pictures of", "find photos of", "find images of", "search for pictures of", "search for images of", "pictures of", "وريني صور", "هات صور", "دور علي صور"]
 const WAYS: [str; 17] = ["how far is", "how long does it take to get to", "how do i get to", "how can i get to", "navigate to", "take me the way to", "ازاي اروح", "عايز اروح", "وديني", "show me directions to", "get directions to", "get me directions to", "give me directions to", "find directions to", "directions to", "show me the way to", "الطريق الي"]
 const IN_PC: [str; 30] = ["search for a file called", "search for the file called", "search for a file named", "search for the file named", "search for a folder called", "search for the folder called", "look for a folder called", "find a folder called", "find a file named", "look for the file named", "find the file called", "find a file called", "find my file called", "find the file named", "find the document called", "find the folder called", "where is the file called", "where is my file called", "look for the file called", "look for a file called", "search my computer for", "search this computer for", "search my pc for", "search this pc for", "search the computer for", "search windows for", "search my files for", "search on my computer for", "look on my computer for", "دور في الكمبيوتر علي"]
@@ -232,6 +236,7 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if control.mind.what_is_open(said, s) is .Some(t) { return .Some(t) }
     if s.title.ends_with("File Explorer") { if control.mind.names_it(text, said) is .Some(t) { return .Some(t) } }
     if s.title.ends_with("File Explorer") { for (say, keys) in control.mind.IN_FOLDER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } } }
+    if s.title.ends_with("Discord") { for (says, keys) in control.mind.IN_DISCORD { if control.mind.one_of(said, says) { return .Some(control.mind.typed_keys(goal, keys)) } } }
     if !s.browses() { return .None }
     for (say, keys) in control.mind.IN_BROWSER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
     if control.mind.on_tab(said, s) is .Some(t) { return .Some(t) }
@@ -313,6 +318,7 @@ fn shorter(name: str) -> str {
     out
 }
 
+const IN_DISCORD: [(str, str); 2] = [("mute me|unmute me|mute my mic|unmute my mic|mute my microphone|unmute my microphone|turn off my mic|turn on my mic|mute my self|mute myself|unmute myself|اقفل المايك|افتح المايك|اكتم المايك", "ctrl+shift+m"), ("deafen me|undeafen me|deafen|undeafen|deafen myself", "ctrl+shift+d")]
 const OF_BROWSER: [(str, str); 2] = [
     ("open chrome settings|open the chrome settings|open brave settings|open the brave settings|open edge settings|open the edge settings|open browser settings|open the browser settings|open the settings of the browser|افتح اعدادات المتصفح|افتح اعدادات كروم|افتح اعدادات برايف", "chrome://settings"),
     ("open my extensions|open extensions|open the extensions|show my extensions|manage my extensions|manage extensions|open chrome extensions|افتح الاضافات", "chrome://extensions"),
@@ -449,12 +455,14 @@ fn moves_about(said: str) -> bool {
     control.mind.among(day, control.mind.FEASTS)
 }
 
-const NEWS: [str; 18] = ["todays news", "whats in the news", "what s in the news", "whats new in the world", "read me the news", "tell me the news", "whats happening in the world", "اخبار النهارده", "هات الاخبار", "هات اخبار النهارده", "وريني الاخبار", "وريني اخبار النهارده", "ايه الاخبار النهارده", "ايه اخبار النهارده", "ايه اخر الاخبار", "اخر الاخبار", "هاتلي الاخبار", "قولي الاخبار"]
+const NEWS: [str; 22] = ["the news", "the latest news", "الاخبار", "اخر الاخبار", "todays news", "whats in the news", "what s in the news", "whats new in the world", "read me the news", "tell me the news", "whats happening in the world", "اخبار النهارده", "هات الاخبار", "هات اخبار النهارده", "وريني الاخبار", "وريني اخبار النهارده", "ايه الاخبار النهارده", "ايه اخبار النهارده", "ايه اخر الاخبار", "اخر الاخبار", "هاتلي الاخبار", "قولي الاخبار"]
 
 /// What changes from day to day, and stands in the first line of a search: "how much is 200 dollars in euros", "is it going to rain".
 fn looked_up(asks: str) -> Option<str> {
     // "هي هتمطر بكره؟"
     let said = control.mind.past(asks, ["هي", "هو"]) ?? asks
+    // "شوفلي سعر الدهب"
+    if control.mind.past(said, ["شوفلي", "شوف لي", "شفلي", "بصلي علي", "tell me", "check"]) is .Some(what) { if control.mind.looked_up(what) is .Some(words) { return .Some(words) } }
     if control.mind.among(said, control.mind.NEWS) { return .Some(if control.words.is_arabic(said) { "اخبار النهارده" } else { "news today" }) }
     if control.words.before(said, "الساعه كام") is .Some(what) { if what.contains("ماتش") || what.contains("مباراه") { return .Some(said.clone()) } }
     if control.mind.prays(said) || control.mind.moves_about(said) { return .Some(said.clone()) }

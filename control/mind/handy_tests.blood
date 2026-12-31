@@ -291,3 +291,10 @@ test "a pinned tab and one that plays are found by their names" {
         assert control.mind.on_tab("close the other tabs", s) is .Some(_)
     }
 }
+
+test "the date is written where the text cursor is, and Discord has keys of its own" {
+    let t = control.mind.fact("Write today's date.", 1798677900i64) ?? control.mind.Thought { goal: "", steps: [] }
+    if t.steps[0] is .Write { text } { assert text == "Thursday, December 31, 2026" } else { assert false }
+    assert control.mind.fact("Write a date idea", 1798677900i64) is .None
+    assert control.mind.handy("Mute my mic", control.mind.sight("#general - Discord\n#general - Discord\nbutton\tMute\t\t")) is .Some(_)
+}

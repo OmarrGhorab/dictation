@@ -159,12 +159,25 @@ fn date(days: i64) -> str {
     "${control.mind.DAYS[(days % 7i64).to_u64()]}, ${control.mind.MONTHS[(month - 1i64).to_u64()]} $day, $year"
 }
 
+fn clock_time(clock: i64) -> str { let m = clock % 86400i64 / 60i64; "${m / 60i64}:${if m % 60i64 < 10i64 { "0" } else { "" }}${m % 60i64}" }
+
+const WRITES_NOW: [str; 7] = ["write", "type", "insert", "write down", "add", "اكتب", "اكتبلي"]
+const DATES: [str; 9] = ["todays date", "today s date", "the date", "the date today", "the date of today", "the current date", "تاريخ النهارده", "التاريخ", "تاريخ اليوم"]
+const TIMES_NOW: [str; 6] = ["the time", "the time now", "the current time", "الساعه", "الساعه كام", "الوقت"]
+/// "Write today's date", where the text cursor is.
+pub fn writes_date(s: str, clock: i64) -> Option<control.mind.Thought> {
+    let what = control.mind.past(s, control.mind.WRITES_NOW)?
+    let text = if control.mind.among(what, control.mind.DATES) { control.mind.date(clock / 86400i64) } else if control.mind.among(what, control.mind.TIMES_NOW) { control.mind.clock_time(clock) } else { return .None }
+    .Some(control.mind.Thought { goal: control.mind.sentence(s), steps: [.Write { text }, .Done] })
+}
+
 /// The answer to such a question, or none when it takes more. `clock`: the local time in seconds since 1970, or 0.
 pub fn fact(text: str, clock: i64) -> Option<control.mind.Thought> {
     let s = control.mind.asked_plainly(text)
+    if clock > 0i64 { if control.mind.writes_date(s, clock) is .Some(t) { return .Some(t) } }
     let answer = control.mind.sum(text) ?? control.mind.other_sum(text) ?? ""
     if clock > 0i64 {
-        for ask in control.mind.ASKS_TIME { if s == ask { let m = clock % 86400i64 / 60i64; answer = "${m / 60i64}:${if m % 60i64 < 10i64 { "0" } else { "" }}${m % 60i64}" } }
+        for ask in control.mind.ASKS_TIME { if s == ask { answer = control.mind.clock_time(clock) } }
         for ask in control.mind.ASKS_DAY { if s == ask { answer = control.mind.date(clock / 86400i64) } }
         for ask in control.mind.ASKS_TOMORROW { if s == ask { answer = control.mind.date(clock / 86400i64 + 1i64) } }
     }
