@@ -1,7 +1,8 @@
 /// What is asked of a video that plays on YouTube, which has a key for each of these: "go back 10 seconds", "turn on subtitles".
 namespace control.mind
 
-const PLAYER: [(str, str); 83] = [
+const PLAYER: [(str, str); 87] = [
+    ("faster", "shift+dot"), ("slower", "shift+comma"), ("اسرع", "shift+dot"), ("ابطا", "shift+comma"),
     ("mute it", "m"), ("unmute it", "m"), ("mute this", "m"), 
     ("رجع الفيديو للاول", "0"), ("عيد الفيديو", "0"), ("عيد الفيديو من الاول", "0"), 
     ("رجع السرعه عادي", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("رجع السرعه زي ما كانت", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("السرعه العاديه", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"),

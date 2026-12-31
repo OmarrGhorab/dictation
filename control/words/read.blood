@@ -254,7 +254,8 @@ const BYE: [str; 16] = [" bro", ", bro", " dude", ", dude", ", man", " buddy", "
 const OWN_TEXT: [str; 18] = ["type", "write", "say", "tell", "send", "reply", "note", "take a note", "dictate", "insert", "message", "search", "google", "look up", "اكتب", "ابعت", "قول", "دور"]
 
 /// How people begin while they still think, or say the same more politely, and what is left of it.
-const THINKING: [(str, str); 43] = [
+const THINKING: [(str, str); 48] = [
+    ("get me to ", "open "), ("pull up ", "open "), ("load up ", "open "), ("hop on ", "open "), ("hop over to ", "go to "),
     ("yeah, ", ""), ("yeah ", ""), ("yep ", ""), ("yes, ", ""), ("uh, ", ""), ("uh ", ""), ("um, ", ""), ("um ", ""), ("ok so ", ""), ("okay so ", ""), ("and now ", ""), ("then ", ""), ("could you maybe ", ""), ("can you maybe ", ""), ("maybe ", ""), ("can we ", ""), ("could we ", ""),
     ("would you mind closing ", "close "), ("would you mind opening ", "open "), ("would you mind turning ", "turn "), ("would you mind muting ", "mute "), ("would you mind pausing ", "pause "), ("would you mind playing ", "play "), ("do you mind closing ", "close "), ("do you mind opening ", "open "),
     ("show me what's in my ", "open my "), ("show me what is in my ", "open my "), ("show me what's in the ", "open the "), ("let me see what's in my ", "open my "), ("what's in my ", "open my "),
