@@ -298,3 +298,7 @@ test "the date is written where the text cursor is, and Discord has keys of its 
     assert control.mind.fact("Write a date idea", 1798677900i64) is .None
     assert control.mind.handy("Mute my mic", control.mind.sight("#general - Discord\n#general - Discord\nbutton\tMute\t\t")) is .Some(_)
 }
+
+test "any time in a video can be named" {
+    for (there, tens) in [("2 minutes", 12i32), ("1 30", 9i32), ("one minute and thirty seconds", 9i32), ("30 seconds", 3i32), ("the end", 0i32), ("2", 0i32), ("1 90", 0i32)] { assert "$there: ${control.mind.tens_of(there)}" == "$there: $tens" }
+}

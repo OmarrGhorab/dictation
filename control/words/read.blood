@@ -194,7 +194,7 @@ pub struct Closest { pub goal: Option<control.words.Goal>, pub far: f32, pub lea
 
 /// Words that ask for something of their own. Who says one of these wasn't misheard, however much the rest sounds like a command:
 /// "close the calculator" doesn't open it, and "like this video" skips nothing.
-const VERBS: [str; 62] = [
+const VERBS: [str; 64] = ["loop", "star", 
     "close", "quit", "exit", "end", "like", "dislike", "delete", "remove", "clear", "send", "reply", "set", "hide", "make", "read", "write", "copy", "save", "share", "download", "install", "uninstall",
     "buy", "order", "call", "answer", "leave", "join", "add", "create", "book", "check", "lock", "print", "rename", "drag", "drop", "empty", "minimize", "maximize", "tell", "explain", "summarize",
     "translate", "what", "whats", "where", "who", "why", "how", "when", "is", "are", "does", "do", "dont", "did", "never", "without", "sign", "log", "unsubscribe",

@@ -1,7 +1,8 @@
 /// What is asked of a video that plays on YouTube, which has a key for each of these: "go back 10 seconds", "turn on subtitles".
 namespace control.mind
 
-const PLAYER: [(str, str); 93] = [
+const PLAYER: [(str, str); 120] = [
+    ("normal speed", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("regular speed", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("play it at normal speed", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("play at normal speed", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("back to normal speed", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("go back to normal speed", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("make the speed normal", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("make it normal speed", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("replay", "0"), ("replay the video", "0"), ("replay this video", "0"), ("replay it", "0"), ("play the video again", "0"), ("play this video again", "0"), ("watch it again", "0"), ("go to the middle of the video", "5"), ("go to the middle", "5"), ("skip to the middle", "5"), ("jump to the middle", "5"), ("skip to the middle of the video", "5"), ("روح لنص الفيديو", "5"), ("skip to the end", "end"), ("skip to the end of the video", "end"), ("go to the end of the video", "end"), ("jump to the end of the video", "end"), ("jump to the end", "end"), ("روح لاخر الفيديو", "end"),
     ("theater mode", "t"), ("theatre mode", "t"), ("cinema mode", "t"), ("turn on theater mode", "t"), ("turn off theater mode", "t"), ("make it wider", "t"),
     ("faster", "shift+dot"), ("slower", "shift+comma"), ("اسرع", "shift+dot"), ("ابطا", "shift+comma"),
     ("mute it", "m"), ("unmute it", "m"), ("mute this", "m"), 
@@ -95,10 +96,26 @@ fn at_minute(said: str) -> Option<str> {
     let n = 0i32
     if control.mind.past(there, ["the minute", "minute", "الدقيقه", "للدقيقه", "دقيقه"]) is .Some(which) { n = control.mind.count_of(which) ?? control.mind.nth_minute(which) }
     if control.words.before(there, "minute") is .Some(which) { n = control.mind.nth_minute(control.mind.past(which, ["the"]) ?? which) }
-    if n < 1i32 || n > 10i32 || there == said { return .None }
+    let tens = n * 6i32
+    if n < 1i32 && there != said { tens = control.mind.tens_of(there) }
+    if tens < 1i32 || tens > 60i32 || there == said { return .None }
     let keys = "0"
-    for _ in 0i32..n * 6i32 { keys = "$keys l" }
+    for _ in 0i32..tens { keys = "$keys l" }
     .Some(keys)
+}
+
+/// How many times ten seconds "one minute and thirty seconds", "1:30" and "2 minutes" are, or 0.
+fn tens_of(there: str) -> i32 {
+    let numbers: Vec<i32> = []
+    let named = false
+    for word in there.split(" ") {
+        if control.mind.among(word, ["minute", "minutes", "second", "seconds", "دقيقه", "دقايق", "ثانيه", "ثواني"]) { named = true; continue }
+        if control.mind.among(word, ["the", "and", "mark", "و"]) { continue }
+        numbers.push(control.mind.count_of(word) ?? return 0i32)
+    }
+    if numbers.len() == 2u64 && numbers[1u64] < 60i32 { return (numbers[0u64] * 60i32 + numbers[1u64]) / 10i32 }
+    if numbers.len() != 1u64 || !named { return 0i32 }
+    if there.contains("second") || there.contains("ثا") || there.contains("ثو") { numbers[0u64] / 10i32 } else { numbers[0u64] * 6i32 }
 }
 
 /// A minute is a she in Arabic: "الدقيقه التالته".
