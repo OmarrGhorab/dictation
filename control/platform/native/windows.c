@@ -365,6 +365,12 @@ static WORD key_named(const wchar_t *s) {
 
 // Waits for the empty window that a browser opens for these keys, and for the cursor in its address bar.
 static bool await_browser(const WORD *vk, UINT n, HWND from) {
+    // A new folder, and a file that gets another name: the field for it comes a moment later.
+    static const wchar_t *const FOLDERS[] = { L"explorer" };
+    if (((n == 3 && vk[0] == VK_CONTROL && vk[1] == VK_SHIFT && vk[2] == 'N') || (n == 1 && vk[0] == VK_F2)) && one_of(from, FOLDERS, 1)) {
+        for (int i = 0; i < 200 && !see_writes(); i++) if (!rest(10)) return false;
+        return see_writes(); // a name typed into the list would choose another file, and Enter would open it
+    }
     if (n < 2 || n > 3 || vk[0] != VK_CONTROL || vk[n - 1] != 'N' || (n == 3 && vk[1] != VK_SHIFT) || !is_browser(from)) return true;
     HWND w = from;
     for (int i = 0; i < 300 && (w == from || !is_browser(w)); i++, w = GetForegroundWindow()) if (!rest(10)) return false;

@@ -78,3 +78,29 @@ test "a search says itself which site it is for" {
     }
     assert !control.mind.elsewhere("search youtube for cats") && !control.mind.elsewhere("search for headphones") && !control.mind.elsewhere("google the weather")
 }
+
+test "a folder gets the name that was said, and so does a file" {
+    let folder = "Downloads - File Explorer\nDownloads - File Explorer\nlist item\tnotes\t\t"
+    let cases: [(str, str); 4] = [
+        ("create a folder called Projects", "ctrl+shift+n / Projects / enter"), ("Rename this file to Final Report.", "f2 / Final Report / enter"), ("rename this file", "f2"), ("اعمل فولدر اسمه صور", "ctrl+shift+n / صور / enter"),
+    ]
+    for (words, want) in cases {
+        let did: Vec<str> = []
+        if control.mind.handy(words, control.mind.sight(folder)) is .Some(t) { for step in t.steps { match step { .Keys { keys } => did.push(keys.clone()), .Write { text } => did.push(text.clone()), _ => {} } } }
+        assert "$words: ${std.text.join(did, " / ")}" == "$words: $want"
+    }
+    assert control.mind.handy("create a folder called Projects", control.mind.sight(control.mind.NOTE)) is .None
+}
+
+test "a speed is counted from the slowest one, and what changes every day is looked up" {
+    for (words, up) in [("play it at double speed", 7u64), ("Play at 1.5 speed", 5u64), ("go back to normal speed", 3u64), ("set the speed to half", 1u64)] {
+        let keys = control.mind.paced(control.mind.asked_plainly(words)) ?? ""
+        assert "$words ${keys.split(" ").len()}" == "$words ${7u64 + up}"
+    }
+    for no in ["go back to normal", "go back to normal zoom", "play at the beginning", "speed of light"] { if control.mind.paced(no) is .Some(keys) { assert "$no: $keys" == "" } }
+    let cases: [(str, str); 7] = [
+        ("how much is 200 dollars in euros", "200 dollars in euros"), ("100 USD to EGP", "100 usd in egp"), ("will it rain tomorrow", "will it rain tomorrow"), ("how much is 10 pounds in kilos", ""), ("is it raining cats and dogs in this book", ""),
+        ("change 5 to 6", ""), ("the dollar in egypt", ""),
+    ]
+    for (words, want) in cases { assert "$words: ${control.mind.looked_up(control.mind.asked_plainly(words)) ?? ""}" == "$words: $want" }
+}

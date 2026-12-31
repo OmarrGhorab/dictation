@@ -24,6 +24,26 @@ const BUTTONS: [(str, str); 22] = [
     ("save this video", "save to playlist"), ("share this video", "share"),
 ]
 
+/// How fast a video can play, from the slowest on, and what people call that.
+const PACES: [str; 8] = ["quarter", "half", "0 75|three quarter", "normal|regular|1x|1", "1 25|1 25x", "1 5|1 5x|one and a half|one point five", "1 75|1 75x", "double|2x|2|two times|twice the"]
+const AT_PACE: [str; 14] = ["play at", "play it at", "play this at", "play this video at", "play the video at", "watch it at", "watch at", "watch this at", "set the speed to", "set the playback speed to", "change the speed to", "go back to", "speed", "شغله على سرعه"]
+
+/// "Play it at double speed": down to the slowest, and up again from there. How fast it is now isn't known.
+fn paced(said: str) -> Option<str> {
+    let pace = control.mind.past(said, control.mind.AT_PACE)?
+    let sure = !said.starts_with("go back")
+    if control.words.before(pace, "speed") is .Some(rest) { pace = rest; sure = true }
+    if !sure { return .None }
+    for i in 0u64..control.mind.PACES.len {
+        if !control.mind.one_of(pace, control.mind.PACES[i]) { continue }
+        let keys: Vec<str> = []
+        for _ in 1u64..control.mind.PACES.len { keys.push("shift+comma") }
+        for _ in 0u64..i { keys.push("shift+dot") }
+        return .Some(std.text.join(keys, " "))
+    }
+    .None
+}
+
 /// The keys for such a request while a video's page is in front, or none. Keys written into a field would only be letters there.
 fn player(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if !s.title.contains("YouTube") || !s.browses() { return .None }
@@ -38,6 +58,7 @@ fn player(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     }
     for t in s.things { if t.how == "cursor here" && control.mind.takes_text(t.kind) { return .None } }
     for (say, keys) in control.mind.PLAYER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
+    if control.mind.paced(said) is .Some(keys) { return .Some(control.mind.typed_keys(goal, keys)) }
     let keys = control.mind.wound(said, control.mind.AHEAD, "l", "right") ?? control.mind.wound(said, control.mind.BEHIND, "j", "left")?
     .Some(control.mind.typed_keys(goal, keys))
 }

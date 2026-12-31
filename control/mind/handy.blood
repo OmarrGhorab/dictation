@@ -107,6 +107,8 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
             if fits { return .Some(control.mind.Thought { goal: "The weather", steps: [.Search { site: "google", words: "weather $when".trim().clone() }, .Done] }) }
         }
     }
+    if control.mind.looked_up(said) is .Some(words) { return .Some(control.mind.Thought { goal, steps: [.Search { site: "google", words }, .Done] }) }
+    for (say, address) in control.mind.OWN_PAGES { if control.mind.one_of(control.mind.past(said, ["open", "show me", "show", "go to", "افتح"]) ?? said, say) { return .Some(control.mind.Thought { goal, steps: [.Web { address: address.clone() }, .Done] }) } }
     if control.mind.past(said, control.mind.IMAGES) is .Some(what) { if !what.starts_with("my ") && !what.starts_with("me ") && what != "me" && !what.contains(" on ") { return .Some(control.mind.Thought { goal: "Pictures of $what", steps: [.Search { site: "images", words: what }, .Done] }) } }
     if control.mind.past(said, control.mind.WAYS) is .Some(where) { return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) }
     if control.mind.past(said, control.mind.IN_PC) is .Some(what) { return .Some(control.mind.Thought { goal: "Look for “$what” on this computer", steps: [.Keys { keys: "win+s" }, .Write { text: what }, .Done] }) }
@@ -133,6 +135,7 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
         let app = control.words.letters(control.mind.app_of(s.title))
         if name.len() > 2u64 && (app == name || app.ends_with(" $name")) && !name.contains("tab") { return .Some(control.mind.typed_keys(goal, "alt+f4")) }
     }
+    if s.title.ends_with("File Explorer") { if control.mind.names_it(text, said) is .Some(t) { return .Some(t) } }
     if s.title.ends_with("File Explorer") { for (say, keys) in control.mind.IN_FOLDER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } } }
     if !s.browses() { return .None }
     for (say, keys) in control.mind.IN_BROWSER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
@@ -156,6 +159,50 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
         }
     }
     .None
+}
+
+/// Pages of their own that people have on a site.
+const OWN_PAGES: [(str, str); 6] = [
+    ("my youtube history|youtube history|my watch history|my history on youtube", "https://www.youtube.com/feed/history"),
+    ("my subscriptions|my youtube subscriptions|youtube subscriptions|my subscriptions on youtube", "https://www.youtube.com/feed/subscriptions"),
+    ("my watch later|watch later|my watch later list|my watch later playlist|the watch later list", "https://www.youtube.com/playlist?list=WL"),
+    ("my liked videos|liked videos|the videos i liked", "https://www.youtube.com/playlist?list=LL"),
+    ("my playlists|my youtube playlists|my playlists on youtube", "https://www.youtube.com/feed/playlists"),
+    ("my orders on amazon|my amazon orders", "https://www.amazon.com/your-orders"),
+]
+const MONEY: [str; 24] = ["dollars", "dollar", "us dollars", "usd", "euros", "euro", "eur", "pounds", "pound", "british pounds", "egyptian pounds", "egp", "saudi riyals", "riyals", "sar", "dirhams", "aed", "yen", "lira", "rupees", "francs", "دولار", "يورو", "جنيه"]
+const RAINS: [str; 8] = ["is it going to rain", "will it rain", "is it raining", "does it rain", "is it cold", "is it hot", "how hot is it", "how cold is it"]
+
+/// What changes from day to day, and stands in the first line of a search: "how much is 200 dollars in euros", "is it going to rain".
+fn looked_up(said: str) -> Option<str> {
+    for start in control.mind.RAINS {
+        if control.words.after(said, start) is .Some(when) {
+            let fits = when.is_empty()
+            for more in ["in", "today", "tomorrow", "now", "this", "right now", "outside", "tonight"] { if control.words.after(when, more) is .Some(_) { fits = true } }
+            if fits { return .Some(said.clone()) }
+        }
+    }
+    let sum = control.mind.past(said, ["how much is", "how much are", "convert", "change", "what is", "whats", "كام", "حول"]) ?? said
+    for middle in [" in ", " to ", " into ", " كام ", " بال"] {
+        let at = sum.find(middle) ?? 0u64
+        if at == 0u64 { continue }
+        let (left, right) = (sum[0u64..at].clone(), sum[at + middle.len()..sum.len()].trim().clone())
+        let space = left.find(" ") ?? 0u64
+        if space == 0u64 || control.mind.count_of(left[0u64..space]) is .None { continue }
+        if control.mind.among(left[space + 1u64..left.len()], control.mind.MONEY) && control.mind.among(right, control.mind.MONEY) { return .Some("$left in $right") }
+    }
+    .None
+}
+
+const NEW_FOLDER: [str; 14] = ["create a folder called", "create a folder named", "create a new folder called", "create a new folder named", "make a folder called", "make a folder named", "make a new folder called", "make a new folder named", "new folder called", "new folder named", "add a folder called", "اعمل فولدر اسمه", "اعمل فولدر جديد اسمه", "اعمل مجلد اسمه"]
+const NEW_NAME: [str; 12] = ["rename this file to", "rename this folder to", "rename this to", "rename it to", "rename the file to", "rename the folder to", "call this file", "call this folder", "change the name to", "change the name of this file to", "غير الاسم الى", "سمي الملف ده"]
+
+/// A folder is made and named, or what is chosen gets another name.
+fn names_it(text: str, said: str) -> Option<control.mind.Thought> {
+    let (name, keys) = ("", "ctrl+shift+n")
+    if control.mind.past(said, control.mind.NEW_FOLDER) is .Some(n) { name = n } else if control.mind.past(said, control.mind.NEW_NAME) is .Some(n) { name = n; keys = "f2" }
+    if name.is_empty() || name.split(" ").len() > 6u64 { return .None }
+    .Some(control.mind.Thought { goal: control.mind.sentence(said), steps: [.Keys { keys }, .Write { text: control.mind.as_said(text, name) }, .Keys { keys: "enter" }, .Done] })
 }
 
 /// Whether the button with this name skips what was asked for.
