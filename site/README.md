@@ -10,13 +10,13 @@ npm run serve        # http://127.0.0.1:4173
 
 It needs Blood 0.0.27, Clang with `wasm-ld` (`clang` and `lld`), and Node 22.19 or newer.
 
-| Folder    | What it holds                                                                            |
-| --------- | ---------------------------------------------------------------------------------------- |
-| `parts/`  | What people click, and the facts on the page: languages, downloads, the app's five rooms |
-| `page/`   | The page around them, its styles, and the program that writes `dist/`                    |
-| `wasm/`   | Starts the parts in the browser                                                          |
-| `scene/`  | The character. It reads the page and reacts; it never decides what the page says         |
-| `public/` | Files copied as they are                                                                 |
+| Folder    | What it holds                                                                                                  |
+| --------- | -------------------------------------------------------------------------------------------------------------- |
+| `parts/`  | What people click, and the facts on the page: languages, downloads, the assistant at work, the app's six rooms |
+| `page/`   | The page around them, its styles, and the program that writes `dist/`                                          |
+| `wasm/`   | Starts the parts in the browser                                                                                |
+| `scene/`  | The character. It reads the page and reacts; it never decides what the page says                               |
+| `public/` | Files copied as they are                                                                                       |
 
 ## Before you finish
 

@@ -48,6 +48,19 @@ const ROOMS = {
       });
     },
   },
+  'Voice control': {
+    body: INK,
+    mouth: '#7C9BFF',
+    cuff: BLUE,
+    at: () => ROOMS.Home.at(),
+    on() {
+      pose('perch');
+      after(500, () => {
+        setMood('happy', 1500);
+        say('Just ask.', 2000);
+      });
+    },
+  },
   Dictionary: {
     body: BLUE,
     mouth: '#FFFFFF',
@@ -60,6 +73,8 @@ const ROOMS = {
       pose('rest');
       ['Priyanka', 'Kestrel', 'Siobhan'].forEach((t, i) => after(100 + i * 160, () => rooms.hang(t)));
       after(900, () => {
+        /* somebody was quicker and taught it a name already */
+        if (rooms.hung > 3) return;
         setMood('happy', 1500);
         pose('rest', 'wave', 1500, ['rest', 'rest']);
         say('Teach me yours!', 2200);

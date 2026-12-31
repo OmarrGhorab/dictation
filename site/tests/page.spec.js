@@ -16,6 +16,13 @@ test.describe('without 3D', () => {
     expect(scripts.filter((u) => u.includes('/scene-'))).toEqual([]);
   });
 
+  test('the assistant starts working when somebody scrolls to it', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#screen')).toHaveAttribute('data-stage', 'waiting');
+    await page.locator('#screen').scrollIntoViewIfNeeded();
+    await expect(page.locator('.sum')).toHaveText('43.2', { timeout: 15000 });
+  });
+
   test('all languages can be searched', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: 'see all 81 languages' }).click();
@@ -45,7 +52,8 @@ test.describe('without JavaScript', () => {
     await page.goto('/');
     for (const text of [
       'Talk. I’ll type.',
-      'Nothing you say',
+      'Ask, and',
+      'What you dictate',
       'What do you speak?',
       'What shall',
       'Get me on your computer.',

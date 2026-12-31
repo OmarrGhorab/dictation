@@ -105,3 +105,70 @@ test "searching what was said looks at the app too, and says when there is nothi
     t.send(.Find("zebra"))
     assert t.render_html().contains("You haven’t said that yet.")
 }
+
+/// Lets the assistant go on by itself until it has nothing left to wait for.
+priv fn go_on(mut s: Assistant) -> u64 {
+    let c = web.Cmds<AssistantMsg>.new()
+    let waits: u64 = 0u64
+    while waits < 500u64 && step_ahead(s) {
+        on_assistant(mut s, .Next, mut c)
+        waits += 1u64
+    }
+    waits
+}
+
+priv fn step_ahead(s: Assistant) -> bool { s.stage == .Hearing || s.stage == .Thinking || s.stage == .Working }
+
+test "every request comes to its end, and only sending waits for a yes" {
+    let c = web.Cmds<AssistantMsg>.new()
+    for i in 0..WISHES.len() {
+        let s = open_assistant(())
+        on_assistant(mut s, .Ask(i), mut c)
+        assert go_on(mut s) < 500u64
+        if WISHES[i].program == .Messages {
+            assert s.stage == .Asking
+            on_assistant(mut s, .Yes, mut c)
+            go_on(mut s)
+        }
+        assert s.stage == .Done
+    }
+}
+
+test "a no sends nothing" {
+    let c = web.Cmds<AssistantMsg>.new()
+    let t = web.TestApp.new(assistant(), ())?
+    t.send(.Ask(2u64))
+    for _i in 0..500u64 { t.send(.Next) }
+    assert t.render_html().contains("Send it to Maya?")
+    assert !t.render_html().contains("class=\"me\"")
+    t.send(.No)
+    for _i in 0..20u64 { t.send(.Next) }
+    assert t.render_html().contains("Not sent.")
+    assert !t.render_html().contains("class=\"me\"")
+    let s = open_assistant(())
+    on_assistant(mut s, .Yes, mut c)
+    assert s.stage == .Waiting
+}
+
+test "a new request starts over, and stopping stops" {
+    let c = web.Cmds<AssistantMsg>.new()
+    let s = open_assistant(())
+    on_assistant(mut s, .Begin, mut c)
+    assert s.stage == .Hearing
+    go_on(mut s)
+    on_assistant(mut s, .Begin, mut c)
+    assert s.stage == .Done
+    on_assistant(mut s, .Ask(1u64), mut c)
+    assert s == Assistant { ask: 1u64, stage: .Hearing, here: true, runs: 2u64 }
+    on_assistant(mut s, .Stop, mut c)
+    assert !step_ahead(s)
+}
+
+test "the assistant presses only inside the window" {
+    for i in 0..WISHES.len() {
+        for step in steps(i) {
+            assert step.at.x + step.at.w <= 600u64
+            assert step.at.y >= 42u64 && step.at.y + step.at.h <= 432u64
+        }
+    }
+}

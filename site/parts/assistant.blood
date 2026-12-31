@@ -1,0 +1,462 @@
+/// The voice assistant at work on a pretend screen: pick a request and watch it being done.
+/// The bar, the glow, the highlight and the pointer look and move as they do in the app.
+namespace parts
+
+@derive(Copy, Eq, Show, Default, web.Wire)
+pub enum Stage {
+    @std.Default(default)
+    Waiting
+    Hearing
+    Thinking
+    Working
+    Asking
+    Done
+    Refused
+}
+
+@derive(Eq, Show, Default, web.Wire)
+pub struct Assistant {
+    pub ask: u64 = 0u64
+    pub stage: Stage = .Waiting
+    /// Words heard so far, or the step it is at.
+    pub n: u64 = 0u64
+    /// Whether that step's press has happened. Before it, only the highlight and the pointer are there.
+    pub hit: bool = false
+    /// Letters written in that step.
+    pub typed: u64 = 0u64
+    pub agreed: bool = false
+    pub here: bool = false
+    /// Counts the requests, so a new one never gets the old one's timer.
+    pub runs: u64 = 0u64
+}
+
+@derive(Copy, Eq, Show)
+pub enum AssistantMsg {
+    Ask(u64)
+    Next
+    Yes
+    No
+    Stop
+    Begin
+}
+
+/// The pretend programs. Every place in them is measured in 600ths of the window's width.
+@derive(Copy, Eq, Show)
+priv enum Program { Calculator, Music, Messages, Game }
+
+priv fn Program.name(p: Program) -> str {
+    match p {
+        .Calculator => "Calculator",
+        .Music => "Music",
+        .Messages => "Messages",
+        .Game => "Tic tac toe",
+    }
+}
+
+priv struct Wish { say: str, program: Program, done: str }
+
+priv const WISHES: [parts.Wish; 4] = [
+    Wish { say: "What’s 18 percent of 240?", program: .Calculator, done: "It’s 43.2" }
+    Wish { say: "Play something calm", program: .Music, done: "Playing" }
+    Wish { say: "Tell Maya I’m running late", program: .Messages, done: "Sent" }
+    Wish { say: "Play tic tac toe for me", program: .Game, done: "We won" }
+]
+
+@derive(Copy, Eq, Show)
+priv struct Place { x: u64, y: u64, w: u64, h: u64 }
+
+/// One press. With `text`, that is written there afterwards. With `asks`, it waits for a yes first.
+priv struct Step { name: str, line: str, at: Place, text: str = "", asks: bool = false }
+
+priv const KEYS: [str; 20] = ["7", "8", "9", "÷", "C", "4", "5", "6", "×", "(", "1", "2", "3", "−", ")", "0", ".", "%", "+", "="]
+priv const SUM: [u64; 8] = [11, 5, 15, 8, 10, 1, 17, 19]
+priv const PEOPLE: [str; 3] = ["Sam", "Maya", "Priyanka"]
+priv const LOUD: [str; 6] = ["Morning run", "Big drums", "Road trip", "Disco kitchen", "Loud guitars", "Party, part two"]
+priv const CALM: [str; 6] = ["Slow river", "Rain on the roof", "Warm lamp", "Soft keys", "Low tide", "Night train"]
+/// Where the two sides of the game go, move by move.
+priv const OURS: [(u64, str); 4] = [(4u64, "Middle"), (2u64, "Top right"), (3u64, "Left"), (5u64, "Right")]
+priv const THEIRS: [u64; 3] = [0, 6, 8]
+priv const LATE: str = "I’m running ten minutes late, sorry!"
+
+priv const SEARCH: Place = Place { x: 24u64, y: 60u64, w: 420u64, h: 50u64 }
+priv const SEARCH_BUTTON: Place = Place { x: 456u64, y: 60u64, w: 120u64, h: 50u64 }
+priv const WRITE: Place = Place { x: 196u64, y: 364u64, w: 280u64, h: 50u64 }
+priv const SEND: Place = Place { x: 488u64, y: 364u64, w: 96u64, h: 50u64 }
+
+priv fn key_place(i: u64) -> Place { Place { x: 24u64 + i % 5u64 * 113u64, y: 164u64 + i / 5u64 * 62u64, w: 100u64, h: 54u64 } }
+priv fn song_place(i: u64) -> Place { Place { x: 24u64 + i % 3u64 * 188u64, y: 126u64 + i / 3u64 * 116u64, w: 176u64, h: 108u64 } }
+priv fn person_place(i: u64) -> Place { Place { x: 12u64, y: 58u64 + i * 58u64, w: 160u64, h: 50u64 } }
+priv fn cell_place(i: u64) -> Place { Place { x: 138u64 + i % 3u64 * 110u64, y: 66u64 + i / 3u64 * 110u64, w: 104u64, h: 104u64 } }
+
+priv fn steps(ask: u64) -> Vec<Step> {
+    let all: Vec<Step> = []
+    match WISHES[ask].program {
+        .Calculator => {
+            for k in SUM { all.push(Step { name: KEYS[k], line: "Press “${KEYS[k]}”", at: key_place(k) }) }
+        },
+        .Music => {
+            all.push(Step { name: "Search", line: "Write “calm”", at: SEARCH, text: "calm" })
+            all.push(Step { name: "Search", line: "Press “Search”", at: SEARCH_BUTTON })
+            all.push(Step { name: CALM[1], line: "Press “${CALM[1]}”", at: song_place(1u64) })
+        },
+        .Messages => {
+            all.push(Step { name: PEOPLE[1], line: "Open Maya", at: person_place(1u64) })
+            all.push(Step { name: "Message", line: "Write it", at: WRITE, text: LATE })
+            all.push(Step { name: "Send", line: "Press “Send”", at: SEND, asks: true })
+        },
+        .Game => {
+            for m in OURS { all.push(Step { name: m.1.clone(), line: "Take “${m.1}”", at: cell_place(m.0) }) }
+        },
+    }
+    all
+}
+
+pub fn assistant() -> web.App<Assistant, AssistantMsg, ()> {
+    web.App.from("assistant", open_assistant, draw_assistant, on_assistant).on_mount(here).listen(assistant_waits)
+}
+
+/// The part boots when somebody scrolls to it, and then shows the first request by itself.
+priv fn here(mut s: Assistant, _e: web.Env, mut _c: web.Cmds<AssistantMsg>) { s.here = true }
+
+pub fn open_assistant(move _p: ()) -> Assistant { Assistant {} }
+
+/// Everything that happens by itself happens after a wait, and what is waited for depends only on the state.
+priv fn assistant_waits(s: Assistant, mut sub: web.Subs<AssistantMsg>) {
+    if s.here && s.runs == 0u64 { sub.after("begin", std.time.millis(900), .Begin) }
+    let ms: i64 = match s.stage {
+        .Hearing => 170,
+        .Thinking => 520,
+        .Working => step_wait(s),
+        _ => 0,
+    }
+    if ms > 0 { sub.after("${s.runs}-${s.stage}-${s.n}-${s.hit}-${s.typed}", std.time.millis(ms), .Next) }
+}
+
+priv fn step_wait(s: Assistant) -> i64 {
+    let all = steps(s.ask)
+    let quick = WISHES[s.ask].program == .Calculator && s.n > 0u64
+    if !s.hit { return if quick { 190 } else { 560 } }
+    if s.typed < all[s.n].text.len() { return 45 }
+    if quick { 80 } else if WISHES[s.ask].program == .Game { 480 } else { 300 }
+}
+
+pub fn on_assistant(mut s: Assistant, move msg: AssistantMsg, mut _c: web.Cmds<AssistantMsg>) {
+    match msg {
+        .Ask(i) => begin(mut s, i),
+        .Begin => if s.runs == 0u64 { begin(mut s, 0u64) },
+        .Yes => {
+            if s.stage == .Asking {
+                s.agreed = true
+                s.stage = .Working
+                s.hit = true
+            }
+        },
+        .No => if s.stage == .Asking { s.stage = .Refused },
+        .Stop => s.stage = .Waiting,
+        .Next => next(mut s),
+    }
+}
+
+priv fn begin(mut s: Assistant, ask: u64) {
+    if ask >= WISHES.len() { return }
+    s = Assistant { ask, stage: .Hearing, here: true, runs: s.runs + 1u64 }
+}
+
+priv fn next(mut s: Assistant) {
+    match s.stage {
+        .Hearing => {
+            s.n += 1u64
+            if s.n >= word_count(WISHES[s.ask].say) {
+                s.stage = .Thinking
+                s.n = 0u64
+            }
+        },
+        .Thinking => s.stage = .Working,
+        .Working => {
+            let all = steps(s.ask)
+            if !s.hit {
+                if all[s.n].asks && !s.agreed { s.stage = .Asking } else { s.hit = true }
+            } else if s.typed < all[s.n].text.len() {
+                s.typed += 2u64
+            } else if s.n + 1u64 >= all.len() { s.stage = .Done } else {
+                s.n += 1u64
+                s.hit = false
+                s.typed = 0u64
+            }
+        },
+        _ => {},
+    }
+}
+
+priv fn word_count(text: str) -> u64 {
+    let n: u64 = 1u64
+    for c in std.bytes.of_str(text) { if c == 32u8 { n += 1u64 } }
+    n
+}
+
+/// The first `n` words, and the one that is still being heard.
+priv fn heard(text: str, n: u64) -> (str, str) {
+    let settled = ""
+    let open = ""
+    let i: u64 = 0u64
+    for word in text.split(" ") {
+        if i < n { settled.push(if i == 0u64 { word } else { " ${word}" }) }
+        if i == n { open = if i == 0u64 { word.clone() } else { " ${word}" } }
+        i += 1u64
+    }
+    (settled, open)
+}
+
+/// Presses that have happened.
+priv fn Assistant.presses(s: Assistant) -> u64 {
+    match s.stage {
+        .Working | .Asking | .Refused | .Done => s.n + (if s.hit { 1u64 } else { 0u64 }),
+        _ => 0u64,
+    }
+}
+
+priv fn Assistant.busy(s: Assistant) -> bool { s.stage == .Hearing || s.stage == .Thinking || s.stage == .Working || s.stage == .Asking }
+
+/// What is written in the field of step `at` by now.
+priv fn Assistant.written(s: Assistant, at: u64, text: str) -> str {
+    if s.presses() <= at { return "" }
+    if s.n > at { return text.clone() }
+    first_letters(text, s.typed)
+}
+
+priv fn Stage.id(s: Stage) -> str {
+    match s {
+        .Waiting => "waiting",
+        .Hearing => "hearing",
+        .Thinking => "thinking",
+        .Working => "working",
+        .Asking => "asking",
+        .Done => "done",
+        .Refused => "refused",
+    }
+}
+
+/// `data-stage` tells the 3D scene what is going on, and `#hand` where to look.
+priv fn draw_assistant(s: Assistant, mut v: web.View<AssistantMsg>) {
+    v.div(class: "ask") { v =>
+        v.h2 { v =>
+            v.text("Ask, and")
+            v.leaf("br")
+            v.text("it’s done.")
+        }
+        v.p(class: "lead") { v => v.text("I can work your computer, too. Say what you want, and I’ll press the buttons while you watch.") }
+        v.div(class: "wishes", role: "group", label: "Things to ask for") { v =>
+            for i in 0..WISHES.len() {
+                v.el("button", key: WISHES[i].say) { v =>
+                    v.attr("type", "button")
+                    v.aria(.Pressed(s.runs > 0u64 && s.ask == i))
+                    v.on_click(.Ask(i))
+                    v.text("“${WISHES[i].say}”")
+                }
+            }
+        }
+        v.p(class: "fine") { v => v.text("This is a demo with pretend programs. The assistant is on Windows for now.") }
+    }
+    let program = WISHES[s.ask].program
+    let name = program.name()
+    v.div(class: "screen", id: "screen") { v =>
+        v.attr("data-stage", s.stage.id())
+        v.div(class: "desktop") { v =>
+            v.div(key: name, class: "app") { v =>
+                v.div(class: "title") { v => v.text(name) }
+                match program {
+                    .Calculator => draw_calculator(s, mut v),
+                    .Music => draw_music(s, mut v),
+                    .Messages => draw_messages(s, mut v),
+                    .Game => draw_game(s, mut v),
+                }
+                if s.stage == .Working || s.stage == .Asking { draw_hand(s, mut v) }
+            }
+            v.div(class: "glow", decorative: true) { _v => }
+        }
+        draw_bar(s, mut v)
+    }
+}
+
+/// Puts something at its place in the window.
+priv fn at(p: Place, mut v: web.View<AssistantMsg>) {
+    v.class("at")
+    v.attr("style", "--x:${p.x};--y:${p.y};--w:${p.w};--h:${p.h}")
+}
+
+/// The highlight lands on what it is about to press, then the pointer comes, then a ring spreads from the press.
+priv fn draw_hand(s: Assistant, mut v: web.View<AssistantMsg>) {
+    let all = steps(s.ask)
+    let ring = "ring-${s.n}"
+    let p = all[s.n].at
+    v.div(key: "aim", class: "aim", decorative: true) { v => at(p, mut v) }
+    let tip = Place { x: p.x + p.w / 2u64, y: p.y + p.h * 3u64 / 5u64, w: 0u64, h: 0u64 }
+    if s.hit { v.div(key: ring, class: "ring", decorative: true) { v => at(tip, mut v) } }
+    v.div(key: "hand", class: if WISHES[s.ask].program == .Calculator && s.n > 0u64 { "hand fast" } else { "hand" }, id: "hand", decorative: true) { v =>
+        at(tip, mut v)
+        v.el("i") { _v => }
+        v.span(class: if tip.x > 440u64 { "west" } else { "" }) { v => v.text(all[s.n].name) }
+    }
+}
+
+priv fn draw_calculator(s: Assistant, mut v: web.View<AssistantMsg>) {
+    let done = s.presses()
+    let sum = ""
+    for i in 0..std.num.min(done, SUM.len()) {
+        if KEYS[SUM[i]] == "=" { sum = "43.2" } else if KEYS[SUM[i]] == "×" { sum.push(" × ") } else { sum.push(KEYS[SUM[i]]) }
+    }
+    v.div(class: "sum") { v =>
+        at(Place { x: 24u64, y: 58u64, w: 552u64, h: 92u64 }, mut v)
+        v.text(if sum.is_empty() { "0" } else { sum })
+    }
+    for i in 0..KEYS.len() {
+        v.div(key: KEYS[i], class: if s.hit && s.stage == .Working && SUM[s.n] == i { "key down" } else { "key" }) { v =>
+            at(key_place(i), mut v)
+            v.text(KEYS[i])
+        }
+    }
+}
+
+priv fn draw_music(s: Assistant, mut v: web.View<AssistantMsg>) {
+    let done = s.presses()
+    let calm = done > 1u64
+    v.div(class: "in") { v =>
+        at(SEARCH, mut v)
+        let text = s.written(0u64, "calm")
+        v.span { v => v.text(if text.is_empty() { "Songs, moods, people" } else { text }) }
+        if !text.is_empty() { v.class("full") }
+    }
+    v.div(class: "key") { v =>
+        at(SEARCH_BUTTON, mut v)
+        v.text("Search")
+    }
+    for i in 0..6u64 {
+        let name = if calm { CALM[i] } else { LOUD[i] }
+        let look = "song s${i}"
+        v.div(key: name, class: look) { v =>
+            at(song_place(i), mut v)
+            v.el("i") { _v => }
+            v.span { v => v.text(name) }
+        }
+    }
+    v.div(class: if done > 2u64 { "player on" } else { "player" }) { v =>
+        at(Place { x: 24u64, y: 364u64, w: 552u64, h: 50u64 }, mut v)
+        v.el("i") { _v => }
+        v.text(if done > 2u64 { CALM[1] } else { "Nothing is playing" })
+    }
+}
+
+priv fn draw_messages(s: Assistant, mut v: web.View<AssistantMsg>) {
+    let done = s.presses()
+    let open: u64 = if done > 0u64 { 1u64 } else { 0u64 }
+    for i in 0..PEOPLE.len() {
+        v.div(key: PEOPLE[i], class: if i == open { "person on" } else { "person" }) { v =>
+            at(person_place(i), mut v)
+            v.text(PEOPLE[i])
+        }
+    }
+    let talk = "talk-${open}"
+    v.div(key: talk, class: "talk") { v =>
+        at(Place { x: 196u64, y: 58u64, w: 388u64, h: 290u64 }, mut v)
+        v.p { v => v.text(if open == 1u64 { "I got us a table by the window." } else { "The invoice is in your mail." }) }
+        if done > 2u64 { v.p(key: "sent", class: "me") { v => v.text(LATE) } }
+    }
+    let text = if done > 2u64 { "" } else { s.written(1u64, LATE) }
+    v.div(class: if text.is_empty() { "in" } else { "in full" }) { v =>
+        at(WRITE, mut v)
+        v.span { v => v.text(if text.is_empty() { "Message" } else { text }) }
+    }
+    v.div(class: "key blue") { v =>
+        at(SEND, mut v)
+        v.text("Send")
+    }
+}
+
+priv fn draw_game(s: Assistant, mut v: web.View<AssistantMsg>) {
+    let ours = s.presses()
+    let theirs = if ours == 0u64 { 0u64 } else { std.num.min(s.n, THEIRS.len()) }
+    for i in 0..9u64 {
+        let mark = ""
+        for k in 0..std.num.min(ours, OURS.len()) { if OURS[k].0 == i { mark = "x" } }
+        for k in 0..theirs { if THEIRS[k] == i { mark = "o" } }
+        let won = ours == OURS.len() && i / 3u64 == 1u64
+        let cell = "cell-${i}"
+        v.div(key: cell, class: if won { "cell won" } else { "cell" }) { v =>
+            at(cell_place(i), mut v)
+            if !mark.is_empty() { v.el("i", key: mark, class: mark) { _v => } }
+        }
+    }
+}
+
+priv fn draw_face(mut v: web.View<AssistantMsg>) {
+    v.div(key: "face", class: "face", decorative: true) { v =>
+        v.el("b") { _v => }
+        v.el("b") { _v => }
+        v.div { v => for _i in 0..7u64 { v.el("i") { _v => } } }
+    }
+}
+
+/// Two lines beside the face: what it does, and what was asked.
+priv fn lines(key: str, first: str, second: str, mut v: web.View<AssistantMsg>) {
+    v.div(key: key, class: "lines") { v =>
+        v.el("b") { v => v.text(first) }
+        if !second.is_empty() { v.span { v => v.text(second) } }
+    }
+}
+
+priv fn draw_bar(s: Assistant, mut v: web.View<AssistantMsg>) {
+    let wish = WISHES[s.ask]
+    v.div(class: "aide", role: "group", label: "The assistant") { v =>
+        draw_face(mut v)
+        match s.stage {
+            .Waiting => lines("waiting", "Just ask. I’m listening.", "", mut v),
+            .Hearing => {
+                let words = heard(wish.say, s.n)
+                v.div(key: "hearing", class: "words") { v =>
+                    v.text(words.0)
+                    v.span { v => v.text(words.1) }
+                }
+            },
+            .Thinking => lines("thinking", wish.say, "Looking at your screen", mut v),
+            .Working => {
+                let all = steps(s.ask)
+                lines("working", all[s.n].line, wish.say, mut v)
+                v.div(key: "pips", class: "pips", decorative: true) { v =>
+                    for i in 0..all.len() { v.el("i", class: if i < s.n { "d" } else if i == s.n { "n" } else { "" }) { _v => } }
+                }
+            },
+            .Asking => {
+                lines("asking", "Send it to Maya?", "Say yes or no", mut v)
+                v.el("button", key: "no", class: "no") { v =>
+                    v.attr("type", "button")
+                    v.on_click(.No)
+                    v.text("No")
+                }
+                v.el("button", key: "yes", class: "yes") { v =>
+                    v.attr("type", "button")
+                    v.on_click(.Yes)
+                    v.text("Yes")
+                    v.span { v => v.text(", send it") }
+                }
+            },
+            .Done => lines("done", wish.done, "", mut v),
+            .Refused => lines("refused", "Okay, I won’t.", "", mut v),
+        }
+        if s.stage == .Thinking || s.stage == .Working {
+            v.el("button", key: "stop", class: "stop", label: "Stop") { v =>
+                v.attr("type", "button")
+                v.on_click(.Stop)
+                v.el("i") { _v => }
+            }
+        }
+    }
+    // Only what matters to somebody who listens to the page instead of looking at it.
+    v.p(class: "unseen", role: "status") { v =>
+        v.text(match s.stage {
+            .Asking => "The assistant asks: Send it to Maya?",
+            .Done => "${wish.say} ${wish.done}.",
+            .Refused => "Not sent.",
+            _ => "",
+        })
+    }
+}
