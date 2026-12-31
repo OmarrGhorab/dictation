@@ -107,14 +107,13 @@ test "words a speech model got wrong still find their command" {
         ("Obin calculator.", "app Calculator"), ("Obins are third result.", "result 3"), ("Next step.", "NextTab"), ("Previous tap.", "PreviousTab"),
         ("Clothed the step.", "CloseTab"), ("Follow the screen.", "FullScreen"), ("scrawled down", "ScrollDown"), ("Scroll out.", "ScrollUp"),
         ("New.", "NewTab"), ("Open dis", "app Discord"), ("Open the first", "result 1"),
-    ] { assert b.reads(heard, want) }
+    ] { assert "$heard: ${control.words.said(b.read(heard, true))}" == "$heard: $want" }
 }
 
 test "words that aren't a command do nothing" {
     let b = control.words.sample()
-    for heard in ["", "Real.", "Real tap", "hello", "volume", "scroll", "open the", "open slack", "open teams", "open photoshop", "what time is it", "click the button", "copy this", "I'm talking to my friend now", "go home"] {
-        let r = b.read(heard, true)
-        assert r.steps.len() == 0u64
+    for heard in ["", "Real.", "Real tap", "hello", "volume", "scroll", "open the", "open slack", "open teams", "open photoshop", "what time is it", "click the button", "copy this", "I'm talking to my friend now", "go home", "go to sleep", "mute this tab", "close other tabs", "turn it off", "next page", "skip this level"] {
+        assert "$heard: ${b.read(heard, true).steps.len()}" == "$heard: 0"
     }
 }
 

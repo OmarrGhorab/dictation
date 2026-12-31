@@ -11,6 +11,8 @@ $env:TRY_LLAMA = "$PSScriptRoot\try-once-llama.py"
 New-Item -Force "HKLM:\SOFTWARE\Policies\Microsoft\Edge" | Out-Null
 Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Edge" HideFirstRunExperience 1
 Start-Process calc; Start-Process notepad; Start-Process msedge "https://en.wikipedia.org/wiki/Main_Page"; Start-Sleep 8
+New-Item -ItemType Directory -Force seen | Out-Null
+gcc "$PSScriptRoot\panels.c" -o "$env:TEMP\panels.exe" -ldwmapi -lgdi32; & "$env:TEMP\panels.exe"
 function Go([string[]]$say) {
     Set-Content $log ""
     & $Exe @say 2>&1 | Out-String -Stream | Where-Object { $_ } | ForEach-Object { Write-Host "   $_" }
@@ -26,4 +28,13 @@ Write-Host "== the model here alone"; Go $all
 $env:DICTATION_CHATGPT = "1"
 $plain = "open youtube and search for red pandas", "search red pandas on youtube and play the first video", "go forward 30 seconds", "pause the video", "play some lofi on youtube", "turn on subtitles", "go to youtube and play the second video", "open wikipedia", "copy the link of this page", "go to the previous tab", "go to tab 2", "find the word panda on this page", "put this window on the left", "open notepad", "open notepad", "select all and copy", "make it bold", "open the calculator and notepad", "minimize this window", "what is seven times eight", "what is 15% of 80", "how many kilometers in 10 miles", "close the calculator", "what's the weather in Cairo", "show me pictures of cats", "search amazon for headphones", "go to reddit and search for dictation apps", "open the start menu", "click settings", "open the start menu", "press escape", "search my computer for notepad", "close the search", "show all windows", "press escape", "open my downloads", "create a new folder", "press escape", "set the volume to 50%", "turn on dark mode", "turn on light mode", "open notepad"
 Write-Host "== nothing to think about"; Go $plain
+$shot = "$env:TEMP\panels.exe"
+Go "open the start menu"; & $shot "seen\a-start.bmp"
+Go "click settings"; & $shot "seen\b-settings.bmp"
+Go "search my computer for notepad"; & $shot "seen\c-search.bmp"
+Go "press enter"; & $shot "seen\d-enter.bmp"
+Go "open quick settings"; & $shot "seen\e-quick.bmp"
+Go "click energy saver"; & $shot "seen\f-saver.bmp"
+Go "press escape", "turn on dark mode"; & $shot "seen\g-dark.bmp"
+Go "open my downloads", "create a new folder"; & $shot "seen\h-folder.bmp"
 exit 0

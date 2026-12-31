@@ -54,6 +54,8 @@ test "a video on YouTube has a key for everything, but not while somebody writes
         ("go forward 10 seconds", "l"), ("go back 30 seconds", "j, j, j"), ("rewind 15 seconds", "j, left"), ("skip ahead a minute", "l, l, l, l, l, l"), ("turn on subtitles", "c"), ("make the video full screen", "f"), ("play it faster", "shift+dot"), ("رجع عشر ثواني", "j"),
     ]
     for (said, does) in asked { assert "$said: ${control.mind.does_here(said, video)}" == "$said: $does" }
+    let under = "Red pandas - YouTube - Brave\nRed pandas - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com/watch\t\nbutton\tlike this video along with 1,234 other people\t\t\nbutton\tDislike this video\t\t\nbutton\tSubscribe to Panda Zoo.\t\t"
+    assert control.mind.does_here("like this video", under) == "press 2" && control.mind.does_here("dislike this video", under) == "press 3" && control.mind.does_here("subscribe to this channel", under) == "press 4" && control.mind.does_here("share this video", under) == ""
     for other in ["go back", "go back 7 seconds", "go back two pages", "skip the first 20 minutes and 3 seconds", "go forward 40 minutes"] { assert "$other: ${control.mind.does_here(other, video)}" == "$other: " }
     assert control.mind.does_here("turn on subtitles", video.replace("edit\tSearch\t\t", "edit\tSearch\t\tcursor here")) == "" && control.mind.does_here("rewind", control.mind.PAGE) == ""
 }
