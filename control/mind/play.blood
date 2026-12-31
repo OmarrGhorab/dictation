@@ -16,7 +16,7 @@ pub enum Turn {
 pub struct Play { pub lines: Vec<str> = [], pub plan: str = "", pub turn: control.mind.Turn = .Again { ms: 0i32, deep: false } }
 
 /// How it is told that it can.
-pub const CAN_PLAY: str = "play \"what\" - as the last line, when they want you to play a game for them, or something on the screen moves and has to be answered quickly or again and again. The game has to be open and in front: open it first. You get pictures of it then and play until it is over or they say stop"
+pub const CAN_PLAY: str = "play \"what\" - as the last line, when they want you to play a game for them, or something on the screen moves and has to be answered quickly or again and again. The game has to be open and in front: open it first. Only against the computer or alone, and never a game with other people: on such a page choose the bots, or say that you don't. You get pictures of it then and play until it is over or they say stop"
 
 const PLAYS: [str; 58] = [
     "You play a game for a person on their computer, through pictures of its window. They watch, and time runs while you think, so answer with few words. This replaces the lines you know from before. All places are pixels of the picture, X from the left and Y from the top.",

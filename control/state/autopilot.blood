@@ -88,7 +88,8 @@ fn Errand.used_yes(mut e: control.state.Errand, s: control.mind.Sight) {
 /// Nobody said yes, so that is left out and the rest is done. False when it ends there.
 fn State.goes_without(mut s: control.state.State) -> bool {
     if s.errand.take() is .Some(e) {
-        let on = e.auto && e.play is .None && e.refused < control.state.REFUSALS && s.thinks()
+        // Without playing the computer there is no game left to go on with.
+        let on = e.auto && e.play is .None && e.ask != control.state.INSTEAD && e.refused < control.state.REFUSALS && s.thinks()
         if on {
             e.refused += 1u64
             e.tell("They did not say yes to: ${e.ask}. Leave that out and never ask for it again. Do the rest, and end with done when nothing else is left.")

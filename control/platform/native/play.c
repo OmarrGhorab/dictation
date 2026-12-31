@@ -6,6 +6,7 @@
 #endif
 #include "desk.h"
 #include <dwmapi.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -155,10 +156,41 @@ static bool stands_still(RECT r, DWORD ms) {
     return ok;
 }
 
-static uint32_t milliseconds(void) { return (uint32_t)GetTickCount64(); }
+// While it thinks or its hand is on the way, time stands still for the game: nothing is late because of that.
+static uint32_t g_slept;
+static bool g_calm;
+static uint32_t milliseconds(void) { return (uint32_t)GetTickCount64() - g_slept; }
+
+// Waits before a move. False when it was stopped, or when the person took the mouse or changed windows, which the loop sees next.
+static bool thinks_for(uint32_t ms) {
+    ULONGLONG from = GetTickCount64();
+    bool ok = true;
+    while (ok && GetTickCount64() - from < ms) ok = desk_rest(10) && person_ago() >= 900 && in_front();
+    g_slept += (uint32_t)(GetTickCount64() - from);
+    return ok;
+}
+
+// To a place in the window: at once, or on a slightly bent way that begins and ends slowly.
+static bool glide(int x, int y) {
+    POINT from;
+    if (!g_calm || !GetCursorPos(&from)) { HANDS.move(NULL, x, y); return true; }
+    float dx = (float)(g_room.left + x - from.x), dy = (float)(g_room.top + y - from.y), far_off = sqrtf(dx * dx + dy * dy);
+    if (far_off < 3) { HANDS.move(NULL, x, y); return true; }
+    ULONGLONG begun = GetTickCount64();
+    float ms = fminf(620, 170 + far_off * 0.55f), bend = (from.x + from.y) % 2 ? 0.06f : -0.06f;
+    bool ok = true;
+    for (float at = 0; ok && at < 1;) {
+        at = fminf(1, (float)(GetTickCount64() - begun) / ms);
+        float s = at * at * at * (10 + at * (6 * at - 15)), side = bend * 4 * s * (1 - s);
+        HANDS.move(NULL, (int)lroundf((float)(from.x - g_room.left) + dx * s - dy * side), (int)lroundf((float)(from.y - g_room.top) + dy * s + dx * side));
+        ok = desk_rest(6) && person_ago() >= 900;
+    }
+    g_slept += (uint32_t)(GetTickCount64() - begun);
+    return ok;
+}
 
 static bool click_there(int x, int y) {
-    HANDS.move(NULL, x, y);
+    if (!glide(x, y)) return false;
     if (!desk_rest(12)) return false;
     HANDS.button(NULL, 0, true);
     bool ok = desk_rest(12);
@@ -176,11 +208,11 @@ static bool key_there(int key) {
 
 static bool drag_there(const TableMove *m) {
     enum { STEPS = 8 };
-    HANDS.move(NULL, m->x, m->y);
+    if (!glide(m->x, m->y)) return false;
     if (!desk_rest(15)) return false;
     HANDS.button(NULL, 0, true);
     bool ok = desk_rest(30);
-    for (int i = 1; ok && i <= STEPS; i++) { HANDS.move(NULL, m->x + (m->to_x - m->x) * i / STEPS, m->y + (m->to_y - m->y) * i / STEPS); ok = desk_rest(10); }
+    if (g_calm) ok = ok && glide(m->to_x, m->to_y) && desk_rest(20); else for (int i = 1; ok && i <= STEPS; i++) { HANDS.move(NULL, m->x + (m->to_x - m->x) * i / STEPS, m->y + (m->to_y - m->y) * i / STEPS); ok = desk_rest(10); }
     HANDS.button(NULL, 0, false);
     return ok;
 }
@@ -202,7 +234,9 @@ static uint32_t play_table(const char *what, char *told, size_t cap) {
     size_t size = (size_t)(g_room.right - g_room.left) * (size_t)(g_room.bottom - g_room.top) * 4;
     uint8_t *pixels = malloc(size);
     uint32_t ok = pixels ? CTL_OK : CTL_FAILED;
+    g_slept = 0;
     if (!table_begin(&t, what, milliseconds())) ok = CTL_FAILED;
+    g_calm = t.calm;
     uint32_t came = 0; // when there was something on the page
     int lower = 0, edge = 0;
     // Around a window is a frame that can't be seen, and through which what lies below it shows. A board that reaches into it is cut off.
@@ -227,8 +261,10 @@ static uint32_t play_table(const char *what, char *told, size_t cap) {
         if (!live_copy(g_room, pixels, 10, NULL) && !copy_slowly(g_room, pixels)) { ok = CTL_FAILED; break; }
         if (!came && !is_blank(pixels, g_room.right - g_room.left, g_room.bottom - g_room.top)) came = milliseconds();
         if (!table_step(&t, pixels, g_room.right - g_room.left, g_room.bottom - g_room.top - edge, milliseconds, &m)) continue;
-        bool done = m.key ? key_there(m.key) : m.away ? click_there(m.x, m.y) && (HANDS.move(NULL, m.to_x, m.to_y), true) : m.drag ? drag_there(&m) : click_there(m.x, m.y) && (m.x == m.to_x && m.y == m.to_y ? true : click_there(m.to_x, m.to_y));
-        if (!done) ok = CTL_STOPPED;
+        if (m.pause && !thinks_for(m.pause)) { table_waits(&t); continue; }
+        bool done = m.key ? key_there(m.key) : m.away ? click_there(m.x, m.y) && glide(m.to_x, m.to_y) : m.drag ? drag_there(&m) : click_there(m.x, m.y) && (m.x == m.to_x && m.y == m.to_y ? true : click_there(m.to_x, m.to_y));
+        // A hand on the mouse is no wish to stop.
+        if (!done && (person_ago() >= 900 || !desk_rest(1))) ok = CTL_STOPPED;
     }
     free(pixels);
     snprintf(told, cap, "%s", t.says);

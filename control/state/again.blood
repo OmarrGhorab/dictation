@@ -52,7 +52,7 @@ fn Errand.keep(mut e: control.state.Errand, step: control.mind.Step, s: control.
 
 /// Remembers how a request was done, once it is done and nothing went wrong on the way.
 fn State.remember(mut s: control.state.State, e: control.state.Errand) {
-    if e.auto || e.turned || e.thoughts == 0u64 || e.slips > 0u64 || e.stuck || e.allowed || e.lines.is_empty() || e.lines.len() > 12u64 || control.mind.says(e.goal, control.mind.GRAVE) { return }
+    if e.auto || e.turned || e.thoughts == 0u64 || e.slips > 0u64 || e.stuck || e.allowed || e.offered || e.lines.is_empty() || e.lines.len() > 12u64 || control.mind.says(e.goal, control.mind.GRAVE) { return }
     let by = control.mind.known_by(e.words)
     // "Close it" is about something else each time. "Open my chat and mute it" says what it is about.
     if by.is_empty() || (control.mind.says(e.words, ["it", "its"]) && !control.mind.goes_somewhere(e.lines[0u64])) { return }
