@@ -53,6 +53,9 @@ pub enum Job {
     Control
     FetchMind
     StopFetchMind
+    /// Takes the Claude API key that is on the clipboard, or forgets the one that is kept.
+    TakeKey
+    ForgetKey
     SaveSettings
     SaveHistory
     Microphone
@@ -108,12 +111,19 @@ pub enum Msg {
     SwitchTo { control: bool }
     GetMind
     StopMind
-    /// Whether a model in the ChatGPT account does the thinking.
-    ThinkWith { chatgpt: bool }
+    ThinkWith { who: dictation.state.Thinker }
     SignIn
     StopSignIn
     GetCodex
     SeeUsage
+    GetClaudeCode
+    /// Anthropic's page where a key is made, and taking one from the clipboard.
+    GetKey
+    OfferPlan { on: bool }
+    UsePlan { on: bool }
+    PasteKey
+    ForgetKey
+    SeeCredit
     ChooseModel
     UseModel { ix: u64 }
     /// Whether ChatGPT answers at its fast speed.
@@ -303,8 +313,10 @@ pub struct State {
     /// What the bar says about it.
     pub news: str = ""
     pub ask: str = ""
-    /// The models in the ChatGPT account are shown, to choose one.
+    /// The models of ChatGPT or Claude are shown, to choose one.
     pub choosing_model: bool = false
+    /// The page asks whether Claude Code may use its plan, and says what could come of it.
+    pub asks_plan: bool = false
     /// The panel that says how voice control works is open.
     pub how_it_works: bool = false
     /// Fetching its language model: what happens now, and how much is here.

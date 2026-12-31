@@ -33,6 +33,13 @@ test "the voice control page can be drawn however far it is, and its field takes
     g.state.settings.chatgpt = true
     g.state.how_it_works = true
     for stage in [control.cloud.Stage.Missing, .SignedOut, .SigningIn, .Lost, .Ready] { g.state.control.cloud.stage = stage; assert dictation.width_of(g, title) > 0.0 }
+    g.state.settings.chatgpt = false
+    g.state.settings.claude = true
+    g.state.control.think_far(.Anthropic)
+    g.state.control.cloud.kept_key = true
+    for stage in [control.cloud.Stage.Missing, .SignedOut, .SigningIn, .Lost, .Ready] { g.state.control.cloud.stage = stage; assert dictation.width_of(g, title) > 0.0 }
+    g.state.control.cloud.plan_on = true
+    for stage in [control.cloud.Stage.SignedOut, .Ready] { for asks in [true, false] { g.state.asks_plan = asks; g.state.control.cloud.stage = stage; assert dictation.width_of(g, title) > 0.0 } }
 }
 
 test "every step of the first run can be drawn" {

@@ -229,11 +229,18 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         }
         .GetMind => s.get_mind()
         .StopMind => { s.mind = .Idle; s.job(.StopFetchMind) }
-        .ThinkWith { chatgpt } => s.think_with(chatgpt)
+        .ThinkWith { who } => s.think_with(who)
         .SignIn => s.control.cloud.sign_in()
         .StopSignIn => s.control.cloud.stop_sign_in()
         .GetCodex => { s.control.cloud.open = .Some(dictation.state.CODEX_PAGE.clone()) }
         .SeeUsage => { s.control.cloud.open = .Some(dictation.state.USAGE_PAGE.clone()) }
+        .GetClaudeCode => { s.control.cloud.open = .Some(dictation.state.CLAUDE_CODE_PAGE.clone()) }
+        .GetKey => { s.control.cloud.open = .Some(dictation.state.KEYS_PAGE.clone()) }
+        .PasteKey => s.job(.TakeKey)
+        .OfferPlan { on } => { s.asks_plan = on }
+        .UsePlan { on } => s.use_plan(on)
+        .ForgetKey => s.job(.ForgetKey)
+        .SeeCredit => { s.control.cloud.open = .Some(dictation.state.CREDIT_PAGE.clone()) }
         .ChooseModel => { s.choosing_model = !s.choosing_model }
         .UseModel { ix } => s.choose_model(ix)
         .Hurry { fast } => { s.settings.chatgpt_fast = fast; s.control.cloud.hurry(fast); s.job(.SaveSettings) }
@@ -246,7 +253,7 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         }
         .AskThis { ix } => if ix < dictation.state.IDEAS.len && s.can_command() { s.command(dictation.state.IDEAS[ix].ask) }
         .AskAgain { ix } => if ix < s.control.list.len() && s.can_command() { let words = dictation.state.again_words(s.control.list[ix].goal); s.command(words) }
-        .HowItWorks { on } => { s.how_it_works = on; s.choosing_model = false }
+        .HowItWorks { on } => { s.how_it_works = on; s.choosing_model = false; s.asks_plan = false }
 
         .NameTeach => s.job(.Focus { place: .Name })
         .NameDraft { text } => { s.name_draft = move text }

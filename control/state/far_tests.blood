@@ -276,3 +276,18 @@ test "the rest of a sentence is thought about while it is still judged, and done
     s.listen("dinner is ready in the kitchen", .Steady)
     assert !s.surely()
 }
+
+test "going from ChatGPT to Claude calls off what was asked, and says whose fault it is" {
+    let s = control.state.with_chatgpt(false)
+    s.think_far(.Anthropic)
+    assert s.cloud.maker == .Anthropic && s.other.maker == .OpenAI && s.of(.OpenAI).stage == .Ready
+    s.cloud.stage = .SignedOut
+    assert s.far_trouble() == "Claude needs your API key first"
+    s.cloud.stage = .Ready
+    s.cloud.trouble = .Limit
+    assert s.far_trouble() == "Your Claude API credit is used up"
+    s.cloud.plan_on = true
+    assert s.far_trouble() == "Your Claude plan is used up for now"
+    s.think_far(.OpenAI)
+    assert s.cloud.model == "m"
+}

@@ -68,9 +68,12 @@ pub fn wake(mut w: dictation.work.Work, mut s: dictation.state.State) needs { di
     if s.controls {
         s.control.book = control.words.book([])
         s.control.cloud.choice = s.settings.chatgpt_model.clone()
+        s.control.other.choice = s.settings.claude_model.clone()
+        s.control.other.plan_on = s.settings.claude_plan
         s.control.cloud.hurry(s.settings.chatgpt_fast)
         if s.settings.keep { s.control.learned = dictation.store.load_learned(w.data, s.now) }
-        s.follow_chatgpt()
+        if s.settings.claude { s.settings.chatgpt = false }
+        s.follow_far()
         s.has_mind = dictation.work.there("${w.mind_folder()}/model.gguf") && dictation.work.there("${w.mind_folder()}/eyes.gguf")
         s.mind_bytes = control.platform.Computer.got(std.bytes.of_str(w.mind_folder()))
         w.switch_control(mut s)
@@ -158,6 +161,20 @@ fn Work.one(mut w: dictation.work.Work, mut s: dictation.state.State, job: dicta
         .Names => w.names(s)
         .LoadSpeech => w.load_speech(mut s)
         .Control => w.switch_control(mut s)
+        .TakeKey => {
+            let how = control.platform.take_key()
+            let c = s.control.of(.Anthropic)
+            c.key_note = how
+            if how == .Yes { c.kept_key = true; c.key_is(true) }
+            s.control.put_back(move c)
+        }
+        .ForgetKey => {
+            control.platform.Computer.key_forget()
+            let c = s.control.of(.Anthropic)
+            c.kept_key = false
+            c.key_is(control.platform.Computer.key_there() != 0u32)
+            s.control.put_back(move c)
+        }
         .FetchMind => control.platform.Computer.get(std.bytes.of_str(w.mind_folder()))
         .StopFetchMind => control.platform.Computer.get_stop()
         .Fetch { language } => w.fetch(mut s, language)
@@ -188,7 +205,7 @@ fn Work.mind_folder(w: dictation.work.Work) -> str needs { std.sys.Env } { std.s
 fn Work.switch_control(w: dictation.work.Work, mut s: dictation.state.State) needs { control.platform.Computer, std.sys.Fs, std.sys.Env } {
     if !s.controls { return }
     if s.settings.control { let _ = control.platform.Computer.start() }
-    // With ChatGPT it says what comes first long before ChatGPT does, so it stays when it is here anyway.
+    // With ChatGPT or Claude it says what comes first long before they do, so it stays when it is here anyway.
     if !s.needs_mind() && !(s.settings.control && s.has_mind) { control.rest_mind(mut s.control); return }
     // It came without its eyes at first, and now they are there.
     if s.has_mind && s.control.mind == .Ready && s.control.eyes == .None { control.rest_mind(mut s.control) }
@@ -200,7 +217,7 @@ pub fn Work.control(w: dictation.work.Work, mut s: dictation.state.State) -> boo
     if !s.controls { return false }
     s.control.ms = s.ms
     s.control.clock = s.now + s.utc_offset
-    s.follow_chatgpt()
+    s.follow_far()
     s.control.can_put = true
     let changed = control.turn(mut s.control, w.data)
     w.write_answer(mut s)
