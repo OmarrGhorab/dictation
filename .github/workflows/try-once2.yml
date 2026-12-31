@@ -25,13 +25,14 @@ jobs:
           Start-Process notepad; Start-Process calc; Start-Process explorer .
           Start-Sleep 5
           Start-Process msedge -ArgumentList "--start-maximized", "$p/Alpha.html", "$p/Bravo.html", "$p/Charlie.html", "$p/Delta.html"; Start-Sleep 8
-          npm i chess.js 2>&1 | Out-Null; Copy-Item ../scripts/try-once2/chess.html .
+          npm i chess.js 2>&1 | Out-Null; Copy-Item ../scripts/try-once2/*.html .
           Start-Process python -ArgumentList "-m","http.server","8123" -WindowStyle Hidden; Start-Sleep 1
-          Start-Process msedge -ArgumentList "--new-window", "--app=http://127.0.0.1:8123/chess.html?wait=100"; Start-Sleep 4
+          Start-Process msedge -ArgumentList "--new-window", "--app=http://127.0.0.1:8123/chess.html?wait=100"; Start-Sleep 3
+          foreach ($g in "three", "four", "2048") { Start-Process msedge -ArgumentList "--new-window", "--app=http://127.0.0.1:8123/g.html?g=$g&wait=100"; Start-Sleep 2 }
           ./tabs.exe
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: seen
-          path: seen/*.txt
+          path: seen/*.jpg
           retention-days: 1

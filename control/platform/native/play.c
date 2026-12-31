@@ -164,6 +164,14 @@ static bool click_there(int x, int y) {
     return ok && desk_rest(12);
 }
 
+static bool key_there(int key) {
+    static const char *const NAMES[4] = { "left", "right", "up", "down" };
+    HANDS.key(NULL, NAMES[key - 1], true);
+    bool ok = desk_rest(15);
+    HANDS.key(NULL, NAMES[key - 1], false);
+    return ok;
+}
+
 static bool drag_there(const TableMove *m) {
     enum { STEPS = 8 };
     HANDS.move(NULL, m->x, m->y);
@@ -181,7 +189,7 @@ static uint32_t play_table(const char *what, char *told, size_t cap) {
     size_t size = (size_t)(g_room.right - g_room.left) * (size_t)(g_room.bottom - g_room.top) * 4;
     uint8_t *pixels = malloc(size);
     uint32_t ok = pixels ? CTL_OK : CTL_FAILED;
-    table_chess(&t, what, milliseconds());
+    if (!table_begin(&t, what, milliseconds())) ok = CTL_FAILED;
     while (ok == CTL_OK && !t.over) {
         if (!desk_rest(10)) { ok = CTL_STOPPED; break; }
         RECT now;
@@ -192,7 +200,7 @@ static uint32_t play_table(const char *what, char *told, size_t cap) {
         TableMove m;
         if (!live_copy(g_room, pixels, 10, NULL) && !copy_slowly(g_room, pixels)) { ok = CTL_FAILED; break; }
         if (!table_step(&t, pixels, g_room.right - g_room.left, g_room.bottom - g_room.top, milliseconds, &m)) continue;
-        bool done = m.drag ? drag_there(&m) : click_there(m.x, m.y) && (m.x == m.to_x && m.y == m.to_y ? true : click_there(m.to_x, m.to_y));
+        bool done = m.key ? key_there(m.key) : m.away ? click_there(m.x, m.y) && (HANDS.move(NULL, m.to_x, m.to_y), true) : m.drag ? drag_there(&m) : click_there(m.x, m.y) && (m.x == m.to_x && m.y == m.to_y ? true : click_there(m.to_x, m.to_y));
         if (!done) ok = CTL_STOPPED;
     }
     free(pixels);
@@ -225,7 +233,9 @@ uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap) {
     if (!g_thread) g_thread = CreateThread(NULL, 0, plays, NULL, 0, NULL);
     LeaveCriticalSection(&g_lock);
     free(file);
-    const char *table = strncmp(text, "chess", 5) ? strstr(text, "\nchess") : text;
+    static Table some;
+    const char *table = NULL;
+    for (const char *l = text; l && !table; l = strchr(l, '\n')) { l += *l == '\n'; if (table_begin(&some, l, 0)) table = l; }
     if (table) {
         SetEvent(g_wake); // the moves before it start the game
         while (moves) {
@@ -236,7 +246,6 @@ uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap) {
         }
         free(before);
         char line[160] = "";
-        table += *table == '\n' ? 6 : 5;
         snprintf(line, sizeof line, "%.*s", (int)strcspn(table, "\n"), table);
         uint32_t went = play_table(line, told, sizeof told);
         MultiByteToWideChar(CP_UTF8, 0, told, -1, report, cap);

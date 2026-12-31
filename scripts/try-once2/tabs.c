@@ -59,13 +59,20 @@ int main(void) {
     printf("while nothing happens: %llu ms of 5000 of one core in the kernel\n", used);
     front(note); Sleep(600); while (ctl_event(&(int32_t){0}, &(int32_t){0}, &(int32_t){0}, (uint8_t[256]){0}, 256)) {}
     { double t = ms(); int32_t x, y, z; uint8_t text[256]; uint32_t front_at = 0; (void)front_at; ctl_do(7, CTL_APP, 0, (const uint8_t *)"Notepad", 7, NULL, 0); ctl_do(8, CTL_LOOK, 1, NULL, 0, NULL, 0); while (ms() - t < 6000) if (ctl_event(&x, &y, &z, text, 256) == CTL_EV_DONE) { printf("open Notepad, which is in front: job %d answer %d after %.0f ms\n", x, y, ms() - t); if (x == 8) break; } }
-    HWND chess = window(L"Chess ");
-    if (chess) {
-        front(chess); Sleep(1500);
-        int32_t x, y, z; uint8_t text[256]; double t = ms(); wchar_t title[256];
-        ctl_do(20, CTL_PICTURE, 0, NULL, 0, NULL, 0); ctl_do(21, CTL_PLAY, 0, (const uint8_t *)"picture 1000 1000\nchess", 23, NULL, 0);
-        while (ms() - t < 150000) { uint32_t k = ctl_event(&x, &y, &z, text, 256); if (k == CTL_EV_DONE && x == 21) break; if (!k) Sleep(5); }
-        GetWindowTextW(chess, title, 256); printf("chess: answer %d after %.1f s: %s | page: %ls\n", y, (ms() - t) / 1000, text, title);
+    static const struct { const wchar_t *title; const char *line; int most; } GAMES[] = { { L"Play three", "three", 20 }, { L"Play four", "four", 30 }, { L"Chess ", "chess", 60 }, { L"Play 2048", "2048", 100 } };
+    for (int i = 0; i < 4; i++) {
+        HWND w = window(GAMES[i].title);
+        if (!w) { printf("game %s: no window\n", GAMES[i].line); continue; }
+        front(w); Sleep(1500);
+        int32_t x, y = -1, z; uint8_t text[256] = ""; wchar_t title[256]; char what[64]; bool stopped = false;
+        double t = ms();
+        int n = snprintf(what, 64, "picture 1000 1000\n%s", GAMES[i].line);
+        ctl_do(20, CTL_PICTURE, 0, NULL, 0, NULL, 0); ctl_do(21, CTL_PLAY, 0, (const uint8_t *)what, (size_t)n, NULL, 0);
+        for (;;) { uint32_t k = ctl_event(&x, &y, &z, text, 256); if (k == CTL_EV_DONE && x == 21) break; if (!k) Sleep(5); if (!stopped && ms() - t > GAMES[i].most * 1000) { stopped = true; ctl_halt(); } if (ms() - t > GAMES[i].most * 1000 + 5000) break; }
+        GetWindowTextW(w, title, 256); printf("game %s: answer %d after %.1f s%s: %s | page: %ls\n", GAMES[i].line, y, (ms() - t) / 1000, stopped ? " (time was up)" : "", text, title);
+        ctl_do(22, CTL_PICTURE, 0, NULL, 0, NULL, 0); Sleep(700);
+        size_t size; uint8_t *jpg = ctl_picture_small(&size); snprintf(what, 64, "%s.jpg", GAMES[i].line); FILE *f = fopen(what, "wb"); if (f && jpg) fwrite(jpg, 1, size, f); if (f) fclose(f);
+        while (ctl_event(&x, &y, &z, text, 256)) {}
     }
     ctl_quit();
     return 0;

@@ -972,7 +972,7 @@ static void run(const Job *j) {
 enum { QUIET_MS = 50, AT_MOST_MS = 200, BETWEEN_MS = 60, OFTEN = 3, FRESH_MS = 1500, FRESH_BETWEEN_MS = 15, GLANCE_MS = 50, PARTS = 4 };
 static volatile LONG g_watch, g_say_anyway;
 static ULONGLONG g_look_took, g_look_end, g_fresh; // `g_fresh`: when another window or tab came to the front, or 0 once it is read
-static ULONGLONG g_glance;
+static ULONGLONG g_glance;   // when to glance at the picture next
 static bool g_only_drawn; // Windows said nothing, only the picture is another
 static int g_useless;     // how many looks in a row found nothing new after that. There are fewer and fewer of them then
 static HWINEVENTHOOK g_changes;
@@ -1055,9 +1055,12 @@ static DWORD keep_up(void) {
     if (!w || fills_screen(w)) return INFINITE; // a film or a game
     // Not everything that changes is reported: scrolling often isn't, and what a program draws by itself never is.
     DWORD glance = g_watch < 2 ? INFINITE : GLANCE_MS;
-    if (g_watch == 2 && now - g_glance >= GLANCE_MS) {
-        g_glance = now;
-        if (live_news(w) >= PARTS) { g_changed = now; if (!g_first_change) { g_first_change = now; g_only_drawn = true; } }
+    if (g_watch == 2 && !g_first_change && now >= g_glance) {
+        int parts = live_news(w);
+        ULONGLONG then = GetTickCount64();
+        g_glance = then + max(GLANCE_MS, OFTEN * (then - now)); // without a graphics card a glance takes long
+        now = then;
+        if (parts >= PARTS) { g_changed = g_first_change = now; g_only_drawn = true; }
     }
     if (!g_first_change) return glance;
     bool fresh = g_fresh && now - g_fresh < FRESH_MS;

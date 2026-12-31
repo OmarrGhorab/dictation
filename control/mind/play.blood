@@ -18,7 +18,7 @@ pub struct Play { pub lines: Vec<str> = [], pub plan: str = "", pub turn: contro
 /// How it is told that it can.
 pub const CAN_PLAY: str = "play \"what\" - as the last line, when they want you to play a game for them, or something on the screen moves and has to be answered quickly or again and again. The game has to be open and in front: open it first. You get pictures of it then and play until it is over or they say stop"
 
-const PLAYS: [str; 53] = [
+const PLAYS: [str; 58] = [
     "You play a game for a person on their computer, through pictures of its window. They watch, and time runs while you think, so answer with few words. This replaces the lines you know from before. All places are pixels of the picture, X from the left and Y from the top.",
     "Moves, one per line, done in this order:",
     "key left - press a key. key left x3 presses it three times, key w 800 holds it for 800 milliseconds, key w+space presses both",
@@ -40,6 +40,11 @@ const PLAYS: [str; 53] = [
     "chess",
     "When the game has gone on for longer, say which side is at the bottom and how the board looks, as FEN: chess white r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq",
     "When there is no board yet, start a game first.",
+    "Only when the other side is a computer, or somebody at this computer, or they play both sides. When the picture shows that it is another person on the internet, end with over. When you can't tell, write: ask \"Is this chess against the computer, and not against another person\"",
+    "It plays three more games to their end by itself, on the same terms. All you write is one of these words, once their empty board can be seen:",
+    "three - tic tac toe",
+    "four - four in a row, on seven columns",
+    "2048 - when it's on already and has unusual colours, with the sixteen numbers after it, line by line and 0 for an empty place",
     "The last line is one of these:",
     "look - you get the next picture when the moves are done and all stands still. look 2000 waits for so many milliseconds, for when rules do the work",
     "think - the same, and you may think about it longer. For board games and puzzles",
@@ -68,7 +73,7 @@ const PLAYS: [str; 53] = [
     "look 4000",
     "Example, chess with all pieces in their places:",
     "chess",
-    "Example, 2048:",
+    "Example, a puzzle with tiles that all slide at once:",
     "plan \"Big numbers into the corner\"",
     "key left x2",
     "key down",
@@ -92,7 +97,7 @@ pub fn plays_here(wanted: str, last: str, came: str) -> str {
     control.mind.pointing(" It shows a game. The picture is 1000 by 1000.\n${control.mind.plays(wanted)}$before\nWhat now?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", 220u64, "")
 }
 
-const MOVES: [str; 20] = ["key", "chess", "tap", "press", "down", "up", "click", "right", "double", "hold", "drag", "move", "turn", "wheel", "wait", "when", "every", "follow", "steer", "keep"]
+const MOVES: [str; 23] = ["key", "chess", "three", "four", "2048", "tap", "press", "down", "up", "click", "right", "double", "hold", "drag", "move", "turn", "wheel", "wait", "when", "every", "follow", "steer", "keep"]
 
 /// Reads an answer.
 pub fn play_of(text: str) -> control.mind.Play {
@@ -143,7 +148,7 @@ pub fn Play.clicks_after(p: control.mind.Play, waiting: Vec<i32>, next: control.
 /// The moves that come before the first rule.
 pub fn Play.moves_first(p: control.mind.Play) -> control.mind.Play {
     let lines: Vec<str> = []
-    for line in p.lines { if line.starts_with("when ") || line.starts_with("every ") || line.starts_with("follow ") || line.starts_with("steer ") || line.starts_with("keep") || line.starts_with("chess") { break }; lines.push(line.clone()) }
+    for line in p.lines { if line.starts_with("when ") || line.starts_with("every ") || line.starts_with("follow ") || line.starts_with("steer ") || line.starts_with("keep") || control.mind.is_game(line) { break }; lines.push(line.clone()) }
     control.mind.Play { lines, plan: p.plan.clone(), turn: p.turn.clone() }
 }
 const CLICKS: u64 = 6u64
@@ -157,10 +162,21 @@ pub fn wants_play(text: str) -> bool {
     false
 }
 
-/// Whether this is about chess, which this computer plays by itself once somebody says that it is chess.
-pub fn about_chess(text: str) -> bool {
-    let s = control.words.plain(text)
-    s.contains("chess") || s.contains("شطرنج")
+/// The games that this computer plays by itself once somebody says which one it is (`native/table.c`), and what people call them.
+const GAMES: [(str, str); 14] = [
+    ("chess", "chess"), ("شطرنج", "chess"), ("tic tac toe", "three"), ("tictactoe", "three"), ("noughts and crosses", "three"), ("اكس او", "three"), ("xo", "three"),
+    ("connect four", "four"), ("connect 4", "four"), ("four in a row", "four"), ("4 in a row", "four"), ("2048", "2048"), ("twenty forty eight", "2048"), ("two thousand forty eight", "2048"),
+]
+
+pub fn game_of(text: str) -> str {
+    let s = " ${control.words.plain(text)} "
+    for (said, game) in control.mind.GAMES { if s.contains(if said == "xo" { " xo " } else { said }) { return game.clone() } }
+    ""
+}
+
+fn is_game(line: str) -> bool {
+    for (_, game) in control.mind.GAMES { if line == game || line.starts_with("$game ") { return true } }
+    false
 }
 
 /// Whether they said that no other person is on the other side.

@@ -154,3 +154,9 @@ test "a small model needs no words for chess, and nobody else is played against"
     assert s.does() == "Play 4000 picture 1000 1000\nclick 260 20\nchess"
     assert control.mind.against_computer("play chess against the bot") && !control.mind.against_computer("play chess for me")
 }
+
+test "games it can play by itself are known by many names" {
+    for (said, game) in [("play connect four for me", "four"), ("العب شطرنج بدالي", "chess"), ("win at Tic-Tac-Toe", "three"), ("play 2048", "2048"), ("play XO with the bot", "three"), ("play the exotic one", ""), ("play mario", "")] { assert control.mind.game_of(said) == game }
+    assert control.mind.play_of("three\nlook").lines == ["three"]
+    assert control.mind.play_of("click 1 2\n2048 2 0 0 0\nlook").moves_first().lines == ["click 1 2"]
+}

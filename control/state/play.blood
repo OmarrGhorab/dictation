@@ -145,12 +145,13 @@ fn State.play_said(mut s: control.state.State, text: Option<str>) {
             if text is .Some(t) {
                 if s.went_far { p.wide = s.read_sight.wide; p.high = s.read_sight.high }
                 let play = control.mind.play_of(t)
-                // A small model starts the game, and starts it again, but never says that it's chess. It can't tell either who is on the
+                // A small model starts the game, and starts it again, but never says which one it is. It can't tell either who is on the
                 // other side, and against other people this doesn't play.
-                if !s.went_far && control.mind.about_chess("${e.words} ${e.goal}") && play.turn is .Again { .. } && !play.lines.contains("chess") {
+                let game = if s.went_far || !(play.turn is .Again { .. }) { "" } else { control.mind.game_of("${e.words} ${e.goal}") }
+                if !game.is_empty() && !play.lines.contains(game) {
                     if p.turns > 1u64 && !p.came.is_empty() { play.lines = [] }
-                    play.lines.push("chess")
-                    if !e.allowed && !control.mind.against_computer(e.words) { e.ask = "Is this chess against the computer, and not against another person"; e.phase = .Asking; e.asked = s.ms; if s.entry(number) is .Some(i) { s.list[i].note = "${e.ask}? Say yes or no" } }
+                    play.lines.push(game.clone())
+                    if game != "2048" && !e.allowed && !control.mind.against_computer(e.words) { e.ask = "Is this game against the computer, and not against another person"; e.phase = .Asking; e.asked = s.ms; if s.entry(number) is .Some(i) { s.list[i].note = "${e.ask}? Say yes or no" } }
                 }
                 if !e.allowed { p.checks = p.play.clicks_after(p.checks, play, p.wide, p.high) }
                 p.play = move play

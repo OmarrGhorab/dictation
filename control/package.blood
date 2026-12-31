@@ -4,7 +4,7 @@ Package {
     version: "0.1.0"
     ffi: .Some { value: Ffi {
         symbols: ["ctl_*"]
-        common: Link { c_sources: ["platform/native/shapes.c", "platform/native/game.c", "platform/native/chess.c", "platform/native/table.c", "platform/native/mind.c", "platform/native/codex.c"] }
+        common: Link { c_sources: ["platform/native/shapes.c", "platform/native/game.c", "platform/native/chess.c", "platform/native/table.c", "platform/native/grid.c", "platform/native/mind.c", "platform/native/codex.c"] }
         linux: Link { c_sources: ["platform/native/other.c"], c_flags: ["-std=c23", "-D_GNU_SOURCE"], libs: ["pthread"] }
         macos: Link { c_sources: ["platform/native/other.c"], c_flags: ["-std=c23"] }
         windows: Link {
