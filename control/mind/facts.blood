@@ -131,6 +131,16 @@ const STOPS_EAR: [str; 18] = [
     "stop listening", "stop listening to me", "dont listen", "don t listen", "dont listen to me", "don t listen to me", "pause listening", "stop listening now", "go to sleep", "take a break", "turn yourself off", "turn off voice control", "بطل تسمع", "متسمعش", "ما تسمعش", "نام", "اقفل التحكم بالصوت", "وقف التحكم بالصوت",
 ]
 pub fn stops_ear(text: str) -> bool { control.mind.among(control.mind.asked_plainly(text), control.mind.STOPS_EAR) }
+/// Gives the keys and the bar back to dictation.
+const TO_DICTATION: [str; 16] = [
+    "switch to dictation", "switch back to dictation", "go to dictation", "go back to dictation", "back to dictation", "start dictation", "dictation mode", "switch to dictation mode", "use dictation", "turn on dictation", "i want to dictate", "let me dictate", "start dictating", "ارجع للاملاء", "حول للاملاء", "افتح الاملاء",
+]
+pub fn to_dictation(text: str) -> bool { control.mind.among(control.mind.asked_plainly(text), control.mind.TO_DICTATION) }
+/// Brings up the window of this app.
+const TO_APP: [str; 13] = [
+    "open dictation", "open the dictation app", "show dictation", "show the dictation app", "open yourself", "show yourself", "open your window", "show your window", "open your settings", "افتح ديكتيشن", "افتح برنامج الاملاء", "وريني نفسك", "افتح اعداداتك",
+]
+pub fn to_app(text: str) -> bool { control.mind.among(control.mind.asked_plainly(text), control.mind.TO_APP) }
 
 const DAYS: [str; 7] = ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"]
 const MONTHS: [str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]

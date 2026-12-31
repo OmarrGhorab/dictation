@@ -198,6 +198,8 @@ pub fn State.heard(mut s: dictation.state.State, words: str) {
     if s.commanding {
         s.commanding = false
         if control.mind.stops_ear(text) && !s.settings.by_key { s.control.drop(); s.hush(); return }
+        if control.mind.to_app(text) { s.control.drop(); s.control.close_reply(); s.show(); return }
+        if control.mind.to_dictation(text) { s.control.drop(); s.control.close_reply(); s.switch_to(false); s.news = "Your keys dictate again"; s.tell(.Did); return }
         if by_ear { if text.is_empty() { s.control.drop() } else { s.control.listen(text, .Last) }; return }
         if text.is_empty() { s.control.drop(); s.tell(.NothingHeard) } else { s.control.listen(text, .Last) }
         return

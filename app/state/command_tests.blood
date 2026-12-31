@@ -253,3 +253,17 @@ test "told to stop listening it stops, until a key is pressed" {
     s.hear(.KeyDown { key: .Command })
     assert s.phase == .Held && s.commanding && s.paused == 0i64
 }
+
+test "told to go back to dictation, the keys dictate again and it goes on listening" {
+    let s = dictation.state.listening()
+    s.settings.to_control = true
+    for words in ["Open Dictation.", "Switch to dictation."] {
+        s.hear(.Voice { on: true })
+        s.unsettled = words.clone()
+        s.hear(.Voice { on: false })
+        s.heard(words)
+        assert s.control.list.is_empty() && s.phase == .Resting
+    }
+    s.pulse(1001i64, 1100u64)
+    assert !s.for_control() && s.ear && s.news.contains("dictate again")
+}
