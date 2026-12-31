@@ -137,6 +137,8 @@ pub struct State {
     due: str = ""
     /// The words that were looked through last for something to begin. They come again in every turn until there are others.
     firm_seen: str = ""
+    looked_early: bool = false
+    closing: bool = false
     first_seen: str = ""
     pub mind: control.state.Mind = .Missing
     /// The model on this computer came with its eyes.
@@ -498,6 +500,7 @@ pub fn State.talk(mut s: control.state.State) {
     s.stood = []
     s.due = ""
     s.firm_seen = ""
+    s.looked_early = false
     s.first_seen = ""
     s.guess = ""
     s.guessed = .None
@@ -587,12 +590,16 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if last && s.open && (!s.certain(read, text) || doubt) {
         if !s.worth(text) && !s.plain_order(text) && !(doubt && s.tells_whom()) { s.drop(); return }
         // It waits for the model to say whom it was meant for.
+        s.closing = true
         s.judge(text)
+        s.closing = false
         if !doubt && s.meant is .None && s.triggered(text) is .None && s.asks_far() && s.untouched && !s.look_at && s.now is .None { s.first_early(text) }
         s.waits = text.clone()
         s.waits_ids = s.early_ids.clone()
         s.half_two = if whole.is_empty() { "" } else { said.clone() }
         s.drop()
+        // What to do is asked for meanwhile, as far as that may be asked by now.
+        if s.plans() { s.due = text.clone(); s.think_ahead(text) }
         return
     }
     let done = 0u64
@@ -753,7 +760,7 @@ fn State.was_begun(mut s: control.state.State, text: str) -> bool {
 /// Asks the model whether this is meant for the computer.
 fn State.judge(mut s: control.state.State, text: str) {
     let words = control.words.plain(text)
-    if words == s.judged { return }
+    if words == s.judged || s.judged_enough(words) { return }
     s.starts_so = s.surely() && !s.judged.is_empty() && control.words.after(words, s.judged) is .Some(_)
     s.judged = words
     s.heard = text.clone()

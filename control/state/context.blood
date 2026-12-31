@@ -38,7 +38,11 @@ fn depends_on(words: str) -> bool {
 fn State.needs_context(s: control.state.State, text: str) -> bool {
     if !s.plans() || s.triggered(text) is .Some(_) || s.about_numbers(text) || control.mind.video_chain(text) is .Some(_) { return false }
     if control.mind.pressed_key(text) is .Some(_) { return false }
+    // "My downloads" is a folder of this computer, and not something that was talked about.
+    if control.mind.direct(text) is .Some(t) { if t.steps.len() == 2u64 { if t.steps[0u64] is .Open { name } { if (control.mind.known(name) ?? "").starts_with("shell:") { return false } } } }
     if control.state.depends_on(text) { return true }
+    // "Search Wikipedia for the pyramids" says where and what for.
+    if control.mind.asked_plainly(text).starts_with("search ") { if control.mind.direct(text) is .Some(t) { if t.steps.len() == 2u64 && t.steps[1u64] == .Done { if t.steps[0u64] is .Search { .. } { return false } } } }
     // Explicit system shortcuts such as opening Downloads still work without a model round trip.
     if control.mind.direct(text) is .Some(t) {
         if t.steps.len() == 2u64 && t.steps[1u64] == .Done {

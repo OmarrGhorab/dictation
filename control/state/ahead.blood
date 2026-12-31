@@ -156,6 +156,21 @@ fn State.goes_further(mut s: control.state.State, text: str) {
     }
 }
 
+/// Whether the window that they began to talk in is still the one in front.
+fn State.on_same(s: control.state.State) -> bool { if s.said_on is .Some(on) { on.window == s.front.window } else { true } }
+
+/// Asking the account whom words are for takes over a second. So one answer, also one that is still to come, holds for the rest of the
+/// sentence, when it was about at least half of it. The model on this computer is quick enough to be asked every time.
+fn State.judged_enough(mut s: control.state.State, words: str) -> bool {
+    if !s.plans() || !s.who_far || s.judged.is_empty() || s.meant == .Some(false) || control.words.after(words, s.judged) is .None { return false }
+    let (was, now) = (s.judged.split(" ").len(), words.split(" ").len())
+    // While they still talk the first answer is waited for in any case.
+    if s.meant is .None && s.waits.is_empty() && s.talking && !s.closing { return true }
+    if was < 3u64 || was * 2u64 < now { return false }
+    if s.meant == .Some(true) { s.judged = words.clone() }
+    true
+}
+
 /// Words that nobody says to somebody in the room.
 const ONLY_HERE: [str; 9] = ["click", "click on", "double click", "right click", "scroll", "minimize", "maximize", "refresh", "zoom"]
 const SCREENS: [str; 28] = ["tab", "tabs", "browser", "desktop", "folder", "downloads", "taskbar", "website", "webpage", "link", "button", "bookmark", "bookmarks", "inbox", "email", "emails", "playlist", "youtube", "google", "gmail", "github", "chrome", "spotify", "whatsapp", "discord", "wifi", "bluetooth", "wallpaper"]
@@ -167,6 +182,10 @@ fn State.for_computer(s: control.state.State, text: str) -> bool {
     let words = said.split(" ")
     if words.len() < 2u64 || words.len() > 16u64 { return false }
     if control.mind.past(said, control.state.ONLY_HERE) is .Some(_) { return true }
+    // "Open Notepad", also when something else to do follows.
+    let first = control.state.first_clause(text) ?? text
+    let read = s.book.read(first, true)
+    if read.steps.len() == 1u64 && read.steps[0u64].exact && !read.steps[0u64].doubt { if read.steps[0u64].goal is .App { .. } | .Page { .. } { return true } }
     let english = control.mind.past(said, control.state.BEGINS) is .Some(_) || control.mind.past(said, ["close", "read", "summarize", "check", "refresh", "play", "sort"]) is .Some(_)
     let arabic = control.mind.past(said, control.state.BEGINS_AR) is .Some(_)
     (english && control.state.has_any(said, control.state.SCREENS)) || (arabic && (control.state.has_any(said, control.state.SCREENS_AR) || control.state.has_any(said, control.state.SCREENS)))

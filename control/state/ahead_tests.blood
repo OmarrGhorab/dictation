@@ -91,3 +91,23 @@ test "nothing is typed or sent for the first part until the sentence is over" {
     s.stop("Stopped")
     assert !s.busy()
 }
+
+test "a folder of this computer and a search on a named site need no model" {
+    let s = control.state.for_goals()
+    for said in ["open my downloads folder", "open my downloads", "search wikipedia for the pyramids of giza"] { assert !s.needs_context(said) }
+    for said in ["open my last email", "search for the one we saw then put it here", "close this"] { assert s.needs_context(said) }
+}
+
+test "one answer about whom it is for holds for most of a sentence, but not for a long rest" {
+    let s = control.state.for_goals()
+    s.overhear()
+    s.judge("could you put the older ones")
+    assert s.ask_who.take() is .Some(_)
+    s.judge("could you put the older ones at the top")
+    assert s.ask_who is .None && s.meant is .None
+    s.judge_said(.Some(control.mind.as_reply("computer")))
+    s.judge("could you put the older ones at the top")
+    assert s.meant == .Some(true) && s.ask_who is .None
+    s.judge("could you put the older ones at the top and tell your brother that dinner is ready and he should come down")
+    assert s.meant is .None && s.ask_who is .Some(_)
+}

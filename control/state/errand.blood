@@ -246,7 +246,7 @@ pub fn State.redirect(mut s: control.state.State, text: str) -> bool {
 fn State.think_ahead(mut s: control.state.State, text: str) {
     let far = s.asks_far()
     let known = s.untouched && !s.look_at && s.now is .None && (far || s.read == s.saw) && !s.saw.is_empty()
-    if !known || !s.thinks() || s.errand is .Some(_) || !s.waits.is_empty() || !s.early.is_empty() || control.words.plain(text).split(" ").len() < 3u64 { return }
+    if !known || !s.thinks() || s.errand is .Some(_) || (!s.waits.is_empty() && s.waits != text) || !s.early.is_empty() || control.words.plain(text).split(" ").len() < 3u64 { return }
     if control.words.plain(text) == control.words.plain(s.guess) || s.certain(s.book.read(text, true), text) { return }
     if s.plans() {
         if !s.needs_context(text) || s.exact_press(text) is .Some(_) || !s.sight_known() { return }
@@ -479,7 +479,7 @@ pub fn State.see(mut s: control.state.State, text: str) {
         e.phase = .Thinking
         s.errand = .Some(move e)
         s.put_errand()
-    } else if s.talking && !s.due.is_empty() { let due = s.due.clone(); s.think_ahead(due) }
+    } else if (s.talking || !s.waits.is_empty()) && !s.due.is_empty() && s.on_same() { let due = s.due.clone(); s.think_ahead(due) }
     s.look_closer()
 }
 

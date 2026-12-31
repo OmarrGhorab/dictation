@@ -155,6 +155,8 @@ const BEGIN_MS: u64 = 240u64
 pub fn State.begin(mut s: control.state.State, words: str) {
     if !s.talking { return }
     if !s.due.is_empty() { let (now, due) = (control.words.plain(words), control.words.plain(s.due)); if !now.ends_with(due) && !due.ends_with(now) { s.due = "" } }
+    // The screen is read as soon as it sounds like a request. That stays on this computer.
+    if s.plans() && s.open && s.errand is .None && !s.looked_early && control.state.asks_something(words) { s.looked_early = true; if s.sight_old() && !s.look_at { s.peek = true } }
     if s.clause { s.preview = words.trim().clone(); let _ = s.begin_clause(words); return }
     if !s.talking || s.asking() || !s.early.is_empty() || !s.waits.is_empty() || !s.pending.is_empty() || s.errand is .Some(_) { return }
     let text = words.trim().clone()

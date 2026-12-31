@@ -44,7 +44,7 @@ fn State.picture_taken(mut s: control.state.State, answer: control.platform.Answ
     }
     match answer {
         // Another computer's model only gets the picture when it asks for something in it.
-        .Done => if s.asks_far() { s.eyes = .Open; s.watched = true; s.point_out(); let heard = s.sees_first.clone(); if s.talking && !heard.is_empty() { s.sees_first = ""; s.think_ahead(heard) } } else { s.eyes = .Watching; s.watched = false; s.eyes_far = false; s.ask_eyes = .Some(control.mind.watch()) }
+        .Done => if s.asks_far() { s.eyes = .Open; s.watched = true; s.point_out(); let heard = s.sees_first.clone(); if (s.talking || s.waits == heard) && !heard.is_empty() { s.sees_first = ""; s.think_ahead(heard) } } else { s.eyes = .Watching; s.watched = false; s.eyes_far = false; s.ask_eyes = .Some(control.mind.watch()) }
         // The window looks as it did, and the model knows that picture.
         .Same => { s.eyes = .Open; s.point_out() }
         _ => { s.eyes = .Shut; s.missed() }
