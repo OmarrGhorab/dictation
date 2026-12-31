@@ -68,6 +68,8 @@ fn State.cancel_key(mut s: dictation.state.State, on: bool) {
 /// Ends the talk, or what voice control is doing.
 fn State.cancel(mut s: dictation.state.State) {
     if s.phase == .Resting && s.control.busy() { s.control.stop("Stopped") } else { s.stop() }
+    s.live.holds = 0u64
+    s.live.heard = ""
 }
 
 /// The keys to talk went down, or were pressed once.

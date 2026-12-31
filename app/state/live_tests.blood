@@ -198,14 +198,32 @@ test "the bar doesn't grow small between the last word and the first step" {
     let s = dictation.state.with_control()
     s.ms = 5000u64
     s.commanding = true
-    s.phase = .Finishing
-    s.settled = "Open Calculator"
+    s.phase = .HandsFree
+    s.settled = "Open Calculator."
     let _ = s.follow_live()
     s.phase = .Resting
     s.commanding = false
     s.ms += 100u64
     let _ = s.follow_live()
     assert s.bar() == .Some(.Working) && s.bar_info(.Working).does.title == "Open Calculator"
-    s.ms += 400u64
+    s.ms += 500u64
+    assert s.bar() != .Some(.Working)
+}
+
+test "the last words stay on the bar until they are in the list, and go at once when they are called off" {
+    let s = dictation.state.with_control()
+    s.live.request = "Scroll down"
+    s.ms = 5000u64
+    s.commanding = true
+    s.phase = .HandsFree
+    s.settled = "Play some lofi."
+    let _ = s.follow_live()
+    s.phase = .Resting
+    s.commanding = false
+    let _ = s.follow_live()
+    assert s.bar() == .Some(.Working) && s.bar_info(.Working).does.title == "Play some lofi"
+    s.commanding = true
+    s.phase = .HandsFree
+    dictation.state.send(mut s, .Bar { act: .Cancel })
     assert s.bar() != .Some(.Working)
 }
