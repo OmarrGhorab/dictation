@@ -739,13 +739,13 @@ pub fn wrong(text: str) -> bool {
 // ---- Where things are ----
 
 const SETTINGS: [(str, str); 44] = [
-    ("night light", "nightlight"), ("text size", "easeofaccess-display"), ("magnifier", "easeofaccess-magnifier"), ("display", "display"), ("brightness", "display"), ("resolution", "display"), ("screen", "display"),
+    ("update", "windowsupdate"), ("night light", "nightlight"), ("text size", "easeofaccess-display"), ("magnifier", "easeofaccess-magnifier"), ("display", "display"), ("brightness", "display"), ("resolution", "display"), ("screen", "display"),
     ("volume mixer", "apps-volume"), ("microphone", "sound"), ("sound", "sound"), ("audio", "sound"), ("notification", "notifications"), ("focus", "quiethours"), ("do not disturb", "quiethours"),
     ("power", "powersleep"), ("sleep", "powersleep"), ("battery", "powersleep"), ("storage", "storagesense"), ("clipboard", "clipboard"), ("about", "about"), ("bluetooth", "bluetooth"),
     ("printer", "printers"), ("mouse", "mousetouchpad"), ("touchpad", "devices-touchpad"), ("wifi", "network-wifi"), ("wi fi", "network-wifi"), ("vpn", "network-vpn"), ("network", "network"), ("internet", "network"),
     ("background", "personalization-background"), ("wallpaper", "personalization-background"), ("color", "colors"), ("dark mode", "colors"), ("theme", "themes"), ("lock screen", "lockscreen"),
     ("taskbar", "taskbar"), ("default apps", "defaultapps"), ("startup", "startupapps"), ("apps", "appsfeatures"), ("date", "dateandtime"), ("time", "dateandtime"), ("language", "regionlanguage"),
-    ("privacy", "privacy"), ("update", "windowsupdate"),
+    ("privacy", "privacy"),
 ]
 
 const FOLDERS: [(str, str); 10] = [

@@ -2,7 +2,8 @@
 namespace control.state
 
 /// The steps for a request that needs no model, or none.
-fn State.known(s: control.state.State, text: str) -> Option<control.mind.Thought> {
+fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought> {
+    let text = control.words.urged(said)
     if control.mind.direct(text) is .Some(t) { return .Some(t) }
     if control.mind.handy(text, s.sight) is .Some(t) { return .Some(t) }
     // In front of a calculator a sum that nobody asks about is meant for its buttons.
@@ -10,7 +11,26 @@ fn State.known(s: control.state.State, text: str) -> Option<control.mind.Thought
     // When the videos can't be told apart, somebody has to look at them.
     if s.thinks() { if control.mind.on_youtube(text) is .Some(t) { return .Some(t) } }
     if s.closes(text, s.sight) is .Some(t) { return .Some(t) }
-    s.several(text)
+    if s.several(text) is .Some(t) { return .Some(t) }
+    s.softly(text)
+}
+
+/// What people add to a request without meaning anything else by it.
+const SOFTLY: [str; 12] = ["a little bit", "a little", "a bit", "a bit more", "a little more", "some more", "again", "for me", "right now", "now", "real quick", "quickly"]
+
+/// "Zoom out a little". Not for what is written or searched, where these words may be meant.
+fn State.softly(s: control.state.State, text: str) -> Option<control.mind.Thought> {
+    let said = control.mind.asked_plainly(text)
+    for end in control.state.SOFTLY {
+        if control.words.before(said, end) is .Some(what) {
+            let steps = s.easy(what, false, .None, true)
+            if steps.is_empty() { continue }
+            for step in steps { match step { .Keys { .. } | .Scroll { .. } | .Act { .. } | .Press { .. } | .Open { .. } => {}, _ => return .None } }
+            steps.push(.Done)
+            return .Some(control.mind.Thought { goal: control.mind.sentence(what), steps })
+        }
+    }
+    .None
 }
 
 fn State.at_calculator(s: control.state.State) -> bool { let title = s.sight.title.lower(); title.contains("calculator") || title.contains("حاسبة") }
@@ -63,7 +83,7 @@ fn searched_at(site: control.words.Site, before: Option<control.mind.Step>) -> O
     match site {
         .YouTube => .Some("youtube")
         .Google => .Some("google")
-        .Here => if before is .Some(one) { if one is .Web { address } { if address.contains("youtube.com") { .Some("youtube") } else if address.contains("google.com") && !address.contains("mail") { .Some("google") } else { .None } } else { .None } } else { .None }
+        .Here => if before is .Some(one) { if one is .Web { address } { if address.contains("youtube.com") { .Some("youtube") } else if address.contains("google.com") && !address.contains("mail") { .Some("google") } else { .None } } else if one is .Keys { keys } { if keys == "ctrl+t" || keys == "ctrl+n" || keys == "ctrl+shift+n" { .Some("google") } else { .None } } else { .None } } else { .None }
     }
 }
 

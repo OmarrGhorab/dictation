@@ -204,10 +204,21 @@ pub fn Book.closest(b: control.words.Book, text: str) -> control.words.Closest {
     control.words.Closest { goal, far: best, lead: second - best }
 }
 
+/// Before an "and" that joins nothing.
+const EAGER: [str; 5] = ["go ahead and ", "go on and ", "hurry up and ", "go and ", "come on and "]
+
+/// The request without what only urges to do it: "go ahead and close this tab".
+pub fn urged(text: str) -> str {
+    let low = text.lower()
+    for start in control.words.EAGER { if low.starts_with(start) && low.len() == text.len() { return text[start.len()..text.len()].clone() } }
+    text.clone()
+}
+
 /// What people say before a command. The first four take back what was said before.
-const FIRST: [str; 25] = [
+const FIRST: [str; 33] = [
     "actually", "no", "sorry", "wait", "now", "and", "please", "okay", "ok", "hey", "um", "uh", "so", "then", "can you", "could you", "would you", "will you",
     "i want you to", "i want to", "id like to", "i would like to", "lets", "just", "help me",
+    "alright", "all right", "yo", "i need you to", "id like you to", "i would like you to", "thanks", "thank you",
 ]
 const TAKES_BACK: u64 = 4u64
 const LAST: [str; 8] = ["please", "for me", "now", "instead", "a little bit", "a bit", "a little", "slightly"]
@@ -508,7 +519,8 @@ fn Reading.wants_more(r: control.words.Reading) -> bool {
 
 /// Everything asked for in what was heard. While the person still talks (`done` is false) only commands that are
 /// certain and complete count, because the end of a sentence can change its start.
-pub fn Book.read(b: control.words.Book, text: str, done: bool) -> control.words.Reading {
+pub fn Book.read(b: control.words.Book, said: str, done: bool) -> control.words.Reading {
+    let text = control.words.urged(said)
     let out = control.words.Reading {}
     let all = b.commands_in(b.opened_by_ear(text) ?? control.words.english(text))
     for i in 0..all.len() {

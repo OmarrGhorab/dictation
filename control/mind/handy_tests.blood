@@ -41,7 +41,7 @@ test "the computer's own switches are thrown at once, and what ends everything a
         ("restart the computer", "ask Restart the computer, open restart windows"), ("shut down my pc", "ask Shut the computer down, open shut down windows"),
     ]
     for (said, does) in asked { assert "$said: ${control.mind.does_here(said, control.mind.NOTE)}" == "$said: $does" }
-    for other in ["volume up", "turn on the lights", "set the volume to 500", "volume mixer", "restart the video", "turn off the music", "shut down the server room list"] { assert "$other: ${control.mind.does_here(other, control.mind.NOTE)}" == "$other: " }
+    for other in ["volume up", "turn on the lights", "set the volume to 500", "volume levels", "restart the video", "turn off the music", "shut down the server room list"] { assert "$other: ${control.mind.does_here(other, control.mind.NOTE)}" == "$other: " }
     assert control.mind.known("volume 35") == .Some("volume:35") && control.mind.known("dark mode") == .Some("theme:dark") && control.mind.known("dark mode settings") == .Some("ms-settings:colors")
     // A model that opens one of these by itself has to ask, too.
     let t = control.mind.guard(control.mind.Thought { goal: "Restart", steps: [.Open { name: "restart windows" }, .Done] }, control.mind.sight(control.mind.NOTE))

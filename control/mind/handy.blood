@@ -2,7 +2,9 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 140] = [
+const ALWAYS: [(str, str); 144] = [
+    ("let me see my desktop", "win+d"), ("let me see the desktop", "win+d"),
+    ("go to the next window", "alt+tab"), ("next window", "alt+tab"),
     ("make this window full screen", "win+up"), ("make the window full screen", "win+up"), ("make this window fullscreen", "win+up"), ("make the window fullscreen", "win+up"), ("make this window as big as possible", "win+up"), ("restore this window", "win+down"),
     ("go to the desktop", "win+d"), ("go to my desktop", "win+d"), ("show me my desktop", "win+d"), ("show me the desktop", "win+d"), ("show the desktop", "win+d"), ("show my desktop", "win+d"), ("take me to the desktop", "win+d"), ("take me to my desktop", "win+d"),
     ("maximize this window", "win+up"), ("maximize the window", "win+up"), ("maximize it", "win+up"), ("make this window bigger", "win+up"), ("make the window bigger", "win+up"), ("maximize", "win+up"), ("كبر النافذه", "win+up"),
@@ -54,6 +56,13 @@ const IN_FOLDER: [(str, str); 14] = [
     ("create a new folder", "ctrl+shift+n"), ("make a new folder", "ctrl+shift+n"), ("create a folder", "ctrl+shift+n"), ("new folder", "ctrl+shift+n"), ("add a new folder", "ctrl+shift+n"), ("اعمل فولدر جديد", "ctrl+shift+n"), ("rename this file", "f2"), ("rename this folder", "f2"), ("rename it", "f2"), ("rename this", "f2"),
     ("show the properties", "alt+enter"), ("show its properties", "alt+enter"), ("go up one folder", "alt+up"), ("go to the parent folder", "alt+up"),
 ]
+/// What a page of the settings is for.
+const PAGES: [(str, str); 27] = [
+    ("connect to wifi", "wifi settings"), ("connect to the wifi", "wifi settings"), ("connect to wi fi", "wifi settings"), ("connect me to wifi", "wifi settings"), ("change my wallpaper", "wallpaper settings"), ("change the wallpaper", "wallpaper settings"), ("change my background", "wallpaper settings"),
+    ("change my desktop background", "wallpaper settings"), ("check for updates", "windows update settings"), ("check for windows updates", "windows update settings"), ("update windows", "windows update settings"), ("how much storage do i have", "storage settings"), ("how much storage do i have left", "storage settings"),
+    ("how much space do i have left", "storage settings"), ("how much space is left", "storage settings"), ("open the volume mixer", "volume mixer settings"), ("volume mixer", "volume mixer settings"), ("connect my headphones", "bluetooth settings"), ("connect a bluetooth device", "bluetooth settings"), ("pair a bluetooth device", "bluetooth settings"),
+    ("change the resolution", "display settings"), ("change my resolution", "display settings"), ("change the screen resolution", "display settings"), ("change my mouse speed", "mouse settings"), ("change the mouse speed", "mouse settings"), ("change my default browser", "default apps settings"), ("غير الخلفيه", "wallpaper settings"),
+]
 const ON_PAGE: [str; 5] = ["on this page", "on the page", "in this page", "in the page", "in here"]
 
 /// Whether a page is in front, and not another program.
@@ -76,6 +85,7 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     let said = control.mind.asked_plainly(text)
     let goal = control.mind.sentence(said)
     if control.mind.always(said) is .Some(t) { return .Some(t) }
+    for (say, page) in control.mind.PAGES { if said == say { return .Some(control.mind.Thought { goal, steps: [.Open { name: page.clone() }, .Done] }) } }
     if control.mind.switches(said) is .Some(t) { return .Some(t) }
     if control.mind.player(said, s) is .Some(t) { return .Some(t) }
     for start in control.mind.WEATHER {

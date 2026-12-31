@@ -73,6 +73,14 @@ test "a part may be done again and again, or be about what was opened before it"
     for (words, want) in cases { assert "$words: ${control.state.done_for(words)}" == "$words: $want" }
 }
 
+test "pages of the settings, and words that only make a request softer" {
+    let cases: [(str, str); 9] = [
+        ("I want to change my wallpaper", "App 0 ms-settings:personalization-background"), ("check for updates", "App 0 ms-settings:windowsupdate"), ("how much storage do I have", "App 0 ms-settings:storagesense"), ("open my browser", "App 0 the browserbrowser:"),
+        ("scroll down a little", "Scroll 1"), ("press escape again", "Keys 0 escape"), ("go to the next window", "Keys 0 alt+tab"), ("turn down the volume a bit", "Sound 3"), ("make it a bit nicer", "think"),
+    ]
+    for (words, want) in cases { assert "$words: ${control.state.done_for(words)}" == "$words: $want" }
+}
+
 test "closing a tab by its name leaves the others alone" {
     let s = control.state.thinking()
     s.book = control.words.book(["Notepad"])

@@ -2,9 +2,9 @@
 /// "open my downloads". The language model would come to the same, only later.
 namespace control.mind
 
-const POLITE: [str; 9] = ["please", "can you", "could you", "i want to", "i would like to", "id like to", "now", "okay", "just"]
+const POLITE: [str; 44] = ["please", "can you", "could you", "i want to", "i would like to", "id like to", "now", "okay", "just", "id like you to", "i would like you to", "i want you to", "i need you to", "would you", "will you", "lets", "go ahead and", "hurry up and", "alright", "all right", "ok", "hey", "yo", "um", "uh", "so", "then", "and", "actually", "help me", "thanks", "thank you", "من فضلك", "لو سمحت", "لو سمحتي", "ممكن", "يلا", "طيب", "بص", "عايزك", "عاوزك", "عايز", "عاوز", "دلوقتي"]
 const FINDS: [str; 8] = ["search for", "search", "find me", "find", "look for", "look up", "look", "google"]
-const GOES: [str; 7] = ["open up", "open", "show me", "show", "go to", "take me to", "bring up"]
+const GOES: [str; 9] = ["open up", "open", "show me", "show", "go to", "take me to", "bring up", "let me see", "see"]
 const SITES: [str; 32] = ["youtube", "wikipedia", "amazon", "github", "reddit", "google maps", "maps", "google images", "images", "google news", "google scholar", "google drive", "google", "ebay", "etsy", "imdb", "netflix", "spotify", "twitter", "linkedin", "pinterest", "stack overflow", "tiktok", "noon", "jumia", "hugging face", "npm", "steam", "the play store", "play store", "gmail", "facebook"]
 
 /// What is left of the words after the first of these they start with.

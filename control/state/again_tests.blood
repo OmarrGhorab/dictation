@@ -63,27 +63,27 @@ test "a request that worked is done the same way the next time, without the mode
     let s = control.state.thinking()
     s.ask("open my work chat and mute it")
     let answer = "goal \"Mute the work chat\"\nopen \"Slack\"\nthen click \"Mute\"\ndone"
-    assert s.goes(control.state.CHATS, [answer]) == "asked, App 0 Slack, Press 2 Mute"
+    assert s.goes(control.state.CHATS, [answer]) == "asked, App 0 Slackslack:, Press 2 Mute"
     assert s.learned.len() == 1u64 && s.learned_new && s.learned[0u64].lines == ["open \"Slack\"", "then click \"Mute\"", "done"]
     s.later(control.state.PAINT)
     s.ask("Please open my work chat and mute it!")
-    assert s.goes(control.state.CHATS, []) == "App 0 Slack, Press 2 Mute"
+    assert s.goes(control.state.CHATS, []) == "App 0 Slackslack:, Press 2 Mute"
     assert s.list[s.list.len() - 1u64].thoughts == 0u64 && s.list[s.list.len() - 1u64].stage == .Done
     // When something isn't there any more, the model goes on from where it is.
     s.later(control.state.PAINT)
     s.ask("open my work chat and mute it")
-    assert s.goes(control.state.PAINT, ["goal \"Mute\"\nclick \"Brush\" 1\ndone"]) == "App 0 Slack, asked, Press 1 Brush"
+    assert s.goes(control.state.PAINT, ["goal \"Mute\"\nclick \"Brush\" 1\ndone"]) == "App 0 Slackslack:, asked, Press 1 Brush"
     assert s.learned.len() == 1u64 && s.learned[0u64].lines == ["open \"Slack\"", "then click \"Brush\"", "done"]
 }
 
 test "what somebody wrote is another thing the next time, so the model picks it again" {
     let s = control.state.thinking()
     s.ask("go to the whale project in my chat app")
-    assert s.goes(control.state.CHATS, ["goal \"Open the project\"\nopen \"Slack\"\nlook", "goal \"Open the project\"\nclick \"Project whale\" 1\ndone"]) == "asked, App 0 Slack, asked, Press 1 Project whale"
+    assert s.goes(control.state.CHATS, ["goal \"Open the project\"\nopen \"Slack\"\nlook", "goal \"Open the project\"\nclick \"Project whale\" 1\ndone"]) == "asked, App 0 Slackslack:, asked, Press 1 Project whale"
     assert s.learned[0u64].lines == ["open \"Slack\"", "look"]
     s.later(control.state.PAINT)
     s.ask("go to the whale project in my chat app")
-    assert s.goes(control.state.CHATS, ["goal \"Open the project\"\nclick \"Project whale\" 1\ndone"]) == "App 0 Slack, asked, Press 1 Project whale"
+    assert s.goes(control.state.CHATS, ["goal \"Open the project\"\nclick \"Project whale\" 1\ndone"]) == "App 0 Slackslack:, asked, Press 1 Project whale"
 }
 
 test "what means something else each time isn't remembered" {

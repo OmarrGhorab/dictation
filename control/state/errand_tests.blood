@@ -429,7 +429,7 @@ test "a request that says it all is done without the model" {
 
 test "what the person wants tells which page of Windows' settings it takes" {
     let s = control.state.thinking()
-    s.ask("I want to change my wallpaper")
+    s.ask("I am tired of my wallpaper, give me another one")
     assert s.looks(control.state.CHAT)
     s.think(control.state.says("goal \"Change the wallpaper\"\nopen \"Settings\"\nlook"))
     assert s.does() == "App 0 ms-settings:personalization-background"

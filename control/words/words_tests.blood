@@ -112,7 +112,7 @@ test "words a speech model got wrong still find their command" {
 
 test "words that aren't a command do nothing" {
     let b = control.words.sample()
-    for heard in ["", "Real.", "Real tap", "hello", "volume", "scroll", "open the", "open slack", "open teams", "open photoshop", "what time is it", "click the button", "copy this", "I'm talking to my friend now", "go home", "go to sleep", "mute this tab", "close other tabs", "turn it off", "next page", "skip this level"] {
+    for heard in ["", "Real.", "Real tap", "hello", "volume", "scroll", "open the", "open blender", "open inkscape", "open photoshop", "what time is it", "click the button", "copy this", "I'm talking to my friend now", "go home", "go to sleep", "mute this tab", "close other tabs", "turn it off", "next page", "skip this level"] {
         assert "$heard: ${b.read(heard, true).steps.len()}" == "$heard: 0"
     }
 }

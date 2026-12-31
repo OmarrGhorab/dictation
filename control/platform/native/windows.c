@@ -736,6 +736,20 @@ static uint32_t power(const wchar_t *how) { // programs with unsaved work still 
     return ExitWindowsEx(what, SHTDN_REASON_FLAG_PLANNED) ? CTL_OK : CTL_FAILED;
 }
 
+static uint32_t open_page(const wchar_t *address) {
+    static Before before;
+    note_windows(&before);
+    if (!start(address)) return CTL_FAILED;
+    wait_for_window(GetForegroundWindow(), true, 6000, &before);
+    return CTL_OK;
+}
+
+static BOOL CALLBACK any_browser(HWND w, LPARAM out) {
+    if (!is_place(w) || !is_browser(w) || GetWindow(w, GW_OWNER) || !GetWindowTextLengthW(w)) return TRUE;
+    *(HWND *)out = w;
+    return FALSE;
+}
+
 // Closes the window of a program, wherever that is. It comes to the front when it asks what to do with something that isn't saved.
 static uint32_t close_app(const App *app) {
     Search s = { .app = app };
@@ -758,6 +772,11 @@ static uint32_t open_app(const Job *j) {
     if (!wcsncmp(j->b, L"volume:", 7)) return sound(SOUND_TO + _wtoi(j->b + 7));
     if (!wcsncmp(j->b, L"theme:", 6)) return shade(!wcscmp(j->b + 6, L"light"));
     if (!wcsncmp(j->b, L"power:", 6)) return power(j->b + 6);
+    if (!wcscmp(j->b, L"browser:")) { // the one they used last, or whichever Windows opens pages with
+        HWND w = NULL;
+        EnumWindows(any_browser, (LPARAM)&w);
+        return w && bring_front(w) ? CTL_OK : open_page(L"https://www.google.com/");
+    }
     const App *app = j->a[0] ? find_app(j->a) : NULL;
     if (!app && j->a[0]) {
         wchar_t name[128];
@@ -778,14 +797,6 @@ static uint32_t open_app(const Job *j) {
         if (!start(j->b)) return CTL_NOT_FOUND;
     } else if (!find_file(j->a, file) || !start(file)) return CTL_NOT_FOUND;
     wait_for_window(was, false, 8000, &before);
-    return CTL_OK;
-}
-
-static uint32_t open_page(const wchar_t *address) {
-    static Before before;
-    note_windows(&before);
-    if (!start(address)) return CTL_FAILED;
-    wait_for_window(GetForegroundWindow(), true, 6000, &before);
     return CTL_OK;
 }
 
