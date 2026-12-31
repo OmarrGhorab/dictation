@@ -17,7 +17,7 @@ function Go([string[]]$say) {
     Get-Content $log -Encoding utf8 | Where-Object { $_ } | ForEach-Object { Write-Host "      $_" }
 }
 $all = "work out seven times eight with the calculator", "press escape", "now seven times eight with the calculator", "press escape", "start a shopping note", "press ctrl a", "begin a new shopping note", "get me the red panda and its past"
-$env:DICTATION_CHATGPT = "1"
+$env:DICTATION_CHATGPT = "1"; $env:TRY_TIMES = "1"
 Write-Host "== ChatGPT alone"; Go $all
 $env:DICTATION_MIND = "$mind"
 Write-Host "== ChatGPT and the model here"; Go $all
