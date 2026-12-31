@@ -4,7 +4,7 @@ from ctypes import wintypes as w
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 app, out = os.path.abspath(sys.argv[1]), pathlib.Path(sys.argv[2]); out.mkdir(exist_ok=True)
 here = pathlib.Path(__file__).resolve().parent
-SAY = [(8, 'Open YouTube.'), (7, 'Search for red pandas.'), (8, 'Play the first video.'), (10, 'Full screen.'), (6, 'Exit full screen.'), (6, 'Pause the video.'), (6, 'Take a note.'), (4, 'Call the dentist tomorrow.'), (6, 'Put this window on the right.'), (6, 'Maximize this window.'), (6, 'Minimize this window.'), (6, 'Open Bluetooth settings.'), (7, 'Close this window.'), (6, 'Open Wikipedia.'), (7, 'Show numbers.'), (6, 'Hide the numbers.'), (6, 'Scroll to the bottom.'), (6, 'Show me pictures of red pandas.'), (8, 'How do you say good morning in Spanish?'), (8, 'Play twenty forty eight.'), (40, 'Stop.'), (6, 'Stop listening.')]
+SAY = [(8, 'Open YouTube.'), (7, 'Search for red pandas.'), (9, 'Play the first video.'), (10, 'Full screen.'), (6, 'Exit full screen.'), (6, 'Pause the video.'), (6, 'Take a note.'), (4, 'Call the dentist tomorrow.'), (6, 'Search Google for flights to Rome.'), (7, 'Open the second result.'), (7, 'Go back.'), (6, 'Search for a cheap hotel.'), (7, 'Open Notepad.'), (6, 'Type good morning.'), (6, 'Undo that.'), (6, 'Close this window.'), (6, 'Open File Explorer.'), (6, 'What is seven times eight?'), (6, 'Play twenty forty eight.'), (45, 'Stop.'), (6, 'Stop listening.')]
 wav = str(out / 'said.wav')
 arabic = bool(os.environ.get('TRY_ARABIC'))
 if arabic:

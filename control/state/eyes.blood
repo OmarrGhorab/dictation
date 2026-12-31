@@ -67,7 +67,7 @@ fn State.worth_showing(s: control.state.State, words: str) -> bool {
     }
     // What they want pressed isn't called that in the list, so the next answer would only be that it has to see.
     let nameless = control.mind.presses(words) && s.by_name(words) is .None
-    s.sight.poor || (first && (nameless || control.mind.about_looks(words) || s.once_more(words)))
+    (s.sight.poor && !(first && control.mind.of_the_world(words))) || (first && (nameless || control.mind.about_looks(words) || s.once_more(words)))
 }
 
 /// Whether this is about the request just before it, which didn't do what they wanted.

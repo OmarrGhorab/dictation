@@ -279,7 +279,7 @@ static bool stopped(void) { return g_halts != (GetCurrentThreadId() == g_beside_
 static bool can_beside(const Job *j) {
     switch (j->job) {
         case CTL_APP: case CTL_PAGE: case CTL_MEDIA: case CTL_SOUND: case CTL_SCROLL: case CTL_BACK: case CTL_FORWARD: case CTL_REFRESH: case CTL_FULL_SCREEN:
-        case CTL_NEW_TAB: case CTL_CLOSE_TAB: case CTL_NEXT_TAB: case CTL_PREVIOUS_TAB: case CTL_REPLACE: case CTL_KEYS: return true;
+        case CTL_NEW_TAB: case CTL_CLOSE_TAB: case CTL_NEXT_TAB: case CTL_PREVIOUS_TAB: case CTL_REPLACE: case CTL_KEYS: case CTL_TYPE: return true;
         default: return false;
     }
 }
@@ -1253,7 +1253,7 @@ static uint32_t work_window(const Job *j, HWND w) {
     if (j->job == CTL_FULL_SCREEN && fills_screen(w) == (j->n == 1)) return CTL_OK;
     if (j->job == CTL_KEYS && !_wcsicmp(j->a, L"ctrl+l") && !(hands_off() && past_bubble(w))) return stopped() ? CTL_STOPPED : CTL_FAILED;
     if (!bring_front(w) || !hands_off()) return stopped() ? CTL_STOPPED : CTL_FAILED;
-    window_spot(w, j->job == CTL_TYPE);
+    window_spot(w, j->job == CTL_TYPE && GetCurrentThreadId() != g_beside_id); // where the text cursor is, only the other thread can ask
     bool ok = false;
     switch (j->job) {
         case CTL_BACK: ok = press(VK_MENU, VK_LEFT, 0); break;

@@ -279,6 +279,8 @@ pub fn State.see(mut s: control.state.State, text: str) {
     if s.waits_for_mind() { s.glimpse(); return }
     if s.errand.take() is .Some(e) {
         e.still = if news { 0u64 } else { e.still + 1u64 }
+        // The look began before this was asked for, and what is to be done doesn't rest on it.
+        if e.phase == .Acting && !e.hopes && !e.peeks && !e.resumes && e.at < e.steps.len() { if control.state.blind(e.steps[e.at]) { s.errand = .Some(move e); return } }
         // A step that was foreseen, or something that was asked for by its name, needs no more thought.
         let hoped = e.hopes
         e.hopes = false

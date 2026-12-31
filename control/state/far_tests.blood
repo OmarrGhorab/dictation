@@ -128,6 +128,17 @@ test "most requests go without a picture" {
     assert t.asks(control.state.CHAT).is_empty() && t.shoots(.Done).contains("purple") && t.shows
 }
 
+test "a question about the world needs no picture, wherever it is asked" {
+    let wrong: Vec<str> = []
+    for (said, without) in [("How do you say good morning in Spanish?", true), ("Who won the last world cup?", true), ("Why is the sea salty?", true), ("When did the second world war end?", true), ("يعني ايه كلمة بنفسجي بالانجليزي", true), ("مين اللي اخترع التليفون", true),
+        ("What does this mean in Arabic?", false), ("Who is the man in the picture?", false), ("How many lives do I have left?", false), ("Why is he so angry?", false), ("What should I do now?", false), ("How do you say that in Spanish?", false), ("مين اللي في الصورة", false)] {
+        let s = control.state.with_chatgpt(false)
+        s.ask(said)
+        if s.asks(control.state.GAME).is_empty() == without { wrong.push(said.clone()) }
+    }
+    assert std.text.join(wrong, " | ") == ""
+}
+
 test "ChatGPT sees the screen before it says that something isn't there" {
     for answer in ["goal \"Open Claude\"\nsee", "goal \"Open Claude\"\nsay \"كلود مش ظاهر عندي\""] {
         let s = control.state.with_chatgpt(false)

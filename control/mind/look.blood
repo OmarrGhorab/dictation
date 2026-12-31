@@ -17,6 +17,15 @@ pub fn about_looks(text: str) -> bool {
     false
 }
 
+/// Questions that are about the world and not about the screen: "how do you say good morning in Spanish", "who won the last world cup".
+/// Seeing the screen would only make the answer slower.
+const OF_THE_WORLD: [str; 59] = ["how do you say", "how do i say", "how would you say", "how many", "how far is", "how old is", "how old was", "how tall is", "how big is", "how long does", "how long did", "how does", "how did", "what is the capital", "whats the capital", "what is the meaning", "whats the meaning", "what is the difference", "whats the difference", "what year", "what does", "what do", "who is", "whos", "who was", "who won", "who wrote", "who made", "who invented", "who discovered", "who built", "who sings", "when is", "when was", "when did", "when does", "where is", "where was", "why is", "why are", "why do", "why does", "why did", "which country", "which city", "which year", "which team", "عاصمه", "مين هو", "مين هي", "مين اللي", "مين كسب", "امتي", "يعني ايه", "ازاي اقول", "ازاي بتقول", "ليه", "كام سنه", "كام كيلو"]
+const OF_THE_SCREEN: [str; 71] = ["i have", "i got", "have i", "am i", "can i", "did i", "score", "points", "lives", "player", "level", "this", "that", "these", "those", "it", "its", "he", "she", "they", "him", "her", "them", "his", "their", "here", "there", "page", "screen", "window", "tab", "video", "picture", "image", "photo", "song", "button", "icon", "app", "program", "game", "article", "message", "mail", "email", "chat", "error", "text", "word", "happening", "playing", "open", "my", "me", "i m", "selected", "ده", "دي", "دا", "هنا", "هو", "هي", "الصفحه", "الصوره", "الفيديو", "الرساله", "البرنامج", "اللعبه", "الزرار", "بتاعي", "عندي"]
+pub fn of_the_world(text: str) -> bool {
+    let said = control.words.plain(text)
+    said.split(" ").len() > 3u64 && control.mind.past(said, control.mind.OF_THE_WORLD) is .Some(_) && !control.mind.says(said, control.mind.OF_THE_SCREEN) && !control.mind.about_looks(said)
+}
+
 /// An answer that says it can't find or do something.
 const GIVES_UP: [str; 27] = [
     "can t", "cant", "cannot", "couldn t", "couldnt", "not", "isn t", "isnt", "don t", "dont", "unable", "nothing", "مش", "لا", "لم", "ليس", "ليست", "غير", "مفيش", "مافيش", "مو", "ماكو", "nicht", "kein", "keine", "pas", "не",

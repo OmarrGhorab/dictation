@@ -15,14 +15,14 @@ bool table_begin(Table *t, const char *what, uint32_t now) {
     *t = (Table){ .on = true, .began = now, .sure_at = now, .done_at = now, .think_ms = i == 3 ? TILES_MS : THINK_MS, .took = 500, .game = GAMES[i].game, .pressed = -1, .mine_kind = -1, .their_kind = -1 };
     what += strlen(GAMES[i].name);
     while (*what == ' ') what++;
+    // Its page was opened just now, and may take long to come.
+    t->find_ms = FIND_MS;
+    if (!strncmp(what, "comes", 5)) { what += 5; t->find_ms = COMES_MS; }
     if (t->game == GRID_TILES) {
         int n = 0;
         for (char *next; n < 16; n++, what = next) { while (*what && (*what < '0' || *what > '9')) what++; long v = strtol(what, &next, 10); if (next == what) break; for (t->own[n] = 0; v > 1; v /= 2) t->own[n]++; }
         t->has_place = n == 16;
     }
-    // Its page was opened just now, and may take long to come.
-    t->find_ms = FIND_MS;
-    if (!strncmp(what, "comes", 5)) { what += 5; t->find_ms = COMES_MS; }
     if (t->game) return true;
     if (!strncmp(what, "white", 5)) what += 5;
     else if (!strncmp(what, "black", 5)) { what += 5; t->asked_black = true; }
@@ -71,9 +71,13 @@ static void away(const Table *t, TableMove *m) { // beside the board
     m->to_y = (int)t->grid.y - 10 > 2 ? (int)t->grid.y - 10 : 2;
 }
 
+// Whether it has tried long enough. A page that has only just been opened shows its board long before it listens on a busy computer,
+// so the first move is worth more patience.
+static bool tired(const Table *t, int tries, uint32_t now) { return tries > TRIES && (t->moves > 1 || now - t->began > t->find_ms); }
+
 static bool press(Table *t, TableMove *m, int cell, uint32_t now) {
     int x, y;
-    if (++t->tries > TRIES) return ends(t, "The board doesn't take my move");
+    if (tired(t, ++t->tries, now)) return ends(t, "The board doesn't take my move");
     grid_middle(&t->grid, cell, &x, &y);
     *m = (TableMove){ .x = x, .y = y };
     away(t, m);
@@ -217,11 +221,11 @@ static bool tiles_step(Table *t, int8_t is[], uint32_t (*clock)(void), TableMove
     if (most >= 11 && !t->has_place) return ends(t, "You reached 2048");
     way = grid_tiles(at, t->think_ms, clock);
     if (way < 0) { snprintf(t->says, sizeof t->says, "The game is over: no move is left. The largest number is %d", 1 << most); t->over = true; return false; }
-    if (++t->tries > TRIES) return ends(t, "The game doesn't take the arrow keys");
+    if (tired(t, ++t->tries, now)) return ends(t, "The game doesn't take the arrow keys");
     t->way = way + 1;
     t->moved_at = clock();
     *m = (TableMove){ .key = way + 1 };
-    if (t->tries == 3) { grid_middle(&t->grid, 5, &m->x, &m->y); m->key = 0; away(t, m); } // it may not have the keyboard
+    if (t->tries % 3 == 0) { grid_middle(&t->grid, 5, &m->x, &m->y); m->key = 0; away(t, m); } // it may not have the keyboard
     return true;
 }
 
@@ -241,6 +245,7 @@ static bool grid_step(Table *t, const uint8_t *pixels, int wide, int high, uint3
         t->find_at = now;
         t->found = grid_find(pixels, wide, high, t->game, &t->grid);
         if (!t->found) return now - t->began > t->find_ms ? ends(t, "I can't find the board of this game here") : false;
+        t->began = now;
         t->last_at = now;
         memset(t->cells, -1, sizeof t->cells);
     }
@@ -314,6 +319,7 @@ bool table_step(Table *t, const uint8_t *pixels, int wide, int high, uint32_t (*
         t->sure_at = t->done_at = now = clock();
         if (!t->found && now - t->began > t->find_ms) return ends(t, t->has_place ? "There is no chess board here that I can read" : "This isn't the beginning of a game of chess. Write chess with the side and the position");
         if (!t->found) return false;
+        t->began = now;
     }
     int odd = chess_see(pixels, wide, high, &t->board, &t->look, t->black, at);
     if (memcmp(at, t->last, sizeof at) || odd) { // something moves
@@ -405,7 +411,7 @@ bool table_step(Table *t, const uint8_t *pixels, int wide, int high, uint32_t (*
     if (!mine) return now - t->done_at > LONELY_MS ? ends(t, "The other side doesn't move any more") : false;
     // A move that is only late must not be made again: the piece would go back.
     if (t->tries && now - t->moved_at < AGAIN_MS + t->took * 2) return false;
-    if (t->tries >= TRIES) { char says[96]; snprintf(says, sizeof says, "The board doesn't take my move %s", named(t->mine)); return ends(t, says); }
+    if (tired(t, t->tries + 1, now)) { char says[96]; snprintf(says, sizeof says, "The board doesn't take my move %s", named(t->mine)); return ends(t, says); }
     // It takes a while to find a move. Only when the board looks the same after that is it done.
     if (!t->tries && !t->thought) { t->thought = chess_think(&t->now, &t->past, t->think_ms, clock, &t->mine); return false; }
     if (!t->tries) t->moves++;

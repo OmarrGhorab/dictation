@@ -231,6 +231,26 @@ test "what is said after \"take a note\" is the note" {
     assert s.list[s.list.len() - 1u64].goal is .Act { .. }
 }
 
+test "a note is written down though a look began while it was being said" {
+    for first in [true, false] {
+        let s = control.state.with_chatgpt(true)
+        s.book = control.words.book(["Notepad"])
+        s.overhear()
+        s.listen("Take a note.", .Last)
+        assert s.take_up()
+        for _ in 0u64..4u64 { if s.does() != "nothing" { s.finish(.Done) } }
+        s.ms += 4000u64
+        s.overhear()
+        s.listen("Buy milk and bread.", .Steady)
+        s.peek = true
+        assert s.does().starts_with("Look")
+        s.listen("Buy milk and bread.", .Last)
+        // The look may be over before the loop gets to let go of it.
+        if first { s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" }); s.see(control.mind.NOTE) } else { s.overtake() }
+        assert s.does() == "Type 0 Buy milk and bread."
+    }
+}
+
 test "a look that is still going on holds up nothing that is known" {
     let out: Vec<str> = []
     for said in ["Open Notepad.", "Take a note.", "Scroll down.", "Minimize everything.", "Search YouTube for red pandas.", "Press the red one."] {
