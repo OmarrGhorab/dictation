@@ -17,8 +17,8 @@ const POLITE: [str; 28] = [
 const POLITE_LAST: [str; 10] = ["بسرعه", "حالا", "بعد اذنك", "من فضلك", "لو سمحت", "لو سمحتي", "دلوقتي", "الان", "شويه", "قليلا"]
 
 /// A few are how a speech model writes them.
-const SAID: [(str, str); 297] = [
-    ("نزل الصفحه تحت", "scroll down"), ("نزل الصفحه", "scroll down"), ("طلع الصفحه فوق", "scroll up"), ("طلع الصفحه", "scroll up"), ("افتح مجلد الصور", "open my pictures"), ("افتح فولدر الصور", "open my pictures"), ("افتح مجلد الفيديوهات", "open my videos"), ("افتح فولدر الفيديوهات", "open my videos"), ("افتح مجلد التنزيلات", "open my downloads"), ("افتح فولدر التنزيلات", "open my downloads"), ("افتح مجلد المستندات", "open my documents"), ("هات الشاشه اللي فاتت", "switch to the last window"), ("ارجع للشاشه اللي فاتت", "switch to the last window"), ("رجعني للشاشه اللي فاتت", "switch to the last window"),
+const SAID: [(str, str); 298] = [
+    ("روح للتاب اللي قبله", "previous tab"), ("نزل الصفحه تحت", "scroll down"), ("نزل الصفحه", "scroll down"), ("طلع الصفحه فوق", "scroll up"), ("طلع الصفحه", "scroll up"), ("افتح مجلد الصور", "open my pictures"), ("افتح فولدر الصور", "open my pictures"), ("افتح مجلد الفيديوهات", "open my videos"), ("افتح فولدر الفيديوهات", "open my videos"), ("افتح مجلد التنزيلات", "open my downloads"), ("افتح فولدر التنزيلات", "open my downloads"), ("افتح مجلد المستندات", "open my documents"), ("هات الشاشه اللي فاتت", "switch to the last window"), ("ارجع للشاشه اللي فاتت", "switch to the last window"), ("رجعني للشاشه اللي فاتت", "switch to the last window"),
     ("خلي الشاشه كامله", "full screen"), ("خليها شاشه كامله", "full screen"), ("ملي الشاشه", "full screen"), ("قفل ده", "close this tab"), ("قفل دي", "close this tab"), ("قفلها", "close this tab"), ("قفله", "close this tab"), ("قفل الصفحه", "close this tab"), ("قفل الصفحه دي", "close this tab"), ("قفل التاب", "close this tab"), ("قفل التاب ده", "close this tab"),
     ("رجع الويندوز تاني", "show my windows again"), ("رجع الويندوز", "show my windows again"), ("رجع الويندوز كلها", "show my windows again"), ("هات الويندوز تاني", "show my windows again"),
     ("ارجع للاغنيه اللي فاتت", "previous song"), ("رجع الاغنيه اللي فاتت", "previous song"), ("هات الاغنيه اللي فاتت", "previous song"), ("شغل الاغنيه اللي فاتت", "previous song"), ("نزل الصفحه شويه", "scroll down a little"), ("طلع الصفحه شويه", "scroll up a little"), ("انزل بالصفحه شويه", "scroll down a little"), ("صغر الويندوز كلها", "minimize everything"), ("صغر كل الويندوز", "minimize everything"),
@@ -120,6 +120,8 @@ pub fn led_to(text: str) -> str {
             if !to.starts_with("ل") { continue }
             let name = to["ل".len()..to.len()].clone()
             for (say, _) in control.words.NAMES { if name == say { return "$verb علي $name" } }
+            // "روح لليوتيوب": the article is in there too.
+            if name.starts_with("ل") { let bare = name["ل".len()..name.len()].clone(); for (say, _) in control.words.NAMES { if bare == say { return "$verb علي ال$bare" } } }
         }
     }
     text.clone()

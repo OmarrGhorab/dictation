@@ -384,7 +384,7 @@ test "a request begins with what somebody says while they think" {
 test "Arabic that names a site with a letter grown onto it goes there" {
     let s = control.state.thinking()
     s.see(control.mind.NOTE)
-    for (said, meant) in [("ارجع ليوتيوب", "ارجع علي يوتيوب"), ("روح لجيميل", "روح علي جيميل"), ("ارجع لورا", "ارجع لورا"), ("روح لاول تاب", "روح لاول تاب")] { assert "$said: ${s.as_meant(said)}" == "$said: $meant" }
+    for (said, meant) in [("ارجع ليوتيوب", "ارجع علي يوتيوب"), ("روح لجيميل", "روح علي جيميل"), ("روح لليوتيوب", "روح علي اليوتيوب"), ("روح للنيكست تاب", "روح للنيكست تاب"), ("ارجع لورا", "ارجع لورا"), ("روح لاول تاب", "روح لاول تاب")] { assert "$said: ${s.as_meant(said)}" == "$said: $meant" }
     s.ask("وديني على جوجل")
     assert s.does() == "Page 0 https://www.google.com/"
     s.finish(.Done)

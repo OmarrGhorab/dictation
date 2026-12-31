@@ -269,6 +269,9 @@ fn State.closes(s: control.state.State, text: str, sight: control.mind.Sight) ->
     let name = control.mind.past(what, ["the", "my"]) ?? what
     // "Close the YouTube tab"
     if control.words.before(name, "tab") is .Some(which) { if which.split(" ").len() <= 2u64 { name = which } }
+    // "اقفل يوتيوب", "اقفل تاب الجيميل"
+    if control.mind.past(name, ["التاب بتاع", "التاب بتاعت", "تاب بتاع", "تاب", "صفحه", "موقع"]) is .Some(called) { name = called }
+    if !name.is_ascii() { let known = control.words.english("افتح $name"); if control.words.after(known, "open") is .Some(site) { name = site } }
     for word in ["other", "others", "last", "first", "current", "new", "next", "previous", "second", "third", "tab", "tabs", "window", "windows", "it", "this", "that", "everything", "all", "door"] { for one in name.split(" ") { if one == word { return .None } } }
     if name.len() < 3u64 { return .None }
     let (tab, tabs) = (0i32, 0u64)

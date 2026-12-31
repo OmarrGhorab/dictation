@@ -125,7 +125,7 @@ test "closing a tab by its name leaves the others alone" {
     let s = control.state.thinking()
     s.book = control.words.book(["Notepad"])
     s.sight = control.mind.sight("Red pandas - YouTube - Brave\nRed pandas - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com\t\ntab\tRed pandas - YouTube\t\t\ntab\tInbox - Gmail\t\t\ntab\tGmail help\t\t")
-    if s.closes("close YouTube", s.sight) is .Some(t) { assert t.steps[0u64] == .Press { n: 2i32 } && t.steps[1u64] == .Keys { keys: "ctrl+w" } } else { assert false }
+    for said in ["close YouTube", "اقفل يوتيوب", "اقفل تاب اليوتيوب"] { if s.closes(said, s.sight) is .Some(t) { assert t.steps[0u64] == .Press { n: 2i32 } && t.steps[1u64] == .Keys { keys: "ctrl+w" } } else { assert said == "" } }
     // Two of them, so somebody has to say which.
     assert s.closes("close gmail", s.sight) is .None && s.closes("close this tab", s.sight) is .None && s.closes("close the window", s.sight) is .None
     // Unless they are looking at one of them.
