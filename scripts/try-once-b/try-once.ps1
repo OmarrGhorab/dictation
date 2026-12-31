@@ -23,7 +23,7 @@ $env:DICTATION_MIND = "$mind"
 Write-Host "== ChatGPT and the model here"; Go $all
 Remove-Item env:DICTATION_CHATGPT
 Write-Host "== the model here alone"; Go $all
-$env:DICTATION_CHATGPT = "1"; Remove-Item env:DICTATION_MIND
-$env:TRY_LATE = "1"
-Write-Host "== ChatGPT alone, and the first answer to everything takes 6 s to begin"; Go $all
+$env:DICTATION_CHATGPT = "1"
+$plain = "open youtube and search for red pandas", "search red pandas on youtube and play the first video", "pause the video", "play some lofi on youtube", "go to youtube and play the second video", "open wikipedia", "go to the previous tab", "open notepad", "open notepad", "select all and copy", "open the calculator and notepad", "minimize this window", "turn off the sound"
+Write-Host "== nothing to think about"; Go $plain
 exit 0
