@@ -137,7 +137,7 @@ test "every request comes to its end, and only sending waits for a yes" {
 test "a no sends nothing" {
     let c = web.Cmds<AssistantMsg>.new()
     let t = web.TestApp.new(assistant(), ())?
-    t.send(.Ask(2u64))
+    t.send(.Ask(1u64))
     for _i in 0..500u64 { t.send(.Next) }
     assert t.render_html().contains("Send it to Maya?")
     assert !t.render_html().contains("class=\"me\"")
@@ -158,8 +158,8 @@ test "a new request starts over, and stopping stops" {
     go_on(mut s)
     on_assistant(mut s, .Begin, mut c)
     assert s.stage == .Done
-    on_assistant(mut s, .Ask(1u64), mut c)
-    assert s == Assistant { ask: 1u64, stage: .Hearing, here: true, runs: 2u64 }
+    on_assistant(mut s, .Ask(2u64), mut c)
+    assert s == Assistant { ask: 2u64, stage: .Hearing, here: true, runs: 2u64 }
     on_assistant(mut s, .Stop, mut c)
     assert !step_ahead(s)
 }
@@ -171,4 +171,12 @@ test "the assistant presses only inside the window" {
             assert step.at.y >= 42u64 && step.at.y + step.at.h <= 432u64
         }
     }
+}
+
+test "the answer about the receipt adds up" {
+    let sum: f64 = 0.0
+    for line in BILL { sum += std.num.parse_f64(line.1)? }
+    assert std.f64.abs(sum - 240.0) < 0.001
+    assert std.f64.abs(sum * 0.18 - 43.2) < 0.001
+    assert TIP[0] == "18% of 240 is 43.20" && TIP[1] == "283.20 with the tip"
 }

@@ -18,7 +18,10 @@ pub fn draw_page(b: Built, mut v: web.View<()>) {
     v.main { v =>
         draw_hero(mut v)
         draw_try(mut v)
-        v.section(id: "do") { v => v.mount(parts.assistant(), src: b.wasm, class: "do", boot: .Visible) }
+        v.section(id: "do") { v =>
+            v.mount(parts.assistant(), src: b.wasm, class: "do", boot: .Visible)
+            draw_facts(mut v)
+        }
         draw_offline(mut v)
         draw_languages(mut v)
         draw_app(b, mut v)
@@ -113,6 +116,30 @@ priv fn draw_try(mut v: web.View<()>) {
                 v.span(id: "time") { v => v.text("Nothing here is really sent.") }
                 v.span { v => v.text("This demo uses a pretend voice.") }
             }
+        }
+    }
+}
+
+/// What there is to know about the assistant without trying it.
+priv fn draw_facts(mut v: web.View<()>) {
+    v.div(class: "facts") { v =>
+        v.div { v =>
+            v.h3 { v => v.text("Off until you say so.") }
+            v.p { v =>
+                for key in ["Alt", "Shift", "V"] {
+                    v.el("kbd") { v => v.text(key) }
+                    v.text(" ")
+                }
+                v.text("turns me on and off. While I’m off, I don’t listen.")
+            }
+        }
+        v.div { v =>
+            v.h3 { v => v.text("Trigger words of your own.") }
+            v.p { v => v.text("Write down a whole morning’s work, call it “start my day”, and that’s all you say from then on. I still ask before I send or buy.") }
+        }
+        v.div { v =>
+            v.h3 { v => v.text("Mouse and keys by voice.") }
+            v.p { v => v.text("“Scroll down”, “right click”, “press Enter”: done the moment you say it. Change the words to your own if you like.") }
         }
     }
 }
@@ -226,16 +253,19 @@ priv fn draw_questions(mut v: web.View<()>) {
                 v.text("Any app with a place to type: mail, chat, documents, your browser, your code editor. Put the cursor there, hold the keys and talk.")
             }
             question("What can I ask the assistant for?", false, mut v) { v =>
-                v.text("Open and arrange apps, find things on the web, play music, turn the volume, write and change text, do sums, press what’s on the screen. I also play chess, tic tac toe, four in a row and 2048 for you. In English, in Arabic, or in both at once.")
+                v.text("Open and arrange apps, find things on the web, play music, turn the volume, write and change text, press what’s on the screen. Ask a question, and the answer appears beside it. I also play chess, tic tac toe, four in a row and 2048, against the computer and never against other people. In English, in Arabic, or in both at once.")
             }
             question("Will the assistant send or buy something by itself?", false, mut v) { v =>
-                v.text("No. I always ask before I send, buy or delete anything. Say “stop” and I stop. Move the mouse and I let go of it.")
+                v.text("No. I always ask before I send, buy or delete anything. Say “stop” or press Esc and I stop. Move the mouse and I let go of it.")
             }
-            question("What does the assistant see?", false, mut v) { v =>
-                v.text("The window in front and your taskbar, sometimes as a picture. That stays on your computer. Only if you choose ChatGPT for the thinking do they go to OpenAI, with your request and what you asked for in the last two minutes. The sound of your voice never does.")
+            question("When does the assistant listen?", false, mut v) { v =>
+                v.text("Only after you turn it on, and the bar says so for as long as it is. The same keys turn it off again. Or leave it off, and hold the right Ctrl key while you ask for one thing.")
+            }
+            question("What does the assistant see and hear?", false, mut v) { v =>
+                v.text("What you say while it’s on, the window in front and your taskbar, sometimes as a picture. All of that stays on your computer. Only if you choose ChatGPT or Claude for the thinking does it go to OpenAI or Anthropic. What you say goes there as text, never as sound.")
             }
             question("What does the assistant need?", false, mut v) { v =>
-                v.text("Windows. Everyday requests work right away, and in our tests they began within half a second of the last word. For everything else I need a model that thinks: a 3.4 GB download that runs best on a graphics card, or your own ChatGPT plan with Codex.")
+                v.text("Windows. Everyday requests work right away, and in our tests they began within half a second of the last word. For everything else I need a model that thinks: a 3.4 GB download that runs best on a graphics card, your own ChatGPT plan with Codex, or your own Claude API key with Claude Code.")
             }
             question("What if you get a name wrong?", false, mut v) { v =>
                 v.text("Fix it once and I’ll remember it. You can teach me up to 32 names and unusual words.")

@@ -80,7 +80,7 @@ test.describe('with the character', () => {
       await run(page, 1500);
     };
     await go('Voice control');
-    await expect(page.locator('#say')).toHaveText('Just ask.');
+    await expect(page.locator('#say')).toHaveText('I’m all ears.');
     await go('Dictionary');
     await page.getByLabel('Teach me a name').fill('Amira');
     await page.getByRole('button', { name: 'Add' }).click();

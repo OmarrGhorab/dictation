@@ -619,6 +619,7 @@ nav .btn {
   font-size: 15px;
   color: #b4c2fa;
 }
+/* `--r` is the drop, `--pill` what lies under it, `--low` how far that is from the edge. The pointer goes home to the drop. */
 .screen {
   position: relative;
   justify-self: end;
@@ -628,6 +629,16 @@ nav .btn {
   aspect-ratio: 860/640;
   container-type: inline-size;
   --u: calc(100cqw / 760);
+  --side: calc(80 * var(--u));
+  --high: calc(28 * var(--u));
+  --all: calc(100cqw * 640 / 860);
+  --r: 27px;
+  --pill: 40px;
+  --low: 14px;
+}
+.rest {
+  --r: 15px;
+  --pill: 27px;
 }
 .desktop {
   position: absolute;
@@ -660,8 +671,8 @@ nav .btn {
 }
 .app {
   position: absolute;
-  left: calc(80 * var(--u));
-  top: calc(28 * var(--u));
+  left: var(--side);
+  top: var(--high);
   width: calc(600 * var(--u));
   height: calc(432 * var(--u));
   border-radius: calc(12 * var(--u));
@@ -694,7 +705,6 @@ nav .btn {
 }
 .key,
 .in,
-.sum,
 .person,
 .player,
 .cell {
@@ -709,19 +719,9 @@ nav .btn {
   font-size: calc(20 * var(--u));
   transition: background 0.18s;
 }
-.key.down {
-  background: #c9d5ff;
-}
 .key.blue {
   background: var(--blue);
   color: #fff;
-}
-.sum {
-  justify-content: flex-end;
-  background: none;
-  font-size: calc(54 * var(--u));
-  font-weight: 600;
-  letter-spacing: -0.03em;
 }
 .in {
   padding: 0 calc(16 * var(--u));
@@ -802,6 +802,36 @@ nav .btn {
   border-style: solid;
   color: var(--sky);
 }
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--mist);
+}
+.line.total {
+  border: 0;
+  font-size: calc(24 * var(--u));
+  font-weight: 600;
+}
+.told {
+  position: absolute;
+  right: calc(24 * var(--u));
+  top: calc(346 * var(--u));
+  display: flex;
+  flex-direction: column;
+  padding: calc(11 * var(--u)) calc(17 * var(--u));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  background: linear-gradient(#30343e, #20232b);
+  color: #f5f7fb;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(11, 22, 58, 0.34);
+  transition:
+    opacity 0.24s,
+    translate 0.3s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
 .person {
   padding: 0 calc(16 * var(--u));
   background: none;
@@ -881,59 +911,154 @@ nav .btn {
     height 0.16s,
     opacity 0.16s;
 }
-.hand {
-  z-index: 1;
-  transition:
-    left 0.3s cubic-bezier(0.3, 0.7, 0.2, 1) 0.1s,
-    top 0.3s cubic-bezier(0.3, 0.7, 0.2, 1) 0.1s,
-    opacity 0.2s;
-}
-[data-stage] .hand.fast {
-  transition-duration: 0.13s;
-  transition-delay: 0s;
-}
-.hand i {
+/* The window's own places, over everything else on the screen. */
+.over {
   position: absolute;
-  left: -4px;
-  top: -4px;
-  width: 38px;
-  height: 42px;
-  filter: drop-shadow(0 3px 6px rgba(11, 22, 58, 0.4));
+  left: var(--side);
+  top: var(--high);
+  pointer-events: none;
 }
-.hand i:before,
-.hand i:after {
+#gel {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 20px;
+  pointer-events: none;
+}
+/* the drop: soft blue gel, lit from inside */
+.drop {
+  position: absolute;
+  left: calc(50% - var(--r));
+  bottom: calc(var(--low) + var(--pill) + 3px);
+  width: calc(2 * var(--r));
+  height: calc(2 * var(--r));
+  transition:
+    all 0.36s cubic-bezier(0.3, 0.8, 0.3, 1),
+    scale 0.2s;
+}
+.drop i,
+.hand:before {
   content: '';
   position: absolute;
   inset: 0;
-  background: #fff;
-  clip-path: polygon(0 0, 13px 42px, 21px 24px, 38px 16px);
+  border-radius: 48% 52% 55% 45% / 52% 46% 54% 48%;
+  background:
+    radial-gradient(circle at 34% 24%, rgba(255, 255, 255, 0.85), transparent 26%),
+    radial-gradient(circle at 52% 52%, rgba(190, 235, 255, 0.75), transparent 52%),
+    linear-gradient(#aee4ff, #4ca3ff 45%, #2a50f0);
+  box-shadow: 0 0 22px 4px rgba(51, 107, 255, 0.5);
+  animation: gel 7s linear infinite;
 }
-.hand i:after {
-  background: var(--blue);
-  clip-path: polygon(4px 4px, 13.3px 34px, 18.5px 21.5px, 31px 16px);
+@keyframes gel {
+  33% {
+    border-radius: 54% 46% 47% 53% / 46% 54% 48% 52%;
+  }
+  66% {
+    border-radius: 46% 54% 52% 48% / 55% 47% 53% 45%;
+  }
+}
+[data-stage='hearing'] .drop i {
+  animation-duration: 1.4s;
+}
+[data-stage='thinking'] .drop i {
+  animation-duration: 2.2s;
+}
+/* the tick that takes the pointer's place */
+.drop b {
+  position: absolute;
+  z-index: 1;
+  left: calc(50% - 5px);
+  top: calc(50% - 11px);
+  width: 10px;
+  height: 17px;
+  border: solid #fff;
+  border-width: 0 4px 4px 0;
+  border-radius: 2px;
+  rotate: 42deg;
+  opacity: 0;
+  scale: 0.3;
+  filter: drop-shadow(0 1px 3px rgba(29, 73, 220, 0.8));
+  transition:
+    opacity 0.2s,
+    scale 0.36s cubic-bezier(0.2, 0.9, 0.3, 1.6);
+}
+[data-stage='done']:not(.rest) .drop b {
+  opacity: 1;
+  scale: 1;
+}
+/* the pointer, in a small drop of its own once it leaves */
+.hand {
+  position: absolute;
+  z-index: 1;
+  transition:
+    left 0.3s cubic-bezier(0.3, 0.7, 0.2, 1) 0.1s,
+    top 0.3s cubic-bezier(0.3, 0.7, 0.2, 1) 0.1s;
+}
+.hand.home {
+  left: calc(50cqw - var(--side) - 6px);
+  top: calc(var(--all) - var(--high) - var(--low) - var(--pill) - 3px - var(--r) - 7px);
+  transition:
+    left 0.36s cubic-bezier(0.3, 0.8, 0.3, 1),
+    top 0.36s cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+.hand:before {
+  inset: -7px -24px -26px -9px;
+  transition: opacity 0.2s;
+}
+.hand.home:before {
+  opacity: 0;
+}
+.liquid .drop i,
+.liquid .hand:before {
+  display: none;
+}
+.hand i {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 27px;
+  height: 29px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-3 -3 30 32'%3E%3Cpath d='M0 0L8.3 26 13 15.1 24.2 10.9Z' fill='%23fff' stroke='%23fff' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E")
+    0 0/100% 100%;
+  filter: drop-shadow(0 1px 3px rgba(29, 73, 220, 0.7));
+  transform-origin: 3px 3px;
+  scale: 0.8;
+  transition:
+    opacity 0.2s,
+    scale 0.3s;
+}
+.rest .hand i {
+  scale: 0.5;
+  translate: 2px 3px;
+}
+[data-stage='done']:not(.rest) .hand i {
+  opacity: 0;
 }
 .hand span {
   position: absolute;
-  left: 24px;
-  top: 28px;
+  left: 26px;
+  top: 27px;
   padding: 0 13px;
-  border: 1.5px solid #fff;
-  border-radius: 16px;
-  background: var(--blue);
-  color: #fff;
+  border: 1px solid #3a4252;
+  border-radius: 15px;
+  background: linear-gradient(#30343e, #20232b);
+  box-shadow: 0 3px 10px rgba(11, 22, 58, 0.3);
+  color: #f5f7fb;
   font-size: 14px;
   font-weight: 600;
   line-height: 28px;
   white-space: nowrap;
+  transition: opacity 0.2s;
 }
 .hand .west {
   left: auto;
-  right: -10px;
+  right: 6px;
 }
 .ring:before {
   content: '';
   position: absolute;
-  inset: -34px;
+  inset: -33px -41px -41px -33px;
   border: 3px solid var(--blue);
   border-radius: 50%;
   animation: press 0.42s ease-out both;
@@ -948,137 +1073,70 @@ nav .btn {
     opacity: 0;
   }
 }
-.aide {
+/* the pill under the drop is as wide as what it says */
+.pill-at {
   position: absolute;
-  left: 50%;
-  bottom: 22px;
-  translate: -50%;
+  inset: auto 0 var(--low);
   display: flex;
-  align-items: center;
-  gap: 14px;
-  width: min(500px, 100% - 20px);
-  height: 62px;
-  padding: 0 14px 0 10px;
-  border: 1px solid #3a4252;
-  border-radius: 24px;
-  background: linear-gradient(#222939, var(--ink) 60%);
-  color: #f5f7fb;
-  box-shadow: 0 14px 34px rgba(12, 16, 28, 0.4);
-  overflow: clip;
-  transition:
-    width 0.36s cubic-bezier(0.3, 0.8, 0.3, 1),
-    height 0.36s cubic-bezier(0.3, 0.8, 0.3, 1);
-}
-[data-stage='waiting'] .aide {
-  width: 268px;
-  height: 50px;
-}
-[data-stage='done'] .aide,
-[data-stage='refused'] .aide {
-  width: 200px;
-  height: 50px;
-}
-.face {
-  position: relative;
-  flex: none;
-  width: 48px;
-  height: 44px;
-}
-.face b {
-  position: absolute;
-  left: 14px;
-  top: 10px;
-  width: 5px;
-  height: 15px;
-  border-radius: 9px;
-  background: #fff;
-  transition: 0.3s cubic-bezier(0.3, 0.8, 0.3, 1.3);
-}
-.face b + b {
-  left: 29px;
-}
-.face div {
-  position: absolute;
-  inset: 26px 0 auto;
-  height: 12px;
-  display: flex;
-  gap: 2px;
-  align-items: center;
   justify-content: center;
 }
-.face i {
-  width: 2.5px;
-  height: 2.5px;
-  border-radius: 2px;
-  background: #6f8dff;
-}
-[data-stage='hearing'] .face i {
-  height: 12px;
-  animation: voice 0.5s ease-in-out infinite alternate;
-}
-.face i:nth-child(2n) {
-  animation-delay: -0.2s !important;
-}
-.face i:nth-child(3n) {
-  animation-delay: -0.37s !important;
-}
-@keyframes voice {
-  from {
-    scale: 1 0.25;
-  }
-}
-[data-stage='thinking'] .face b {
-  height: 10px;
-  top: 7px;
-  translate: 3px 0;
-}
-[data-stage='working'] .face b {
-  translate: 4px -1px;
-}
-[data-stage='asking'] .face b {
-  height: 17px;
-  top: 6px;
-}
-[data-stage='done'] .face b {
-  width: 9px;
-  height: 7px;
-  top: 14px;
-  margin-left: -2px;
-  border-radius: 6px 6px 0 0;
-  background: none;
-  box-shadow: inset 0 2.5px 0 1px #fff;
-}
-[data-stage='refused'] .face b {
-  height: 3px;
-  top: 18px;
-}
-.lines,
-.words {
-  flex: 1;
+.tell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--pill);
+  max-width: calc(100% - 16px);
+  padding: 0 9px 0 18px;
+  border: 1px solid #3a4252;
+  border-radius: 20px;
+  background: linear-gradient(#30343e, #20232b);
+  color: #f5f7fb;
   font-size: 15px;
   line-height: 20px;
-  transition: opacity 0.18s;
-}
-.lines > * {
-  display: block;
-  overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
-  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(11, 22, 58, 0.28);
+  overflow: clip;
+  interpolate-size: allow-keywords;
+  transition: height 0.36s cubic-bezier(0.3, 0.8, 0.3, 1);
 }
-.lines span {
+.rest .tell {
+  padding: 0 13px;
   font-size: 13px;
-  font-weight: 400;
   color: #a6afbf;
 }
-.aide .words {
+.tell b {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    opacity 0.18s,
+    translate 0.18s;
+}
+.rest b {
+  font-weight: 400;
+}
+[data-stage='done'] .tell,
+[data-stage='refused'] .tell {
+  padding-right: 18px;
+}
+[data-stage='thinking'] .tell b {
+  animation: thinks 1.1s ease-in-out infinite alternate;
+}
+@keyframes thinks {
+  to {
+    color: var(--sky);
+  }
+}
+.tell .words {
   margin: 0;
-  font-size: 18px;
-  font-weight: 500;
+  min-height: 0;
+  font-size: inherit;
+  font-weight: 600;
+  letter-spacing: 0;
   white-space: pre;
   color: inherit;
 }
-.aide .words span {
+.tell .words span {
   color: #a6afbf;
 }
 .pips {
@@ -1086,7 +1144,7 @@ nav .btn {
   gap: 4px;
 }
 .pips i {
-  width: 12px;
+  width: 6px;
   height: 4px;
   border-radius: 2px;
   background: #3a4252;
@@ -1098,35 +1156,43 @@ nav .btn {
   background: var(--blue);
 }
 .pips .n {
-  width: 24px;
+  width: 18px;
   background: var(--sky);
 }
-.aide button {
+.tell button {
   flex: none;
-  height: 36px;
-  padding: 0 15px;
-  border-radius: 18px;
-  background: #2b3242;
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 15px;
+  background: #3a4252;
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
+  transition: background 0.18s;
 }
-.aide .yes {
+.tell .yes {
+  margin: 0 -3px 0 -6px;
   background: var(--blue);
-  margin-left: -6px;
 }
-.aide .stop {
+.tell .yes:hover {
+  background: #2f58e0;
+}
+.tell .stop {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 24px;
+  height: 24px;
   padding: 0;
+  background: #fff;
+}
+.tell .stop:hover {
+  background: #cfdaff;
 }
 .stop i {
-  width: 10px;
-  height: 10px;
-  border-radius: 2.5px;
-  background: #fff;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--ink);
 }
 .unseen {
   position: absolute;
@@ -1141,10 +1207,8 @@ nav .btn {
   .talk,
   .talk p,
   .aim,
-  .hand,
-  .cell i,
-  .lines,
-  .aide .words {
+  .told,
+  .cell i {
     opacity: 0;
   }
   .app {
@@ -1152,6 +1216,12 @@ nav .btn {
   }
   .talk p {
     translate: 0 14px;
+  }
+  .told {
+    translate: 0 8px;
+  }
+  .tell b {
+    translate: 0 5px;
   }
   .cell i {
     scale: 0.4;
@@ -1173,10 +1243,24 @@ nav .btn {
     margin-top: 165px;
     aspect-ratio: 640/600;
     --u: calc(100cqw / 640);
+    --side: calc(20 * var(--u));
+    --high: calc(20 * var(--u));
+    --all: calc(100cqw * 600 / 640);
+    --r: 19px;
+    --pill: 36px;
+    --low: 6px;
+  }
+  .rest {
+    --r: 13px;
+    --pill: 25px;
+  }
+  .hand i {
+    scale: 0.6;
+  }
+  .hand:before {
+    inset: -7px -17px -19px -9px;
   }
   .app {
-    left: calc(20 * var(--u));
-    top: calc(20 * var(--u));
     font-size: calc(21 * var(--u));
   }
   .song {
@@ -1185,25 +1269,47 @@ nav .btn {
   .song i {
     height: calc(76 * var(--u));
   }
-  .aide {
-    bottom: 12px;
-    gap: 8px;
-    padding: 0 10px 0 6px;
-  }
-  .aide .words {
-    font-size: 16px;
-  }
   [data-stage='asking'] .hand span {
     display: none;
   }
   .yes span {
     display: none;
   }
-  .pips i {
-    width: 6px;
-  }
-  .pips .n {
-    width: 14px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3vw;
+  max-width: 1500px;
+  margin: 88px auto 0;
+}
+.facts h3 {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.facts p {
+  margin-top: 8px;
+  color: #d3dcff;
+  max-width: 26em;
+}
+.facts kbd {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font: inherit;
+  font-size: 0.88em;
+  font-weight: 600;
+}
+
+@media (max-width: 899px) {
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    margin-top: 56px;
   }
 }
 

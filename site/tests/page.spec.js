@@ -20,7 +20,9 @@ test.describe('without 3D', () => {
     await page.goto('/');
     await expect(page.locator('#screen')).toHaveAttribute('data-stage', 'waiting');
     await page.locator('#screen').scrollIntoViewIfNeeded();
-    await expect(page.locator('.sum')).toHaveText('43.2', { timeout: 15000 });
+    await expect(page.locator('.player')).toHaveText('Rain on the roof', { timeout: 15000 });
+    await page.getByRole('button', { name: 'What’s an 18 percent tip' }).click();
+    await expect(page.locator('.told')).toContainText('18% of 240 is 43.20', { timeout: 15000 });
   });
 
   test('all languages can be searched', async ({ page }) => {

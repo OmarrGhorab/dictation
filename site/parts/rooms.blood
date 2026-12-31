@@ -228,7 +228,7 @@ priv fn draw_voice_control(mut v: web.View<RoomsMsg>) {
     headline("voice", "Ask, and", "it’s done.", mut v)
     v.div(key: "voice-hint", class: "ctl") { v =>
         v.span(class: "tag") { v => v.text("On only when you say so") }
-        v.span(class: "tag") { v => v.text("On this computer") }
+        for tag in ["On this computer", "Trigger words", "Mouse and keys"] { v.span(class: "tag") { v => v.text(tag) } }
     }
     v.div(key: "voice-spot", class: "spot") { _v => }
     v.div(key: "voice-panel", class: "panel") { v =>
