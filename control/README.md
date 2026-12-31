@@ -11,6 +11,8 @@ As it comes, everything happens on the computer: the words, the pictures of the 
 3. **Anything else** goes to a small language model, together with a numbered list of what is in the window in front. It answers with what the person wants, a short note, and a few lines such as `click "Add to basket" 14`. If something is left to do, it looks again and goes on.
 4. **What has no name** is found in a picture of the window. The model says where it is, and voice control clicks there.
 
+The window in front can also be one of Windows' own: the Start menu, the search, the quick settings, the notifications or the overview of all windows (`is_panel` in `platform/native/windows.c`). They count only while they are open. Keys that open one, such as `win+s`, wait until it is there, because what is written next would go to the window before it.
+
 5. **A game** (`mind/play.blood`): the model gets a picture of the window, writes moves, and gets the next picture, until it is over or they say stop. No model answers in time for a jump, so it also writes rules, such as `when something in 170 480 70 45 then key space`. This computer follows them at every new picture of the screen by itself, also while the model thinks (`native/game.c`). It doesn't play against other people online for them.
    Chess, tic tac toe, four in a row and 2048 need no model once one has said which it is (`chess`, `three`, `four`, `2048`): this computer reads the board from the live picture and plays to the end. Nobody has to know the look of the pieces before, because at the start of a game it is known where everything stands. Against other people on the internet it doesn't play, and when it can't tell, it asks.
 
