@@ -432,6 +432,8 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     }
     if !last { s.think_ahead(text) }
     if !last && (!s.begun.is_empty() || (whole.is_empty() && s.begins_plain(text))) { return }
+    // With nothing to stop, a "stop" may be how the start of something longer was heard: "اقفل الحاسبة" begins like "وقف".
+    if !last && !s.busy() && control.words.halts(text) { return }
     let doubt = s.doubtful(read, text)
     if last && s.open && (!s.certain(read, text) || doubt) {
         if !s.worth(text) && !s.plain_order(text) && !(doubt && s.tells_whom()) { s.drop(); return }

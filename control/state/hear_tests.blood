@@ -354,3 +354,21 @@ test "what people say to each other isn't taken for a command, though it sounds 
     t.listen("Find my phone.", .Last)
     assert t.waits.is_empty()
 }
+
+test "a stop with nothing to stop waits for the rest of the sentence" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    s.overhear()
+    s.listen("وقف.", .Steady)
+    assert s.list.is_empty()
+    s.listen("اقفل الحاسبة.", .Last)
+    let _ = s.take_up()
+    assert !s.does().starts_with("Media")
+    // Something is being done, so it can't wait.
+    let t = control.state.with_chatgpt(true)
+    t.see(control.mind.NOTE)
+    t.ask("search google for red pandas and open the first result")
+    t.overhear()
+    t.listen("Stop.", .Steady)
+    assert t.errand is .None
+}
