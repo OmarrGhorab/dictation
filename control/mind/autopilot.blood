@@ -1,0 +1,79 @@
+/// Trigger words: words the person chose, and what they want done when they say them. It is done on autopilot, which goes on by
+/// itself, screen after screen, until all of it is finished.
+namespace control.mind
+
+@derive(std.Json, Eq, Show)
+pub struct Trigger {
+    /// What they say.
+    pub say: str = ""
+    /// What is to be done then, in their own words.
+    pub does: str = ""
+}
+
+/// Comes after the request in every question while it is on autopilot.
+pub const AUTOPILOT: str = "\n\nYou are on autopilot: they want all of this done by itself, however many steps it takes, and won't tell you what comes next.\n- Decide yourself what they would want. Never ask them which one, what next or whether to go on.\n- After every screen compare what is there with what they want. While something is left, end with look. End with done only when the screen shows that all of it is finished.\n- When one way doesn't work, take another.\n- answer and insert end the work, so use fill or write while something is left.\n- Before anything is sent, bought or deleted they are asked all the same. Without their yes leave that out, and do the rest.\n- Never make moves for them in a game against other people online, in no way at all: say that you don't."
+
+/// What it is told before it may say that it's done.
+pub const LOOK_OVER: str = "Look whether all of what they want is finished now. If it is, answer with done alone. If not, go on."
+pub const NO_WAY_YET: str = "That didn't get there. If there is another way that is allowed, take it. If there is none, say so once more."
+pub const NOTHING_CHANGED: str = "That changed nothing. Do something else, or end with done if it is finished, or with say."
+
+/// The letters alone. A speech model writes "auto pilot" for "autopilot", or the other way around.
+fn run_together(text: str) -> str { control.words.letters(text).replace(" ", "") }
+
+/// These words from this one on.
+fn from(words: Vec<str>, i: u64) -> str {
+    let left: Vec<str> = []
+    for k in i..words.len() { left.push(words[k].clone()) }
+    std.text.join(left, " ")
+}
+
+/// What was said after these trigger words, which is empty when nothing was. None when it didn't begin with them.
+pub fn Trigger.heard(t: control.mind.Trigger, text: str) -> Option<str> {
+    let say = control.mind.run_together(t.say)
+    if say.is_empty() { return .None }
+    let words = control.words.letters(text).split(" ")
+    let so_far = ""
+    for i in 0u64..words.len() {
+        so_far.push(words[i])
+        if so_far == say { return .Some(control.mind.without_link(control.mind.from(words, i + 1u64))) }
+        if so_far.len() >= say.len() { return .None }
+    }
+    .None
+}
+
+/// Whether these words may be the beginning of the trigger words.
+pub fn Trigger.begins(t: control.mind.Trigger, text: str) -> bool {
+    let so_far = control.mind.run_together(text)
+    !so_far.is_empty() && control.mind.run_together(t.say).starts_with(so_far)
+}
+
+/// How far what was heard is from the trigger words, by its sound. From 0.2 on it is something else.
+pub fn Trigger.apart(t: control.mind.Trigger, text: str) -> f32 {
+    let (say, said) = (control.mind.run_together(t.say), control.mind.run_together(text))
+    if say.len() < 6u64 { return 1.0 }
+    control.words.unlike(say, said)
+}
+
+/// "Take over, and sort it by price": the rest without what ties it to the trigger words. A "please" alone is nothing more.
+fn without_link(rest: str) -> str {
+    let s = rest.trim().clone()
+    for link in ["and then", "and", "then", "وبعدين"] { if s == link { return "" }; if control.words.after(s, link) is .Some(more) { s = more; break } }
+    if control.mind.among(s, ["please", "now", "for me", "right now", "now please", "من فضلك", "لو سمحت", "دلوقتي"]) { "" } else { s }
+}
+
+/// What is to be done, with what they said after the trigger words.
+pub fn Trigger.asks(t: control.mind.Trigger, more: str) -> str {
+    let does = t.does.trim().clone()
+    if more.is_empty() { does } else { "$does\nThis time they also said: $more" }
+}
+
+/// Whether the last of these steps is one that needs a yes, whatever was said yes to before it.
+pub fn needs_yes(goal: str, steps: [control.mind.Step], s: control.mind.Sight) -> bool {
+    let all: Vec<control.mind.Step> = []
+    for step in steps { if !(step is .Ask { .. }) { all.push(step.clone()) } }
+    if all.is_empty() { return false }
+    let from = all.len() - 1u64
+    for step in control.mind.guard_from(control.mind.Thought { goal: goal.clone(), steps: move all }, s, from).steps { if step is .Ask { .. } { return true } }
+    false
+}

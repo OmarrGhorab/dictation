@@ -71,7 +71,10 @@ fn swap(a: u8, b: u8) -> f32 {
 /// How far apart two sounds-like texts are: 0 for the same, 1 for nothing in common.
 fn apart(a: str, b: str) -> f32 { control.words.apart_within(a, b, 9.0) }
 
-/// The same, but as soon as it's clear that they are at least `limit` apart, any number from there on. Hundreds of commands are
+/// The same for two texts as they are written.
+pub fn unlike(a: str, b: str) -> f32 { control.words.apart(control.words.sound(a), control.words.sound(b)) }
+
+/// The same as `apart`, but as soon as it's clear that they are at least `limit` apart, any number from there on. Hundreds of commands are
 /// compared with every sentence, and nearly all of them are out of the question after a few sounds.
 fn apart_within(a: str, b: str, limit: f32) -> f32 {
     let row: Vec<f32> = [0.0]

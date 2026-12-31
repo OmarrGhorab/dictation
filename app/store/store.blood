@@ -66,6 +66,8 @@ pub struct Settings {
     pub shortcuts: Vec<dictation.store.Shortcut> = []
     pub names: Vec<dictation.store.Name> = []
     pub snippets: Vec<dictation.store.Snippet> = []
+    /// The person's own words that put voice control on autopilot, and what it does then.
+    pub triggers: Vec<control.mind.Trigger> = []
 }
 
 @derive(std.Json, Eq, Show)

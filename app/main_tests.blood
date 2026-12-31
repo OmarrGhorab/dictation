@@ -61,6 +61,13 @@ test "every field that can be asked for is where the cursor is sent" {
     g.state.draft = dictation.state.Draft { open: true, lines: ["a", "b"] }
     assert dictation.width_of(g, dictation.focus_of(.SnippetSay)) > 0.0
     assert dictation.width_of(g, dictation.focus_of(.SnippetLine { line: 1u64 })) > 0.0
+    g.state.page = .Control
+    g.state.controls = true
+    g.state.shows_triggers = true
+    g.state.pilot = dictation.state.Draft { open: true, lines: ["a", "b"] }
+    assert dictation.width_of(g, dictation.focus_of(.TriggerSay)) > 0.0
+    assert dictation.width_of(g, dictation.focus_of(.TriggerLine { line: 1u64 })) > 0.0
+    g.state.shows_triggers = false
     g.state.page = .Languages
     g.state.all_languages = true
     assert dictation.width_of(g, dictation.focus_of(.Search)) > 0.0
