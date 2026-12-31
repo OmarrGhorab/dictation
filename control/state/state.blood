@@ -88,6 +88,8 @@ pub struct State {
     /// What was heard goes on from words that were for the computer.
     starts_so: bool = false
     pub ask_who: Option<str> = .None
+    /// The program in front and the title of its window, while somebody speaks. That is known at once, what is in the window isn't.
+    pub ahead: str = ""
     /// The last command whose outcome was told.
     told: u32 = 0u32
     /// What was carried out while the key was still held.
@@ -339,12 +341,16 @@ pub fn State.ask(mut s: control.state.State, words: str) {
 
 /// Arabic words that the speech model wrote with other letters, as they were meant. Only when nothing else is known for them, and
 /// something is for what they may have been.
-fn State.as_meant(s: control.state.State, text: str) -> str {
-    if !control.words.is_arabic(text) || s.asking() || s.surely_known(text) { return text.clone() }
+fn State.as_meant(s: control.state.State, said: str) -> str {
+    let text = if s.noting is .Some(_) { said.clone() } else { control.words.friendly(said) }
+    // "Open YouTube man", but "play Spider-Man".
+    let less = control.words.plain(text)
+    if less.starts_with("open ") && less.ends_with(" man") { less = less[0u64..less.len() - 4u64].clone(); if s.book.exact(less) is .Some(_) { return less } }
+    if !control.words.is_arabic(text) || s.asking() || s.surely_known(text) { return text }
     let parts: Vec<str> = []
     for part in control.state.joined(text.replace(" وأ", " وا").replace(" وإ", " وا")).split(" and ") { parts.push(control.words.as_meant(part.trim())) }
     let meant = std.text.join(parts, "، ")
-    if s.surely_known(meant) { meant } else { text.clone() }
+    if s.surely_known(meant) { meant } else { text }
 }
 
 fn State.surely_known(s: control.state.State, text: str) -> bool { s.certain(s.book.read(text, true), text) || s.known(text) is .Some(_) }
@@ -490,6 +496,8 @@ fn State.plain_order(s: control.state.State, text: str) -> bool {
     if control.state.more_of(text) > 0u64 { return false }
     if s.known(text) is .Some(t) {
         if t.steps.is_empty() { return false }
+        // "Play 2048", but not "let's play chess".
+        if t.steps[0] is .Web { address } { let said = control.words.plain(text); return control.mind.is_table(address) && (said.starts_with("play ") || said.starts_with("العب ")) }
         for step in t.steps { match step { .Keys { keys } => if keys.len() == 1u64 || control.mind.among(keys, control.state.NOT_AT_ONCE) { return false }, .Scroll { .. } | .Act { .. } | .Open { .. } | .Done => {}, _ => return false } }
         return true
     }
@@ -534,6 +542,7 @@ fn State.overtakes(s: control.state.State, text: str) -> bool {
     if !s.only_looks() { return false }
     for e in s.list { if e.stage == .Waiting { return false } }
     if s.known(text) is .Some(t) { return t.steps.len() > 0u64 && control.state.blind(t.steps[0]) }
+    if s.thinks() && s.song_now(text) is .Some(_) { return true }
     s.certain(s.book.read(text, true), text)
 }
 

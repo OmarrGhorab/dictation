@@ -2,7 +2,8 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 334] = [
+const ALWAYS: [(str, str); 352] = [
+    ("switch to arabic keyboard", "win+space"), ("switch to the arabic keyboard", "win+space"), ("switch the keyboard to arabic", "win+space"), ("change the keyboard to arabic", "win+space"), ("switch to english keyboard", "win+space"), ("switch to the english keyboard", "win+space"), ("switch the keyboard to english", "win+space"), ("change the keyboard to english", "win+space"), ("change the language of the keyboard", "win+space"), ("switch the language of the keyboard", "win+space"), ("switch the input language", "win+space"), ("غير اللغه", "win+space"), ("حول الكيبورد عربي", "win+space"), ("حول الكيبورد انجليزي", "win+space"), ("خلي الكيبورد عربي", "win+space"), ("خلي الكيبورد انجليزي", "win+space"), ("غير الكيبورد لعربي", "win+space"), ("غير الكيبورد لانجليزي", "win+space"),
     ("بدل الشباك", "alt+tab"), ("الشباك اللي قبله", "alt+tab"), ("الشباك التاني", "alt+tab"), ("ارجع للشباك اللي قبله", "alt+tab"), ("بدل البرنامج", "alt+tab"),
     ("صغر كل الشبابيك", "win+d"), ("صغر الشبابيك", "win+d"), ("صغر كل البرامج", "win+d"), ("نزل كل الشبابيك", "win+d"), ("اخفي كل الشبابيك", "win+d"), ("اخفي كل حاجه", "win+d"), ("رجع كل حاجه", "win+shift+m"), ("رجعلي الشبابيك", "win+shift+m"),
     ("get rid of this window", "alt+f4"), ("shut this window", "alt+f4"), ("shut the window", "alt+f4"), ("switch back", "alt+tab"), ("select all the text", "ctrl+a"), ("select all of the text", "ctrl+a"), ("cut everything", "ctrl+a ctrl+x"), ("cut all of it", "ctrl+a ctrl+x"),
@@ -265,8 +266,20 @@ fn finds(said: str) -> Option<str> {
     .None
 }
 
+const PRAYERS: [str; 14] = ["fajr", "dhuhr", "duhr", "zuhr", "asr", "maghrib", "isha", "الفجر", "الظهر", "العصر", "المغرب", "العشا", "العشاء", "الجمعه"]
+
+/// "When is maghrib today", "what's the prayer time in Cairo", "امتى اذان المغرب".
+fn prays(said: str) -> bool {
+    if said.split(" ").len() > 9u64 { return false }
+    for one in ["prayer time", "prayer times", "مواعيد الصلاه", "مواقيت الصلاه", "ميعاد الصلاه", "معاد الصلاه"] { if " $said ".contains(" $one ") { return true } }
+    let when = control.mind.past(said, ["when is", "whens", "when s", "what time is", "whats the time of", "how long until", "امتي", "امتى", "الساعه كام", "كام ساعه علي", "فاضل كام علي", "ميعاد", "معاد"]) ?? return false
+    when = control.mind.past(when, ["the", "اذان", "صلاه", "ادان"]) ?? when
+    control.mind.among(when.split(" ")[0u64], control.mind.PRAYERS)
+}
+
 /// What changes from day to day, and stands in the first line of a search: "how much is 200 dollars in euros", "is it going to rain".
 fn looked_up(said: str) -> Option<str> {
+    if control.mind.prays(said) { return .Some(said.clone()) }
     // "I'm looking for a cheap hotel in Dubai", and not for something of their own or on this computer.
     if control.mind.past(said, ["i m looking for", "im looking for", "i am looking for"]) is .Some(what) {
         let own = false
@@ -294,6 +307,12 @@ fn looked_up(said: str) -> Option<str> {
     }
     // Somewhere else it's another time.
     for start in ["what time is it in", "whats the time in", "what is the time in", "time in", "الساعه كم في", "what time is it now in", "whats the time now in", "الساعه كام في"] { if control.words.after(said, start) is .Some(place) { if !place.is_empty() && place.split(" ").len() <= 3u64 { return .Some("time in $place") } } }
+    // "How many Egyptian pounds is 100 dollars"
+    if control.mind.past(said, ["how many", "how much", "كام"]) is .Some(asks) { for middle in [" is ", " are ", " for ", " in ", " في "] {
+        let at = asks.find(middle) ?? continue
+        let (into, sum) = (asks[0u64..at].clone(), asks[at + middle.len()..asks.len()].trim().clone())
+        if control.mind.among(into, control.mind.MONEY) && sum.split(" ").len() > 1u64 { return control.mind.looked_up("$sum in $into") }
+    } }
     // "How much is $100 in euros"
     let sum = control.mind.past(said, ["how much is", "how much are", "convert", "change", "what is", "whats", "كام", "حول"]) ?? said
     for middle in [" in ", " to ", " into ", " كام ", " بال"] {

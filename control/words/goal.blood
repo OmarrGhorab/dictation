@@ -219,9 +219,10 @@ const PHRASES: [control.words.Phrase; 144] = [
 ]
 
 /// Things people open by name. Without an address it is a program.
-struct Thing { say: str, name: str, url: str = "", run: str = "" }
+/// `plain` names are only taken for what they are when every letter is right, so that "open Cursor" isn't taken for Vercel.
+struct Thing { say: str, name: str, url: str = "", run: str = "", plain: bool = false }
 
-const THINGS: [control.words.Thing; 83] = [
+const THINGS: [control.words.Thing; 107] = [
     Thing { say: "x", name: "X", url: "https://x.com/" }
     Thing { say: "youtube music", name: "YouTube Music", url: "https://music.youtube.com/" }
     Thing { say: "google news", name: "Google News", url: "https://news.google.com/" }
@@ -287,6 +288,30 @@ const THINGS: [control.words.Thing; 83] = [
     Thing { say: "canva", name: "Canva", url: "https://www.canva.com/" }
     Thing { say: "pinterest", name: "Pinterest", url: "https://www.pinterest.com/" }
     Thing { say: "soundcloud", name: "SoundCloud", url: "https://soundcloud.com/" }
+    Thing { say: "vercel", name: "Vercel", url: "https://vercel.com/", plain: true }
+    Thing { say: "supabase", name: "Supabase", url: "https://supabase.com/", plain: true }
+    Thing { say: "cloudflare", name: "Cloudflare", url: "https://dash.cloudflare.com/", plain: true }
+    Thing { say: "netlify", name: "Netlify", url: "https://app.netlify.com/", plain: true }
+    Thing { say: "hugging face", name: "Hugging Face", url: "https://huggingface.co/", plain: true }
+    Thing { say: "bing", name: "Bing", url: "https://www.bing.com/", plain: true }
+    Thing { say: "ebay", name: "eBay", url: "https://www.ebay.com/", plain: true }
+    Thing { say: "aliexpress", name: "AliExpress", url: "https://www.aliexpress.com/", plain: true }
+    Thing { say: "perplexity", name: "Perplexity", url: "https://www.perplexity.ai/", plain: true }
+    Thing { say: "deepseek", name: "DeepSeek", url: "https://chat.deepseek.com/", plain: true }
+    Thing { say: "grok", name: "Grok", url: "https://grok.com/", plain: true }
+    Thing { say: "trello", name: "Trello", url: "https://trello.com/", plain: true }
+    Thing { say: "dropbox", name: "Dropbox", url: "https://www.dropbox.com/", plain: true }
+    Thing { say: "imdb", name: "IMDb", url: "https://www.imdb.com/", plain: true }
+    Thing { say: "chess com", name: "Chess.com", url: "https://www.chess.com/", plain: true }
+    Thing { say: "lichess", name: "Lichess", url: "https://lichess.org/", plain: true }
+    Thing { say: "udemy", name: "Udemy", url: "https://www.udemy.com/", plain: true }
+    Thing { say: "duolingo", name: "Duolingo", url: "https://www.duolingo.com/", plain: true }
+    Thing { say: "airbnb", name: "Airbnb", url: "https://www.airbnb.com/", plain: true }
+    Thing { say: "hacker news", name: "Hacker News", url: "https://news.ycombinator.com/", plain: true }
+    Thing { say: "product hunt", name: "Product Hunt", url: "https://www.producthunt.com/", plain: true }
+    Thing { say: "behance", name: "Behance", url: "https://www.behance.net/", plain: true }
+    Thing { say: "dribbble", name: "Dribbble", url: "https://dribbble.com/", plain: true }
+    Thing { say: "disney plus", name: "Disney+", url: "https://www.disneyplus.com/", plain: true }
     Thing { say: "stack overflow", name: "Stack Overflow", url: "https://stackoverflow.com/" }
     Thing { say: "whatsapp web", name: "WhatsApp Web", url: "https://web.whatsapp.com/" }
     Thing { say: "prime video", name: "Prime Video", url: "https://www.primevideo.com/" }

@@ -74,6 +74,8 @@ struct Known {
     sound: str
     /// What comes after "open", as it sounds.
     opens: str
+    /// Only taken for what it is when every letter is right.
+    plain: bool = false
     goal: control.words.Goal
 }
 
@@ -96,7 +98,9 @@ pub fn book(installed: [str]) -> control.words.Book {
         // Somebody who has the program means that and not its site. YouTube and Google are searched, and their sites are known for it.
         let here = false
         if !t.url.is_empty() && t.name != "YouTube" && t.name != "Google" { for name in installed { if control.words.plain(name) == control.words.plain(t.name) { here = true } } }
+        let before = b.known.len()
         if !here { b.add("open ${t.say}", t.goal()) }
+        if t.plain && b.known.len() > before { b.known[before].sound = ""; b.known[before].opens = ""; b.known[before].plain = true }
     }
     for i in 0..control.words.ORDER.len() {
         for pick in control.words.PICK {
@@ -113,7 +117,7 @@ pub fn book(installed: [str]) -> control.words.Book {
 const OPENERS: [str; 10] = ["launch", "start", "run", "open up", "go", "switch", "visit", "bring up", "show me", "take me"]
 
 /// The one goal these words name exactly.
-fn Book.exact(b: control.words.Book, text: str) -> Option<control.words.Goal> {
+pub fn Book.exact(b: control.words.Book, text: str) -> Option<control.words.Goal> {
     let core = control.words.core(text)
     for k in b.known { if k.core == core { return .Some(k.goal.clone()) } }
     // "It is too loud" is "it's too loud".
@@ -136,7 +140,7 @@ fn Book.exact(b: control.words.Book, text: str) -> Option<control.words.Goal> {
 fn Book.grows_into(b: control.words.Book, text: str) -> Vec<control.words.Goal> {
     let start = control.words.core(text)
     let out: Vec<control.words.Goal> = []
-    for k in b.known { if k.core.starts_with(start) && k.core != start && !out.contains(k.goal) { out.push(k.goal.clone()) } }
+    for k in b.known { if !k.plain && k.core.starts_with(start) && k.core != start && !out.contains(k.goal) { out.push(k.goal.clone()) } }
     out
 }
 
@@ -226,6 +230,28 @@ pub fn Book.closest(b: control.words.Book, text: str) -> control.words.Closest {
 
 /// Before an "and" that joins nothing.
 const EAGER: [str; 5] = ["go ahead and ", "go on and ", "hurry up and ", "go and ", "come on and "]
+
+/// What somebody says to a friend around a request, and what isn't a part of it: "yo open YouTube real quick".
+const HEY: [str; 27] = [
+    "yo ", "yo, ", "bro ", "bro, ", "dude ", "dude, ", "hey man ", "hey man, ", "hey bro ", "hey bro, ", "hey dude ", "hey dude, ", "buddy, ", "my friend, ", "hey buddy ", "hey buddy, ",
+    "يا معلم ", "يا باشا ", "يا ريس ", "يا عم ", "يا صاحبي ", "يا حبيبي ", "يا برو ", "يلا ", "بسرعة ", "طب ", "طيب ",
+]
+const BYE: [str; 16] = [" bro", ", bro", " dude", ", dude", ", man", " buddy", ", buddy", " real quick", " really quick", " quickly", " يا معلم", " يا باشا", " يا ريس", " يا صاحبي", " يا حبيبي", " بسرعة"]
+/// What comes after these is somebody's own text.
+const OWN_TEXT: [str; 18] = ["type", "write", "say", "tell", "send", "reply", "note", "take a note", "dictate", "insert", "message", "search", "google", "look up", "اكتب", "ابعت", "قول", "دور"]
+
+pub fn friendly(text: str) -> str {
+    let s = text.trim().clone()
+    if s.lower().len() != s.len() { return s }
+    for start in control.words.HEY { if s.lower().starts_with(start) && s.len() > start.len() + 3u64 { s = s[start.len()..s.len()].trim().clone(); break } }
+    for (short, long) in [("can u ", "can you "), ("could u ", "could you "), ("would u ", "would you "), ("u can ", "you can "), ("gimme ", "show me "), ("lemme see ", "show me "), ("i wanna ", "i want to "), ("i'm gonna need you to ", "i need you to ")] { if s.lower().starts_with(short) { s = "$long${s[short.len()..s.len()]}" } }
+    let low = " ${control.words.plain(s)} "
+    for own in control.words.OWN_TEXT { if low.contains(" $own ") { return s } }
+    let mark = ""
+    for one in [".", "!", "?"] { if s.ends_with(one) { mark = one.clone(); s = s[0u64..s.len() - 1u64].clone() } }
+    for end in control.words.BYE { if s.lower().ends_with(end) && s.len() > end.len() + 3u64 { s = s[0u64..s.len() - end.len()].trim().clone(); break } }
+    "$s$mark"
+}
 
 /// How a request may begin when the speech model misheard its first words.
 const STARTS: [(str, str); 25] = [

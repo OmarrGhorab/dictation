@@ -449,3 +449,18 @@ test "a song by its name isn't asked about when the screen is known already" {
     let first = s.does()
     assert first == "Page 0 https://www.youtube.com/results?search_query=despacito&sp=EgIQAQ%253D%253D" && s.ask_mind.take() is .None
 }
+
+test "what somebody says to a friend around a request isn't a part of it" {
+    let wrong: Vec<str> = []
+    for (said, does) in [("yo open youtube real quick", "Page 0 https://www.youtube.com/"), ("Hey man, open YouTube.", "Page 0 https://www.youtube.com/"), ("open youtube man", "Page 0 https://www.youtube.com/"), ("open notepad bro", "App 0 Notepad"), ("can u open notepad", "App 0 Notepad"), ("gimme my downloads", "App 0 shell:Downloads"),
+        ("يا معلم افتح يوتيوب", "Page 0 https://www.youtube.com/"), ("افتح يوتيوب يا صاحبي", "Page 0 https://www.youtube.com/"), ("open vercel", "Page 0 https://vercel.com/"), ("when is maghrib today", "Page 0 https://www.google.com/search?q=when+is+maghrib+today"), ("How many Egyptian pounds is 100 dollars?", "Page 0 https://www.google.com/search?q=100+dollars+in+egyptian+pounds"),
+        ("start the video from the beginning", "Keys 0 0"), ("switch the keyboard to Arabic", "Keys 0 win+space"), ("type see you later bro", "Type 0 see you later bro")] {
+        let s = control.state.with_chatgpt(false)
+        s.book = control.words.book(["Notepad", "Google Chrome"])
+        s.see("Red pandas - YouTube - Brave\nRed pandas - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com/watch\t\nbutton\tPause\t\t")
+        s.ask(said)
+        let first = s.does()
+        if first != does && !first.starts_with(does) { wrong.push("$said: $first") }
+    }
+    assert std.text.join(wrong, " | ") == ""
+}

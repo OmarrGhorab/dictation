@@ -4,7 +4,7 @@ from ctypes import wintypes as w
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 app, out = os.path.abspath(sys.argv[1]), pathlib.Path(sys.argv[2]); out.mkdir(exist_ok=True)
 here = pathlib.Path(__file__).resolve().parent
-SAY = [(8, 'Open YouTube.'), (7, 'Search for red pandas.'), (9, 'Play the first video.'), (10, 'Full screen.'), (6, 'Exit full screen.'), (6, 'Pause the video.'), (6, 'Take a note.'), (4, 'Call the dentist tomorrow.'), (6, 'Search Google for flights to Rome.'), (7, 'Open the second result.'), (7, 'Go back.'), (6, 'Search for a cheap hotel.'), (7, 'Open Notepad.'), (6, 'Type good morning.'), (6, 'Undo that.'), (6, 'Close this window.'), (6, 'Open File Explorer.'), (6, 'What is seven times eight?'), (6, 'Play twenty forty eight.'), (45, 'Stop.'), (6, 'Stop listening.')]
+SAY = [(8, 'Open YouTube.'), (7, 'Search for red pandas.'), (9, 'Play the first video.'), (10, 'Full screen.'), (6, 'Exit full screen.'), (6, 'Pause the video.'), (6, 'Take a note.'), (4, 'Call the dentist tomorrow.'), (6, 'Search Google for flights to Rome.'), (7, 'Open the second result.'), (7, 'Go back.'), (6, 'Search for a cheap hotel.'), (7, 'Open Notepad.'), (6, 'Type good morning.'), (6, 'Undo that.'), (6, 'Close this window.'), (6, 'Open File Explorer.'), (6, 'What is seven times eight?'), (6, 'Play twenty forty eight.'), (45, 'Stop.'), (25, 'Stop listening.')]
 wav = str(out / 'said.wav')
 arabic = bool(os.environ.get('TRY_ARABIC'))
 if arabic:
@@ -56,10 +56,19 @@ time.sleep(1); t0 = time.time(); print('the film begins at 0', flush=True)
 env = os.environ | {'APPDATA': str(home), 'DICTATION_SOUND': wav, 'DICTATION_MIND': str(mind).replace('\\', '/'), 'TRY_LLAMA': str(here / 'try-once-llama.py'), 'PATH': str(codex) + ';' + os.environ['PATH'], 'TRY_T0': str(t0), 'TRY_TIMES': str(out / 'times.txt')}
 p = subprocess.Popen([app], env=env)
 user = ctypes.WinDLL('user32'); seen = ''; end = t0 + len(a) / 16000 + 12; b = ctypes.create_unicode_buffer(256)
+class Mem(ctypes.Structure): _fields_ = [('cb', w.DWORD), ('faults', w.DWORD)] + [(n, ctypes.c_size_t) for n in ('peak', 'now', 'a', 'b', 'c', 'd', 'page', 'peakpage', 'own')]
+k32, psapi = ctypes.WinDLL('kernel32'), ctypes.WinDLL('psapi'); hp = w.HANDLE(int(p._handle)); was = [time.time(), 0.0, 0.0]; costs = []
+def cost():
+    m = Mem(); m.cb = ctypes.sizeof(m); psapi.GetProcessMemoryInfo(hp, ctypes.byref(m), m.cb)
+    t = [w.FILETIME() for _ in range(4)]; k32.GetProcessTimes(hp, *[ctypes.byref(x) for x in t]); n = w.DWORD(); k32.GetProcessHandleCount(hp, ctypes.byref(n))
+    used = sum(x.dwHighDateTime * 2 ** 32 + x.dwLowDateTime for x in t[2:]) / 1e7; now = time.time()
+    costs.append('%.0f s: %.0f%% of a core, %.0f MB, own %.0f MB, %d handles' % (now - t0, (used - was[1]) / max(now - was[0], .01) * 100, m.now / 1e6, m.own / 1e6, n.value)); was[0], was[1] = now, used
 while time.time() < end and p.poll() is None:
+    if time.time() - was[0] > 5: cost()
     user.GetWindowTextW(user.GetForegroundWindow(), b, 256)
     if b.value != seen: seen = b.value; print('%7.2f in front: %s' % (time.time() - t0, seen), flush=True)
     time.sleep(.02)
+print('\n'.join(costs))
 print('the app is', 'still running' if p.poll() is None else 'gone: %s' % p.returncode)
 film.communicate(b'q', timeout=20)
 # How long after the last word its text was there, and how long until something began to be done.

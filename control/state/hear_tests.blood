@@ -183,7 +183,8 @@ test "in a game, one word is a move" {
 
 test "a plain order needs nobody to say whom it was meant for" {
     let wrong: Vec<str> = []
-    for (said, at_once) in [("Minimize everything.", true), ("Show my windows again.", true), ("Make this window full screen.", true), ("open my downloads", true), ("zoom in a bit", true),
+    for (said, at_once) in [("Minimize everything.", true), ("Show my windows again.", true), ("Make this window full screen.", true), ("open my downloads", true), ("zoom in a bit", true), ("Play 2048.", true), ("play chess", true), ("العب شطرنج", true),
+        ("let’s play chess", false), ("show me pictures of red pandas", false),
         ("close this window", false), ("a bit more", false), ("I am looking for a cheap hotel in Dubai.", false), ("take a note, buy milk", false), ("delete that word", false), ("so what did you do yesterday", false), ("we should minimize everything we spend", false)] {
         let s = control.state.with_chatgpt(true)
         s.overhear()
@@ -268,6 +269,25 @@ test "a look that is still going on holds up nothing that is known" {
         if out[out.len() - 1u64] != "nothing" { s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" }); assert !s.look_at; assert s.now is .Some(_) }
     }
     assert std.text.join(out, " ") == "App App Scroll Keys Replace nothing"
+}
+
+test "a song by its name begins while the page before it is still being read" {
+    let out: Vec<str> = []
+    for ahead in ["YouTube - Brave Brave", "Spotify Premium Spotify", ""] {
+        let s = control.state.with_chatgpt(true)
+        s.see(control.mind.NOTE)
+        s.overhear()
+        s.ahead = ahead.clone()
+        s.peek = true
+        assert s.does().starts_with("Look")
+        s.untouched = false
+        s.listen("Play Despacito.", .Last)
+        s.meant = .Some(true)
+        let _ = s.take_up()
+        s.overtake()
+        out.push(s.does().split(" ")[0u64].clone())
+    }
+    assert std.text.join(out, " ") == "Page nothing nothing"
 }
 
 test "what people say to each other isn't taken for a command, though it sounds like one" {
