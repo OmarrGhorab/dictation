@@ -208,3 +208,11 @@ test "a video that plays behind another window is muted with the sound" {
     }
     assert control.mind.player("pause the video", note) is .None
 }
+
+test "a page is searched, not the web for the words this page" {
+    let page = control.mind.sight("Lofi - YouTube - Brave\nLofi - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com/watch\t")
+    assert control.mind.handy("search this page", page) is .Some(all) && all.steps[0] == control.mind.Step.Keys { keys: "ctrl+f" }
+    assert control.mind.handy("Search this page for price.", page) is .Some(one) && one.steps[1] == control.mind.Step.Write { text: "price" }
+    assert control.mind.handy("Put it back to normal speed.", page) is .Some(pace) && pace.steps[0] == control.mind.Step.Keys { keys: "shift+comma" }
+    assert control.mind.handy("take a screenshot of this window", page) is .Some(shot) && shot.steps[0] == control.mind.Step.Keys { keys: "alt+printscreen" }
+}

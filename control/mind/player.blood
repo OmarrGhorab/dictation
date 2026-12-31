@@ -1,7 +1,8 @@
 /// What is asked of a video that plays on YouTube, which has a key for each of these: "go back 10 seconds", "turn on subtitles".
 namespace control.mind
 
-const PLAYER: [(str, str); 74] = [
+const PLAYER: [(str, str); 77] = [
+    ("رجع السرعه عادي", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("رجع السرعه زي ما كانت", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("السرعه العاديه", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"),
     ("play the video from the start", "0"), ("play the video from the beginning", "0"), ("start the video from the beginning", "0"), ("start the video from the start", "0"), ("start the video over", "0"), ("play it from the beginning", "0"), ("play it from the start", "0"), ("play this from the beginning", "0"), ("go back to the start of the video", "0"),
     ("restart the video", "0"), ("restart this video", "0"), ("start the video again", "0"), ("play it again from the start", "0"), ("go to the start of the video", "0"), ("go back to the beginning of the video", "0"), ("رجع الفيديو من الاول", "0"), ("شغل الفيديو من الاول", "0"), ("ابدا الفيديو من الاول", "0"), ("اعمل ريستارت للفيديو", "0"),
     ("mute the video", "m"), ("mute the music", "m"), ("mute this video", "m"), ("mute youtube", "m"), ("unmute the video", "m"), ("unmute this video", "m"), ("اكتم الفيديو", "m"),
@@ -30,12 +31,12 @@ const BUTTONS: [(str, str); 26] = [
 
 /// How fast a video can play, from the slowest on, and what people call that.
 const PACES: [str; 8] = ["quarter", "half", "0 75|three quarter", "normal|regular|1x|1", "1 25|1 25x", "1 5|1 5x|one and a half|one point five", "1 75|1 75x", "double|2x|2|two times|twice the"]
-const AT_PACE: [str; 14] = ["play at", "play it at", "play this at", "play this video at", "play the video at", "watch it at", "watch at", "watch this at", "set the speed to", "set the playback speed to", "change the speed to", "go back to", "speed", "شغله على سرعه"]
+const AT_PACE: [str; 17] = ["put it back to", "back to", "change it back to", "play at", "play it at", "play this at", "play this video at", "play the video at", "watch it at", "watch at", "watch this at", "set the speed to", "set the playback speed to", "change the speed to", "go back to", "speed", "شغله على سرعه"]
 
 /// "Play it at double speed": down to the slowest, and up again from there. How fast it is now isn't known.
 fn paced(said: str) -> Option<str> {
     let pace = control.mind.past(said, control.mind.AT_PACE)?
-    let sure = !said.starts_with("go back")
+    let sure = !said.contains("back to")
     if control.words.before(pace, "speed") is .Some(rest) { pace = rest; sure = true }
     if !sure { return .None }
     for i in 0u64..control.mind.PACES.len {

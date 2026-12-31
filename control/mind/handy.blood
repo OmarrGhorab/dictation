@@ -2,7 +2,8 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 357] = [
+const ALWAYS: [(str, str); 364] = [
+    ("take a screenshot of this window", "alt+printscreen"), ("screenshot this window", "alt+printscreen"), ("take a picture of this window", "alt+printscreen"), ("take a screenshot of the window", "alt+printscreen"), ("copy a picture of this window", "alt+printscreen"), ("صور الشباك ده", "alt+printscreen"), ("صور النافذه دي", "alt+printscreen"),
     ("switch between windows", "alt+tab"), ("switch between my windows", "alt+tab"), ("switch between the windows", "alt+tab"), ("switch between apps", "alt+tab"), ("بدل بين الشبابيك", "alt+tab"),
     ("switch to arabic keyboard", "win+space"), ("switch to the arabic keyboard", "win+space"), ("switch the keyboard to arabic", "win+space"), ("change the keyboard to arabic", "win+space"), ("switch to english keyboard", "win+space"), ("switch to the english keyboard", "win+space"), ("switch the keyboard to english", "win+space"), ("change the keyboard to english", "win+space"), ("change the language of the keyboard", "win+space"), ("switch the language of the keyboard", "win+space"), ("switch the input language", "win+space"), ("غير اللغه", "win+space"), ("حول الكيبورد عربي", "win+space"), ("حول الكيبورد انجليزي", "win+space"), ("خلي الكيبورد عربي", "win+space"), ("خلي الكيبورد انجليزي", "win+space"), ("غير الكيبورد لعربي", "win+space"), ("غير الكيبورد لانجليزي", "win+space"),
     ("بدل الشباك", "alt+tab"), ("الشباك اللي قبله", "alt+tab"), ("الشباك التاني", "alt+tab"), ("ارجع للشباك اللي قبله", "alt+tab"), ("بدل البرنامج", "alt+tab"),
@@ -41,7 +42,9 @@ const ALWAYS: [(str, str); 357] = [
     ("open the snipping tool", "win+shift+s"), ("snip the screen", "win+shift+s"), ("take a screenshot of part of the screen", "win+shift+s"), ("take a screenshot of an area", "win+shift+s"),
 ]
 /// Only where pages are.
-const IN_BROWSER: [(str, str); 144] = [
+const IN_BROWSER: [(str, str); 158] = [
+    ("search this page", "ctrl+f"), ("search the page", "ctrl+f"), ("search in this page", "ctrl+f"), ("search on this page", "ctrl+f"), ("search in the page", "ctrl+f"), ("ابحث في الصفحه", "ctrl+f"), ("ابحث في الصفحه دي", "ctrl+f"), ("دور في الصفحه", "ctrl+f"), ("دور في الصفحه دي", "ctrl+f"),
+    ("reopen the window i just closed", "ctrl+shift+t"), ("reopen the window i closed", "ctrl+shift+t"), ("open the window i just closed", "ctrl+shift+t"), ("bring back the window i closed", "ctrl+shift+t"), ("bring back the window i just closed", "ctrl+shift+t"),
     ("go to the other tab", "ctrl+tab"), ("switch to the other tab", "ctrl+tab"), ("i closed a tab by mistake", "ctrl+shift+t"), ("i closed the wrong tab", "ctrl+shift+t"), ("i closed that tab by mistake", "ctrl+shift+t"), ("get my tab back", "ctrl+shift+t"),
     ("open the next tab", "ctrl+tab"), ("open the previous tab", "ctrl+shift+tab"), ("show me the next tab", "ctrl+tab"), ("show me the previous tab", "ctrl+shift+tab"), ("go one tab back", "ctrl+shift+tab"), ("go back a tab", "ctrl+shift+tab"), ("one tab to the right", "ctrl+tab"), ("one tab to the left", "ctrl+shift+tab"),
     ("حط علامه علي الصفحه دي", "ctrl+d"), ("ضيف الصفحه للمفضله", "ctrl+d"), ("رجعني للصفحه اللي فاتت", "alt+left"), ("رجعني ورا", "alt+left"),
@@ -85,7 +88,7 @@ const PAGES: [(str, str); 40] = [
     ("how much space do i have left", "storage settings"), ("how much space is left", "storage settings"), ("open the volume mixer", "volume mixer settings"), ("volume mixer", "volume mixer settings"), ("connect my headphones", "bluetooth settings"), ("connect a bluetooth device", "bluetooth settings"), ("pair a bluetooth device", "bluetooth settings"),
     ("change the resolution", "display settings"), ("change my resolution", "display settings"), ("change the screen resolution", "display settings"), ("change my mouse speed", "mouse settings"), ("change the mouse speed", "mouse settings"), ("change my default browser", "default apps settings"), ("غير الخلفيه", "wallpaper settings"),
 ]
-const ON_PAGE: [str; 5] = ["on this page", "on the page", "in this page", "in the page", "in here"]
+const ON_PAGE: [str; 8] = ["on this page", "on the page", "in this page", "in the page", "in here", "في الصفحه", "في الصفحه دي", "في الصفحه هنا"]
 
 /// Whether a page is in front, and not another program.
 pub fn Sight.browses(s: control.mind.Sight) -> bool { for t in s.things { if control.mind.says(t.name, control.mind.BARS) && t.kind == "edit" { return true } }; false }
@@ -213,9 +216,12 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if n >= 1i32 && n <= 8i32 { return .Some(control.mind.typed_keys(goal, "ctrl+$n")) }
     if control.mind.past(said, ["ابحث في الصفحه عن", "ابحث في الصفحه دي عن", "دور في الصفحه عن", "دور في الصفحه علي", "دور في الصفحه دي علي"]) is .Some(words) { if words.split(" ").len() <= 3u64 { return .Some(control.mind.Thought { goal, steps: [.Keys { keys: "ctrl+f" }, .Write { text: words }, .Keys { keys: "enter" }, .Done] }) } }
     // "Find the word panda on this page"
+    for start in ["search this page for", "search the page for", "look on this page for", "search in this page for"] {
+        if control.words.after(said, start) is .Some(words) { if !words.is_empty() && words.split(" ").len() <= 3u64 { return .Some(control.mind.Thought { goal, steps: [.Keys { keys: "ctrl+f" }, .Write { text: words }, .Keys { keys: "enter" }, .Done] }) } }
+    }
     for end in control.mind.ON_PAGE {
         if control.words.before(said, end) is .Some(ask) {
-            if control.mind.past(ask, ["find the word", "find the words", "search for the word", "look for the word", "find", "search for", "look for"]) is .Some(words) {
+            if control.mind.past(ask, ["find the word", "find the words", "search for the word", "look for the word", "find", "search for", "look for", "دور علي كلمه", "دور علي", "ابحث عن كلمه", "ابحث عن", "هات كلمه"]) is .Some(words) {
                 if words.is_empty() || words.split(" ").len() > 3u64 { return .None }
                 return .Some(control.mind.Thought { goal, steps: [.Keys { keys: "ctrl+f" }, .Write { text: words }, .Keys { keys: "enter" }, .Done] })
             }
