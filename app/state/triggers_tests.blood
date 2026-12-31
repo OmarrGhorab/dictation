@@ -47,6 +47,9 @@ test "saying one starts it, and leaving the page closes the panel" {
     s.heard("Take over.")
     assert s.asks_for() == "“Take over.”"
     assert s.control.on_autopilot()
+    // The bar says that it goes on by itself, and how to end it.
+    s.shows_live(s.control.live())
+    assert s.does_now().tells && s.does_now().under == dictation.state.BY_ITSELF
     s.page = .Control
     dictation.state.send(mut s, .Triggers { on: true })
     assert s.shows_triggers
