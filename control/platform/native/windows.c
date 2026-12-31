@@ -430,12 +430,35 @@ static POINT open_spot(HWND w) {
     return (POINT){ x, y };
 }
 
+static BOOL CALLBACK largest_page(HWND w, LPARAM out) {
+    wchar_t name[64];
+    RECT r, *best = (RECT *)out;
+    if (!IsWindowVisible(w) || !GetClassNameW(w, name, 64) || wcscmp(name, L"Chrome_RenderWidgetHostHWND") || !GetWindowRect(w, &r)) return TRUE;
+    if ((r.right - r.left) * (r.bottom - r.top) > (best->right - best->left) * (best->bottom - best->top)) *best = r;
+    return TRUE;
+}
+
+// Where the things are that can be scrolled: the page of a browser without its tabs and its bar, or all that is inside the frame.
+static RECT page_of(HWND w) {
+    RECT r = { 0 };
+    EnumChildWindows(w, largest_page, (LPARAM)&r);
+    if (r.right > r.left) return r;
+    GetClientRect(w, &r);
+    MapWindowPoints(w, NULL, (POINT *)&r, 2);
+    return r;
+}
+
 // Turns the wheel over a window. The pointer stays where it is: when it's somewhere else, the window gets the message itself.
-static bool turn_wheel(HWND w, int notches) {
+// `some`: as far as there is still something of what was there before, also in a small window.
+static bool turn_wheel(HWND w, int notches, bool some) {
+    RECT page = page_of(w);
+    int most = (page.bottom - page.top) / 140;
+    if (some && most < 6) notches = notches * (most < 2 ? 2 : most) / 6;
     int delta = notches * WHEEL_DELTA;
     POINT p;
     GetCursorPos(&p);
-    if (GetAncestor(WindowFromPoint(p), GA_ROOT) == w) {
+    // Over the tabs or the frame a wheel turns something else, or nothing.
+    if (GetAncestor(WindowFromPoint(p), GA_ROOT) == w && PtInRect(&page, p)) {
         INPUT in = { .type = INPUT_MOUSE, .mi = { .mouseData = (DWORD)delta, .dwFlags = MOUSEEVENTF_WHEEL, .dwExtraInfo = OURS } };
         return SendInput(1, &in, sizeof in) == 1;
     }
@@ -1036,6 +1059,17 @@ static bool fills_screen(HWND w) {
            r.right >= m.rcMonitor.right && r.bottom >= m.rcMonitor.bottom && !(GetWindowLongPtrW(w, GWL_STYLE) & WS_CAPTION);
 }
 
+// Whatever comes next may be about to paste it, and a busy program takes a while to copy.
+static uint32_t press_copies(const wchar_t *keys) {
+    bool copies = !_wcsicmp(keys, L"ctrl+c") || !_wcsicmp(keys, L"ctrl+x");
+    DWORD before = GetClipboardSequenceNumber();
+    uint32_t went = press_named(keys);
+    if (!copies || went != CTL_OK) return went;
+    for (int i = 0; i < 80 && GetClipboardSequenceNumber() == before; i++) if (!rest(5)) return CTL_STOPPED;
+    for (int i = 0; i < 20 && GetOpenClipboardWindow(); i++) if (!rest(5)) return CTL_STOPPED;
+    return CTL_OK;
+}
+
 static uint32_t work_window(const Job *j, HWND w) {
     bool tabs = j->job >= CTL_NEXT_TAB && j->job <= CTL_CLOSE_TAB, pages = j->job >= CTL_BACK && j->job <= CTL_REFRESH;
     // Windows' own keys need no window: "close this desktop" is asked for in front of an empty one.
@@ -1044,7 +1078,7 @@ static uint32_t work_window(const Job *j, HWND w) {
     if ((tabs && !has_tabs(w)) || (pages && !has_pages(w))) return CTL_NOT_THERE;
     if (is_protected(w)) return CTL_PROTECTED;
     if (j->job == CTL_SCROLL) window_spot(w, false);
-    if (j->job == CTL_SCROLL) return turn_wheel(w, j->n == 1 ? -6 : j->n == -1 ? 6 : j->n == 2 ? -240 : 240) ? CTL_OK : CTL_FAILED;
+    if (j->job == CTL_SCROLL) return turn_wheel(w, j->n == 1 ? -6 : j->n == -1 ? 6 : j->n == 2 ? -240 : 240, abs(j->n) == 1) ? CTL_OK : CTL_FAILED;
     if (j->job == CTL_FULL_SCREEN && j->n == 2) return ShowWindowAsync(w, SW_MINIMIZE) ? CTL_OK : CTL_FAILED;
     if (j->job == CTL_FULL_SCREEN && fills_screen(w) == (j->n == 1)) return CTL_OK;
     if (!bring_front(w) || !hands_off()) return stopped() ? CTL_STOPPED : CTL_FAILED;
@@ -1060,7 +1094,7 @@ static uint32_t work_window(const Job *j, HWND w) {
         case CTL_CLOSE_TAB: ok = press(VK_CONTROL, 'W', 0); break;
         case CTL_FULL_SCREEN: ok = press(VK_F11, 0, 0); break;
         case CTL_TYPE: ok = write_text(j->a); break;
-        case CTL_KEYS: return press_named(j->a);
+        case CTL_KEYS: return press_copies(j->a);
     }
     return ok ? CTL_OK : stopped() ? CTL_STOPPED : CTL_FAILED;
 }

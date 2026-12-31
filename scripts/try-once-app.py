@@ -4,7 +4,7 @@ from ctypes import wintypes as w
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 app, out = os.path.abspath(sys.argv[1]), pathlib.Path(sys.argv[2]); out.mkdir(exist_ok=True)
 here = pathlib.Path(__file__).resolve().parent
-SAY = [(9, 'Open a new tab and go to Wikipedia.'), (6, 'Search for the history of Egypt.'), (7, 'Scroll down three times.'), (6, 'Go back to the top.'), (7, 'Copy the link of this page, then open Notepad and paste it.'), (9, 'Close Notepad.'), (7, 'What time is it?'), (7, 'Open my downloads and create a new folder.'), (9, 'Play some lofi on YouTube.'), (10, 'Pause the video.'), (7, 'Set the volume to thirty percent.'), (7, 'Stop listening.')]
+SAY = [(9, 'Search for red pandas and open the first result.'), (10, 'Go back.'), (6, 'Scroll down.'), (6, 'Search Wikipedia for Cairo.'), (7, 'Make the text bigger.'), (6, 'Open the calculator and put it on the right.'), (8, 'What is twelve times twelve?'), (7, 'Turn on do not disturb.'), (9, 'Close this window.'), (7, 'Go to the first tab.'), (6, 'What is the price of gold?'), (8, 'Stop listening.')]
 ssml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US">' + ''.join(f'<break time="{n}s"/>{t}' for n, t in SAY) + '<break time="10s"/></speak>'
 wav = str(out / 'said.wav')
 subprocess.run(['powershell', '-NoProfile', '-Command', "Add-Type -AssemblyName System.Speech; $f = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono); $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.SetOutputToWaveFile('" + wav + "', $f); $s.SpeakSsml('" + ssml.replace("'", "''") + "'); $s.Dispose()"], check=True)

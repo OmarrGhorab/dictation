@@ -11,6 +11,7 @@ fn at_once(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if english == text { return .None }
     let t = control.mind.in_program(english, s) ?? control.mind.direct(english) ?? control.mind.handy(english, s)?
     // A search says more than that, and is read as a command.
+    if t.steps[0u64] is .Search { site, .. } { return if site != "google" && site != "youtube" { .Some(t) } else { .None } }
     if t.steps[0u64] is .Open { .. } | .Keys { .. } | .Scroll { .. } | .Act { .. } { .Some(t) } else { .None }
 }
 

@@ -48,12 +48,12 @@ const SAID: [(str, str); 150] = [
 /// What opens something, with its name behind it.
 const OPEN: [str; 22] = ["وريني", "هاتلي", "هات لي", "افتحلي", "افتح لي", "افتح", "تفتحلي", "تفتح لي", "تفتح", "يفتح", "فتح", "روح علي", "روح الي", "روح", "اذهب الي", "ادخل علي", "ادخل الي", "ادخل", "وديني علي", "شغلي", "شغل", "انتقل الي"]
 
-const NAMES: [(str, str); 90] = [
+const NAMES: [(str, str); 94] = [
     ("فولدر التنزيلات", "downloads"), ("فولدر الداونلودز", "downloads"), ("فولدر الصور", "pictures folder"), ("فولدر المستندات", "documents"), ("سطح المكتب", "desktop folder"),
     ("الواتس", "whatsapp"), ("واتس", "whatsapp"), ("الانستا", "instagram"), ("التليجرام", "telegram"), ("الديسكورد", "discord"), ("ماسنجر", "messenger"), ("الماسنجر", "messenger"), ("المتصفح", "browser"),
     ("الداونلودز", "downloads"), ("الداونلود", "downloads"), ("الداونود", "downloads"), ("التحميلات", "downloads"), ("التنزيلات", "downloads"), ("المستندات", "documents"), ("المستندات بتاعتي", "documents"), ("سله المهملات", "recycle bin"), ("الزباله", "recycle bin"), ("المتصفح", "my browser"), ("البراوزر", "my browser"), ("فيجما", "figma"), ("تليجرام", "telegram"), ("تيليجرام", "telegram"), ("لينكد ان", "linkedin"), ("امازون", "amazon"), ("التيرمنال", "terminal"),
     ("نوشن", "notion"),
-    ("يوتيوب", "youtube"), ("اليوتيوب", "youtube"), ("جوجل", "google"), ("غوغل", "google"), ("قوقل", "google"), ("جي ميل", "gmail"), ("جيميل", "gmail"), ("خرائط جوجل", "google maps"), ("جوجل مابس", "google maps"),
+    ("يوتيوب", "youtube"), ("اليوتيوب", "youtube"), ("جوجل", "google"), ("غوغل", "google"), ("قوقل", "google"), ("جي ميل", "gmail"), ("جيميل", "gmail"), ("خرايط جوجل", "google maps"), ("جوجل مابس", "google maps"), ("جوجل ماب", "google maps"), ("جوجل مابز", "google maps"), ("الخرايط", "google maps"), ("جوجل كالندر", "google calendar"),
     ("جيت هب", "github"), ("جيتهب", "github"), ("ويكيبيديا", "wikipedia"), ("ريديت", "reddit"), ("تويتش", "twitch"), ("نتفليكس", "netflix"), ("نتفلكس", "netflix"),
     ("فيسبوك", "facebook"), ("فيس بوك", "facebook"), ("الفيسبوك", "facebook"), ("الفيس بوك", "facebook"), ("الفيس", "facebook"), ("انستجرام", "instagram"), ("انستغرام", "instagram"), ("انستقرام", "instagram"), ("الانستجرام", "instagram"), ("انستا", "instagram"),
     ("تويتر", "twitter"), ("تيك توك", "tiktok"), ("التيك توك", "tiktok"), ("شات جي بي تي", "chatgpt"), ("كلود", "claude"), ("كروم", "chrome"), ("جوجل كروم", "chrome"), ("ايدج", "edge"), ("فايرفوكس", "firefox"),
@@ -105,6 +105,20 @@ fn bare_request(text: str) -> str {
 
 const SEEK_AT: [(str, str); 12] = [("في يوتيوب", "youtube"), ("علي يوتيوب", "youtube"), ("في اليوتيوب", "youtube"), ("علي اليوتيوب", "youtube"), ("في جوجل", "google"), ("علي جوجل", "google"), ("في النت", "google"), ("علي النت", "google"), ("علي الانترنت", "google"), ("في الانترنت", "google"), ("في غوغل", "google"), ("علي غوغل", "google")]
 
+/// Sites with a search of their own, other than those that are commands anyway.
+fn searches_itself(site: str) -> bool { for one in ["amazon", "wikipedia", "github", "reddit", "netflix", "spotify", "twitter", "linkedin", "tiktok", "facebook", "google maps"] { if site == one { return true } }; false }
+
+/// The site at the end of what is searched for, how many words stand before it, and how many name it.
+fn on_site(rest: str) -> Option<(str, u64, u64)> {
+    for at in [" في ", " علي "] {
+        for (say, to) in control.words.NAMES { if control.words.searches_itself(to) { if rest.ends_with("$at$say") {
+            let what = rest[0u64..rest.len() - at.len() - say.len()].clone()
+            if !what.is_empty() { return .Some((to.clone(), what.split(" ").len(), say.split(" ").len() + 1u64)) }
+        } } }
+    }
+    .None
+}
+
 /// So many words before the last few, as they were said.
 fn in_middle(text: str, count: u64, after: u64) -> str {
     let words = text.trim().split(" ")
@@ -135,11 +149,17 @@ pub fn english(text: str) -> str {
             if rest.is_empty() { continue }
             // "Write a letter to Sara" isn't what is to be typed.
             if to == "type" && !control.words.writes_itself(rest) { return text.clone() }
+            // "Search for headphones on Amazon"
+            if to == "search for" { if control.words.on_site(rest) is .Some((site, count, at)) { return "search $site for ${control.words.in_middle(text, count, at)}" } }
             // "Search for cats on YouTube"
             if to == "search for" { for (at, site) in control.words.SEEK_AT { if control.words.before(rest, at) is .Some(what) { if !what.is_empty() { return "search $site for ${control.words.in_middle(text, what.split(" ").len(), at.split(" ").len())}" } } } }
             return "$to ${control.words.last_words(text, rest.split(" ").len())}"
         }
     }
+    // "Open Amazon and search for headphones"
+    for word in control.words.OPEN { if control.words.after(s, word) is .Some(rest) { for (say, to) in control.words.NAMES { if control.words.after(rest, say) is .Some(more) { if control.words.searches_itself(to) {
+        for seek in ["ودور علي", "وابحث عن", "وسيرش علي", "دور علي", "ابحث عن"] { if control.words.after(more, seek) is .Some(words) { if !words.is_empty() { return "search $to for ${control.words.last_words(text, words.split(" ").len())}" } } }
+    } } } } }
     for turn in 0..2 {
         for (say, to) in control.words.SAID { if s == say { return to.clone() } }
         for word in control.words.OPEN {

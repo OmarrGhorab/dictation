@@ -19,7 +19,7 @@ const WHOLE: [str; 62] = [
 ]
 
 /// How far apart they may be, and how much farther the next request has to be that means something else.
-const FAR_BONES: f32 = 0.17
+const FAR_BONES: f32 = 0.15
 const LEAD_BONES: f32 = 0.05
 /// What closes something has to be nearly the same.
 const FAR_CLOSING: f32 = 0.05

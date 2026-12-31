@@ -304,3 +304,30 @@ test "the first page of a search is looked for farther down when an answer stand
     let press = s.does()
     assert press == "Press 2 Red panda - Wikipedia https://en.wikipedia.org › wiki"
 }
+
+test "pages that went by are counted, too" {
+    let s = control.state.thinking()
+    s.ask("search google for the nile and open the second result")
+    let _ = s.does(); s.finish(.Done)
+    let _ = s.does(); let _ = s.does(); s.finish(.Done)
+    let head = "the nile - Google Search - Brave\nthe nile - Google Search - Brave\nedit\tAddress and search bar\tgoogle.com/search\t\nlink\tThe Nile Theater https://www.theniletheater.com\t\t"
+    for i in 0..24 { head.push("\ntext\tShows and coffee, part $i\t\t") }
+    s.see(head)
+    let went = s.does()
+    if went.starts_with("Look 3") { s.finish(.Done); s.see(head); went = s.does() }
+    assert "$went" == "Scroll 1"
+    s.finish(.Done)
+    if s.does() == "nothing" { let _ = s.does() }
+    s.finish(.Done)
+    s.see("$head\nlink\tNile - Wikipedia https://en.wikipedia.org › wiki\t\t\nlink\tNile - Britannica https://www.britannica.com\t\t")
+    let press = s.does()
+    assert "$press" == "Press 3 Nile - Wikipedia https://en.wikipedia.org › wiki"
+}
+
+test "Arabic looks for things on a site, and asks for prices, without a model" {
+    let amazon = "Page 0 https://www.amazon.com/s?k=%D8%B3%D9%85%D8%A7%D8%B9%D8%A7%D8%AA"
+    for words in ["افتح امازون ودور على سماعات", "دور على سماعات في امازون"] { let did = control.state.done_for(words); assert "$words: $did" == "$words: $amazon" }
+    assert control.state.done_for("رجع اللي مسحته") == "Keys 0 ctrl+z"
+    assert control.state.done_for("سعر الدولار").starts_with("Page 0 https://www.google.com/search?q=") && control.state.done_for("what's the price of gold").starts_with("Page 0 https://www.google.com/search?q=")
+    assert control.state.done_for("ده بكام") == "think" && control.state.done_for("how much is this") == "think"
+}

@@ -2,7 +2,8 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 302] = [
+const ALWAYS: [(str, str); 307] = [
+    ("رجع اللي مسحته", "ctrl+z"), ("رجع اللي اتمسح", "ctrl+z"), ("الغي اللي عملته", "ctrl+z"), ("الغي اخر حاجه عملتها", "ctrl+z"), ("احفظ الصفحه", "ctrl+s"),
     ("cut this", "ctrl+x"), ("cut that", "ctrl+x"), ("cut it", "ctrl+x"), ("take a picture of my screen", "win+printscreen"), ("take a picture of the screen", "win+printscreen"), ("screenshot", "win+printscreen"), ("screenshot this", "win+printscreen"), ("capture my screen", "win+printscreen"), ("capture the screen", "win+printscreen"), ("select the whole line", "home shift+end"), ("select this whole line", "home shift+end"), ("switch to the other window", "alt+tab"), ("go to the other window", "alt+tab"), ("go back to the other window", "alt+tab"), ("switch to my other window", "alt+tab"), ("switch back to the other window", "alt+tab"),
     ("show my windows again", "win+shift+m"), ("bring my windows back", "win+shift+m"), ("bring back my windows", "win+shift+m"), ("bring everything back", "win+shift+m"), ("restore my windows", "win+shift+m"), ("restore all windows", "win+shift+m"), ("رجع الشبابيك", "win+shift+m"),
     ("وريني كل الشبابيك", "win+tab"), ("وريني كل النوافذ", "win+tab"),
@@ -33,7 +34,8 @@ const ALWAYS: [(str, str); 302] = [
     ("open the snipping tool", "win+shift+s"), ("snip the screen", "win+shift+s"), ("take a screenshot of part of the screen", "win+shift+s"), ("take a screenshot of an area", "win+shift+s"),
 ]
 /// Only where pages are.
-const IN_BROWSER: [(str, str); 126] = [
+const IN_BROWSER: [(str, str); 130] = [
+    ("حط علامه علي الصفحه دي", "ctrl+d"), ("ضيف الصفحه للمفضله", "ctrl+d"), ("رجعني للصفحه اللي فاتت", "alt+left"), ("رجعني ورا", "alt+left"),
     ("save this page", "ctrl+s"), ("save the page", "ctrl+s"),
     ("duplicate this tab", "alt+d alt+enter"), ("duplicate the tab", "alt+d alt+enter"), ("duplicate tab", "alt+d alt+enter"), ("open this page again in a new tab", "alt+d alt+enter"), ("افتح نفس الصفحه في تاب جديد", "alt+d alt+enter"), ("go back to the previous page", "alt+left"), ("go back a page", "alt+left"), ("go back one page", "alt+left"), ("back to the last page", "alt+left"), ("go back to the last page", "alt+left"), ("go to the previous page", "alt+left"), ("previous page", "alt+left"), ("go back to the page before", "alt+left"), ("go back to the results", "alt+left"), ("go back to the search results", "alt+left"), ("ارجع للصفحه اللي فاتت", "alt+left"), ("stop loading", "escape"), ("stop loading the page", "escape"), ("stop loading this page", "escape"), ("zoom to 100 percent", "ctrl+0"), ("zoom to 100", "ctrl+0"), ("set the zoom to 100 percent", "ctrl+0"), ("normal zoom", "ctrl+0"), ("go back to normal zoom", "ctrl+0"), ("next match", "ctrl+g"), ("go to the next match", "ctrl+g"), ("find the next one", "ctrl+g"), ("find next", "ctrl+g"), ("previous match", "ctrl+shift+g"), ("go to the previous match", "ctrl+shift+g"), ("find the previous one", "ctrl+shift+g"), ("view the source", "ctrl+u"), ("view the page source", "ctrl+u"), ("show the source", "ctrl+u"), ("view source", "ctrl+u"), ("clear my history", "ctrl+shift+delete"), ("clear the history", "ctrl+shift+delete"), ("delete my history", "ctrl+shift+delete"), ("clear my browsing history", "ctrl+shift+delete"), ("clear my browsing data", "ctrl+shift+delete"), ("clear the cache", "ctrl+shift+delete"), ("open the downloads page", "ctrl+j"), ("show my downloads in the browser", "ctrl+j"), ("save this page as pdf", "ctrl+p"), ("save this page as a pdf", "ctrl+p"), ("save this as pdf", "ctrl+p"), ("save this as a pdf", "ctrl+p"),
     ("كبر الصفحه", "ctrl+plus"), ("صغر الصفحه", "ctrl+minus"), ("كبر الكلام", "ctrl+plus"), ("كبر الخط", "ctrl+plus"), ("صغر الخط", "ctrl+minus"), ("اعمل زووم", "ctrl+plus"), ("زووم", "ctrl+plus"),
@@ -102,6 +104,7 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if control.mind.buttons(said, s) is .Some(t) { return .Some(t) }
     for start in control.mind.WEATHER {
         if control.words.after(said, start) is .Some(when) {
+            when = control.words.before(when, "ايه") ?? when
             when = control.words.after(when, "like") ?? control.words.after(when, "going to be like") ?? control.words.after(when, "going to be") ?? when
             // "Weather" alone may begin anything: only the time and the place may follow.
             let fits = when.is_empty()
@@ -112,7 +115,7 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if control.mind.looked_up(if text.contains("$$") || text.contains("€") || text.contains("£") { control.mind.asked_plainly(control.mind.spelled(text)) } else { said }) is .Some(words) { return .Some(control.mind.Thought { goal, steps: [.Search { site: "google", words }, .Done] }) }
     for (say, address) in control.mind.OWN_PAGES { if control.mind.one_of(control.mind.past(said, ["open", "show me", "show", "go to", "افتح"]) ?? said, say) { return .Some(control.mind.Thought { goal, steps: [.Web { address: address.clone() }, .Done] }) } }
     if control.mind.past(said, control.mind.IMAGES) is .Some(what) { if !what.starts_with("my ") && !what.starts_with("me ") && what != "me" && !what.contains(" on ") { return .Some(control.mind.Thought { goal: "Pictures of $what", steps: [.Search { site: "images", words: what }, .Done] }) } }
-    if control.mind.past(said, control.mind.WAYS) is .Some(where) { return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) }
+    if control.mind.past(said, control.mind.WAYS) is .Some(to) { let where = control.mind.past(to, ["علي", "الي"]) ?? to; return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) }
     if control.mind.past(said, control.mind.IN_PC) is .Some(what) { return .Some(control.mind.Thought { goal: "Look for “$what” on this computer", steps: [.Keys { keys: "win+s" }, .Write { text: what }, .Done] }) }
     for say in control.mind.SKIPS {
         if said != say { continue }
@@ -173,7 +176,7 @@ const OWN_PAGES: [(str, str); 6] = [
     ("my orders on amazon|my amazon orders", "https://www.amazon.com/your-orders"),
 ]
 const MONEY: [str; 24] = ["dollars", "dollar", "us dollars", "usd", "euros", "euro", "eur", "pounds", "pound", "british pounds", "egyptian pounds", "egp", "saudi riyals", "riyals", "sar", "dirhams", "aed", "yen", "lira", "rupees", "francs", "دولار", "يورو", "جنيه"]
-const RAINS: [str; 8] = ["is it going to rain", "will it rain", "is it raining", "does it rain", "is it cold", "is it hot", "how hot is it", "how cold is it"]
+const RAINS: [str; 12] = ["هتمطر", "هيمطر", "الجو حر", "الجو برد", "is it going to rain", "will it rain", "is it raining", "does it rain", "is it cold", "is it hot", "how hot is it", "how cold is it"]
 
 /// "$100" is "100 dollars".
 fn spelled(text: str) -> str {
@@ -186,15 +189,22 @@ fn spelled(text: str) -> str {
     std.text.join(out, " ")
 }
 
+/// What has a price that everybody asks for.
+const PRICED: [str; 28] = ["gold", "silver", "oil", "dollar", "us dollar", "euro", "pound", "bitcoin", "ethereum", "ounce of gold", "gram of gold", "saudi riyal", "الدولار", "اليورو", "الدهب", "الذهب", "الفضه", "الريال", "الريال السعودي", "الدرهم", "الاسترليني", "الجنيه", "البيتكوين", "بيتكوين", "دهب", "الدهب عيار 21", "الدينار", "البترول"]
+
 /// What changes from day to day, and stands in the first line of a search: "how much is 200 dollars in euros", "is it going to rain".
 fn looked_up(said: str) -> Option<str> {
     for start in control.mind.RAINS {
         if control.words.after(said, start) is .Some(when) {
             let fits = when.is_empty()
-            for more in ["in", "today", "tomorrow", "now", "this", "right now", "outside", "tonight"] { if control.words.after(when, more) is .Some(_) { fits = true } }
+            for more in ["in", "today", "tomorrow", "now", "this", "right now", "outside", "tonight", "النهارده", "بكره", "دلوقتي", "في"] { if control.words.after(when, more) is .Some(_) { fits = true } }
             if fits { return .Some(said.clone()) }
         }
     }
+    // "What's the price of gold", "الدولار بكام النهارده"
+    let price = control.words.before(said, "today") ?? control.words.before(said, "right now") ?? control.words.before(said, "النهارده") ?? control.words.before(said, "دلوقتي") ?? said
+    let priced = control.mind.past(price, ["whats the price of", "what is the price of", "how much is", "how much is one", "price of", "the price of", "سعر", "كام سعر", "بكام"]) ?? control.words.before(price, "price") ?? control.words.before(price, "بكام") ?? control.words.before(price, "بكام دلوقتي") ?? ""
+    if control.mind.among(control.mind.past(priced, ["a", "one", "an", "the"]) ?? priced, control.mind.PRICED) { return .Some(said.clone()) }
     // Somewhere else it's another time.
     for start in ["what time is it in", "whats the time in", "what is the time in", "time in", "what time is it now in", "whats the time now in", "الساعه كام في"] { if control.words.after(said, start) is .Some(place) { if !place.is_empty() && place.split(" ").len() <= 3u64 { return .Some("time in $place") } } }
     // "How much is $100 in euros"

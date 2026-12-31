@@ -30,11 +30,11 @@ $plain = "open youtube and search for red pandas", "search red pandas on youtube
 Write-Host "== nothing to think about"; Go $plain
 $shot = "$env:TEMP\panels.exe"
 Go "search for red pandas and open the first result"; Start-Sleep 1; & $shot "seen\a-first.bmp"
-Go "show all windows"; Start-Sleep 1; Go "press escape", "open my downloads"; Start-Sleep 1; Go "create a new folder"; Start-Sleep 1; & $shot "seen\b-folder.bmp"
-Go "press escape", "open settings and go to bluetooth"; Start-Sleep 1; & $shot "seen\c-bluetooth.bmp"
-Go "search google for the nile and open the second result"; Start-Sleep 1; & $shot "seen\d-second.bmp"
-Go "copy the link of this page and open notepad and paste it"; Start-Sleep 1; & $shot "seen\e-link.bmp"
-Go "open a new tab"; Start-Sleep 1; Go "play some lofi on youtube"; Start-Sleep 4; & $shot "seen\f-lofi.bmp"
-Go "make the text bigger", "scroll down three times", "go back to the top"; Start-Sleep 1; & $shot "seen\g-bigger.bmp"
-Go "what is 15 percent of 260"; Start-Sleep 1; & $shot "seen\h-sum.bmp"
+Go "search google for the nile and open the second result"; Start-Sleep 1; & $shot "seen\b-second.bmp"
+Go "copy the link of this page and open notepad and paste it"; Start-Sleep 1; & $shot "seen\c-link.bmp"
+Go "turn on do not disturb"; Start-Sleep 1; & $shot "seen\d-disturb.bmp"
+Go "turn on do not disturb", "turn off do not disturb"; Start-Sleep 1; & $shot "seen\e-disturb-off.bmp"
+Go "turn on night light", "turn on bluetooth"; Start-Sleep 1; & $shot "seen\f-bluetooth.bmp"
+Go "what's the price of gold", "scroll down"; Start-Sleep 1; & $shot "seen\g-gold.bmp"
+Go "set the volume to 30 percent", "switch to the other window", "take a picture of my screen"; Start-Sleep 1; & $shot "seen\h-last.bmp"
 exit 0
