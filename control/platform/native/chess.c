@@ -604,6 +604,40 @@ int chess_follow(const Chess *c, const int8_t at[64], const ChessMove *hope, Che
     return found;
 }
 
+// The squares that show something else than this position, up to `most`.
+static int others(const Chess *c, const int8_t at[64], int most) {
+    int n = 0;
+    for (int i = 0; i < 64 && n <= most; i++) n += at[i] == CHESS_SOME || (c->at[i] > 0) != (at[i] > 0) || (c->at[i] < 0) != (at[i] < 0);
+    return n;
+}
+
+static bool shows(const Chess *c, const int8_t at[64], ChessMove m) { return !at[m.from] && at[m.to] != CHESS_SOME && at[m.to] && (at[m.to] > 0) == (c->at[m.to] > 0); }
+
+int chess_follow_covered(const Chess *c, const int8_t at[64], const ChessMove *hope, ChessMove went[2]) {
+    enum { COVERED = 6 };
+    ChessMove one[CHESS_MOVES], two[CHESS_MOVES];
+    int least = others(c, at, COVERED), found = 0, n = chess_moves(c, one);
+    bool sure = true;
+    for (int i = 0; i < n; i++) {
+        Chess t = *c;
+        chess_make(&t, one[i]);
+        bool hoped = hope && same(*hope, one[i]);
+        if (shows(&t, at, one[i])) {
+            int u = others(&t, at, COVERED);
+            if (u < least) least = u, found = 1, went[0] = one[i], sure = true; else if (u == least && found) sure = false;
+        }
+        int m = hoped ? chess_moves(&t, two) : 0;
+        for (int k = 0; k < m; k++) {
+            Chess v = t;
+            chess_make(&v, two[k]);
+            if (!shows(&v, at, two[k])) continue;
+            int u = others(&v, at, COVERED);
+            if (u < least) least = u, found = 2, went[0] = one[i], went[1] = two[k], sure = true; else if (u == least && found) sure = false;
+        }
+    }
+    return least > COVERED || !sure ? -1 : found;
+}
+
 bool chess_dead(const Chess *c) {
     int light = 0;
     for (int i = 0; i < 64; i++) { int k = abs(c->at[i]); if (k == P || k == R || k == Q) return false; light += k == N || k == B; }

@@ -1,10 +1,11 @@
 #include "table.h"
 #include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-enum { FIND_MS = 4000, STILL_MS = 45, AGAIN_MS = 1100, PICK_MS = 280, GUESS_MS = 2500, LOST_MS = 6000, LONELY_MS = 120000, TRIES = 5, THINK_MS = 150, TILES_MS = 12, TAKEN_MS = 1300, ALONE_MS = 5000 };
+enum { FIND_MS = 4000, STILL_MS = 45, STRANGE_MS = 250, AGAIN_MS = 1100, PICK_MS = 280, GUESS_MS = 2500, LOST_MS = 6000, COVERED_MS = 1200, LONELY_MS = 120000, TRIES = 5, THINK_MS = 150, TILES_MS = 12, TAKEN_MS = 1300, ALONE_MS = 5000 };
 
 bool table_begin(Table *t, const char *what, uint32_t now) {
     static const struct { const char *name; int game; } GAMES[] = { { "chess", 0 }, { "three", GRID_THREE }, { "four", GRID_FOUR }, { "2048", GRID_TILES } };
@@ -270,13 +271,20 @@ bool table_step(Table *t, const uint8_t *pixels, int wide, int high, uint32_t (*
     if (memcmp(at, t->last, sizeof at) || odd) { // something moves
         memcpy(t->last, at, sizeof at);
         t->last_at = now;
-    }
-    bool still = !odd && now - t->last_at >= STILL_MS, mine = t->now.black == t->black;
+        t->alike = 0;
+    } else t->alike++;
+    // A piece that slides over a square looks like nothing that is known, and slow pictures can show it twice at the same place.
+    bool strange = false;
+    for (int i = 0; i < 64; i++) strange |= abs(at[i]) > 6;
+    bool still = !odd && t->alike > 1 && now - t->last_at >= (strange ? STRANGE_MS : STILL_MS), mine = t->now.black == t->black;
     if (still) {
         ChessMove went[2];
         int n = chess_follow(&t->now, at, t->tries ? &t->mine : NULL, went);
+        if (n == 2 && !t->tries) n = -1; // this side has done nothing, so it can't have moved
+        if (n >= 0) t->covered = false;
+        else if ((t->covered || now - t->sure_at > 700) && now - t->last_at > STRANGE_MS) { n = chess_follow_covered(&t->now, at, t->tries ? &t->mine : NULL, went); t->covered = n >= 0; }
         for (int i = 0; i < n; i++) { chess_make(&t->now, went[i]); chess_note(&t->past, &t->now); }
-        if (n > 0) { t->tries = 0; t->done_at = now; chess_learn(pixels, wide, high, &t->board, &t->now, t->black, &t->look); } // a new kind may have come
+        if (n > 0) { t->tries = 0; t->done_at = now; if (!t->covered) chess_learn(pixels, wide, high, &t->board, &t->now, t->black, &t->look); } // a new kind may have come
         if (n >= 0) t->sure_at = now;
         mine = t->now.black == t->black;
         bool black;
@@ -284,6 +292,12 @@ bool table_step(Table *t, const uint8_t *pixels, int wide, int high, uint32_t (*
         if (n < 0 && now - t->sure_at > 700 && chess_begins(pixels, wide, high, &t->board, &t->look, &black, &c)) { t->found = false; t->tries = 0; return false; } // a new game
     }
     if (still && now - t->sure_at > GUESS_MS && chess_guess(&t->now, at, t->black)) { t->sure_at = t->done_at = now; t->tries = 0; t->past.count = 0; chess_note(&t->past, &t->now); return false; }
+    if (t->tries && now - t->sure_at > COVERED_MS) { // many games show who won right over the board
+        Chess then = t->now;
+        ChessMove after[CHESS_MOVES];
+        chess_make(&then, t->mine);
+        if (!chess_moves(&then, after)) return ends(t, chess_check(&then) ? "The game is over: checkmate, you won" : "The game is over: a draw, because no move is left");
+    }
     if (t->tries && t->mine.into && now - t->moved_at > PICK_MS && now - t->sure_at > PICK_MS / 2) { // which piece it shall be is asked right there, the queen first
         t->moved_at = t->sure_at = now;
         if (++t->tries > TRIES) return ends(t, "The board doesn't let me choose a queen");
@@ -293,7 +307,7 @@ bool table_step(Table *t, const uint8_t *pixels, int wide, int high, uint32_t (*
     }
     if (now - t->sure_at > LOST_MS) {
         ChessBoard b;
-        if (chess_find(pixels, wide, high, &b) && (b.x != t->board.x || b.y != t->board.y || b.square != t->board.square)) { t->board = b; t->sure_at = now; return false; } // it was moved
+        if (chess_find(pixels, wide, high, &b) && (abs(b.x - t->board.x) > 3 || abs(b.y - t->board.y) > 3 || fabsf(b.square - t->board.square) > 0.8f)) { t->board = b; t->sure_at = now; return false; } // it was moved
         return ends(t, "I can't follow the board any more. Something may lie over it");
     }
     if (!still || now - t->sure_at > STILL_MS * 2) return false;
