@@ -145,10 +145,22 @@ static BOOL CALLBACK first_place(HWND w, LPARAM out) {
     return FALSE;
 }
 
+static bool one_of(HWND w, const wchar_t *const *names, size_t n);
+
+// The Start menu, the search, the quick settings or the overview of all windows. They count only while they are in front.
+static bool is_panel(HWND w) {
+    static const wchar_t *const KINDS[] = { L"Windows.UI.Core.CoreWindow", L"XamlExplorerHostIslandWindow", L"MultitaskingViewFrame" };
+    static const wchar_t *const NAMES[] = { L"startmenuexperiencehost", L"searchhost", L"searchapp", L"shellexperiencehost", L"explorer" };
+    wchar_t class[128] = L"";
+    if (!w || !IsWindowVisible(w) || hidden_by_system(w) || !GetClassNameW(w, class, 128)) return false;
+    for (size_t i = 0; i < sizeof KINDS / sizeof *KINDS; i++) if (!wcscmp(class, KINDS[i])) return one_of(w, NAMES, sizeof NAMES / sizeof *NAMES);
+    return false;
+}
+
 // The window a command is for: the one in front, or the one that was in front before the person came to ours.
 static HWND place(void) {
     HWND w = GetForegroundWindow();
-    if (is_place(w)) return w;
+    if (is_place(w) || is_panel(w)) return w;
     w = g_last;
     if (is_place(w) && !IsIconic(w)) return w;
     w = NULL;
@@ -342,7 +354,20 @@ static WORD key_named(const wchar_t *s) {
     return 0;
 }
 
+// Waits for what these keys open. What is written next would go to the window before it otherwise.
+static bool await_opened(const WORD *vk, UINT n, HWND from) {
+    enum { FRONT_MS = 1500, FIELD_MS = 600, EACH_MS = 10 };
+    WORD k = n == 2 ? vk[1] : 0;
+    bool field = k == 'S' || k == 'Q' || k == 'R';
+    if (!n || vk[0] != VK_LWIN || n > 2 || (k && !field && k != 'A' && k != 'N' && k != 'X' && k != 'I' && k != 'E' && k != VK_TAB)) return true;
+    HWND w = from;
+    for (int i = 0; i < FRONT_MS / EACH_MS && (w == from || !w); i++, w = GetForegroundWindow()) if (!rest(EACH_MS)) return false;
+    for (int i = 0; field && w != from && i < FIELD_MS / EACH_MS && !see_writes(); i++) if (!rest(EACH_MS)) return false;
+    return true;
+}
+
 static uint32_t press_named(const wchar_t *keys) {
+    HWND from = GetForegroundWindow();
     WORD vk[4];
     UINT n = 0;
     wchar_t text[64], *next = NULL;
@@ -363,7 +388,7 @@ static uint32_t press_named(const wchar_t *keys) {
         for (UINT i = 0; i < n; i++) key(&in[i], vk[n - 1 - i], true); // also when it was stopped
         return SendInput(n, in, sizeof *in) == n && ok ? CTL_OK : CTL_FAILED;
     }
-    return n && desk_press(vk, n) ? CTL_OK : CTL_FAILED;
+    return n && desk_press(vk, n) && await_opened(vk, n, from) ? CTL_OK : CTL_FAILED;
 }
 
 // A place in the window that no other one covers, as near to its middle as there is. When all of it is covered, the middle.

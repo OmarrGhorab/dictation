@@ -2,11 +2,11 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 57] = [
+const ALWAYS: [(str, str); 61] = [
     ("copy everything", "ctrl+a ctrl+c"), ("copy all of it", "ctrl+a ctrl+c"), ("copy all of this", "ctrl+a ctrl+c"), ("copy the whole thing", "ctrl+a ctrl+c"),
     ("minimize everything", "win+d"), ("minimize all", "win+d"), ("minimize all windows", "win+d"), ("minimize all the windows", "win+d"), ("hide everything", "win+d"), ("hide all windows", "win+d"),
     ("clipboard history", "win+v"), ("show clipboard history", "win+v"), ("show my clipboard history", "win+v"), ("open clipboard history", "win+v"), ("open my clipboard history", "win+v"),
-    ("start menu", "win"), ("open start", "win"), ("open start menu", "win"), ("open the start menu", "win"), ("show the start menu", "win"),
+    ("start menu", "win"), ("open start", "win"), ("open start menu", "win"), ("open the start menu", "win"), ("show the start menu", "win"), ("close the start menu", "escape"), ("close start", "escape"), ("close the search", "escape"), ("close task view", "escape"),
     ("open the emoji picker", "win+dot"), ("show emojis", "win+dot"), ("open emojis", "win+dot"), ("show all windows", "win+tab"), ("show me all windows", "win+tab"), ("show me all my windows", "win+tab"), ("show all my windows", "win+tab"),
     ("print this page", "ctrl+p"), ("print the page", "ctrl+p"), ("print it", "ctrl+p"),
     ("صغر كل حاجه", "win+d"), ("صغر كل النوافذ", "win+d"), ("وريني سطح المكتب", "win+d"), ("سطح المكتب", "win+d"), ("انسخ كل حاجه", "ctrl+a ctrl+c"), ("انسخ الكل", "ctrl+a ctrl+c"), ("قايمه ابدا", "win"), ("اطبع الصفحه", "ctrl+p"), ("اطبع", "ctrl+p"),
