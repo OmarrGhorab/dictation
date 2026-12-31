@@ -51,7 +51,7 @@ struct Stage {
     menu_new: bool = false
     /// The menu belongs to the bar, not to the tray icon. The bar stays as it is under the pointer until the menu closes.
     menu_of_bar: bool = false
-    /// The window for typing a request, where it is, and whether it was given the keyboard.
+    /// The window for typing a request, where it is, and the one that has its cursor.
     write: dictation.Visit = dictation.Visit {}
     write_x: f32 = 0.0
     write_y: f32 = 0.0
@@ -144,14 +144,17 @@ fn place_write(mut g: dictation.Stage) needs { dictation.platform.System } {
 fn focus_write(mut g: dictation.Stage, mut r: ui.app.Runner<dictation.Win, dictation.state.Msg>) needs { ui.WindowHost, dictation.platform.System } {
     let handle = if g.state.writes { r.window_handle(.Write) } else { 0u64 }
     if handle != 0u64 && !g.state.writes_seen && g.state.ms - g.write.since < dictation.FOCUS_MS { dictation.platform.System.window(5u32) }
-    if handle == g.write_window { return }
+    // The cursor stays only in a field that has been drawn, in a window that has the keyboard.
+    if handle == 0u64 || !g.state.writes_seen { g.write_window = 0u64; return }
+    if handle == g.write_window && g.state.ms - g.write.since > dictation.DRAWN_MS { return }
     g.write_window = handle
-    if handle == 0u64 { return }
     let id = ui.key("write").child("box").child("ask").child("words")
     let _ = r.send(mut g, .Write, .None) { (mut _g: dictation.Stage, move _m: dictation.state.Msg, mut c: ui.Cmds<dictation.state.Msg>) -> () => c.focus(id) }
 }
 
 const FOCUS_MS: u64 = 1500u64
+/// By then the field has been drawn. Asking for the cursor again until then changes nothing where it is there already.
+const DRAWN_MS: u64 = 300u64
 
 fn shell(g: dictation.Stage, mut sh: ui.app.Shell<dictation.Win, dictation.state.Msg>) needs { dictation.platform.System } {
     let s = g.state
