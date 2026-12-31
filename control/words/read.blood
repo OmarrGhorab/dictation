@@ -256,7 +256,8 @@ const BYE: [str; 16] = [" bro", ", bro", " dude", ", dude", ", man", " buddy", "
 const OWN_TEXT: [str; 18] = ["type", "write", "say", "tell", "send", "reply", "note", "take a note", "dictate", "insert", "message", "search", "google", "look up", "اكتب", "ابعت", "قول", "دور"]
 
 /// How people begin while they still think, or say the same more politely, and what is left of it.
-const THINKING: [(str, str); 51] = [
+const THINKING: [(str, str); 63] = [
+    ("ah ", ""), ("oh ", ""), ("hmm ", ""), ("er ", ""), ("erm ", ""), ("well ", ""), ("so ", ""), ("right ", ""), ("alright ", ""), ("okay ", ""), ("ok ", ""), ("yup ", ""), 
     ("محتاج ", "افتح "), ("عايز ", "افتح "), ("عاوز ", "افتح "), 
     ("get me to ", "open "), ("pull up ", "open "), ("load up ", "open "), ("hop on ", "open "), ("hop over to ", "go to "),
     ("yeah, ", ""), ("yeah ", ""), ("yep ", ""), ("yes, ", ""), ("uh, ", ""), ("uh ", ""), ("um, ", ""), ("um ", ""), ("ok so ", ""), ("okay so ", ""), ("and now ", ""), ("then ", ""), ("could you maybe ", ""), ("can you maybe ", ""), ("maybe ", ""), ("can we ", ""), ("could we ", ""),
@@ -270,7 +271,7 @@ pub fn thought_over(text: str) -> str {
     let low = text.lower()
     if low.len() != text.len() || text.contains("’") && low.replace("’", "'").len() == low.len() { return text.clone() }
     for (start, is) in control.words.THINKING {
-        let at = if low.starts_with(start) { start.len() } else if low.replace("’", "'").starts_with(start) { start.len() + 2u64 } else { continue }
+        let at = if low.starts_with(start) { start.len() } else if is.is_empty() && low.starts_with("${start[0u64..start.len() - 1u64]}, ") { start.len() + 1u64 } else if low.replace("’", "'").starts_with(start) { start.len() + 2u64 } else { continue }
         // One word behind it says too little: "maybe later", "yeah right".
         let rest = text[at..text.len()].trim().clone()
         if is.is_empty() && control.words.plain(rest).split(" ").len() < 2u64 && !control.words.is_arabic(rest) { return text.clone() }

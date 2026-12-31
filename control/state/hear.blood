@@ -121,6 +121,8 @@ fn State.request(mut s: control.state.State, text: str, did: Vec<str>) {
     // Something else than an answer lets go of what was asked.
     if s.errand is .Some(_) && !s.asking() {
         if s.puts_off(text) { return }
+        // "Play it faster" while the song is still being looked for is for when it plays.
+        if s.errand is .Some(e) { if e.goal.starts_with("Play “") && e.goal.ends_with(" on YouTube") && control.mind.about_video(text) { s.later = text.clone(); return } }
         let known = s.clear(text) || s.about_numbers(text) || (s.sight_known() && s.by_name(text) is .Some(_)) || !did.is_empty()
         if !known {
             if control.mind.wrong(text) { s.learn = .Some(.Wrong); s.unlearn(text) }

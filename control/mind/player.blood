@@ -55,6 +55,12 @@ fn paced(said: str) -> Option<str> {
 const MUTES: [str; 7] = ["mute it", "mute this", "mute the video", "mute this video", "mute youtube", "mute the music", "اكتم الفيديو"]
 
 /// The keys for such a request while a video's page is in front, or none. Keys written into a field would only be letters there.
+/// Whether this is about a video that plays: "faster", "full screen", "turn on subtitles".
+pub fn about_video(text: str) -> bool {
+    let there = control.mind.Sight { title: "A video - YouTube - Chrome", things: [control.mind.Thing { number: 1i32, kind: "edit", name: "Address and search bar", value: "youtube.com/watch" }] }
+    control.mind.player(control.mind.asked_plainly(text), there) is .Some(_)
+}
+
 fn player(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if !s.title.contains("YouTube") || !s.browses() {
         // The video plays somewhere behind this window, and it's the sound that was meant.

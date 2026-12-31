@@ -598,3 +598,15 @@ test "close it closes the tab that was gone to, and never the window with the ot
         assert "$said: $keys" == "$said: $last"
     }
 }
+
+test "what is said about a song that is still being looked for is done when it plays" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    s.ask("play lofi on youtube")
+    assert s.does().starts_with("Page 0 https://www.youtube.com/results")
+    s.finish(.Done)
+    s.ask("play it faster")
+    assert s.later == "play it faster" && s.busy()
+    s.stop("Stopped")
+    assert s.later.is_empty()
+}
