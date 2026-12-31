@@ -369,6 +369,7 @@ pub fn came_true(line: str, s: control.mind.Sight) -> Option<control.mind.Step> 
         return if found is .Some(n) { .Some(.Press { n }) } else { .None }
     }
     if control.mind.result_of(line) is .Some(place) { return if s.result(place) is .Some(n) { .Some(.Press { n }) } else { .None } }
+    for way in [control.mind.SWITCH_ON, control.mind.SWITCH_OFF] { if line.starts_with(way) { return s.flipped((control.mind.quoted(line) ?? ("", "")).0, way == control.mind.SWITCH_ON) } }
     let want = if control.mind.quoted(line) is .Some((name, _)) { control.words.letters(name) } else { "" }
     if want.is_empty() { return .None }
     let n = s.only(want, if line.starts_with("fill") { "edit" } else { "" }, true)
@@ -743,8 +744,8 @@ pub fn wrong(text: str) -> bool {
 
 // ---- Where things are ----
 
-const SETTINGS: [(str, str); 44] = [
-    ("update", "windowsupdate"), ("night light", "nightlight"), ("text size", "easeofaccess-display"), ("magnifier", "easeofaccess-magnifier"), ("display", "display"), ("brightness", "display"), ("resolution", "display"), ("screen", "display"),
+const SETTINGS: [(str, str); 46] = [
+    ("airplane", "network-airplanemode"), ("hotspot", "network-mobilehotspot"), ("update", "windowsupdate"), ("night light", "nightlight"), ("text size", "easeofaccess-display"), ("magnifier", "easeofaccess-magnifier"), ("display", "display"), ("brightness", "display"), ("resolution", "display"), ("screen", "display"),
     ("volume mixer", "apps-volume"), ("microphone", "sound"), ("sound", "sound"), ("audio", "sound"), ("notification", "notifications"), ("focus", "quiethours"), ("do not disturb", "quiethours"),
     ("power", "powersleep"), ("sleep", "powersleep"), ("battery", "powersleep"), ("storage", "storagesense"), ("clipboard", "clipboard"), ("about", "about"), ("bluetooth", "bluetooth"),
     ("printer", "printers"), ("mouse", "mousetouchpad"), ("touchpad", "devices-touchpad"), ("wifi", "network-wifi"), ("wi fi", "network-wifi"), ("vpn", "network-vpn"), ("network", "network"), ("internet", "network"),

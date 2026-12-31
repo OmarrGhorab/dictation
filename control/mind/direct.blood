@@ -17,7 +17,7 @@ fn site_named(name: str) -> str { if name == "youtube" { "YouTube" } else if nam
 
 fn search(site: str, words: str) -> Option<control.mind.Thought> {
     // "Find a lamp and put it in the basket on Amazon" is more than a search.
-    if words.is_empty() || words.contains(" and ") || words.starts_with("and ") { return .None }
+    if words.is_empty() || words.contains(" and ") || words.starts_with("and ") || control.mind.among(words, control.words.THAT) { return .None }
     .Some(control.mind.Thought { goal: "Search ${control.mind.site_named(site)} for “$words”", steps: [.Search { site: site.clone(), words: words.clone() }, .Done] })
 }
 

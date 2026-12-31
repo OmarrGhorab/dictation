@@ -21,9 +21,9 @@ fn among(what: str, all: [str]) -> bool { for one in all { if one == what { retu
 /// Whether opening this ends every program, which is always asked first.
 fn ends_all(name: str) -> bool { if control.mind.switch_named(name) is .Some(run) { control.mind.among(run, control.mind.ENDS_ALL) } else { false } }
 
-const VOLUME: [str; 22] = [
+const VOLUME: [str; 25] = [
     "set the volume to", "set volume to", "set the volume at", "set volume at", "set the volume", "set my volume to", "set the sound to", "turn the volume up to", "turn the volume down to", "turn up the volume to", "turn down the volume to", "turn the volume to",
-    "change the volume to", "put the volume at", "put the volume to", "put the volume on", "make the volume", "volume to", "volume at", "volume", "خلي الصوت علي", "خلي الصوت",
+    "change the volume to", "put the volume at", "put the volume to", "put the volume on", "make the volume", "volume to", "volume at", "volume", "خلي الصوت علي", "خلي الصوت", "turn the volume", "turn the sound", "turn it",
 ]
 const ON: [str; 12] = ["فعل", "خلي الشاشه", "خلي الجهاز", "turn on", "switch on", "enable", "activate", "use", "switch to", "go to", "go", "شغل"]
 const OFF: [str; 8] = ["الغي", "طفي", "عطل", "turn off", "switch off", "disable", "deactivate", "اقفل"]
@@ -32,6 +32,43 @@ const LIGHT: [str; 9] = ["اللايت مود", "لايت مود", "منوره",
 const LOCKS: [str; 12] = ["lock the computer", "lock my computer", "lock this computer", "lock the pc", "lock my pc", "lock this pc", "lock the screen", "lock my screen", "lock windows", "lock it down", "اقفل الشاشه", "اعمل لوك للكمبيوتر"]
 const SHUTS: [str; 6] = ["اقفل الكمبيوتر", "اقفل الجهاز", "اطفي الكمبيوتر", "اطفي الجهاز", "طفي الكمبيوتر", "طفي الجهاز"]
 const MACHINE: [str; 9] = ["the computer", "my computer", "this computer", "the pc", "my pc", "this pc", "windows", "the machine", "الكمبيوتر"]
+
+/// What has a switch in the settings: how it's said, the page it's on, and what the switch is called there.
+const FLIPS: [(str, str, str); 14] = [
+    ("bluetooth", "bluetooth settings", "Bluetooth"), ("the bluetooth", "bluetooth settings", "Bluetooth"), ("البلوتوث", "bluetooth settings", "Bluetooth"),
+    ("wifi", "wifi settings", "Wi-Fi"), ("wi fi", "wifi settings", "Wi-Fi"), ("the wifi", "wifi settings", "Wi-Fi"), ("the wi fi", "wifi settings", "Wi-Fi"), ("الواي فاي", "wifi settings", "Wi-Fi"),
+    ("night light", "display settings", "Night light"), ("the night light", "display settings", "Night light"), ("do not disturb", "notification settings", "Do not disturb"),
+    ("airplane mode", "airplane mode settings", "Airplane mode"), ("flight mode", "airplane mode settings", "Airplane mode"), ("وضع الطيران", "airplane mode settings", "Airplane mode"),
+]
+const FLIP_ON: [str; 7] = ["turn on", "switch on", "enable", "activate", "شغل", "فعل", "افتح"]
+const FLIP_OFF: [str; 8] = ["turn off", "switch off", "disable", "deactivate", "اقفل", "طفي", "الغي", "عطل"]
+/// How `Then` says which way a switch is to be.
+const SWITCH_ON: str = "switch on "
+const SWITCH_OFF: str = "switch off "
+
+/// Opens the page with the switch and sets it, whichever way it was before.
+fn flips(asked: str) -> Option<control.mind.Thought> {
+    let on = control.mind.past(asked, control.mind.FLIP_ON)
+    let what = if on is .Some(w) { w } else { control.mind.past(asked, control.mind.FLIP_OFF)? }
+    for (say, page, name) in control.mind.FLIPS {
+        if what != say { continue }
+        let way = if on is .Some(_) { control.mind.SWITCH_ON } else { control.mind.SWITCH_OFF }
+        return .Some(control.mind.Thought { goal: "Turn ${if on is .Some(_) { "on" } else { "off" }} $name", steps: [.Open { name: page.clone() }, .Then { line: "$way\"$name\"" }, .Done] })
+    }
+    .None
+}
+
+/// What there is to do for a switch to stand this way: to press it, or nothing more. None when it isn't on this screen, or not surely.
+fn Sight.flipped(s: control.mind.Sight, name: str, on: bool) -> Option<control.mind.Step> {
+    let want = control.words.letters(name)
+    let found: Option<control.mind.Step> = .None
+    for t in s.things {
+        if t.number <= 0i32 || (t.how != "on" && t.how != "off") || control.words.letters(t.name) != want { continue }
+        if found is .Some(_) { return .None }
+        found = .Some(if (t.how == "on") == on { control.mind.Step.Done } else { .Press { n: t.number } })
+    }
+    found
+}
 
 fn switched(goal: str, name: str) -> Option<control.mind.Thought> {
     let steps: Vec<control.mind.Step> = []
@@ -50,7 +87,7 @@ fn shaded(dark: bool) -> Option<control.mind.Thought> { if dark { control.mind.s
 fn switches(said: str) -> Option<control.mind.Thought> {
     for say in control.mind.LOCKS { if said == say { return control.mind.switched("Lock the computer", "lock screen") } }
     if control.mind.past(said, control.mind.VOLUME) is .Some(much) {
-        for (say, n) in [("النص", 50i32), ("نص", 50i32), ("الاخر", 100i32), ("max", 100i32), ("maximum", 100i32), ("the maximum", 100i32), ("full", 100i32), ("half", 50i32), ("zero", 0i32)] { if much == say { return control.mind.switched("Volume $n%", "volume $n") } }
+        for (say, n) in [("النص", 50i32), ("نص", 50i32), ("الاخر", 100i32), ("max", 100i32), ("all the way up", 100i32), ("all the way down", 0i32), ("maximum", 100i32), ("the maximum", 100i32), ("full", 100i32), ("half", 50i32), ("zero", 0i32)] { if much == say { return control.mind.switched("Volume $n%", "volume $n") } }
         let bare = control.words.before(much, "percent") ?? control.words.before(much, "per cent") ?? control.words.before(much, "في الميه") ?? much
         if control.mind.count_or_zero(bare) is .Some(n) { if n >= 0i32 && n <= 100i32 { return control.mind.switched("Volume $n%", "volume $n") } }
     }
@@ -59,6 +96,7 @@ fn switches(said: str) -> Option<control.mind.Thought> {
     if control.words.after(said, "turn") is .Some(rest) { for end in ["on", "off"] { if control.words.before(rest, end) is .Some(what) { asked = "turn $end $what" } } }
     if control.mind.past(asked, control.mind.ON) is .Some(what) { if control.mind.mode(what) is .Some(dark) { return control.mind.shaded(dark) } }
     if control.mind.past(asked, control.mind.OFF) is .Some(what) { if control.mind.mode(what) is .Some(dark) { return control.mind.shaded(!dark) } }
+    if control.mind.flips(asked) is .Some(t) { return .Some(t) }
     if control.mind.among(said, control.mind.SHUTS) { return control.mind.switched("Shut the computer down", "shut down windows") }
     for what in control.mind.MACHINE {
         if said == "اعمل ريستارت" || said == "اعمل ريستارت للجهاز" || said == "اعاده تشغيل الجهاز" { return control.mind.switched("Restart the computer", "restart windows") }

@@ -283,7 +283,7 @@ const DISPLAY: str = "Settings\nSettings\nedit\tFind a setting\t\t\nslider\tBrig
 
 /// It has opened the settings and the page about the display by itself, and knows what is on it.
 fn two_steps() -> control.state.State {
-    let s = control.state.at_shop("turn on night light")
+    let s = control.state.at_shop("turn on the night light for tonight")
     s.quick_said(control.state.sure("open \"Settings\"", -0.05))
     assert s.does().starts_with("App") && s.ask_quick is .None
     s.finish(.Done)

@@ -104,3 +104,17 @@ test "a speed is counted from the slowest one, and what changes every day is loo
     ]
     for (words, want) in cases { assert "$words: ${control.mind.looked_up(control.mind.asked_plainly(words)) ?? ""}" == "$words: $want" }
 }
+
+test "a switch in the settings is set, whichever way it was" {
+    let t = control.mind.switches("turn on bluetooth") ?? control.mind.Thought {}
+    assert t.goal == "Turn on Bluetooth" && t.steps == [.Open { name: "bluetooth settings" }, .Then { line: "switch on \"Bluetooth\"" }, .Done]
+    for (words, line) in [("turn the wifi off", "switch off \"Wi-Fi\""), ("disable night light", "switch off \"Night light\""), ("شغل البلوتوث", "switch on \"Bluetooth\"")] { let one = control.mind.switches(words) ?? control.mind.Thought {}; assert "$words ${one.steps.len()}" == "$words 3"; assert one.steps[1u64] == .Then { line: line.clone() } }
+    assert control.mind.switches("turn on the kettle") is .None
+    let page = control.mind.sight("Settings\nSettings\nlistitem\tBluetooth & devices\t\tselected\nbutton\tBluetooth\t\toff\nbutton\tAdd device\t\t")
+    let press = control.mind.came_true("switch on \"Bluetooth\"", page)
+    assert press is .Some(.Press { .. }) && control.mind.came_true("switch off \"Bluetooth\"", page) == .Some(.Done) && control.mind.came_true("switch on \"Wi-Fi\"", page) is .None
+}
+
+test "what isn't said by its name isn't searched for" {
+    assert control.mind.direct("search for it on amazon") is .None && control.mind.direct("search amazon for a lamp") is .Some(_)
+}

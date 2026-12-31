@@ -332,7 +332,7 @@ test "a clear request needs no language model" {
     let _ = s.does()
     s.finish(.NotFound)
     assert !s.busy() && s.note() == "I tried, but it didn’t work"
-    s.ask("what time is it in Tokyo")
+    s.ask("who wrote Hamlet")
     assert s.note() == "I need the download for that one"
 }
 

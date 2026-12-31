@@ -427,7 +427,7 @@ fn Book.guess(b: control.words.Book, raw: str, s: str) -> Option<control.words.G
     if grown.len() == 1u64 { return .Some(grown[0].clone()) }
     if grown.len() > 1u64 { return .None }
     for own in control.words.OWN { if control.words.after(words, own) is .Some(_) { return .None } }
-    for own in ["next to", "take a note", "take note"] { if control.words.after(words, own) is .Some(_) { return .None } }
+    for own in ["next to", "take a note", "take note", "open the calendar", "open my calendar", "open calendar"] { if control.words.after(words, own) is .Some(_) { return .None } }
     let near = b.closest(words)
     let name = control.words.after(words, "open") ?? ""
     let heard = control.words.sound(if name.is_empty() { words } else { name })
@@ -554,7 +554,7 @@ pub fn Reading.sure(r: control.words.Reading, text: str) -> bool {
         match step.goal {
             .Refused { .. } | .Result { .. } => return false
             // "Find and replace" is no search.
-            .Search { site, words, .. } => if words.split(" ").len() > 6u64 || words.starts_with("and ") || (site == .Here && control.words.elsewhere(words)) { return false }
+            .Search { site, words, .. } => if words.split(" ").len() > 6u64 || words.starts_with("and ") || (site == .Here && control.words.elsewhere(words)) || control.words.stands_for(words) { return false }
             _ => {}
         }
         // A short command that was misheard is still a command. In a longer sentence a likeness is chance.
@@ -562,6 +562,11 @@ pub fn Reading.sure(r: control.words.Reading, text: str) -> bool {
     }
     true
 }
+
+/// Words that stand for something else, which has to be known first: "search for it on Amazon".
+pub const THAT: [str; 10] = ["it", "this", "that", "them", "these", "those", "him", "her", "this one", "that one"]
+
+fn stands_for(words: str) -> bool { for that in control.words.THAT { if words == that { return true } }; false }
 
 /// Whether the words of a search say where to look, which only the model can sort out: "tree houses on this site".
 fn elsewhere(words: str) -> bool {
