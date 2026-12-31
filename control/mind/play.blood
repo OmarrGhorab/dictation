@@ -184,7 +184,7 @@ pub fn game_of(text: str) -> str {
 /// Where each of them is played against the computer, for when none is in front. It was tried on all four.
 const TABLES: [(str, str, str); 4] = [
     ("chess", "https://cardgames.io/chess/", "chess against the computer"), ("three", "https://playtictactoe.org/", "tic tac toe against the computer"),
-    ("four", "https://www.mathsisfun.com/games/connect4.html", "four in a row against the computer"), ("2048", "https://play2048.co/", "2048"),
+    ("four", "https://connectfour.calebevans.me/", "four in a row against the computer"), ("2048", "https://play2048.co/", "2048"),
 ]
 
 /// Whether nobody but the computer is on the other side there.
@@ -203,7 +203,13 @@ fn sits_down(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if !said.trim().is_empty() { return .None }
     let title = control.words.letters(s.title)
     for (name, is) in control.mind.GAMES { if is == game && title.contains(name) { return .None } }
-    for (is, address, name) in control.mind.TABLES { if is == game { return .Some(control.mind.Thought { goal: "Play $name", steps: [.Web { address: address.clone() }, .Play { what: name.clone() }] }) } }
+    for (is, address, name) in control.mind.TABLES { if is == game {
+        let steps: Vec<control.mind.Step> = [.Web { address: address.clone() }]
+        // That page asks first who plays, and who begins.
+        if is == "four" { for name in ["1 Player", "Human"] { steps.push(.Then { line: "click \"$name\"" }) } }
+        steps.push(.Play { what: name.clone() })
+        return .Some(control.mind.Thought { goal: "Play $name", steps })
+    } }
     .None
 }
 

@@ -409,16 +409,18 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if last && s.early.is_empty() && s.about_reply(text) { s.drop(); return }
     if last { s.keep_last(text) }
     let read = s.book.read(text, last)
-    if !last && s.open && s.worth(text) && !s.certain(s.book.read(text, true), text) {
+    let whole_read = s.book.read(text, true)
+    if !last && s.open && s.worth(text) && (!s.certain(whole_read, text) || s.doubtful(whole_read, text)) {
         s.judge(text)
         if s.sight_old() && s.errand is .None { s.peek = true }
     }
     if !last { s.think_ahead(text) }
-    if last && s.open && !s.certain(read, text) {
-        if !s.worth(text) { s.drop(); return }
+    let doubt = s.doubtful(read, text)
+    if last && s.open && (!s.certain(read, text) || doubt) {
+        if !s.worth(text) && !(doubt && s.tells_whom()) { s.drop(); return }
         // It waits for the model to say whom it was meant for.
         s.judge(text)
-        if s.meant is .None && s.asks_far() && s.untouched && !s.look_at && s.now is .None { s.first_early(text) }
+        if !doubt && s.meant is .None && s.asks_far() && s.untouched && !s.look_at && s.now is .None { s.first_early(text) }
         s.waits = text.clone()
         s.waits_did = []
         for goal in s.early { s.waits_did.push(control.state.wish(goal)) }
@@ -531,7 +533,8 @@ fn blind(step: control.mind.Step) -> bool {
 fn State.overtakes(s: control.state.State, text: str) -> bool {
     if !s.only_looks() { return false }
     for e in s.list { if e.stage == .Waiting { return false } }
-    if s.known(text) is .Some(t) { t.steps.len() > 0u64 && control.state.blind(t.steps[0]) } else { false }
+    if s.known(text) is .Some(t) { return t.steps.len() > 0u64 && control.state.blind(t.steps[0]) }
+    s.certain(s.book.read(text, true), text)
 }
 
 /// Lets go of a look that is still going on, when what comes next doesn't need it. It says something later, which nobody hears then.
@@ -567,6 +570,11 @@ pub fn State.take_up(mut s: control.state.State) -> bool {
     // Both halves in one, or what the second one says to the first, when that is already being done.
     let did = move s.waits_did
     s.waits_did = []
+    // A known command that people may say to each other, too. Now it's known to be one.
+    if two.is_empty() && did.is_empty() && s.errand is .None {
+        let read = s.book.read(words, true)
+        if s.certain(read, words) { for step in read.steps { s.take(step.goal.clone()) }; return true }
+    }
     if !two.is_empty() && !s.take_back() { s.request(two, []) } else { s.request(words, did) }
     true
 }

@@ -249,3 +249,29 @@ test "a look that is still going on holds up nothing that is known" {
     }
     assert std.text.join(out, " ") == "App App Scroll Keys Replace nothing"
 }
+
+test "what people say to each other isn't taken for a command, though it sounds like one" {
+    let wrong: Vec<str> = []
+    for (said, at_once) in [("maybe later", false), ("spell it", false), ("escape", false), ("decline the offer", false), ("type of thing I like", false), ("find my phone", false), ("search my room", false), ("look for a job", false), ("دور على المفتاح", false), ("اكتب الواجب", false), ("help me up", false),
+        ("make it louder", true), ("scroll dawn", true), ("next tub", true), ("go bag", true), ("type hello there", true), ("search for red pandas", true), ("search YouTube for my song", true)] {
+        let s = control.state.with_chatgpt(true)
+        s.overhear()
+        s.see(control.mind.NOTE)
+        s.listen(said, .Last)
+        let does = !s.list.is_empty() && s.waits.is_empty()
+        if does != at_once { wrong.push(said.clone()) }
+    }
+    assert std.text.join(wrong, " | ") == ""
+    // Once it is known to be for the computer, it's done as if it had been clear.
+    let s = control.state.with_chatgpt(true)
+    s.overhear()
+    s.listen("Find red pandas.", .Last)
+    assert s.waits == "Find red pandas."
+    s.meant = .Some(true)
+    assert s.take_up() && s.does().starts_with("Replace 0 https://www.google.com/search?q=red+pandas")
+    // Nobody who holds the key talks to somebody else.
+    let t = control.state.with_chatgpt(true)
+    t.begin("")
+    t.listen("Find my phone.", .Last)
+    assert t.waits.is_empty()
+}

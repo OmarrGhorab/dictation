@@ -64,6 +64,8 @@ pub struct Step {
     pub goal: control.words.Goal
     /// The words were exactly a known command, not only close to one.
     pub exact: bool
+    /// They only resemble it: "maybe later" and "make it louder". Among people that is chance.
+    pub doubt: bool = false
 }
 
 struct Phrase { say: str, act: control.words.Act }

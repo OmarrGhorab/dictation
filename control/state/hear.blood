@@ -153,3 +153,24 @@ pub fn State.begin(mut s: control.state.State, words: str) {
     if s.ms - s.first_at < control.state.BEGIN_MS { return }
     if s.first.take() is .Some(goal) { s.early.push(goal.clone()); s.take(goal) }
 }
+
+/// What isn't a search or something to type when it comes first: "search my room", "type of thing".
+const OWNED: [str; 27] = ["my", "your", "his", "her", "our", "their", "me", "him", "them", "us", "it", "that", "this", "someone", "the", "every", "everywhere", "a", "at", "to", "of", "up", "one", "two", "o", "b", "ab"]
+/// Said about keys, jobs and dogs at least as often as to a computer.
+const SEEKS: [str; 5] = ["find", "look for", "look up", "دور", "دوري"]
+
+/// Whether somebody who isn't talking to the computer may well say this, though it is a known command: "maybe later" sounds like
+/// "make it louder", "find my phone" isn't about a video, and "اكتب الواجب" is said to a child.
+fn State.doubtful(s: control.state.State, read: control.words.Reading, text: str) -> bool {
+    if !s.open { return false }
+    let said = control.words.plain(text)
+    if control.mind.among(said, ["help me up", "help me down", "help me back"]) { return true }
+    for step in read.steps {
+        if step.doubt { return true }
+        let words = match step.goal { .Type { words } => words.clone(), .Search { site, words, .. } => if site == .Here { words.clone() } else { "" }, _ => "" }
+        if words.is_empty() || !s.tells_whom() { continue }
+        if control.mind.among(control.words.plain(words).split(" ")[0u64], control.state.OWNED) || said.starts_with("اكتب") { return true }
+        if step.goal is .Search { .. } { for seeks in control.state.SEEKS { if control.words.after(said, seeks) is .Some(_) { return true } } }
+    }
+    false
+}

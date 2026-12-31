@@ -440,7 +440,7 @@ fn Book.guess(b: control.words.Book, raw: str, s: str) -> Option<control.words.G
     if grown.len() == 1u64 { return .Some(grown[0].clone()) }
     if grown.len() > 1u64 { return .None }
     for own in control.words.OWN { if control.words.after(words, own) is .Some(_) { return .None } }
-    for own in ["next to", "take a note", "take note", "open the calendar", "open my calendar", "open calendar"] { if control.words.after(words, own) is .Some(_) { return .None } }
+    for own in ["turn it on", "turn it off", "turn this on", "turn this off", "turn that on", "turn that off", "next to", "take a note", "take note", "open the calendar", "open my calendar", "open calendar"] { if control.words.after(words, own) is .Some(_) { return .None } }
     let near = b.closest(words)
     let name = control.words.after(words, "open") ?? ""
     let heard = control.words.sound(if name.is_empty() { words } else { name })
@@ -655,7 +655,7 @@ pub fn Book.read(b: control.words.Book, said: str, done: bool) -> control.words.
             step = .Some(control.words.Step { goal, exact: true })
         } else if out.wants_more() && b.closest(s).far > control.words.SURE && control.words.mended(s) is .None {
             // The person paused in the middle of a search, which is written as a full stop.
-        } else if b.guess(piece, s) is .Some(goal) { step = .Some(control.words.Step { goal, exact: false }) }
+        } else if b.guess(piece, s) is .Some(goal) { step = .Some(control.words.Step { goal, exact: false, doubt: control.words.mended(s) is .None && b.closest(s).far > control.words.SURE }) }
         match step {
             .Some(one) => {
                 if tab { if one.goal is .Search { site, words, .. } { one.goal = .Search { site, words: words.clone(), tab: true } } }

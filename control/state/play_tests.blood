@@ -196,3 +196,21 @@ test "a game is opened when none is in front, and played there against the compu
     // One that is there already may have a person on the other side.
     assert control.mind.sits_down("play chess", control.mind.sight("Play chess online - lichess.org - Brave\nPlay chess online - lichess.org - Brave\nlink\tHome\t\t")) is .None
 }
+
+test "four in a row says first who plays and who begins, and then plays" {
+    let s = control.state.with_chatgpt(true)
+    s.eyes = .Open
+    s.ask("Play connect four.")
+    let out: Vec<str> = []
+    let asks = ["1 Player\t\t\nbutton\t2 Players", "Human\t\t\nbutton\tMr. A.I.", "End Game"]
+    let at = 0u64
+    for _ in 0u64..14u64 {
+        if s.ask_mind.take() is .Some(_) { out.push("asked") }
+        let what = s.does()
+        if what == "nothing" { s.ms += 200u64; continue }
+        let looks = what.starts_with("Look")
+        s.finish(.Done)
+        if looks { s.see("Connect Four | Caleb Evans - Brave\nConnect Four | Caleb Evans - Brave\nbutton\t${asks[at]}\t\t") } else { if what.starts_with("Press") { at += 1u64 }; out.push(what.clone()); if what.starts_with("Play") { break } }
+    }
+    assert std.text.join(out, " ; ") == "Page 0 https://connectfour.calebevans.me/ ; Press 1 1 Player ; Press 1 Human ; Picture 0 ; Play 0 picture 1000 1000\nfour comes"
+}
