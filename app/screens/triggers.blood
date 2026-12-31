@@ -1,0 +1,51 @@
+/// The panel for the person's own trigger words, on the Voice control page.
+namespace dictation.screens
+
+/// As wide as what lies in the panel, how tall a trigger's card is, and how much room its instruction gets while it's written.
+const TRIGGER_W: f32 = dictation.kit.PANEL_W - 44.0
+const TRIGGER_H: f32 = 170.0
+const DOES_H: f32 = 200.0
+
+fn triggers(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
+    let t = dictation.screens.theme(s)
+    dictation.kit.side_panel(mut v, t, "triggers", "Trigger words", s.w, s.h, s.page == .Control && s.shows_triggers, .Triggers { on: false }, .None) { mut v =>
+        dictation.kit.paragraph(mut v, t, "what", "Say one, and I do all of it by myself until it’s finished. I still ask before I send, buy or delete anything. Say “stop” or press Esc to end it.", .Body, .Secondary, dictation.screens.TRIGGER_W)
+        if s.pilot.open { dictation.screens.write_trigger(mut v, s, t); return }
+        dictation.screens.all_triggers(mut v, s, t)
+    }
+}
+
+/// Those that are there, or ideas for the first one.
+fn all_triggers(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
+    dictation.kit.unfold(mut v, "all", 0.0, 0.0) { mut v =>
+        v.col("list", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+            v.row("new", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { top: 8.0, bottom: 8.0 } }) { mut v => dictation.kit.button(mut v, t, "new", "New trigger", .Primary, .TriggerNew) }
+            let all = s.settings.triggers
+            for i in 0..all.len() { dictation.kit.snippet(mut v, t, i, all[i].say, dictation.words.beginning(all[i].does.replace("\n", " "), 74u64), dictation.screens.TRIGGER_W, dictation.screens.TRIGGER_H, .TriggerEdit { ix: i }, .TriggerRemove { ix: i }) }
+            if all.is_empty() {
+                dictation.kit.panel_title(mut v, t, "ideas", "Or begin with one of these")
+                for i in 0..dictation.state.PILOTS.len {
+                    let one = dictation.state.PILOTS[i]
+                    dictation.kit.idea(mut v, t, i, one.icon, one.picture, one.words, one.note, dictation.screens.TRIGGER_W, 103.0, .TriggerStart { ix: i })
+                }
+            }
+        }
+    }
+}
+
+fn write_trigger(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
+    dictation.kit.unfold(mut v, "write", 0.0, 0.0) { mut v =>
+        v.col("fields", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+            dictation.kit.panel_title(mut v, t, "say-title", "When I say")
+            dictation.kit.sunken_field(mut v, t, "say", "take over", s.pilot.say, dictation.screens.TRIGGER_W, 60.0, { move text => .TriggerSay { text } }, .None)
+            let trouble = s.trigger_trouble()
+            dictation.kit.paragraph(mut v, t, "hint", if trouble.is_empty() { "Two or three words that you don’t say otherwise." } else { trouble }, .Body, if trouble.is_empty() { .Secondary } else { .Danger }, dictation.screens.TRIGGER_W)
+            dictation.kit.panel_title(mut v, t, "does-title", "Do all of this")
+            dictation.kit.lines_field(mut v, t, "does", "Do all of this", s.pilot.lines, dictation.screens.TRIGGER_W, dictation.screens.DOES_H, { line, move text => .TriggerLine { line, text } }) { line => .TriggerBreak { line } }
+            v.row("foot", ui.Box { w: .Fill, h: .Hug, gap: 8.0, justify: .End, align: .Center, pad: ui.Insets { top: 8.0 } }) { mut v =>
+                dictation.kit.button(mut v, t, "cancel", "Cancel", .Quiet, .TriggerClose)
+                dictation.kit.button(mut v, t, "save", "Save it", .Primary, .TriggerSave)
+            }
+        }
+    }
+}

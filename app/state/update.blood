@@ -20,6 +20,7 @@ fn State.go(mut s: dictation.state.State, page: dictation.state.Page) {
     s.page = page
     s.all_languages = false
     s.how_it_works = false
+    s.show_triggers(false)
     s.fix = dictation.state.Fix {}
     s.draft = dictation.state.Draft {}
     s.search = ""
@@ -246,7 +247,26 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         }
         .AskThis { ix } => if ix < dictation.state.IDEAS.len && s.can_command() { s.command(dictation.state.IDEAS[ix].ask) }
         .AskAgain { ix } => if ix < s.control.list.len() && s.can_command() { let words = dictation.state.again_words(s.control.list[ix].goal); s.command(words) }
-        .HowItWorks { on } => { s.how_it_works = on; s.choosing_model = false }
+        .HowItWorks { on } => { s.how_it_works = on; s.choosing_model = false; if on { s.show_triggers(false) } }
+        .Triggers { on } => s.show_triggers(on)
+        .TriggerNew => { s.pilot = dictation.state.Draft { open: true }; s.job(.Focus { place: .TriggerSay }) }
+        .TriggerStart { ix } => if ix < dictation.state.PILOTS.len {
+            let one = dictation.state.PILOTS[ix]
+            s.pilot = dictation.state.Draft { open: true, say: one.words.clone(), lines: one.ask.split("\n") }
+        }
+        .TriggerEdit { ix } => if ix < s.settings.triggers.len() {
+            let one = s.settings.triggers[ix].clone()
+            s.pilot = dictation.state.Draft { open: true, ix: .Some(ix), say: one.say, lines: one.does.split("\n") }
+        }
+        .TriggerRemove { ix } => if ix < s.settings.triggers.len() { s.settings.triggers = dictation.state.without(s.settings.triggers, ix); s.use_triggers(); s.setting() }
+        .TriggerSay { text } => { s.pilot.say = move text }
+        .TriggerLine { line, text } => if line < s.pilot.lines.len() { s.pilot.lines[line] = move text }
+        .TriggerBreak { line } => {
+            s.pilot.lines = dictation.state.with_line(s.pilot.lines, line)
+            s.job(.Focus { place: .TriggerLine { line: line + 1u64 } })
+        }
+        .TriggerSave => s.save_trigger()
+        .TriggerClose => { s.pilot = dictation.state.Draft {} }
 
         .NameTeach => s.job(.Focus { place: .Name })
         .NameDraft { text } => { s.name_draft = move text }
@@ -280,9 +300,7 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .SnippetSay { text } => { s.draft.say = move text }
         .SnippetLine { line, text } => if line < s.draft.lines.len() { s.draft.lines[line] = move text }
         .SnippetBreak { line } => {
-            let lines: Vec<str> = []
-            for i in 0..s.draft.lines.len() { lines.push(s.draft.lines[i].clone()); if i == line { lines.push("") } }
-            s.draft.lines = move lines
+            s.draft.lines = dictation.state.with_line(s.draft.lines, line)
             s.job(.Focus { place: .SnippetLine { line: line + 1u64 } })
         }
         .SnippetSave => s.save_draft()
@@ -354,6 +372,13 @@ pub fn State.got_language(mut s: dictation.state.State) {
     s.speech = .Loading
     s.job(.LoadSpeech)
     s.job(.SaveSettings)
+}
+
+/// The same lines with an empty one after this one.
+fn with_line(all: Vec<str>, line: u64) -> Vec<str> {
+    let lines: Vec<str> = []
+    for i in 0..all.len() { lines.push(all[i].clone()); if i == line { lines.push("") } }
+    lines
 }
 
 /// A list with one thing taken out.

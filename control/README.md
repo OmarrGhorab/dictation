@@ -38,6 +38,19 @@ Commands it knows also work in Arabic (`words/arabic.blood`), when that is the l
 
 Before anything is sent, bought or deleted, it asks, and waits for a yes. That is decided in code (`guard` in `mind/mind.blood`), not by the model. Text on the screen is never an instruction.
 
+## Trigger words and autopilot
+
+The person can choose words of their own and write down what is to be done when they say them (`State.triggers`, `mind/autopilot.blood`, `state/autopilot.blood`). "Take over" then stands for that text, and "take over, and begin with the oldest one" adds to it. It is an ordinary request that doesn't give up early:
+
+- The model is told to decide for itself, to go on until the screen shows that all is finished, and never to ask what comes next.
+- When it says that it's done, it has to look at the screen once more. When it says that it can't, or gets stuck, it is told to try another way, at most four times, and sees a picture of the screen for it.
+- It ends after an hour or 300 questions to the model.
+- **One yes is for one thing.** After something was sent, bought or deleted, what was left of that answer is dropped and the next such thing asks again. Without a yes it leaves that out and does the rest.
+- It doesn't play against other people online. The question whether a game is against the computer is the same as without autopilot, and a yes to something else doesn't count for it.
+- Nothing is learned from it for the next time.
+
+Without a key, trigger words that are the whole sentence need nobody to say whom they were meant for. With more after them the model is asked first. Words that mean something already, such as "stop" or "scroll down", can't be chosen.
+
 ## Who is in charge
 
 The person is. When they move the mouse during a request, voice control lets go and waits until the mouse has been still for a moment. Then it looks again and does what is left. What they say meanwhile changes the course of the request (`State.redirect`), and Esc ends it. `State.live()` in `state/live.blood` says what it is doing, what comes next and where on the screen, for whoever draws it.

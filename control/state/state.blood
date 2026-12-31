@@ -151,6 +151,8 @@ pub struct State {
     /// How requests were done that worked, and whether that changed since it was written down.
     pub learned: Vec<control.mind.Learned> = []
     pub learned_new: bool = false
+    /// The person's own trigger words (`autopilot.blood`).
+    pub triggers: Vec<control.mind.Trigger> = []
     /// What becomes of what was found in pictures.
     pub learn: Option<control.platform.Learn> = .None
     /// The computer has looked at the screen, and what it saw has to be fetched.
@@ -296,7 +298,7 @@ fn State.add(mut s: control.state.State, move goal: control.words.Goal, stage: c
 
 /// Whether this is surely a known command. One that only sounds like it isn't, when the words are a key or a name on the screen.
 fn State.certain(s: control.state.State, read: control.words.Reading, text: str) -> bool {
-    if !read.sure(text) { return false }
+    if !read.sure(text) || s.triggered(text) is .Some(_) { return false }
     // "Play some lofi" isn't "play some music".
     if s.thinks() && control.mind.plays_named(text, s.sight) is .Some(_) { return false }
     // Which one that is depends on what is on the screen.
@@ -330,7 +332,7 @@ fn State.certain(s: control.state.State, read: control.words.Reading, text: str)
 fn State.clear(s: control.state.State, text: str) -> bool { if s.known(text) is .Some(t) { !t.steps.contains(.Look) } else { false } }
 
 /// Whether there is something to try: a model can think about it, or it names a key or something on the screen, which needs none.
-fn State.can_try(s: control.state.State, text: str) -> bool { s.thinks() || s.clear(text) || control.mind.presses(text) || control.mind.about_field(text) || s.about_numbers(text) || control.mind.by_colour(text) is .Some(_) }
+fn State.can_try(s: control.state.State, text: str) -> bool { s.triggered(text) is .Some(_) || s.thinks() || s.clear(text) || control.mind.presses(text) || control.mind.about_field(text) || s.about_numbers(text) || control.mind.by_colour(text) is .Some(_) }
 
 fn State.unknown(s: control.state.State) -> str {
     if s.far && !s.asks_far() { return s.far_trouble() }
@@ -399,6 +401,8 @@ fn State.surely_known(s: control.state.State, text: str) -> bool { s.certain(s.b
 /// A yes or a no, when something was asked. Anything else is a new request, and what was asked is left alone.
 fn State.answered(mut s: control.state.State, text: str) -> bool {
     if !s.asking() || text.trim().is_empty() { return false }
+    // "No" only leaves out that one thing there. "Stop" is about all of it.
+    if s.on_autopilot() && control.words.halts(text) { s.stop("Stopped"); return true }
     if control.mind.yes(text) is .Some(yes) { s.agree(yes); return true }
     false
 }
@@ -434,7 +438,7 @@ pub fn State.overhear(mut s: control.state.State) {
 /// Whether words heard without a key are worth a thought. A single word is only ever a command, and while it waits for a yes
 /// nothing else counts.
 fn State.worth(s: control.state.State, text: str) -> bool {
-    !s.asking() && s.about_numbers(text) || !s.asking() && control.words.plain(text).split(" ").len() > 1u64 && ((s.thinks() && s.tells_whom()) || s.clear(text))
+    !s.asking() && (s.about_numbers(text) || s.triggered(text) is .Some(_)) || !s.asking() && control.words.plain(text).split(" ").len() > 1u64 && ((s.thinks() && s.tells_whom()) || s.clear(text))
 }
 
 /// What was said is of no interest after all.
@@ -464,6 +468,8 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
         s.judge(text)
         if s.sight_old() && s.errand is .None && !s.plain_order(text) { s.peek = true }
     }
+    // Their own trigger words may begin like something else, and that isn't done then.
+    if !last && s.may_trigger(text) { return }
     if !last { s.think_ahead(text) }
     if !last && (!s.begun.is_empty() || (whole.is_empty() && s.begins_plain(text))) { return }
     // With nothing to stop, a "stop" may be how the start of something longer was heard: "اقفل الحاسبة" begins like "وقف".
@@ -475,7 +481,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
         if !s.worth(text) && !s.plain_order(text) && !(doubt && s.tells_whom()) { s.drop(); return }
         // It waits for the model to say whom it was meant for.
         s.judge(text)
-        if !doubt && s.meant is .None && s.asks_far() && s.untouched && !s.look_at && s.now is .None { s.first_early(text) }
+        if !doubt && s.meant is .None && s.triggered(text) is .None && s.asks_far() && s.untouched && !s.look_at && s.now is .None { s.first_early(text) }
         s.waits = text.clone()
         s.waits_did = []
         for goal in s.early { s.waits_did.push(control.state.wish(goal)) }
@@ -644,7 +650,8 @@ fn State.judge(mut s: control.state.State, text: str) {
     s.judged = words
     s.heard = text.clone()
     // It was for the computer the last time, too.
-    if s.about_numbers(text) || s.again(text) is .Some(_) || s.plain_order(text) || s.in_a_row(text) { s.meant = .Some(true); return }
+    let own = if s.triggered(text) is .Some((_, whole)) { whole } else { false }
+    if own || s.about_numbers(text) || s.again(text) is .Some(_) || s.plain_order(text) || s.in_a_row(text) { s.meant = .Some(true); return }
     // Without a model only what is certain gets here.
     s.meant = if s.tells_whom() { .None } else { .Some(true) }
     // The model on this computer is asked when it is there, so that talk that isn't meant for the computer stays here.
@@ -775,7 +782,7 @@ pub fn State.doing(s: control.state.State) -> str {
 pub fn State.tidy(mut s: control.state.State) -> bool {
     if !s.numbered.is_empty() && s.ms - s.numbered_at > control.state.NUMBERS_MS { s.hide_numbers(); return true }
     if s.errand is .Some(e) {
-        if e.phase == .Asking && s.ms - e.asked > control.state.PATIENCE_MS { let number = e.number; s.end(number, true, "Left alone, because nobody said yes"); return true }
+        if e.phase == .Asking && s.ms - e.asked > control.state.PATIENCE_MS { let number = e.number; if !s.goes_without() { s.end(number, true, "Left alone, because nobody said yes") }; return true }
     }
     false
 }

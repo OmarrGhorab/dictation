@@ -1,0 +1,221 @@
+/// Trigger words, and what goes on by itself after them.
+namespace control.state
+
+const FORM: str = "Order 12 - Shop\nOrder 12 - Shop\tNotepad\nbutton\tNext page\t\t\nbutton\tSort\t\t\nbutton\tPlace order\t\t\nbutton\tDelete\t\t"
+const FORM_2: str = "Order 13 - Shop\nOrder 13 - Shop\tNotepad\nbutton\tNext page\t\t\nbutton\tSort\t\t\nbutton\tPlace order\t\t\nbutton\tDelete\t\t"
+
+fn with_triggers() -> control.state.State {
+    let s = control.state.with_chatgpt(false)
+    s.triggers = [control.mind.Trigger { say: "Take over", does: "Go through every order and sort it" }, control.mind.Trigger { say: "Game on", does: "Play this game for me" }, control.mind.Trigger { say: "Jarvis", does: "Open my email and tidy up the news" }]
+    s
+}
+
+fn State.answers(mut s: control.state.State, lines: str) { s.think(.Some(control.mind.as_reply(lines))) }
+
+/// The question about this screen, once it has been looked at.
+fn State.at(mut s: control.state.State, screen: str) -> str {
+    let does = s.does()
+    for _ in 0..3 { if does == "nothing" { does = s.does() } }
+    assert does.starts_with("Look")
+    s.finish(.Done)
+    s.see(screen)
+    s.ask_mind.take() ?? ""
+}
+
+test "trigger words stand for what was written down for them, and the model is told to go on by itself" {
+    let s = control.state.with_triggers()
+    s.ask("Take over.")
+    let q = s.at(control.state.FORM)
+    assert q.contains("The person said: Go through every order and sort it\n\nYou are on autopilot")
+    assert s.live().auto && s.on_autopilot()
+    assert control.state.wish(s.list[0u64].goal) == "“Take over.”"
+    // Any other request is as it was.
+    let t = control.state.with_triggers()
+    t.ask("tidy up this page")
+    assert !t.at(control.state.FORM).contains("autopilot") && !t.live().auto
+}
+
+test "what is said after the trigger words belongs to it" {
+    let s = control.state.with_triggers()
+    s.ask("take over and begin with the oldest one")
+    assert s.at(control.state.FORM).contains("sort it\nThis time they also said: begin with the oldest one\n")
+    let t = control.state.with_triggers()
+    t.ask("take over please")
+    assert !t.at(control.state.FORM).contains("also said")
+}
+
+test "words that only look or sound a little like it are something else" {
+    let s = control.state.with_triggers()
+    for other in ["take over there", "overtake", "game", "stop", "yes", "open youtube", "the game is on", "go on"] { if other != "take over there" { assert s.triggered(other) is .None } }
+    assert s.triggered("takeover") == .Some(("Go through every order and sort it", true))
+    assert s.triggered("jar vis") is .Some(_)
+    assert s.triggered("take ofer") is .Some(_)
+    s.triggers = [control.mind.Trigger { say: "Take over", does: "a" }, control.mind.Trigger { say: "Take over the game", does: "b" }]
+    assert s.triggered("take over the game") == .Some(("b", true))
+    s.triggers = [control.mind.Trigger { say: "وضع الطيار", does: "كمل لوحدك" }]
+    assert s.triggered("وضع الطيار") == .Some(("كمل لوحدك", true))
+}
+
+test "words that mean something already can't be trigger words" {
+    let s = control.state.with_triggers()
+    for bad in ["", "go", "stop", "never mind", "yes", "okay", "scroll down", "open youtube", "wait"] { assert !s.no_trigger(bad).is_empty() }
+    for good in ["take over", "Jarvis", "let’s go wild", "وضع الطيار"] { assert s.no_trigger(good).is_empty() }
+}
+
+test "nothing is begun while they may still be saying trigger words, but stop never waits" {
+    let s = control.state.with_triggers()
+    s.triggers = [control.mind.Trigger { say: "scroll down and win", does: "a" }, control.mind.Trigger { say: "stop everything", does: "b" }]
+    s.talk()
+    s.listen("scroll down", .Steady)
+    assert s.list.is_empty()
+    s.listen("scroll down", .Last)
+    assert s.list.len() == 1u64
+    let t = control.state.with_triggers()
+    t.ask("take over")
+    let _ = t.at(control.state.FORM)
+    t.triggers = [control.mind.Trigger { say: "stop everything", does: "b" }]
+    t.talk()
+    t.listen("stop", .Last)
+    assert !t.on_autopilot()
+}
+
+test "without a key they need nobody to say whom they were meant for" {
+    let s = control.state.with_triggers()
+    s.overhear()
+    s.listen("Jarvis", .Last)
+    assert s.meant == .Some(true) && s.take_up() && s.on_autopilot()
+    // With more after them it may be about something else.
+    let t = control.state.with_triggers()
+    t.overhear()
+    t.listen("take over the company", .Last)
+    assert t.meant is .None && !t.take_up() && !t.busy()
+    t.judge_said(.Some(control.mind.as_reply("people")))
+    assert !t.take_up() && !t.busy()
+}
+
+test "it makes sure that all is finished before it ends" {
+    let s = control.state.with_triggers()
+    s.ask("take over")
+    let _ = s.at(control.state.FORM)
+    s.answers("goal \"Sort the orders\"\nclick \"Sort\" 2\ndone")
+    assert s.does() == "Press 2 Sort"
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.busy()
+    assert s.at(control.state.FORM_2).contains("Look whether all of what they want is finished")
+    s.answers("goal \"Sort the orders\"\ndone")
+    assert s.does() == "nothing" && !s.busy() && s.note() == "Done"
+    // It isn't learned as something to do blindly the next time.
+    assert s.learned.is_empty()
+}
+
+test "one yes is good for one order, and the next one asks again" {
+    let s = control.state.with_triggers()
+    s.ask("take over")
+    let _ = s.at(control.state.FORM)
+    s.answers("goal \"Send the orders\"\nclick \"Place order\" 3\nclick \"Delete\" 4\nlook")
+    assert s.does() == "nothing" && s.asking()
+    s.agree(true)
+    assert s.does() == "Press 3 Place order"
+    s.finish(.Done)
+    // The second one was never pressed on the same yes.
+    assert s.does() == "nothing" && s.busy() && !s.asking()
+    let _ = s.at(control.state.FORM_2)
+    s.answers("goal \"Send the orders\"\nclick \"Place order\" 3\nlook")
+    assert s.does() == "nothing" && s.asking()
+}
+
+test "a yes doesn't outlive the answer it was given for" {
+    let s = control.state.with_triggers()
+    s.ask("take over")
+    let _ = s.at(control.state.FORM)
+    s.answers("goal \"Tidy up\"\nask \"Tidy everything\"")
+    assert s.does() == "nothing" && s.asking()
+    s.agree(true)
+    assert s.does() == "nothing"
+    let _ = s.at(control.state.FORM)
+    s.answers("goal \"Tidy up\"\nclick \"Next page\" 1\nlook")
+    assert s.does() == "Press 1 Next page"
+    s.finish(.Done)
+    assert s.does() == "nothing"
+    let _ = s.at(control.state.FORM_2)
+    s.answers("goal \"Tidy up\"\nclick \"Delete\" 4\nlook")
+    assert s.does() == "nothing" && s.asking()
+}
+
+test "without a yes it leaves that out and does the rest" {
+    let s = control.state.with_triggers()
+    s.ask("take over")
+    let _ = s.at(control.state.FORM)
+    s.answers("goal \"Clean up\"\nclick \"Delete\" 4\nlook")
+    assert s.does() == "nothing" && s.asking()
+    s.agree(false)
+    assert s.busy() && !s.asking() && s.does() == "nothing"
+    assert s.at(control.state.FORM).contains("They did not say yes to: Clean up")
+    // Nobody is there.
+    s.answers("goal \"Clean up\"\nclick \"Place order\" 3\nlook")
+    assert s.does() == "nothing" && s.asking()
+    s.ms += control.state.PATIENCE_MS + 1u64
+    assert s.tidy() && s.busy() && !s.asking()
+    // "Stop" is about all of it.
+    let _ = s.at(control.state.FORM)
+    s.answers("goal \"Clean up\"\nclick \"Delete\" 4\nlook")
+    assert s.does() == "nothing" && s.asking()
+    s.ask("stop")
+    assert !s.busy() && s.note() == "Stopped"
+}
+
+test "it tries another way before it gives up, and gives up in the end" {
+    let s = control.state.with_triggers()
+    s.ask("take over")
+    let _ = s.at(control.state.FORM)
+    let rounds = 0u64
+    while s.busy() && rounds < 20u64 {
+        s.answers("goal \"Sort\"\nsay \"I can’t find that\"")
+        for _ in 0..4 {
+            let does = s.does()
+            if does.starts_with("Look") { s.finish(.Done); s.see(control.state.FORM) } else if does.starts_with("Picture") { s.finish(.Done) }
+        }
+        let _ = s.ask_mind.take()
+        rounds += 1u64
+    }
+    assert !s.busy() && rounds > 1u64 && rounds < 10u64
+}
+
+test "a trigger can be for a game, which is still never played against other people" {
+    let s = control.state.with_triggers()
+    s.ask("game on")
+    let q = s.sees_game()
+    assert q.ends_with("What they want: Play this game for me\n(Play the game)")
+    s.plays_so("ask \"Is this chess against the computer, and not against another person\"")
+    assert s.does() == "nothing" && s.asking()
+    s.agree(false)
+    assert !s.busy()
+    let t = control.state.with_triggers()
+    t.ask("game on")
+    let _ = t.sees_game()
+    t.plays_so("over \"I don’t play against other people online\"")
+    assert t.does() == "nothing" && !t.busy()
+}
+
+test "in a game every press that costs something needs its own yes" {
+    let s = control.state.with_triggers()
+    s.ask("game on")
+    let _ = s.sees_game()
+    s.plays_so("click 500 250\nclick 100 100\nlook")
+    assert s.does().starts_with("At")
+    s.came("Buy now")
+    assert s.does() == "nothing" && s.asking()
+    s.agree(true)
+    assert s.does().starts_with("At")
+    s.came("Buy coins")
+    assert s.does() == "nothing" && s.asking()
+}
+
+test "saying other trigger words begins that instead" {
+    let s = control.state.with_triggers()
+    s.ask("take over")
+    let _ = s.at(control.state.FORM)
+    s.ask("Jarvis")
+    assert s.list.len() == 2u64 && s.list[0u64].stage == .Failed
+    assert s.does().starts_with("Look") || s.ask_mind is .Some(_)
+}

@@ -71,7 +71,7 @@ pub enum Job {
 
 /// The fields a cursor can be put in.
 @derive(Copy, Eq, Show)
-pub enum Place { Hello, Ask, Name, SnippetSay, SnippetLine { line: u64 }, Fix, Search }
+pub enum Place { Hello, Ask, Name, SnippetSay, SnippetLine { line: u64 }, TriggerSay, TriggerLine { line: u64 }, Fix, Search }
 
 @derive(Eq, Show)
 pub enum Msg {
@@ -125,6 +125,17 @@ pub enum Msg {
     AskAgain { ix: u64 }
     /// Opens or closes the panel that says how voice control works.
     HowItWorks { on: bool }
+    /// Opens or closes the panel with their own trigger words.
+    Triggers { on: bool }
+    TriggerNew
+    TriggerStart { ix: u64 }
+    TriggerEdit { ix: u64 }
+    TriggerRemove { ix: u64 }
+    TriggerSay { text: str }
+    TriggerLine { line: u64, text: str }
+    TriggerBreak { line: u64 }
+    TriggerSave
+    TriggerClose
     // Dictionary
     NameDraft { text: str }
     NameAdd
@@ -307,6 +318,9 @@ pub struct State {
     pub choosing_model: bool = false
     /// The panel that says how voice control works is open.
     pub how_it_works: bool = false
+    /// The panel with the trigger words is open, and the ones that are being written there.
+    pub shows_triggers: bool = false
+    pub pilot: dictation.state.Draft = dictation.state.Draft {}
     /// Fetching its language model: what happens now, and how much is here.
     pub mind: dictation.state.Get = .Idle
     pub has_mind: bool = false

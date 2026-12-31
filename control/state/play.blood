@@ -61,6 +61,8 @@ fn State.play_begin(mut s: control.state.State, what: str) -> Option<control.sta
     if s.errand.take() is .Some(e) {
         if e.goal.is_empty() { e.goal = if what.is_empty() { "Play the game" } else { "Play ${control.state.short(what)}" } }
         e.play = .Some(control.state.Playing {})
+        // A yes to something before it isn't one to this.
+        if e.auto { e.allowed = false }
         e.streams = false
         if s.entry(e.number) is .Some(i) { s.list[i].note = e.goal.clone() }
         s.errand = .Some(move e)
@@ -142,7 +144,7 @@ fn State.play_flow(mut s: control.state.State, lines: str) {
                     if e.phase == .Thinking { e.thought_ms += s.ms - e.waits_from; s.trail.push("${s.ms - e.began} ms | thought ${s.ms - e.waits_from} ms | began with ${so_far.lines[0u64]}") }
                     p.wide = s.read_sight.wide
                     p.high = s.read_sight.high
-                    if !e.allowed { p.checks = p.play.clicks_after(p.checks, so_far, p.wide, p.high) }
+                    if !e.allowed || e.auto { p.checks = p.play.clicks_after(p.checks, so_far, p.wide, p.high) }
                     p.play = move so_far
                     e.phase = .Acting
                     e.steps = []
@@ -177,7 +179,7 @@ fn State.play_said(mut s: control.state.State, text: Option<str>) {
                     play.lines.push(game.clone())
                     if game != "2048" && !e.allowed && !e.alone && !control.mind.against_computer(e.words) { e.ask = "Is this game against the computer, and not against another person"; e.phase = .Asking; e.asked = s.ms; if s.entry(number) is .Some(i) { s.list[i].note = "${e.ask}? Say yes or no" } }
                 }
-                if !e.allowed { p.checks = p.play.clicks_after(p.checks, play, p.wide, p.high) }
+                if !e.allowed || e.auto { p.checks = p.play.clicks_after(p.checks, play, p.wide, p.high) }
                 p.play = move play
                 p.last = t.clone()
                 p.whole = true
@@ -259,7 +261,8 @@ fn State.played(mut s: control.state.State, answer: control.platform.Answer, app
                 p.checking = false
                 let _ = try p.checks.remove(0u64)
                 if answer == .Done && control.mind.touchy(app) {
-                    p.checks = []
+                    // One yes is for all of them, but on autopilot it's only for this one.
+                    if !e.auto { p.checks = [] }
                     e.ask = "Press “$app”"
                     e.phase = .Asking
                     e.asked = s.ms
@@ -276,7 +279,7 @@ fn State.played(mut s: control.state.State, answer: control.platform.Answer, app
         s.errand = .Some(move e)
     }
     if !trouble.is_empty() { s.end(number, false, trouble) }
-    if !over.is_empty() { s.end(number, true, over) }
+    if !over.is_empty() && !s.after_game(over) { s.end(number, true, over) }
 }
 
 /// They said yes to what it asked.

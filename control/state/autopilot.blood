@@ -1,0 +1,121 @@
+/// What the person's own trigger words begin, and how that goes on by itself (`control/mind/autopilot.blood`). What sends, buys or
+/// deletes something still asks, one yes is good for one of those, and a game against other people is never played.
+namespace control.state
+
+/// How often it may look and think, how many steps in a row may go wrong, and how often it is told to try something else.
+const AUTO_LOOKS: u64 = 300u64
+const AUTO_SLIPS: u64 = 6u64
+const NUDGES: u64 = 4u64
+/// How often it goes on without what nobody said yes to.
+const REFUSALS: u64 = 3u64
+/// A long talk with a model gets slow, so after so many screens it begins a new one.
+const ONE_TALK: u64 = 20u64
+/// What sounds this much like the trigger words counts as them when it is all that was said.
+const MISHEARD: f32 = 0.16
+
+/// What the trigger words in this sentence ask for: all of it, and whether nothing else was said. None without any.
+fn State.triggered(s: control.state.State, text: str) -> Option<(str, bool)> {
+    if s.triggers.is_empty() || text.trim().is_empty() { return .None }
+    // The longest one counts: "take over the game" isn't "take over".
+    let best: Option<(str, bool)> = .None
+    let long = 0u64
+    for t in s.triggers { if t.say.len() > long { if t.heard(text) is .Some(more) { long = t.say.len(); best = .Some((t.asks(more), more.is_empty())) } } }
+    if best is .Some(_) || s.means_something(text) { return best }
+    let near = control.state.MISHEARD
+    for t in s.triggers { let far = t.apart(text); if far < near { near = far; best = .Some((t.asks(""), true)) } }
+    best
+}
+
+/// Whether these words are a command, an answer or a word about what is being done, whatever else they may be.
+fn State.means_something(s: control.state.State, text: str) -> bool {
+    control.words.halts(text) || control.words.holds(text) || control.words.goes_on(text) || control.mind.yes(text) is .Some(_) || s.book.read(text, true).sure(text)
+}
+
+/// Whether nothing may be begun yet, because these words are trigger words or may become some.
+fn State.may_trigger(s: control.state.State, text: str) -> bool {
+    if control.words.halts(text) { return false } // stopping never waits
+    for t in s.triggers { if t.begins(text) || t.heard(text) is .Some(_) { return true } }
+    false
+}
+
+/// Why these can't be trigger words. Empty when they can.
+pub fn State.no_trigger(s: control.state.State, say: str) -> str {
+    let words = control.words.letters(say)
+    if words.is_empty() { return "Which words should start it?" }
+    if words.replace(" ", "").len() < 4u64 { return "That’s too short to hear for sure." }
+    if s.means_something(say) || control.mind.among(words, control.state.IDLE) { return "“${say.trim()}” already means something to me." }
+    ""
+}
+
+/// Whether what is being done now goes on by itself.
+pub fn State.on_autopilot(s: control.state.State) -> bool { if s.errand is .Some(e) { e.auto } else { false } }
+
+/// How to go about the request, for the model.
+fn State.manner(s: control.state.State) -> str { if s.on_autopilot() { control.mind.AUTOPILOT.clone() } else { "" } }
+
+/// Looks again with a word about why, instead of giving up. False when that was done often enough.
+fn Errand.nudge(mut e: control.state.Errand, why: str) -> bool {
+    if !e.auto || e.nudges >= control.state.NUDGES { return false }
+    e.nudges += 1u64
+    e.wants = true // It gets to see the screen this time.
+    e.tell(why)
+    true
+}
+
+/// Goes on with a look at the screen, and this is said about it.
+fn Errand.tell(mut e: control.state.Errand, why: str) {
+    e.done.push(why.clone())
+    e.steps = [.Look]
+    e.at = 0u64
+    e.streams = false
+    e.more = false
+    e.phase = .Acting
+}
+
+/// Whether it still has to make sure that all of it is finished: the model said so before it saw what its last steps did.
+fn Errand.unsure(e: control.state.Errand) -> bool { e.auto && e.thoughts > 0u64 && e.steps.len() > 1u64 && e.checks < control.state.NUDGES }
+
+/// What they said yes to is done, so the next thing like that needs a yes of its own. What was to come after it is thought about again,
+/// with the screen as it is then.
+fn Errand.used_yes(mut e: control.state.Errand, s: control.mind.Sight) {
+    if !e.auto || !e.allowed || e.at == 0u64 || e.at > e.steps.len() { return }
+    let asked = if e.at > 1u64 { e.steps[e.at - 2u64] is .Ask { .. } } else { false }
+    if !asked && !control.mind.needs_yes(e.goal, e.steps[0u64..e.at], s) { return }
+    e.allowed = false
+    e.tell("They said yes to that. Anything else that sends, buys or deletes needs another yes.")
+}
+
+/// Nobody said yes, so that is left out and the rest is done. False when it ends there.
+fn State.goes_without(mut s: control.state.State) -> bool {
+    if s.errand.take() is .Some(e) {
+        let on = e.auto && e.play is .None && e.refused < control.state.REFUSALS && s.thinks()
+        if on {
+            e.refused += 1u64
+            e.tell("They did not say yes to: ${e.ask}. Leave that out and never ask for it again. Do the rest, and end with done when nothing else is left.")
+            e.ask = ""
+            e.allowed = false
+            if s.entry(e.number) is .Some(i) { s.list[i].note = "Going on without that" }
+        }
+        s.errand = .Some(move e)
+        return on
+    }
+    false
+}
+
+/// A game was played to its end. When that isn't all they want, the rest comes now. False when it is.
+fn State.after_game(mut s: control.state.State, came: str) -> bool {
+    if s.errand.take() is .Some(e) {
+        let on = e.auto && s.thinks() && !control.mind.wants_play(e.words)
+        if on {
+            e.play = .None
+            e.alone = false
+            e.allowed = false
+            e.anew = true
+            e.tell("played the game to its end: $came")
+            s.halt = true // or its rules would go on
+        }
+        s.errand = .Some(move e)
+        return on
+    }
+    false
+}
