@@ -2,7 +2,8 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 313] = [
+const ALWAYS: [(str, str); 321] = [
+    ("get rid of this window", "alt+f4"), ("shut this window", "alt+f4"), ("shut the window", "alt+f4"), ("switch back", "alt+tab"), ("select all the text", "ctrl+a"), ("select all of the text", "ctrl+a"), ("cut everything", "ctrl+a ctrl+x"), ("cut all of it", "ctrl+a ctrl+x"),
     ("undo the last thing", "ctrl+z"), ("undo the last change", "ctrl+z"), ("undo what i just did", "ctrl+z"), ("undo my last change", "ctrl+z"),
     ("وريني الديسكتوب", "win+d"), ("اعرض الديسكتوب", "win+d"),
     ("رجع اللي مسحته", "ctrl+z"), ("رجع اللي اتمسح", "ctrl+z"), ("الغي اللي عملته", "ctrl+z"), ("الغي اخر حاجه عملتها", "ctrl+z"), ("احفظ الصفحه", "ctrl+s"),
@@ -36,7 +37,8 @@ const ALWAYS: [(str, str); 313] = [
     ("open the snipping tool", "win+shift+s"), ("snip the screen", "win+shift+s"), ("take a screenshot of part of the screen", "win+shift+s"), ("take a screenshot of an area", "win+shift+s"),
 ]
 /// Only where pages are.
-const IN_BROWSER: [(str, str); 138] = [
+const IN_BROWSER: [(str, str); 144] = [
+    ("go to the other tab", "ctrl+tab"), ("switch to the other tab", "ctrl+tab"), ("i closed a tab by mistake", "ctrl+shift+t"), ("i closed the wrong tab", "ctrl+shift+t"), ("i closed that tab by mistake", "ctrl+shift+t"), ("get my tab back", "ctrl+shift+t"),
     ("open the next tab", "ctrl+tab"), ("open the previous tab", "ctrl+shift+tab"), ("show me the next tab", "ctrl+tab"), ("show me the previous tab", "ctrl+shift+tab"), ("go one tab back", "ctrl+shift+tab"), ("go back a tab", "ctrl+shift+tab"), ("one tab to the right", "ctrl+tab"), ("one tab to the left", "ctrl+shift+tab"),
     ("حط علامه علي الصفحه دي", "ctrl+d"), ("ضيف الصفحه للمفضله", "ctrl+d"), ("رجعني للصفحه اللي فاتت", "alt+left"), ("رجعني ورا", "alt+left"),
     ("save this page", "ctrl+s"), ("save the page", "ctrl+s"),
@@ -55,7 +57,7 @@ const IN_BROWSER: [(str, str); 138] = [
 ]
 const PRIVATE: [str; 15] = ["open a private window", "new private window", "open private window", "open incognito", "open an incognito window", "open incognito window", "open a new incognito window", "open incognito mode", "go incognito", "open an incognito tab", "open incognito tab", "new incognito tab", "open a new incognito tab", "open a private tab", "new private tab"]
 /// What closes a program, for the one in front.
-const CLOSES: [str; 10] = ["قفل", "قفلي", "سكر", "اغلق", "close down", "close", "quit", "exit", "اقفل", "اقفلي"]
+const CLOSES: [str; 11] = ["kill", "قفل", "قفلي", "سكر", "اغلق", "close down", "close", "quit", "exit", "اقفل", "اقفلي"]
 const TO_LEFT: [str; 9] = ["on the left", "to the left", "on the left side", "to the left side", "on the left half", "to the left half", "left", "علي الشمال", "شمال"]
 const TO_RIGHT: [str; 9] = ["on the right", "to the right", "on the right side", "to the right side", "on the right half", "to the right half", "right", "علي اليمين", "يمين"]
 const TO_TAB: [str; 11] = ["go to", "switch to", "open", "show me", "show", "jump to", "take me to", "افتح", "روح علي", "روح", "ارجع"]
@@ -101,6 +103,8 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     let said = control.mind.asked_plainly(text)
     let goal = control.mind.sentence(said)
     if control.mind.always(said) is .Some(t) { return .Some(t) }
+    // What enters or takes away something depends on where that is.
+    if control.mind.pressed_key(text) is .Some(keys) { if keys.contains("+") || keys.starts_with("f") || control.mind.among(keys, ["escape", "tab", "up", "down", "left", "right", "pageup", "pagedown", "home", "end"]) { if !keys.contains("enter") && !keys.contains("delete") && s.only(control.mind.past(said, control.mind.PRESSES) ?? said, "", false) == 0i32 { return .Some(control.mind.typed_keys(goal, keys)) } } }
     if control.mind.sits_down(text, s) is .Some(t) { return .Some(t) }
     for (say, page) in control.mind.PAGES { if said == say { return .Some(control.mind.Thought { goal, steps: [.Open { name: page.clone() }, .Done] }) } }
     if control.mind.switches(said) is .Some(t) { return .Some(t) }
@@ -118,6 +122,7 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     }
     if control.mind.looked_up(if text.contains("$$") || text.contains("€") || text.contains("£") { control.mind.asked_plainly(control.mind.spelled(text)) } else { said }) is .Some(words) { return .Some(control.mind.Thought { goal, steps: [.Search { site: "google", words }, .Done] }) }
     for (say, address) in control.mind.OWN_PAGES { if control.mind.one_of(control.mind.past(said, ["open", "show me", "show", "go to", "افتح"]) ?? said, say) || control.mind.one_of(said, say) { return .Some(control.mind.Thought { goal, steps: [.Web { address: address.clone() }, .Done] }) } }
+    if control.mind.videos_of(said) is .Some(words) { return .Some(control.mind.Thought { goal: "Videos: $words", steps: [.Search { site: "youtube", words }, .Done] }) }
     if control.mind.past(said, control.mind.IMAGES) is .Some(what) { if !what.starts_with("my ") && !what.starts_with("me ") && what != "me" && !what.contains(" on ") { return .Some(control.mind.Thought { goal: "Pictures of $what", steps: [.Search { site: "images", words: what }, .Done] }) } }
     // "Open localhost 3000"
     if control.mind.past(control.mind.past(said, ["open", "go to", "show me", "take me to", "افتح"]) ?? "", ["localhost port", "local host port", "localhost", "local host"]) is .Some(port) { if control.mind.count_of(port) is .Some(n) { if n > 0i32 && n < 65536i32 { return .Some(control.mind.Thought { goal, steps: [.Web { address: "http://localhost:$n/" }, .Done] }) } } }
@@ -176,6 +181,20 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     .None
 }
 
+const OF_VIDEOS: [str; 24] = [
+    "show me videos about", "show me videos of", "show me some videos about", "show me some videos of", "show me a video about", "find videos about", "find videos of", "find me videos about", "find me videos of", "find me a video about", "find a video about", "search for videos about", "search for videos of",
+    "look for videos about", "look for videos of", "watch videos about", "watch videos of", "watch some videos about", "watch a video about", "videos about", "وريني فيديوهات عن", "هات فيديوهات عن", "دور علي فيديوهات عن", "عايز اتفرج علي فيديوهات عن",
+]
+
+/// What somebody wants to see videos of, wherever those are: "show me videos about space", "watch some funny cat videos".
+fn videos_of(said: str) -> Option<str> {
+    if said.contains(" on ") || said.contains(" my ") || said.contains(" from ") { return .None }
+    if control.mind.past(said, control.mind.OF_VIDEOS) is .Some(what) { return .Some(what) }
+    let what = control.mind.past(said, ["watch some", "watch", "show me some", "find me some", "find some"])?
+    let words = control.words.before(what, "videos")?
+    if words.is_empty() || words.split(" ").len() > 4u64 || control.mind.among(words, ["the", "these", "those", "some", "more", "other", "of the", "all", "all the"]) { .None } else { .Some("$words videos") }
+}
+
 /// Pages of their own that people have on a site.
 const OWN_PAGES: [(str, str); 8] = [
     ("whats the news|what is the news|whats the news today|whats in the news|what is in the news|whats on the news|whats happening in the world|show me the news|show me the latest news|open the news|read me the news|افتح الاخبار|وريني الاخبار|وريني اخر الاخبار", "https://news.google.com/"),
@@ -206,6 +225,12 @@ const PRICED: [str; 28] = ["gold", "silver", "oil", "dollar", "us dollar", "euro
 
 /// What changes from day to day, and stands in the first line of a search: "how much is 200 dollars in euros", "is it going to rain".
 fn looked_up(said: str) -> Option<str> {
+    // "I'm looking for a cheap hotel in Dubai", and not for something of their own or on this computer.
+    if control.mind.past(said, ["i m looking for", "im looking for", "i am looking for"]) is .Some(what) {
+        let own = false
+        for one in what.split(" ") { if control.mind.among(one, ["my", "the", "this", "that", "you", "file", "folder", "someone", "somebody", "something", "it", "him", "her", "them"]) { own = true } }
+        return if own || what.split(" ").len() < 2u64 || what.split(" ").len() > 8u64 { .None } else { .Some(what) }
+    }
     for start in control.mind.RAINS {
         if control.words.after(said, start) is .Some(when) {
             let fits = when.is_empty()

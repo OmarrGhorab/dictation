@@ -69,7 +69,14 @@ pub struct Step {
 struct Phrase { say: str, act: control.words.Act }
 
 /// Every way to say a command that is always the same.
-const PHRASES: [control.words.Phrase; 137] = [
+const PHRASES: [control.words.Phrase; 144] = [
+    Phrase { say: "go to the end", act: .Bottom }
+    Phrase { say: "get out of full screen", act: .LeaveFullScreen }
+    Phrase { say: "get out of fullscreen", act: .LeaveFullScreen }
+    Phrase { say: "continue the video", act: .Play }
+    Phrase { say: "start the video", act: .Play }
+    Phrase { say: "hide this window", act: .Minimize }
+    Phrase { say: "hide the window", act: .Minimize }
     Phrase { say: "scroll back up", act: .ScrollUp }
     Phrase { say: "go back up", act: .ScrollUp }
     Phrase { say: "scroll back down", act: .ScrollDown }
@@ -212,7 +219,8 @@ const PHRASES: [control.words.Phrase; 137] = [
 /// Things people open by name. Without an address it is a program.
 struct Thing { say: str, name: str, url: str = "", run: str = "" }
 
-const THINGS: [control.words.Thing; 82] = [
+const THINGS: [control.words.Thing; 83] = [
+    Thing { say: "x", name: "X", url: "https://x.com/" }
     Thing { say: "youtube music", name: "YouTube Music", url: "https://music.youtube.com/" }
     Thing { say: "google news", name: "Google News", url: "https://news.google.com/" }
     Thing { say: "youtube", name: "YouTube", url: "https://www.youtube.com/" }

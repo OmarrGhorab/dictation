@@ -34,7 +34,7 @@ fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought
     s.softly(text)
 }
 
-const AGAINS: [str; 22] = ["كرر", "كررها", "كررها تاني", "عيد", "عيدها", "اعملها تاني", "اعمل كده تاني", "again", "do that again", "do it again", "once more", "one more time", "one more", "repeat that", "repeat it", "same again", "do the same again", "do the same thing again", "تاني", "كمان", "كمان مره", "مره تانيه"]
+const AGAINS: [str; 32] = ["more", "a bit more", "a little more", "some more", "a little bit more", "even more", "one more please", "keep going", "زود كمان", "كمان شويه", "كرر", "كررها", "كررها تاني", "عيد", "عيدها", "اعملها تاني", "اعمل كده تاني", "again", "do that again", "do it again", "once more", "one more time", "one more", "repeat that", "repeat it", "same again", "do the same again", "do the same thing again", "تاني", "كمان", "كمان مره", "مره تانيه"]
 
 /// How often what they asked for last is to be done again. 0 when this isn't about that.
 fn more_of(text: str) -> u64 {
@@ -199,7 +199,9 @@ fn State.program(s: control.state.State, name: str) -> Option<control.words.Goal
 fn State.closes(s: control.state.State, text: str, sight: control.mind.Sight) -> Option<control.mind.Thought> {
     let what = control.mind.past(control.mind.asked_plainly(text), control.mind.CLOSES)?
     let name = control.mind.past(what, ["the", "my"]) ?? what
-    for word in ["tab", "tabs", "window", "windows", "it", "this", "that", "everything", "all", "door"] { for one in name.split(" ") { if one == word { return .None } } }
+    // "Close the YouTube tab"
+    if control.words.before(name, "tab") is .Some(which) { if which.split(" ").len() <= 2u64 { name = which } }
+    for word in ["other", "others", "last", "first", "current", "new", "next", "previous", "second", "third", "tab", "tabs", "window", "windows", "it", "this", "that", "everything", "all", "door"] { for one in name.split(" ") { if one == word { return .None } } }
     if name.len() < 3u64 { return .None }
     let (tab, tabs) = (0i32, 0u64)
     for t in sight.things { if t.kind == "tab" && t.number > 0i32 && " ${control.words.letters(t.name)} ".contains(" $name ") { tab = t.number; tabs += 1u64 } }

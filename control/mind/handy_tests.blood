@@ -135,3 +135,29 @@ test "pages of their own, maps and a server on this computer open at once" {
     for said in ["the news", "open localhost nothing", "show me this on the map", "show me the map"] { if control.mind.handy(said, away) is .Some(_) { wrong.push("$said is known") } }
     assert std.text.join(wrong, " | ") == ""
 }
+
+test "videos and things that are looked for are searched at once, and what is one's own isn't" {
+    let away = control.mind.sight("Inbox - Gmail - Brave\nInbox - Gmail - Brave\nlink\tHome\t\t")
+    let wrong: Vec<str> = []
+    for (said, at, want) in [
+        ("i want to watch some funny cat videos", "youtube", "funny cat videos"), ("show me videos about space", "youtube", "space"), ("Find videos about cooking.", "youtube", "cooking"), ("show me some cooking videos", "youtube", "cooking videos"),
+        ("I'm looking for a cheap hotel in Dubai.", "google", "a cheap hotel in dubai"),
+    ] {
+        let t = control.mind.handy(said, away) ?? control.mind.Thought {}
+        if t.steps.is_empty() { wrong.push(said.clone()); continue }
+        if t.steps[0u64] is .Search { site, words } { if site != at || words != want { wrong.push("$said: $site $words") } } else { wrong.push(said.clone()) }
+    }
+    for said in ["watch the videos", "i'm looking for my keys", "i'm looking for the button", "show me more videos", "i'm looking for someone", "show me the videos on my phone"] { if control.mind.handy(said, away) is .Some(t) { if t.steps[0u64] is .Search { .. } { wrong.push("$said is searched") } } }
+    assert std.text.join(wrong, " | ") == ""
+}
+
+test "a key needs no look, unless it may send or take away something" {
+    let away = control.mind.sight("Inbox - Gmail - Brave\nInbox - Gmail - Brave\nbutton\tDown\t\t")
+    let wrong: Vec<str> = []
+    for (said, want) in [("hit escape", "escape"), ("press control shift escape", "ctrl+shift+escape"), ("press f5", "f5"), ("press page down", "pagedown"), ("get rid of this window", "alt+f4"), ("switch back", "alt+tab")] {
+        let t = control.mind.handy(said, away) ?? control.mind.Thought {}
+        if t.steps.is_empty() || t.steps[0u64] != (control.mind.Step.Keys { keys: want.clone() }) { wrong.push(said.clone()) }
+    }
+    for said in ["press enter", "press delete", "press control enter", "press space", "press down"] { if control.mind.handy(said, away) is .Some(_) { wrong.push("$said isn't looked at first") } }
+    assert std.text.join(wrong, " | ") == ""
+}
