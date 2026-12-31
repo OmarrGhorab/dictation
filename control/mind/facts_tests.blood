@@ -25,3 +25,16 @@ test "units of one kind go into each other" {
     for other in ["how many pounds in 10 miles", "how many people live in cairo", "convert 100 dollars to egyptian pounds", "how many miles to cairo", "convert this to pdf"] { assert "$other: ${if control.mind.fact(other, 0i64) is .Some(t) { t.goal } else { "" }}" == "$other: " }
     assert control.mind.fact("thank you", 0i64) is .Some(_) && control.mind.fact("what can you do", 0i64) is .Some(_) && control.mind.fact("thank you note", 0i64) is .None
 }
+
+test "sums that are said in other ways are worked out too" {
+    let sums: Vec<(str, str)> = [
+        ("what's half of 90", "90 ÷ 2 = 45"), ("what is a third of a hundred", "100 ÷ 3 ≈ 33.33"), ("what is 12 squared", "12² = 144"), ("five cubed", "5³ = 125"), ("what is the square root of 144", "√144 = 12"), ("square root of two", "√2 ≈ 1.41"),
+        ("20 percent off 80", "80 − 20% = 64"), ("what's 15% off 50", "50 − 15% = 42.5"), ("split 120 between 4 people", "120 ÷ 4 = 30"), ("divide a hundred by three", "100 ÷ 3 ≈ 33.33"), ("double fifteen", "2 × 15 = 30"),
+    ]
+    for (said, answer) in sums { assert "$said: ${if control.mind.fact(said, 0i64) is .Some(t) { t.goal } else { "" }}" == "$said: $answer" }
+    for other in ["double click", "split the screen", "half of it", "split the bill with my friend", "square root", "twice", "take 20 percent off", "divide the page by two columns"] { assert "$other: ${if control.mind.fact(other, 0i64) is .Some(t) { t.goal } else { "" }}" == "$other: " }
+    let clock: i64 = 1798677900i64 // December 31, 2026, 0:45
+    let days: Vec<(str, str)> = [("how many days until christmas", "359 days until Christmas"), ("How long until the new year?", "New Year is tomorrow"), ("what day is it tomorrow", "Friday, January 1, 2027"), ("what year is it", "2026"), ("what's today", "Thursday, December 31, 2026")]
+    for (said, answer) in days { assert "$said: ${if control.mind.fact(said, clock) is .Some(t) { t.goal } else { "" }}" == "$said: $answer" }
+    assert control.mind.fact("how many days until my birthday", clock) is .None
+}

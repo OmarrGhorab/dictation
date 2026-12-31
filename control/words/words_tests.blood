@@ -192,3 +192,13 @@ test "names said in an Arabic sentence are known by their sound" {
     ] { let r = b.read(text, true); if !r.steps.is_empty() { wrong.push("$text: ${control.words.said(r)}") } }
     assert std.text.join(wrong, ", ") == ""
 }
+
+test "requests of their own aren't taken for a command that sounds alike" {
+    let b = control.words.many()
+    let wrong: Vec<str> = []
+    for text in ["roll a dice", "draw a cat", "upload a photo", "upload this", "load more", "next to it", "read more", "call my mom", "start a timer", "apply the filter", "like the post", "share my screen", "write a poem"] {
+        let r = b.read(text, true)
+        if r.sure(text) { wrong.push("$text: ${control.words.said(r)}") }
+    }
+    assert std.text.join(wrong, ", ") == ""
+}

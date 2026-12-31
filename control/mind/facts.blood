@@ -36,6 +36,65 @@ fn sum(text: str) -> Option<str> {
     .None
 }
 
+/// Sums that aren't said as one number, a sign and another: "half of ninety", "twelve squared", "twenty percent off eighty", "split a hundred between four people".
+fn other_sum(text: str) -> Option<str> {
+    for i in 1u64..text.len() { if text.byte(i - 1u64) == '.' && text.byte(i) >= '0' && text.byte(i) <= '9' { return .None } }
+    let s = control.mind.asked_plainly(text.replace("%", " percent "))
+    for start in control.mind.WANTS_SUM { if control.words.after(s, start) is .Some(rest) { s = rest; break } }
+    for (say, part) in [("half of", 2i64), ("a third of", 3i64), ("one third of", 3i64), ("a quarter of", 4i64), ("quarter of", 4i64), ("a tenth of", 10i64), ("نص", 2i64), ("ربع", 4i64)] {
+        if control.words.after(s, say) is .Some(rest) { let n = control.mind.count_of(rest)?.to_i64(); return .Some("$n ÷ $part ${if n * 100i64 % part == 0i64 { "=" } else { "≈" }} ${control.mind.hundredths((n * 1000i64 / part + 5i64) / 10i64)}") }
+    }
+    for (say, times) in [("double", 2i64), ("twice", 2i64), ("ضعف", 2i64)] { if control.words.after(s, say) is .Some(rest) { let n = control.mind.count_of(rest)?.to_i64(); return .Some("$times × $n = ${n * times}") } }
+    if control.words.before(s, "squared") is .Some(rest) { let n = control.mind.count_of(rest)?.to_i64(); return .Some("$n² = ${n * n}") }
+    if control.words.before(s, "cubed") is .Some(rest) { let n = control.mind.count_of(rest)?.to_i64(); if n > 9999i64 { return .None }; return .Some("$n³ = ${n * n * n}") }
+    for say in ["the square root of", "square root of", "الجذر التربيعي ل", "جذر"] {
+        if control.words.after(s, say) is .Some(rest) {
+            let n = control.mind.count_of(rest)?.to_i64()
+            // The root in hundredths, rounded.
+            let root = 0i64
+            let step = 1i64 << 30i64
+            while step > 0i64 { let up = root + step; if up * up <= n * 40000i64 { root = up }; step /= 2i64 }
+            let hundredths = (root + 1i64) / 2i64
+            return .Some("√$n ${if hundredths * hundredths == n * 10000i64 { "=" } else { "≈" }} ${control.mind.hundredths(hundredths)}")
+        }
+    }
+    let off = s.split(" percent off ")
+    if off.len() == 2u64 {
+        let a = control.mind.count_of(off[0])?.to_i64()
+        let b = control.mind.count_of(off[1])?.to_i64()
+        if a > 100i64 { return .None }
+        return .Some("$b − $a% = ${control.mind.hundredths(b * (100i64 - a))}")
+    }
+    for start in ["split", "divide"] {
+        if control.words.after(s, start) is .Some(rest) {
+            for middle in [" between ", " by ", " among ", " with "] {
+                let parts = rest.split(middle)
+                if parts.len() != 2u64 { continue }
+                let among = parts[1].clone()
+                for who in ["people", "persons", "friends", "of us"] { if control.words.before(among, who) is .Some(n) { among = n } }
+                let a = control.mind.count_of(parts[0])?.to_i64()
+                let b = control.mind.count_of(among)?.to_i64()
+                return .Some("$a ÷ $b ${if a * 100i64 % b == 0i64 { "=" } else { "≈" }} ${control.mind.hundredths((a * 1000i64 / b + 5i64) / 10i64)}")
+            }
+        }
+    }
+    .None
+}
+
+/// How long it is until a day of the year that everybody knows: "how many days until Christmas".
+fn until(s: str, today: i64) -> Option<str> {
+    let day = ""
+    for ask in ["how many days until", "how many days till", "how many days to", "how many days are left until", "how many days left until", "how long until", "days until"] { if control.words.after(s, ask) is .Some(rest) { day = rest } }
+    for (say, name, month, date) in [("christmas", "Christmas", "December", "25"), ("new year", "New Year", "January", "1"), ("new years", "New Year", "January", "1"), ("the new year", "New Year", "January", "1"), ("halloween", "Halloween", "October", "31"), ("valentines day", "Valentine’s Day", "February", "14")] {
+        if day != say { continue }
+        for ahead in 0i64..366i64 {
+            if !control.mind.date(today + ahead).contains(", $month $date, ") { continue }
+            return .Some(if ahead == 0i64 { "$name is today" } else if ahead == 1i64 { "$name is tomorrow" } else { "$ahead days until $name" })
+        }
+    }
+    .None
+}
+
 /// Whether somebody wants to know it: "what is seven times eight".
 pub fn asks_sum(text: str) -> bool { let s = control.words.letters(text); for start in control.mind.WANTS_SUM { if control.words.after(s, start) is .Some(_) { return true } }; false }
 
@@ -50,8 +109,8 @@ fn hundredths(n: i64) -> str {
 }
 
 const ASKS_TIME: [str; 12] = ["what time is it", "what time is it now", "whats the time", "what is the time", "tell me the time", "the time", "what s the time", "do you know what time it is", "الساعه كام", "الساعه كام دلوقتي", "كم الساعه", "كام الساعه"]
-const ASKS_DAY: [str; 14] = ["what day is it", "what day is it today", "whats the date", "what is the date", "whats the date today", "what is the date today", "whats todays date", "what is todays date", "what s the date", "what date is it", "what day is today", "النهارده ايه", "النهارده كام", "التاريخ ايه"]
-const ASKS_TOMORROW: [str; 7] = ["what day is tomorrow", "whats the date tomorrow", "what is the date tomorrow", "what s the date tomorrow", "whats tomorrows date", "what is tomorrows date", "بكره ايه"]
+const ASKS_DAY: [str; 19] = ["whats today", "what is today", "what day are we", "whats the day today", "what is the day today", "what day is it", "what day is it today", "whats the date", "what is the date", "whats the date today", "what is the date today", "whats todays date", "what is todays date", "what s the date", "what date is it", "what day is today", "النهارده ايه", "النهارده كام", "التاريخ ايه"]
+const ASKS_TOMORROW: [str; 10] = ["what day is it tomorrow", "whats tomorrow", "what is tomorrow", "what day is tomorrow", "whats the date tomorrow", "what is the date tomorrow", "what s the date tomorrow", "whats tomorrows date", "what is tomorrows date", "بكره ايه"]
 const THANKS: [str; 9] = ["thank you", "thanks", "thank you so much", "thank you very much", "thanks a lot", "great thanks", "شكرا", "متشكر", "تسلم"]
 const NO_MORE: [str; 5] = ["never mind", "nevermind", "forget it", "forget about it", "خلاص مش مهم"]
 const ASKS_HELP: [str; 8] = ["what can you do", "what can you do for me", "what can i say", "what can i ask", "what can i ask you", "help", "how can you help me", "بتعرف تعمل ايه"]
@@ -76,12 +135,14 @@ fn date(days: i64) -> str {
 /// The answer to such a question, or none when it takes more. `clock`: the local time in seconds since 1970, or 0.
 pub fn fact(text: str, clock: i64) -> Option<control.mind.Thought> {
     let s = control.mind.asked_plainly(text)
-    let answer = control.mind.sum(text) ?? ""
+    let answer = control.mind.sum(text) ?? control.mind.other_sum(text) ?? ""
     if clock > 0i64 {
         for ask in control.mind.ASKS_TIME { if s == ask { let m = clock % 86400i64 / 60i64; answer = "${m / 60i64}:${if m % 60i64 < 10i64 { "0" } else { "" }}${m % 60i64}" } }
         for ask in control.mind.ASKS_DAY { if s == ask { answer = control.mind.date(clock / 86400i64) } }
         for ask in control.mind.ASKS_TOMORROW { if s == ask { answer = control.mind.date(clock / 86400i64 + 1i64) } }
     }
+    if clock > 0i64 && answer.is_empty() { answer = control.mind.until(s, clock / 86400i64) ?? "" }
+    if clock > 0i64 { for ask in ["what year is it", "what year is this", "which year is it", "احنا في سنه كام"] { if s == ask { let d = control.mind.date(clock / 86400i64); answer = d[d.len() - 4u64..d.len()].clone() } } }
     if answer.is_empty() { answer = control.mind.converted(s) ?? "" }
     for say in control.mind.THANKS { if s == say { answer = "You’re welcome." } }
     for say in control.mind.ASKS_HELP { if s == say { answer = control.mind.HELP } }

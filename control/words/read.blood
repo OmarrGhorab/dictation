@@ -354,6 +354,12 @@ fn typed(raw: str) -> str {
     raw[at..raw.len()].trim().clone()
 }
 
+/// Words that begin a request of their own. "Upload a photo" only sounds like "play a photo", and "load more" like "louder".
+const OWN: [str; 44] = [
+    "roll", "draw", "upload", "load", "pick", "write", "read", "rename", "rotate", "crop", "attach", "book", "call", "start", "join", "leave", "share", "like", "check", "sort", "filter", "apply", "expand", "collapse",
+    "hide", "add", "move", "find", "answer", "invite", "cancel", "track", "fill", "rate", "reply", "download", "install", "translate", "explain", "summarize", "tell", "remind", "flip", "sing",
+]
+
 /// The best guess at words that aren't exactly a command.
 fn Book.guess(b: control.words.Book, raw: str, s: str) -> Option<control.words.Goal> {
     let words = s.clone()
@@ -370,6 +376,8 @@ fn Book.guess(b: control.words.Book, raw: str, s: str) -> Option<control.words.G
     let grown = b.grows_into(words)
     if grown.len() == 1u64 { return .Some(grown[0].clone()) }
     if grown.len() > 1u64 { return .None }
+    for own in control.words.OWN { if control.words.after(words, own) is .Some(_) { return .None } }
+    if control.words.after(words, "next to") is .Some(_) { return .None }
     let near = b.closest(words)
     let name = control.words.after(words, "open") ?? ""
     let heard = control.words.sound(if name.is_empty() { words } else { name })
