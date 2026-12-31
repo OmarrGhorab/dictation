@@ -1,0 +1,160 @@
+/// Which window a request is about. It is the one in front when the person began to speak, and later the one that voice control's own
+/// steps led to. When the person goes to another window meanwhile, nothing is done in that one: the request waits until they come back.
+namespace control.state
+
+/// So long after opening something, and after any other step that may bring a window, a window that comes is taken for what that brought.
+const OPENS_MS: u64 = 8000u64
+const BRINGS_MS: u64 = 2500u64
+/// So long a request waits for its window, and one that only has to be checked.
+const AWAY_MS: u64 = 20000u64
+const GLANCE_MS: u64 = 250u64
+/// How many things beside the one that was chosen are kept for "the other one", on either side.
+const BESIDE: u64 = 3u64
+
+/// Whether a step is about the window in front. What opens something isn't, and neither is what only says something.
+fn needs_front(step: control.mind.Step) -> bool {
+    match step {
+        .Open { .. } | .Web { .. } | .Search { .. } | .Done | .Say { .. } | .Answer { .. } | .Ask { .. } | .Show { .. } | .Play { .. } | .Insert { .. } => false
+        .Keys { keys } => !keys.starts_with("win+")
+        .Act { act } => !control.state.sounds(.Act { act })
+        _ => true
+    }
+}
+
+/// How long a window may still come because of this step. Nothing for one that brings none.
+fn brings(step: control.mind.Step) -> Option<u64> {
+    match step {
+        .Open { .. } | .Web { .. } | .Search { .. } => .Some(control.state.OPENS_MS)
+        .Press { .. } | .Keys { .. } | .Touch { .. } | .Grip { .. } | .Act { .. } => .Some(control.state.BRINGS_MS)
+        _ => .None
+    }
+}
+
+/// Whether another window than the one of the request is there because of its own steps: right after one, or as a further window of
+/// the same program, such as a dialog or what comes after the picture a program begins with.
+fn Errand.expects(e: control.state.Errand, front: control.platform.Front, ms: u64) -> bool {
+    e.moves || ms < e.brings_until || (e.brings_until != 0u64 && (if e.on is .Some(on) { on.app == front.app } else { true }))
+}
+
+/// Whether the person is in another window than the one that the request is about.
+pub fn State.strays(s: control.state.State) -> bool {
+    if s.now is .Some(n) { if n != control.state.PEEK && n != control.state.PICTURE { return false } }
+    if s.errand is .Some(e) {
+        if e.play is .Some(_) || e.phase == .Asking || e.phase == .Writing { return false }
+        if e.phase == .Acting { if e.at >= e.steps.len() || !control.state.needs_front(e.steps[e.at]) { return false } }
+        if e.on is .Some(on) { return on.window != 0u64 && s.front.window != 0u64 && on.window != s.front.window && !e.expects(s.front, s.ms) }
+    }
+    false
+}
+
+/// Takes in which window is in front. Has to come before what the computer says about that window.
+pub fn State.in_front(mut s: control.state.State, front: control.platform.Front) {
+    s.front = front.clone()
+    if s.talking || !s.waits.is_empty() { s.ahead = "${front.title} ${front.app}" }
+    // While something is being opened, the window in front is still the one before it.
+    let still = if s.now is .Some(n) { n == control.state.PEEK || n == control.state.PICTURE } else { true }
+    if still && s.talking && s.said_on is .None { s.said_on = .Some(front.clone()) }
+    if still { if s.errand.take() is .Some(e) { if e.on is .None { e.on = .Some(front.clone()) }; s.errand = .Some(move e) } }
+    s.waits_for_window()
+}
+
+/// Waits for the person to come back to the window of the request, but not for ever.
+fn State.waits_for_window(mut s: control.state.State) {
+    if !s.strays() {
+        let was = s.strayed_at.take()
+        let back = if s.errand is .Some(e) { if e.on is .Some(on) { on.window == s.front.window } else { false } } else { false }
+        // They may have changed something there before they went, or on the way back.
+        if was is .Some(_) && back { s.look_again() }
+        return
+    }
+    let since = s.strayed_at ?? s.ms
+    if s.strayed_at is .None {
+        s.strayed_at = .Some(s.ms)
+        if s.errand is .Some(e) { s.trail.push("${s.ms - e.began} ms | the person is in another window") }
+    }
+    if s.errand is .Some(e) {
+        if e.checks > 0u64 && !e.auto && s.ms - since > control.state.GLANCE_MS { s.end(e.number, true, "Done, but I couldn’t check it, because you’re in another window"); s.strayed_at = .None }
+        else if !e.auto && s.ms - since > control.state.AWAY_MS { s.end(e.number, false, "You’re in another window now, so I stopped"); s.strayed_at = .None }
+    }
+}
+
+/// A title without what counts up by itself, such as unread messages.
+fn steady_title(title: str) -> str {
+    let out = ""
+    for part in title.split(" ") { let bare = part.replace("(", "").replace(")", "").replace("*", "").replace("•", "").replace("●", ""); if bare.is_empty() || control.state.is_number(bare) { continue }; out.push(bare); out.push(" ") }
+    out
+}
+
+/// Another tab or document came into the same window after the model had been asked, and nothing was done there yet. What it answered was
+/// about the one before, so it gets to see this one. True when it does.
+fn State.other_page(mut s: control.state.State) -> bool {
+    if s.errand.take() is .Some(e) {
+        let same = if e.on is .Some(on) { on.window != 0u64 && on.window == s.front.window } else { false }
+        let other = same && e.contextual && s.thinks() && e.phase == .Acting && e.at < e.steps.len() && control.state.needs_front(e.steps[e.at]) && !(e.steps[e.at] is .Look) && !e.planned_on.is_empty() && !s.front.title.is_empty() && control.state.steady_title(e.planned_on) != control.state.steady_title(s.front.title) && e.turns_over < control.state.SLIPS
+        if other {
+            e.done.push("The person went from “${e.planned_on}” to “${s.front.title}” before anything was done. If they meant the first one, don’t do it here: answer that it was for the other tab.")
+            e.turns_over += 1u64
+            e.planned_on = ""
+            e.steps = []
+            e.at = 0u64
+            e.streams = false
+            e.quick = false
+            e.phase = .Looking
+            s.untouched = false
+        }
+        s.errand = .Some(move e)
+        return other
+    }
+    false
+}
+
+/// The window that a look has just read is the one of the request from now on, when its own steps led there.
+fn Errand.settles(mut e: control.state.Errand, front: control.platform.Front, ms: u64) {
+    if front.window == 0u64 { return }
+    if e.on is .Some(on) { if on.window != front.window && !e.expects(front, ms) { return } }
+    e.on = .Some(front.clone())
+    e.moves = false
+}
+
+/// Keeps what was chosen from a list and what stood beside it, because "the other one" may be asked for when that list is gone.
+fn Errand.chooses(mut e: control.state.Errand, n: i32, s: control.mind.Sight) {
+    let t = s.thing(n) ?? return
+    if t.kind == "button" { return }
+    let names: Vec<str> = []
+    let at = 0u64
+    for one in s.things {
+        if one.kind != t.kind || one.name.is_empty() { continue }
+        if one.number == n { at = names.len() } else if one.name == t.name { continue }
+        names.push(control.state.short(one.name))
+    }
+    let beside: Vec<str> = []
+    for i in at - std.num.min(at, control.state.BESIDE)..std.num.min(names.len(), at + control.state.BESIDE + 1u64) { if i != at { beside.push("“${names[i]}” ${if i < at { "above" } else { "below" }}") } }
+    e.chose = if beside.is_empty() { "" } else { " Chosen in “${s.title}”: ${t.kind} “${control.state.short(t.name)}”, with ${std.text.join(beside, ", ")}." }
+}
+
+/// Lets go of what was thought about words that nobody will finish.
+pub fn State.forget_draft(mut s: control.state.State) {
+    if s.errand is .Some(_) || (s.guess.is_empty() && s.draft_steps is .None) { return }
+    s.guess = ""
+    s.guessed = .None
+    s.draft_steps = .None
+    s.draft_auto = false
+    s.start = ""
+    s.read = ""
+    s.ask_mind = .Some("")
+}
+
+/// Whether what ChatGPT or Claude says now is still about the last question. Another one, or that it isn't wanted any more, may be on its way.
+pub fn State.still_asked(s: control.state.State) -> bool { s.went_far && s.ask_mind is .None }
+
+fn is_number(text: str) -> bool { for i in 0u64..text.len() { if text.byte(i) < 48u8 || text.byte(i) > 57u8 { return false } }; !text.is_empty() }
+
+/// Something that isn't a step of the request itself may have brought another window. What is asked for with it is about that one.
+fn State.led_on(mut s: control.state.State, goal: control.words.Goal) {
+    if control.state.sounds(goal) || goal is .Type { .. } { return }
+    s.said_on = .None
+    if s.errand.take() is .Some(e) {
+        if e.done.is_empty() { e.on = .None; e.brings_until = s.ms + control.state.BRINGS_MS }
+        s.errand = .Some(move e)
+    }
+}

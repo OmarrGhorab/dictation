@@ -50,7 +50,12 @@ fn home(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictat
                         dictation.kit.unfold(mut v, "fix", 64.0, 14.0) { mut v =>
                             if s.fix.ix is .Some(_) {
                                 dictation.kit.fix_word(mut v, "note", s.fix.draft, s.fix.remember, { move text => .FixDraft { text } }, .FixRemember, .FixDone)
-                            } else { dictation.kit.text(mut v, t, "hint", "Press the word I got wrong.", .Label, .Live) }
+                            } else {
+                                v.row("ask", ui.Box { w: .Hug, h: .Hug, gap: 20.0 }) { mut v =>
+                                    dictation.kit.text(mut v, t, "hint", "Press the word I got wrong.", .Label, .Live)
+                                    if !one.heard.is_empty() { dictation.kit.link(mut v, t, "heard", "Copy it as I first heard it", .Label, .Secondary, false, .AsHeard { at: one.at }) }
+                                }
+                            }
                         }
                     }
                 }

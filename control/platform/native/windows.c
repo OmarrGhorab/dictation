@@ -1587,6 +1587,12 @@ void ctl_halt(void) {
     hands_let_go();
 }
 
+void ctl_back(void) {
+    if (!ours(GetForegroundWindow())) return; // the person went somewhere else already
+    HWND w = place();
+    if (w) SetForegroundWindow(w);
+}
+
 uint64_t ctl_front(uint8_t *out, size_t cap) {
     HWND w = place();
     if (!w) return 0;
@@ -1596,8 +1602,10 @@ uint64_t ctl_front(uint8_t *out, size_t cap) {
     GetWindowTextW(w, title, 512);
     narrow(name, first, sizeof first);
     size_t n = (size_t)snprintf(text, sizeof text, "%s\n", first);
-    narrow(title, text + n, (int)(sizeof text - n));
+    for (wchar_t *c = title; *c; c++) if (*c == L'\n' || *c == L'\r') *c = L' ';
+    narrow(title, text + n, (int)(sizeof text - n - 24));
     n = strlen(text);
+    n += (size_t)snprintf(text + n, sizeof text - n, "\n%llu", (unsigned long long)(uintptr_t)w);
     if (n <= cap) memcpy(out, text, n);
     return n;
 }

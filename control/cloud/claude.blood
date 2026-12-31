@@ -11,9 +11,9 @@ pub enum Act {
     End { way: u32 }
 }
 
-/// How many can run at once: three questions, the second try of one, and two that wait. More than that, so that one that is
+/// How many can run at once: four questions, the second try of one, and three that wait. More than that, so that one that is
 /// ending isn't in the way.
-const WAYS: u64 = 8u64
+const WAYS: u64 = 10u64
 /// What the first one is called, which only says that it is there and what it has.
 const LOOKS: str = "looks"
 

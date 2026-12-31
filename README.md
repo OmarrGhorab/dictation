@@ -41,6 +41,7 @@ blood run dictation.main
 | `app/main.blood` | The windows and the loop |
 | `site/` | The website, in its own workspace. See [site/README.md](site/README.md) |
 | `tools/assets/` | Makes the fonts, icons and scenes in `app/assets/` from the design |
+| `tools/replay/` | Plays written-down requests to voice control on made-up windows, and says what went wrong |
 | `tools/tryhearing/` | Measures how soon and how well commands are heard |
 
 On Ubuntu 24.04, `scripts/setup-linux.sh` installs the libraries. Then set `BLOOD_CC=clang-19`.

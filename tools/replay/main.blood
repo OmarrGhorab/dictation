@@ -1,0 +1,84 @@
+/// `blood run replay.main` plays all cases and says what went wrong and where. A name plays one and tells every step.
+/// `--without` leaves "Understand goals" off, and `--unseen` takes only the cases that are kept back.
+namespace replay
+
+fn middle(all: Vec<i64>, part: u64) -> str {
+    if all.is_empty() { return "–" }
+    let sorted = all.clone()
+    sorted.sort()
+    let at = (sorted.len() * part + 99u64) / 100u64
+    "${sorted[std.num.max(at, 1u64) - 1u64]}"
+}
+
+fn print(line: str) needs { std.sys.Stdio } { let _ = try std.sys.Stdio.write_out("$line\n") }
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } { replay.go(std.os.args()) }
+}
+
+fn go(args: Vec<str>) -> u8 needs { std.sys.Stdio } {
+    let (cases, wrong) = replay.read(replay.CASES)
+    for one in wrong { replay.print("can’t read | $one") }
+    let plans = !args.contains("--without")
+    let only = ""
+    for a in args { if !a.starts_with("--") { only = a.clone() } }
+    if args.contains("--speed") { replay.speed(cases, plans, only); return 0u8 }
+    let groups: Vec<str> = []
+    let tally: Vec<(u64, u64, u64)> = []
+    let causes: Vec<(replay.Cause, u64)> = [(.Hearing, 0u64), (.Understanding, 0u64), (.Clicking, 0u64), (.Stopping, 0u64)]
+    let (first, planned, wrongs, back, calls): (Vec<i64>, Vec<i64>, u64, u64, u64) = ([], [], 0u64, 0u64, 0u64)
+    let bad = 0u64
+    for c in cases {
+        if !only.is_empty() && c.name != only { continue }
+        if args.contains("--unseen") && !c.unseen { continue }
+        let (said, heard) = replay.both(c, plans)
+        if !only.is_empty() { for r in [said.clone(), heard.clone()] { for line in r.log { replay.print("     | $line") }; replay.print(""); for t in r.times { replay.print("     | ${t.line()}") } }; replay.print("     | ${control.state.TIMES_HEAD}") }
+        let r = if said.cause != .Fine { said.clone() } else { heard.clone() }
+        if r.cause != .Fine { bad += 1u64; replay.print("${"${r.cause}".replace("Cause.", "")} | ${c.group} | ${c.name} | ${r.why}") }
+        for i in 0u64..causes.len() { let (cause, n) = causes[i]; if cause == r.cause { causes[i] = (cause, n + 1u64) } }
+        let g = groups.len()
+        for i in 0u64..groups.len() { if groups[i] == c.group { g = i } }
+        if g == groups.len() { groups.push(c.group.clone()); tally.push((0u64, 0u64, 0u64)) }
+        let (all, with_said, with_heard) = tally[g]
+        tally[g] = (all + 1u64, with_said + (if said.cause == .Fine { 1u64 } else { 0u64 }), with_heard + (if heard.cause == .Fine { 1u64 } else { 0u64 }))
+        wrongs += said.wrong + heard.wrong
+        if said.asked_back { back += 1u64 }
+        calls += said.calls
+        for t in said.times { if t.after(t.acted) is .Some(ms) { if t.calls == 0u64 { first.push(ms) } else { planned.push(ms) } } }
+    }
+    replay.print("\ngroup | cases | right as said | right as heard")
+    let (n, a, b) = (0u64, 0u64, 0u64)
+    for i in 0u64..groups.len() { let (all, x, y) = tally[i]; n += all; a += x; b += y; replay.print("${groups[i]} | $all | $x | $y") }
+    replay.print("all | $n | $a | $b\n")
+    for (cause, k) in causes { replay.print("${"$cause".replace("Cause.", "").lower()} went wrong: $k") }
+    replay.print("done in the wrong window: $wrongs, asked back: $back, questions to a model: $calls")
+    replay.print("first step after the last word, in ms of the made-up clock, half of them and 95 of 100:")
+    replay.print("  known here: ${replay.middle(first, 50u64)}, ${replay.middle(first, 95u64)} (${first.len()})")
+    replay.print("  with a model: ${replay.middle(planned, 50u64)}, ${replay.middle(planned, 95u64)} (${planned.len()})")
+    if bad == 0u64 && wrong.is_empty() { 0u8 } else { 1u8 }
+}
+
+/// The same requests written down, with a key held and without a key: when the first thing is done, counted from the last word.
+fn speed(cases: Vec<replay.Case>, plans: bool, only: str) needs { std.sys.Stdio } {
+    let ways: [replay.Way; 4] = [.Typed, .Held, .Heard, .Shared]
+    let all: Vec<Vec<i64>> = [[], [], [], []]
+    replay.print("request | typed | key held | no key | no key, no small model")
+    for c in cases {
+        if c.group == "people" || c.alone || (!only.is_empty() && c.name != only) { continue }
+        let line = c.name.clone()
+        let some: Vec<Option<i64>> = []
+        for i in 0u64..ways.len() {
+            let r = replay.play(c, false, plans, ways[i])
+            if !only.is_empty() { for one in r.log { replay.print("     | $one") }; replay.print("") }
+            line.push(" | ${if r.first is .Some(ms) { "$ms" } else { "–" }}${if r.cause == .Fine { "" } else { " (${r.why})" }}")
+            some.push(r.first)
+        }
+        // Only what was done in every way can be compared.
+        let every = true
+        for one in some { if one is .None { every = false } }
+        if every { for i in 0u64..ways.len() { all[i].push(some[i] ?? 0i64) } }
+        replay.print(line)
+    }
+    replay.print("")
+    for i in 0u64..ways.len() { replay.print("${ways[i]}: half ${replay.middle(all[i], 50u64)}, 95 of 100 ${replay.middle(all[i], 95u64)} (${all[i].len()})") }
+}

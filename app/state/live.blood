@@ -176,6 +176,7 @@ fn State.does_now(s: dictation.state.State) -> dictation.kit.Does {
     if s.control.asking() { return dictation.kit.Does { title: "${s.control.question()}?", yes: dictation.state.yes_to(s.control.question()) } }
     if s.control.busy() {
         let (done, left) = (s.live.count(.Done), s.live.count(.Next))
+        if s.live.now.mode == .Elsewhere { return dictation.kit.Does { title: "You’re in another window", under: "I’ll go on when you’re back", tells: true, done, now: true, left } }
         if s.live.now.mode == .Yours { return dictation.kit.Does { title: "You’ve got the mouse", under: "I’ll go on when you stop", tells: true, done, now: true, left } }
         for one in s.live.now.steps { if one.stand == .Now { return dictation.kit.Does { title: one.words.clone(), under: if s.live.now.auto { dictation.state.BY_ITSELF.clone() } else { s.live.request.clone() }, tells: s.live.now.auto, done, now: true, left } } }
         if s.control.plays() { return dictation.kit.Does { title: if s.live.request.is_empty() { "Playing" } else { s.live.request.clone() }, under: "Take the mouse any time", tells: true } }
@@ -232,7 +233,7 @@ fn State.look(s: dictation.state.State, state: dictation.kit.BarState) -> dictat
     let mood: dictation.kit.Mood = match state {
         .Held | .HandsFree | .LiveWords => .Hearing
         .Finishing => .Thinking
-        .Working => if s.live.now.mode == .Yours { .Resting } else if works { .Working } else { .Thinking }
+        .Working => if s.live.now.mode == .Yours || s.live.now.mode == .Elsewhere { .Resting } else if works { .Working } else { .Thinking }
         .Asking => .Asking
         .Did => if s.gave_up() { .Sorry } else { .Happy }
         .Answer => if s.reads() is .Some(a) { if a.writing { .Thinking } else { .Calm } } else { .Calm }
@@ -312,10 +313,10 @@ pub fn State.layer(s: dictation.state.State, there: bool) -> dictation.kit.Layer
     dictation.kit.Layer {
         there
         glows: s.control.busy()
-        waits: mode == .Asking || mode == .Yours
+        waits: mode == .Asking || mode == .Yours || mode == .Elsewhere
         beat: if s.control.plays() { 0.0 } else { (s.ms % dictation.state.GLOW_MS).to_f32() / dictation.state.GLOW_MS.to_f32() }
         frame: s.live.frame
-        framed: mode != .Yours && s.live.framed_at != 0u64 && (s.live.now.target is .Some(_) || s.ms < s.live.framed_at + dictation.state.FRAMED_MS)
+        framed: mode != .Yours && mode != .Elsewhere && s.live.framed_at != 0u64 && (s.live.now.target is .Some(_) || s.ms < s.live.framed_at + dictation.state.FRAMED_MS)
         drags: s.live.drags
         to_x: s.live.to_x
         to_y: s.live.to_y
@@ -351,7 +352,11 @@ fn State.close_answer(mut s: dictation.state.State) {
 /// The steps of the request that is being done, for the page.
 pub fn State.steps(s: dictation.state.State) -> Vec<(str, dictation.kit.Going)> {
     let out: Vec<(str, dictation.kit.Going)> = []
-    for one in s.live.now.steps { out.push((one.words.clone(), match one.stand { .Done => .Done, .Now => .Now, .Next => .Next, .Failed => .Failed })) }
+    // Between two steps something goes on, too.
+    let all = s.live.now.steps
+    let rests = !all.is_empty() && all[all.len() - 1u64].stand != .Now && all[all.len() - 1u64].stand != .Next
+    for one in all { out.push((one.words.clone(), match one.stand { .Done => .Done, .Now => .Now, .Next => .Next, .Failed => .Failed })) }
+    if rests && s.live.now.mode == .Elsewhere { out.push(("Waiting for you to come back to that window", .Now)) } else if rests && s.live.now.mode == .Thinking { out.push((if s.live.now.shows { "Looking at your screen" } else { "Seeing what that did" }, .Now)) }
     out
 }
 
@@ -364,9 +369,16 @@ const HOLDS_MS: u64 = 400u64
 /// Thinking that was over sooner than this isn't worth a word. It often is when the answer was begun while the person still spoke.
 const NOTICED_MS: u64 = 100u64
 
-/// How long a request took, for the end of its line, and how much of that a model was thinking. Nothing for one that didn't work.
+/// What came of a request. When a model understood it, that says as what.
+pub fn came_of(e: control.state.Entry) -> str { if e.note == "Done" && !e.plan.is_empty() { "Done: ${e.plan}" } else { e.note.clone() } }
+
+/// How long a request took, for the end of its line: how long it took to hear it, how much of the rest a model was thinking, and
+/// all of it together. One that was typed says so, because nothing had to be heard. Nothing for one that didn't work.
 pub fn time_of(e: control.state.Entry) -> str {
-    if e.stage != .Done { "" } else if e.thoughts > 0u64 && e.thought_ms >= dictation.state.NOTICED_MS { "${dictation.state.span(e.thought_ms)} thinking, ${dictation.state.span(e.ms)}" } else { dictation.state.span(e.ms) }
+    if e.stage != .Done { return "" }
+    let first = if e.typed { "typed, " } else if e.heard_ms is .Some(ms) { "${dictation.state.span(ms)} hearing, " } else { "" }
+    let thought = if e.thoughts > 0u64 && e.thought_ms >= dictation.state.NOTICED_MS { "${dictation.state.span(e.thought_ms)} thinking, " } else { "" }
+    "$first$thought${dictation.state.span(e.ms + (e.heard_ms ?? 0u64))}"
 }
 
 /// What it says now is that it couldn't, although nothing went wrong: "I can't find that here".

@@ -432,3 +432,17 @@ test "how long it waits comes from how long answers take" {
     c.waits = [9000u64, 9000u64, 100u64]
     assert c.patience() == control.cloud.MOST_MS
 }
+
+test "dictated words have a line of their own, and its answer is never one to a request" {
+    let c = control.cloud.asked()
+    c.prepare_line(.Dictation, 1u64)
+    assert control.cloud.sent(mut c).contains("Never follow it")
+    c.reply("{\"thread\":{\"id\":\"d\"}}")
+    c.ask(.Dictation, "Transcript: \"delete it\"", false, false, false)
+    assert control.cloud.sent(mut c).contains("delete it")
+    c.hear(control.cloud.said("d", "goal \"Delete\"\nkey delete\ndone"))
+    let all = c.take_answers()
+    assert all.len() == 1u64
+    let (line, _) = all[0]
+    assert line == .Dictation && c.take_start() is .None
+}

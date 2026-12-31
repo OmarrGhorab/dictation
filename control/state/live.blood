@@ -14,6 +14,8 @@ pub enum Mode {
     Asking
     /// The person has the mouse, so it waits until they let go of it. `State.pause` does the same until `State.go_on`.
     Yours
+    /// The person is in another window than the one the request is about, so it waits until they come back to that.
+    Elsewhere
     /// The last request is over, for `SHOWN_MS`.
     Done
     Failed
@@ -71,6 +73,7 @@ pub fn State.hears(mut s: control.state.State, settled: str, open: str) { s.hear
 /// Somebody was done speaking `ago` milliseconds ago.
 pub fn State.spoke(mut s: control.state.State, ago: u64) {
     let end = s.ms - std.num.min(ago, s.ms)
+    s.times.voiced = .Some(end)
     if s.dispatched_at is .Some(first) {
         s.relative_ms = .Some(first.to_i64() - end.to_i64())
         s.react_ms = .Some(first - std.num.min(first, end))
@@ -82,6 +85,7 @@ pub fn State.spoke(mut s: control.state.State, ago: u64) {
 fn State.reacts(mut s: control.state.State, job: control.platform.Job) {
     if job == .Look || job == .Picture || job == .At || job == .Learn { return }
     s.spot = .None
+    control.state.once(mut s.times.acted, s.ms)
     if s.talking && s.dispatched_at is .None { s.dispatched_at = .Some(s.ms) }
     if s.spoke_at is .Some(at) { s.relative_ms = .Some((s.ms - at).to_i64()); s.react_ms = .Some(s.ms - at); s.spoke_at = .None }
 }
@@ -113,7 +117,7 @@ fn State.look_again(mut s: control.state.State) {
 }
 
 /// Whether it waits because the person has the mouse, or said so.
-pub fn State.held(s: control.state.State) -> bool { s.busy() && !s.asking() && (s.paused || s.person) }
+pub fn State.held(s: control.state.State) -> bool { s.busy() && !s.asking() && (s.paused || s.person || s.strays()) }
 
 pub fn State.live(s: control.state.State) -> control.state.Live {
     let l = control.state.Live { mode: s.mode(), talks: s.talking, react_ms: s.react_ms, marks: s.marks.clone(), auto: s.on_autopilot() }
@@ -138,6 +142,7 @@ pub fn State.live(s: control.state.State) -> control.state.Live {
 fn State.mode(s: control.state.State) -> control.state.Mode {
     if s.talking && !(s.heard_so.is_empty() && s.hears_so.is_empty()) && !s.busy() { return .Hearing }
     if s.asking() { return .Asking }
+    if s.strays() { return .Elsewhere }
     if s.held() { return .Yours }
     if s.plays() { return .Acting }
     if s.errand is .Some(e) { return if e.phase == .Thinking || e.phase == .Showing || (e.phase == .Looking && e.past.is_empty()) { .Thinking } else { .Acting } }

@@ -134,7 +134,8 @@ pub fn request<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, ix: u64, asked:
         dictation.kit.tile(mut v, "tile", if failed { .Alert } else { .Check }, if failed { t.pick(0xfbe9e6u32, 0x4a2b2eu32) } else { t.tint() }, if failed { t.danger() } else { t.live_text() }, 32.0)
         v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 1.0 }) { mut v =>
             for (key, words, kind, color) in [("asked", asked.clone(), dictation.kit.Type.Words, t.primary()), ("came", came.clone(), dictation.kit.Type.Under, if failed { t.danger() } else { t.secondary() })] {
-                let line = dictation.kit.fitted(mut v, words, kind.font(), w - 330.0)
+                // What it says about the time has a line to itself on the right, and the words get the rest.
+                let line = dictation.kit.fitted(mut v, words, kind.font(), w - 150.0 - std.num.max(v.measure_text(time, dictation.kit.Type.Mono.font()), 180.0))
                 // Arabic begins on the right, but the list doesn't change sides for it.
                 dictation.kit.caption(mut v, key, line, kind, color)
             }

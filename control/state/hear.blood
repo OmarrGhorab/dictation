@@ -35,6 +35,7 @@ pub fn State.whole(s: control.state.State, said: str) -> control.state.Whole {
         for step in read.steps { match step.goal { .Search { .. } | .Change { .. } | .Type { .. } => return .Unknown, _ => {} } }
         return .Yes
     }
+    if s.needs_context(text) { return if s.sight_known() && s.exact_press(text) is .Some(_) { .Yes } else { .Unknown } }
     if s.known(text) is .Some(t) { for step in t.steps { match step { .Search { .. } | .Write { .. } | .Answer { .. } | .Play { .. } | .Look => return .Unknown, _ => {} } }; return .Yes }
     if s.sight_known() { if s.by_name(text) is .Some(_) { return .Yes } }
     if s.again(text) is .Some(_) { return .Yes }
@@ -49,7 +50,7 @@ fn State.flinching(s: control.state.State) -> bool { s.flinched && (s.talking ||
 /// Takes care of a sentence that is only about what is being done now: "stop", "wait", "go on". True when it was one.
 fn State.meanwhile(mut s: control.state.State, text: str) -> bool {
     // "Stop" itself is a command, which also stops the music. Not while a game or a page goes on by itself: then it's about that.
-    if s.busy() && control.words.halts(text) && (s.plays() || s.rolls() || !s.certain(s.book.read(text, true), text)) { s.stop("Stopped"); return true }
+    if s.busy() && control.words.halts(text) && (s.plans() || s.plays() || s.rolls() || !s.certain(s.book.read(text, true), text)) { s.stop("Stopped"); return true }
     if s.errand is .None { return false }
     if s.plays() && control.words.moves(text) { return s.redirect(text) }
     // "No, send it to Karim" is an answer, too.
@@ -131,10 +132,12 @@ fn State.request(mut s: control.state.State, text: str, did: Vec<str>) {
     if s.triggered(text) is .Some(_) { s.wish(text, did); return }
     // Something else than an answer lets go of what was asked.
     if s.errand is .Some(_) && !s.asking() {
+        // They are somewhere else by now, so it's about something else, unless they say that the last one was wrong.
+        if s.strays() && !control.mind.wrong(text) { s.wish(text, did); return }
         if s.puts_off(text) { return }
         // "Play it faster" while the song is still being looked for is for when it plays.
         if s.errand is .Some(e) { if e.goal.starts_with("Play “") && e.goal.ends_with(" on YouTube") && control.mind.about_video(text) { s.later = text.clone(); return } }
-        let known = s.clear(text) || s.about_numbers(text) || (s.sight_known() && s.by_name(text) is .Some(_)) || !did.is_empty()
+        let known = !did.is_empty() || (!s.needs_context(text) && (s.clear(text) || s.about_numbers(text) || (s.sight_known() && s.by_name(text) is .Some(_))))
         if !known {
             if control.mind.wrong(text) { s.learn = .Some(.Wrong); s.unlearn(text) }
             let _ = s.redirect(text)
@@ -150,6 +153,11 @@ const BEGIN_MS: u64 = 240u64
 /// "Open Notepad and …": what is to be opened is opened while the rest is still being said. YouTube and Google aren't, because a
 /// search there opens its own page.
 pub fn State.begin(mut s: control.state.State, words: str) {
+    if !s.talking { return }
+    if !s.due.is_empty() { let (now, due) = (control.words.plain(words), control.words.plain(s.due)); if !now.ends_with(due) && !due.ends_with(now) { s.due = "" } }
+    // The screen is read as soon as it sounds like a request. That stays on this computer.
+    if s.plans() && s.open && s.errand is .None && !s.looked_early && control.state.asks_something(words) { s.looked_early = true; if s.sight_old() && !s.look_at { s.peek = true } }
+    if s.clause { s.preview = words.trim().clone(); let _ = s.begin_clause(words); return }
     if !s.talking || s.asking() || !s.early.is_empty() || !s.waits.is_empty() || !s.pending.is_empty() || s.errand is .Some(_) { return }
     let text = words.trim().clone()
     if s.preview != text {
@@ -167,9 +175,9 @@ pub fn State.begin(mut s: control.state.State, words: str) {
         if !s.sight_old() && s.draft_steps is .None && s.guess.is_empty() { s.prepare_trigger(text, false) }
         return
     }
-    if (s.busy() && !s.only_looks()) || s.held() { return }
-    let first: Option<control.words.Goal> = .None
-    if control.words.first_part(words) is .Some(part) {
+    if s.begin_clause(words) || (s.busy() && !s.only_looks()) || s.held() { return }
+    let first: Option<control.words.Goal> = if s.first_seen == words { s.first.clone() } else { .None }
+    if s.first_seen != words { s.first_seen = words.clone(); if control.words.first_part(words) is .Some(part) {
         let read = s.book.read(part, true)
         if read.steps.len() == 1u64 && read.steps[0u64].exact {
             match read.steps[0u64].goal {
@@ -178,7 +186,7 @@ pub fn State.begin(mut s: control.state.State, words: str) {
                 _ => {}
             }
         }
-    }
+    } }
     if first != s.first { s.first = first; s.first_at = s.ms; return }
     if s.ms - s.first_at < control.state.BEGIN_MS { return }
     if s.first.take() is .Some(goal) { s.peek = false; s.start_early(goal) }

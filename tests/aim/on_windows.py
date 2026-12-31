@@ -3,7 +3,7 @@ import ctypes, subprocess, time
 from ctypes import wintypes as w
 
 PROGRAMS = {"edge": r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", "chrome": r"C:\Program Files\Google\Chrome\Application\chrome.exe"}
-CODES = {"ctrl": 0xA2, "meta": 0x5B, "alt": 0xA4, "shift": 0xA0, "rctrl": 0xA3, "ralt": 0xA5, "esc": 0x1B, "space": 0x20, "f8": 0x77, "f9": 0x78}
+CODES = {"ctrl": 0xA2, "meta": 0x5B, "alt": 0xA4, "shift": 0xA0, "rctrl": 0xA3, "ralt": 0xA5, "esc": 0x1B, "space": 0x20, "enter": 0x0D, "f8": 0x77, "f9": 0x78}
 EXTENDED = {0x5B, 0xA3, 0xA5}
 TALK, MAIN = ("ctrl", "meta"), "ctrl"
 user32 = ctypes.WinDLL("user32")

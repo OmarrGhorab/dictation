@@ -37,6 +37,7 @@ fn State.forget_first(mut s: control.state.State) { s.quick_for = ""; s.quick_st
 
 /// Asks for the first step of what is being asked. In the middle of a request only when it is known that something is left to do.
 fn State.ask_first(mut s: control.state.State, words: str, done: [str]) {
+    if s.planning() { s.forget_first(); return }
     // What is about how things look can't be told from a list of names.
     let more = done.is_empty() || (if s.errand is .Some(e) { e.more } else { false })
     if s.mind != .Ready || !more || s.shows || s.saw.is_empty() || words.contains("\n") || control.mind.is_question(words) { s.forget_first(); return }
@@ -124,6 +125,7 @@ fn State.lean(mut s: control.state.State, n: i32) {
 
 /// Does that step, when there is one and ChatGPT hasn't begun to answer.
 fn State.begin_quickly(mut s: control.state.State) {
+    if s.planning() { s.forget_first(); return }
     if s.errand.take() is .Some(e) {
         let first = e.phase == .Thinking && !e.streams
         if first || (e.quick && e.ahead && e.phase == .Acting && e.at >= e.steps.len() && s.now is .None) {

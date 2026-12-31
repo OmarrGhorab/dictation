@@ -94,7 +94,8 @@ uint32_t ctl_event(int32_t *a, int32_t *b, int32_t *c, uint8_t *text, size_t cap
 void ctl_do(uint32_t number, uint32_t job, int32_t n, const uint8_t *a, size_t a_len, const uint8_t *b, size_t b_len);
 void ctl_halt(void);      // stops the job that runs and forgets the ones that wait
 uint64_t ctl_apps(uint8_t *out, size_t cap);  // installed programs, one per line; returns the size it needs
-uint64_t ctl_front(uint8_t *out, size_t cap); // the window commands go to: its app, a line break, its title
+void ctl_back(void);      // gives the keyboard from a window of this program to the one that commands go to
+uint64_t ctl_front(uint8_t *out, size_t cap); // the window commands go to: its app, its title and a number of its own, with line breaks between them
 // What the last look saw. First line, with tabs: the title of the window in front, how many things in it have no name, and 1 when a picture says more than the list. Second line: the titles of all windows, with tabs
 // between them. Then one thing per line: kind, name, what is in it, how it is. All but "text" have a number, from 1. Then
 // "selected" and the text that is selected, when there is some, with 0x0b for its line breaks. The last line
@@ -121,7 +122,7 @@ uint64_t ctl_pointed(uint8_t *out, size_t cap);
 // The makers' own programs, for people who would rather ask a model in their own account: OpenAI's Codex, and Anthropic's Claude
 // Code. Each runs in one of these ways, 0 for Codex and the others for talks with Claude. It isn't there, it has been started and
 // takes lines, a line from it waits for ctl_cloud_said, or it ended.
-enum { CTL_WAYS = 9, CTL_CODEX = 0, CTL_CLAUDE = 1, CTL_CLAUDE_PLAN = 2 }; // the last one: Claude Code with its own sign-in instead of a key
+enum { CTL_WAYS = 11, CTL_CODEX = 0, CTL_CLAUDE = 1, CTL_CLAUDE_PLAN = 2 }; // the last one: Claude Code with its own sign-in instead of a key
 enum { CTL_CLOUD_OFF = 0, CTL_CLOUD_STARTING, CTL_CLOUD_MISSING, CTL_CLOUD_UP, CTL_CLOUD_SAID, CTL_CLOUD_ENDED };
 void ctl_cloud(uint32_t way, uint32_t who, const uint8_t *folder, size_t len, const uint8_t *model, size_t model_len); // looks for it and starts it in this folder. Codex is told its model later
 void ctl_cloud_quit(uint32_t way);                    // doesn't wait until it is gone

@@ -1,0 +1,91 @@
+/// When each part of a request happened, to find out where the time goes. No words, names or pictures are kept here, only
+/// milliseconds on the clock of `State.ms`.
+namespace control.state
+
+/// One utterance and what came of it. Nothing stands for what didn't happen.
+@derive(Copy, Eq, Show)
+pub struct Times {
+    /// Which utterance this is.
+    pub serial: u64 = 0u64
+    /// When they began to speak, when words stood still for the first time, when the last word was over, and when all words were final.
+    pub talked: Option<u64> = .None
+    pub steady: Option<u64> = .None
+    pub voiced: Option<u64> = .None
+    pub last: Option<u64> = .None
+    /// When the screen was known, when a model was first asked for steps, and when it named the first one.
+    pub context: Option<u64> = .None
+    pub asked: Option<u64> = .None
+    pub usable: Option<u64> = .None
+    /// When the computer was first handed something to do, when the screen changed after that, when all was over, and when it was stopped.
+    pub acted: Option<u64> = .None
+    pub changed: Option<u64> = .None
+    pub done: Option<u64> = .None
+    pub stopped: Option<u64> = .None
+    /// How often a model was asked for steps.
+    pub calls: u64 = 0u64
+    /// It ended well.
+    pub well: bool = false
+}
+
+/// A moment counted from the last word. It is below zero for what was done while they still spoke.
+pub fn Times.after(t: control.state.Times, at: Option<u64>) -> Option<i64> {
+    let from = t.voiced ?? t.last ?? return .None
+    let to = at ?? return .None
+    .Some(to.to_i64() - from.to_i64())
+}
+
+/// The first time counts.
+fn once(mut at: Option<u64>, ms: u64) { if at is .None { at = .Some(ms) } }
+
+/// The numbers of so many requests are kept.
+const TIMED: u64 = 200u64
+
+/// Another utterance, or a request that was typed, begins.
+fn State.time_begins(mut s: control.state.State) {
+    s.time_goes()
+    s.times = control.state.Times { serial: s.serial, talked: .Some(s.ms) }
+}
+
+/// The request is over.
+fn State.time_ends(mut s: control.state.State, well: bool) {
+    control.state.once(mut s.times.done, s.ms)
+    s.times.well = well
+    // While they still speak, more of it may come.
+    if !s.talking { s.time_goes() }
+}
+
+/// What is known about this one goes to the others, if anything came of it.
+fn State.time_goes(mut s: control.state.State) {
+    let t = s.times
+    if t.last is .None || (t.acted is .None && t.asked is .None && t.done is .None) { return }
+    s.times = control.state.Times {}
+    if s.timed.len() >= control.state.TIMED { let _ = try s.timed.remove(0u64) }
+    s.timed.push(t)
+    s.timed_new = true
+}
+
+/// How long it took from the last word until all words were final. Nothing for what was typed, or isn't over.
+fn State.took_to_hear(s: control.state.State) -> Option<u64> {
+    if s.typed || s.times.serial != s.serial { return .None }
+    let from = s.times.voiced ?? return .None
+    let to = s.times.last ?? return .None
+    .Some(to - std.num.min(from, to))
+}
+
+/// All words are final. What was begun while they still spoke gets to know it too.
+fn State.heard_all(mut s: control.state.State) {
+    let took = s.took_to_hear()
+    let serial = s.serial
+    for e in mut s.list { if e.utterance == serial && !e.typed && e.heard_ms is .None { e.heard_ms = took } }
+}
+
+/// The names of the columns, and one line for each request, in milliseconds after the last word.
+pub const TIMES_HEAD: str = "utterance,first_steady,final,context,asked,first_step,acted,changed,done,stopped,model_calls,well"
+
+pub fn Times.line(t: control.state.Times) -> str {
+    let parts: Vec<str> = ["${t.serial}"]
+    for at in [t.steady, t.last, t.context, t.asked, t.usable, t.acted, t.changed, t.done, t.stopped] { parts.push(if t.after(at) is .Some(ms) { "$ms" } else { "" }) }
+    parts.push("${t.calls}")
+    parts.push(if t.well { "1" } else { "0" })
+    std.text.join(parts, ",")
+}

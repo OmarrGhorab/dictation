@@ -621,7 +621,34 @@ static BOOL CALLBACK pick_main(HWND w, LPARAM out) {
     return FALSE;
 }
 
+static BOOL CALLBACK pick_write(HWND w, LPARAM out) {
+    wchar_t title[64] = L"";
+    GetWindowTextW(w, title, 64);
+    if (wcscmp(title, L"Dictation request")) return TRUE;
+    *(HWND *)out = w;
+    return FALSE;
+}
+
+static void write_window(bool opens) {
+    HWND w = NULL;
+    EnumThreadWindows(GetCurrentThreadId(), pick_write, (LPARAM)&w);
+    if (!w) return;
+    if (!opens) { SetWindowLongPtrW(w, GWL_EXSTYLE, GetWindowLongPtrW(w, GWL_EXSTYLE) | WS_EX_TRANSPARENT); return; }
+    // Windows only lets the program that made the last input choose the window in front. That was the shortcut, which other
+    // programs were kept from seeing, so it doesn't count.
+    INPUT nothing = { .type = INPUT_MOUSE, .mi = { .dwExtraInfo = OURS } };
+    if (GetForegroundWindow() == w) return;
+    SetWindowLongPtrW(w, GWL_EXSTYLE, GetWindowLongPtrW(w, GWL_EXSTYLE) & ~(LONG_PTR)WS_EX_NOACTIVATE);
+    SendInput(1, &nothing, sizeof nothing);
+    if (SetForegroundWindow(w)) return;
+    DWORD me = GetCurrentThreadId(), them = GetWindowThreadProcessId(GetForegroundWindow(), NULL);
+    if (!them || them == me || !AttachThreadInput(me, them, TRUE)) return;
+    SetForegroundWindow(w);
+    AttachThreadInput(me, them, FALSE);
+}
+
 void dict_window(uint32_t action) {
+    if (action == DICT_WIN_WRITE || action == DICT_WIN_WRITTEN) { write_window(action == DICT_WIN_WRITE); return; }
     HWND w = NULL;
     EnumThreadWindows(GetCurrentThreadId(), pick_main, (LPARAM)&w);
     if (!w) return;

@@ -1,0 +1,219 @@
+/// Thinks and acts while the person is still talking, when "Understand goals" is on.
+///
+/// Words are firm once they stood for a moment and others came after them. When the firm words hold a whole thing to do and the next
+/// one has begun ("go to my orders and open the …"), the first one is worked on at once, as a request of its own. Until the sentence
+/// is over only what can be taken back is done for it: nothing is sent, bought, deleted or typed. What was said after it goes on from
+/// there: into the same request when that is still being worked on, and as the next one when it is done.
+namespace control.state
+
+/// So long a word has to stand, as in `app/platform/native/ear.c`.
+const FIRM_MS: u64 = 320u64
+/// When the model has thought about the first part for longer than this, its answer is nearer than one to the whole sentence.
+const NEARER_MS: u64 = 700u64
+
+/// Follows how long each word stands, and says which ones are firm. The last one may still grow.
+fn State.firm(mut s: control.state.State, said: str) -> str {
+    let now: Vec<(str, u64)> = []
+    let same = true
+    let out = ""
+    let words = said.trim().split(" ")
+    let firm = true
+    for i in 0u64..words.len() {
+        let bare = control.words.letters(words[i])
+        let since = s.ms
+        if same && i < s.stood.len() { let (was, at) = s.stood[i]; if was == bare { since = at } else { same = false } }
+        if i + 1u64 == words.len() || s.ms - since < control.state.FIRM_MS { firm = false }
+        if firm { if !out.is_empty() { out.push(" ") }; out.push(words[i]) }
+        now.push((bare, since))
+    }
+    s.stood = move now
+    out
+}
+
+/// What starts something else to do, and what may be begun before the sentence is over.
+const NEXT: [str; 44] = ["open", "click", "press", "go", "scroll", "find", "search", "show", "play", "pause", "write", "type", "put", "set", "turn", "make", "tell", "read", "summarize", "explain", "translate", "compare", "sort", "filter", "add", "buy", "send", "reply", "copy", "paste", "save", "download", "delete", "remove", "close", "minimize", "maximize", "switch", "pick", "choose", "select", "check", "mute", "fill"]
+const BEGINS: [str; 17] = ["open", "click", "click on", "press", "go", "scroll", "find", "search", "show", "sort", "filter", "switch", "pick", "choose", "select", "turn on", "turn off"]
+const BEGINS_AR: [str; 16] = ["افتح", "افتحلي", "افتح لي", "ادخل", "خش", "روح", "دوس", "اضغط", "انزل", "اطلع", "دور", "هات", "وريني", "رتب", "اختار", "شغل"]
+const NEXT_AR: [str; 24] = ["افتح", "ادخل", "خش", "روح", "دوس", "اضغط", "انزل", "اطلع", "دور", "هات", "وريني", "رتب", "اختار", "شغل", "اكتب", "ابعت", "قولي", "اقرا", "لخص", "ترجم", "امسح", "احذف", "انسخ", "قفل"]
+/// With one of these it isn't clear yet that it is to be done, or what comes next may belong to it.
+const OPEN_ENDED: [str; 22] = ["if", "when", "unless", "until", "after", "before", "while", "dont", "don", "not", "never", "how", "whether", "instead", "or", "لو", "لما", "بعد", "قبل", "مش", "ازاي", "او"]
+const CORRECTS: [str; 12] = ["no", "wait", "actually", "sorry", "instead", "rather", "mean", "لا", "استني", "استنى", "قصدي", "بدل"]
+
+fn has_any(text: str, some: [str]) -> bool { for word in control.words.letters(text).split(" ") { if control.mind.among(word, some) { return true } }; false }
+
+/// The first thing to do in these words, when another one has begun after it.
+fn first_clause(firm: str) -> Option<str> {
+    // Arabic writes its "and" together with the next word.
+    let text = " ${control.state.joined(firm)} ".replace(", and then ", " and ").replace(" and then ", " and ").replace(", then ", " and ").replace(" then ", " and ").replace(", and ", " and ")
+    if !firm.is_ascii() { for verb in control.state.NEXT_AR { text = text.replace(" و$verb ", " and $verb ") } }
+    let parts = text.trim().split(" and ")
+    if parts.len() < 2u64 { return .None }
+    let begins = control.mind.past("${control.words.letters(parts[1u64])} .", control.state.NEXT) is .Some(_) || control.mind.past("${control.words.letters(parts[1u64])} .", control.state.NEXT_AR) is .Some(_)
+    if begins && !parts[0u64].trim().is_empty() { .Some(parts[0u64].trim().clone()) } else { .None }
+}
+
+/// Whether this can be begun although the person goes on talking.
+fn State.may_begin(s: control.state.State, clause: str) -> bool {
+    let said = control.mind.asked_plainly(clause)
+    if said.split(" ").len() < 2u64 || control.state.has_any(said, control.state.OPEN_ENDED) || control.state.has_any(said, control.state.CORRECTS) || control.mind.says(said, control.mind.RISKY) { return false }
+    if control.mind.past(said, control.state.BEGINS) is .None && control.mind.past(said, control.state.BEGINS_AR) is .None { return false }
+    // A search there opens its own page.
+    let read = s.book.read(clause, true)
+    if read.steps.len() == 1u64 { if read.steps[0u64].goal is .Page { name, .. } { if name == "YouTube" || name == "Google" { return false } } }
+    !control.words.undone(said)
+}
+
+/// What was said after the part that was begun, without its "and". None when the sentence begins in another way by now.
+fn State.after_begun(s: control.state.State, text: str) -> Option<str> {
+    let rest = control.words.after(control.words.plain(text), s.begun)?
+    for link in ["and then", "and", "then", "وبعد كده", "وبعدين", "بعدين", "ثم"] { if rest == link { return .Some("") }; if control.words.after(rest, link) is .Some(more) { return .Some(more) } }
+    if rest.starts_with("و") && rest.len() > 6u64 { return .Some(rest["و".len()..rest.len()].trim().clone()) }
+    .Some(rest)
+}
+
+/// Begins the first thing to do of a sentence that goes on. True when nothing else has to be tried for these words.
+fn State.begin_clause(mut s: control.state.State, said: str) -> bool {
+    let firm = s.firm(said)
+    if !s.plans() || firm.is_empty() || s.asking() || s.noting is .Some(_) || s.held() || s.flinched || s.follows || !s.early.is_empty() || !s.waits.is_empty() || !s.pending.is_empty() { return s.clause }
+    if s.errand is .Some(_) || (s.busy() && !s.only_looks()) || s.plays() { return s.clause }
+    if firm == s.firm_seen { return s.clause }
+    let from = if s.clause { s.after_begun(firm) ?? return true } else { firm.clone() }
+    let part = control.state.first_clause(from)
+    if part is .None { s.firm_seen = firm; return s.clause }
+    let one = part ?? ""
+    if !s.may_begin(one) { s.firm_seen = firm; return s.clause }
+    if s.open && !s.surely() {
+        // Their own computer may know it at once. Otherwise somebody has to say first whom it is for.
+        if s.for_computer(one) { s.judged = control.words.plain(one); s.meant = .Some(true) } else if s.judged.is_empty() && s.worth(one) { s.judge(one) }
+        if !s.surely() { return s.clause }
+    }
+    let before = if s.clause { "${s.begun} and " } else { "" }
+    s.forget_draft()
+    s.due = ""
+    s.wish(one, [])
+    let read = s.book.read(one, true)
+    if s.errand.take() is .Some(e) {
+        if e.phase == .Looking && read.steps.len() == 1u64 && read.steps[0u64].exact { if read.steps[0u64].goal is .App { name, .. } | .Page { name, .. } { e.goal = "Open $name"; e.steps = [.Open { name: name.clone() }, .Done]; e.phase = .Acting; e.contextual = false } }
+        e.clause = true
+        s.errand = .Some(move e)
+    }
+    // The sentence as it was said, because that is what the final words are held against.
+    let plain = control.words.plain(said)
+    s.begun = "$before${control.words.plain(one)}"
+    if control.words.after(plain, s.begun) is .None && !before.is_empty() {
+        for link in [" and then ", " then "] { let other = "${before[0u64..before.len() - 5u64]}$link${control.words.plain(one)}"; if control.words.after(plain, other) is .Some(_) { s.begun = other } }
+    }
+    s.clause = true
+    true
+}
+
+/// Whether the next step can be done although the person is still talking. The rest waits for the end of the sentence.
+fn State.too_soon(s: control.state.State, e: control.state.Errand) -> bool {
+    if !e.clause || !s.talking || e.phase != .Acting || e.at >= e.steps.len() { return false }
+    if s.after_begun(s.preview) is .Some(rest) { if control.state.has_any(rest, control.state.CORRECTS) { return true } } else { return true }
+    match e.steps[e.at] {
+        .Open { .. } | .Web { .. } | .Search { .. } | .Scroll { .. } | .Then { .. } | .Look | .See | .Done => false
+        .Press { n } => if s.sight.thing(n) is .Some(t) { control.mind.takes_text(t.kind) || control.mind.touchy(t.name) || ((t.kind == "button" || t.kind == "menu item") && !" ${control.words.plain(e.words)} ".contains(" ${control.words.plain(t.name)} ")) } else { true }
+        .Act { act } => !control.state.sounds(.Act { act })
+        _ => true
+    }
+}
+
+/// The words after the part that was begun stand still. Asks about them once that part is done, so that the answer is there sooner.
+fn State.think_rest(mut s: control.state.State, text: str) {
+    let rest = s.after_begun(text) ?? return
+    if s.errand is .Some(_) || rest.is_empty() { return }
+    if s.sight_old() { s.peek = true }
+    s.due = rest.clone()
+    s.think_ahead(rest)
+}
+
+/// The sentence is over, and its first part was begun before.
+fn State.goes_further(mut s: control.state.State, text: str) {
+    let after = s.after_begun(text)
+    s.clause = false
+    s.begun = ""
+    let running = s.errand is .Some(_)
+    let turns = if after is .Some(rest) { control.state.has_any(rest, control.state.CORRECTS) } else { true }
+    if running && turns { let _ = s.redirect(text); return }
+    let rest = after ?? ""
+    if !running {
+        let last = s.entry(s.last_number)
+        let well = if last is .Some(i) { s.list[i].stage == .Done } else { false }
+        if well && !turns { s.later = rest } else { s.request(text, if last is .Some(i) { if well { [s.list[i].did.clone()] } else { [] } } else { [] }) }
+        return
+    }
+    if s.errand.take() is .Some(e) {
+        e.clause = false
+        // What needs no model comes right after it.
+        if rest.is_empty() || !s.needs_context(rest) { s.later = rest; s.errand = .Some(move e); return }
+        e.words = text.clone()
+        e.contextual = true
+        if s.entry(e.number) is .Some(i) { s.list[i].goal = .Wish { words: text.clone() } }
+        let new = e.phase == .Thinking && !e.streams && s.start.is_empty() && s.ms - e.waits_from < control.state.NEARER_MS
+        if new { e.anew = true } else { e.goes_further = true }
+        s.errand = .Some(move e)
+        if new { s.put_errand() }
+    }
+}
+
+/// Whether the window that they began to talk in is still the one in front.
+fn State.on_same(s: control.state.State) -> bool { if s.said_on is .Some(on) { on.window == s.front.window } else { true } }
+
+/// Asking the account whom words are for takes over a second. So one answer, also one that is still to come, holds for the rest of the
+/// sentence, when it was about at least half of it. The model on this computer is quick enough to be asked every time.
+fn State.judged_enough(mut s: control.state.State, words: str) -> bool {
+    if !s.plans() || !s.who_far || s.judged.is_empty() || s.meant == .Some(false) || control.words.after(words, s.judged) is .None { return false }
+    let (was, now) = (s.judged.split(" ").len(), words.split(" ").len())
+    // While they still talk the first answer is waited for in any case.
+    if s.meant is .None && s.waits.is_empty() && s.talking && !s.closing { return true }
+    if was < 3u64 || was * 2u64 < now { return false }
+    if s.meant == .Some(true) { s.judged = words.clone() }
+    true
+}
+
+/// Words that nobody says to somebody in the room.
+const ONLY_HERE: [str; 9] = ["click", "click on", "double click", "right click", "scroll", "minimize", "maximize", "refresh", "zoom"]
+const SCREENS: [str; 28] = ["tab", "tabs", "browser", "desktop", "folder", "downloads", "taskbar", "website", "webpage", "link", "button", "bookmark", "bookmarks", "inbox", "email", "emails", "playlist", "youtube", "google", "gmail", "github", "chrome", "spotify", "whatsapp", "discord", "wifi", "bluetooth", "wallpaper"]
+const SCREENS_AR: [str; 16] = ["التاب", "تاب", "المتصفح", "الفولدر", "فولدر", "الموقع", "اللينك", "لينك", "الزرار", "زرار", "الايميل", "يوتيوب", "جوجل", "كروم", "الواي فاي", "الصفحه"]
+
+/// Whether these words are an order that only makes sense for a computer, so that nobody has to be asked whom they were meant for.
+fn State.for_computer(s: control.state.State, text: str) -> bool {
+    let said = control.mind.asked_plainly(text)
+    let words = said.split(" ")
+    if words.len() < 2u64 || words.len() > 16u64 { return false }
+    if control.mind.past(said, control.state.ONLY_HERE) is .Some(_) { return true }
+    // "Open Notepad", also when something else to do follows.
+    let first = control.state.first_clause(text) ?? text
+    let read = s.book.read(first, true)
+    if read.steps.len() == 1u64 && read.steps[0u64].exact && !read.steps[0u64].doubt { if read.steps[0u64].goal is .App { .. } | .Page { .. } { return true } }
+    let english = control.mind.past(said, control.state.BEGINS) is .Some(_) || control.mind.past(said, ["close", "read", "summarize", "check", "refresh", "play", "sort"]) is .Some(_)
+    let arabic = control.mind.past(said, control.state.BEGINS_AR) is .Some(_)
+    (english && control.state.has_any(said, control.state.SCREENS)) || (arabic && (control.state.has_any(said, control.state.SCREENS_AR) || control.state.has_any(said, control.state.SCREENS)))
+}
+
+const WANTS: [str; 40] = ["can you", "could you", "would you", "will you", "please", "i want", "i need", "i would like", "id like", "lets", "take me", "bring", "give me", "get", "use", "start", "stop", "change", "move", "log", "book", "create", "call", "what", "whats", "who", "where", "how", "which", "why", "ممكن", "عايز", "عايزك", "عاوز", "محتاج", "لو سمحت", "ايه", "فين", "مين", "ازاي"]
+
+/// Whether these words begin as a request does. Without the small model on this computer the account is asked whom they were meant for,
+/// and what to do is asked for at the same moment then, instead of after that. Nothing is done before the first answer. Other talk in
+/// the room isn't sent together with the screen.
+fn asks_something(text: str) -> bool {
+    let said = "${control.words.letters(text)} ."
+    control.mind.past(said, control.state.NEXT) is .Some(_) || control.mind.past(said, control.state.NEXT_AR) is .Some(_) || control.mind.past(said, control.state.WANTS) is .Some(_)
+}
+
+/// Whether the screen is still much like the one the model was asked about: the same page, with three of four things as they were.
+fn State.still_like(s: control.state.State) -> bool {
+    if control.state.steady_title(s.sight.title) != control.state.steady_title(s.read_sight.title) { return false }
+    let (old, now) = (s.read_sight.things.len(), s.sight.things.len())
+    let same = 0u64
+    let names: Vec<str> = []
+    for t in s.read_sight.things { names.push("${t.kind} ${t.name}") }
+    names.sort()
+    let others: Vec<str> = []
+    for t in s.sight.things { others.push("${t.kind} ${t.name}") }
+    others.sort()
+    let (i, k) = (0u64, 0u64)
+    while i < names.len() && k < others.len() { if names[i] == others[k] { same += 1u64; i += 1u64; k += 1u64 } else if names[i] < others[k] { i += 1u64 } else { k += 1u64 } }
+    same * 4u64 >= std.num.max(old, now) * 3u64
+}

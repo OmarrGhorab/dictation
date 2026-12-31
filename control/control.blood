@@ -74,13 +74,14 @@ fn keep_clouds(mut s: control.state.State, folder: str) -> bool needs { control.
         let _ = control.platform.Computer.start()
         control.platform.Computer.work(0u32, control.platform.Job.Page.number(), 0i32, std.bytes.of_str(page ?? ""), [])
     }
-    if s.cloud.take_start() is .Some(so_far) { if s.went_far { s.think_start(so_far) } }
+    if s.cloud.take_start() is .Some(so_far) { if s.still_asked() { s.think_start(so_far) } }
     for one in s.cloud.take_answers() {
         let (line, text) = one
         match line {
-            .Request => if s.went_far { s.think(if text is .Some(t) { .Some(control.mind.as_reply(t)) } else { .None }) }
-            .Whom => if s.who_far { s.judge_said(if text is .Some(t) { .Some(control.mind.as_reply(t)) } else { .None }) }
-            .Picture => if s.eyes_far { let size = control.platform.Computer.picture_size(); s.found(if text is .Some(t) { .Some(control.mind.as_place(t, size / 65536u32, size % 65536u32)) } else { .None }) }
+            .Request => if s.still_asked() { s.think(if text is .Some(t) { .Some(control.mind.as_reply(t)) } else { .None }) }
+            .Whom => if s.who_far && s.ask_who is .None { s.judge_said(if text is .Some(t) { .Some(control.mind.as_reply(t)) } else { .None }) }
+            .Dictation => s.mended = .Some(text.clone() ?? "")
+            .Picture => if s.eyes_far && s.ask_eyes is .None { let size = control.platform.Computer.picture_size(); s.found(if text is .Some(t) { .Some(control.mind.as_place(t, size / 65536u32, size % 65536u32)) } else { .None }) }
         }
     }
     s.fit_eyes()
@@ -121,6 +122,8 @@ fn ask_models(mut s: control.state.State, folder: str) needs { control.platform.
 /// `folder` is where Codex and Claude Code work, and they should find nothing there.
 pub fn turn(mut s: control.state.State, folder: str) -> bool needs { control.platform.Computer } {
     let changed = false
+    // First, because what comes next is about that window.
+    if s.talking || !s.waits.is_empty() || s.busy() { s.in_front(control.platform.front()) }
     while control.platform.next_event() is .Some(event) {
         if event == .Apps { s.book = control.words.book(control.platform.apps()) }
         s.hear(event)
@@ -133,7 +136,6 @@ pub fn turn(mut s: control.state.State, folder: str) -> bool needs { control.pla
         changed = true
     }
     if control.keep_clouds(mut s, folder) { changed = true }
-    if s.talking || !s.waits.is_empty() { let front = control.platform.front(); s.ahead = "${front.title} ${front.app}" }
     if s.tidy() || s.take_up() { changed = true }
     s.follow_person(control.platform.Computer.person(if s.busy() { 1u32 } else { 0u32 }))
     if s.halt { s.halt = false; control.platform.Computer.halt() }

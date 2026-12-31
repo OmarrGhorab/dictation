@@ -1,6 +1,7 @@
 """Carries the bar of the finished app around with the mouse, as a person would, and checks where it ends up.
+On Windows it also types a request to voice control over another app.
 Usage: python bar_test.py PROGRAM [FOLDER]   Pictures of what was on the screen go into the folder."""
-import json, os, pathlib, subprocess, sys, tempfile, time
+import importlib.util, json, os, pathlib, subprocess, sys, tempfile, time
 
 if sys.platform == "win32": import on_windows as desk
 elif sys.platform == "darwin": import on_macos as desk
@@ -76,6 +77,50 @@ class App:
         time.sleep(0.4)
 
 
+def type_a_request(app):
+    """Alt+Shift+A opens a field over Notepad. What is asked for in it is done in Notepad, which has the keyboard again after it.
+    Voice control is off, as it is at first, and listens to nothing after this either."""
+    spec = importlib.util.spec_from_file_location("hands", pathlib.Path(__file__).resolve().parent.parent / "aim" / "on_windows.py")
+    hands = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hands)
+
+    def tap(*names):
+        for n in names: hands.key(n)
+        for n in reversed(names): hands.key(n, up=True)
+
+    def write(words):
+        for c in words: tap("space" if c == " " else c)
+
+    def field(): return desk.window("Dictation request")
+
+    assert not app.saved().get("control"), "voice control is off at first"
+    note = hands.open_plain()
+    try:
+        for word in ("hello", "again"):
+            start = time.time()
+            tap("alt", "shift", "a")
+            wait(lambda: field() and hands.front() == field(), "the field to have the keyboard")
+            print(f"The field had the keyboard after {time.time() - start:.2f} s")
+            time.sleep(0.4)
+            write(f"type {word}")
+            time.sleep(0.3)
+            app.picture(f"6-request-{word}")
+            tap("enter")
+            wait(lambda: word in hands.plain_text(note).lower(), f"“{word}” in Notepad")
+            there = hands.plain_text(note).lower()
+            assert "type" not in there, f"only what was asked for is in Notepad, and not {there!r}"
+            wait(lambda: hands.front() == note, "Notepad to have the keyboard again")
+        assert app.saved().get("control"), "typing a request switches voice control on"
+        # A press elsewhere, or Escape, only closes the field.
+        tap("alt", "shift", "a")
+        wait(lambda: field() and hands.front() == field(), "the field once more")
+        tap("esc")
+        wait(lambda: hands.front() == note and not field(), "the field to close")
+        print("A request that is typed over Notepad is done there")
+    finally:
+        hands.close_plain(note)
+
+
 def main():
     pictures = sys.argv[2] if len(sys.argv) > 2 else ""
     w, h = desk.screen()
@@ -108,6 +153,7 @@ def main():
         assert close(there, (round(w * 0.3), round(h * 0.5)), 4), f"carried away from the edge, it is at {there}"
         assert not app.saved()["bar_stands"], "it lies down again"
         app.picture("5-lying")
+        if sys.platform == "win32": type_a_request(app)
         print("The bar goes where it is carried, and stays there")
     except AssertionError:
         app.picture("failed")

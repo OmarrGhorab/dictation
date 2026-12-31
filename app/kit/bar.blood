@@ -7,7 +7,7 @@ pub enum BarState { Resting, PointerOver, Held, HandsFree, LiveWords, Finishing,
 /// What a press on the bar asks for. `Take`: the pointer moved with the button down. `LetGo`: the button came up, which is a
 /// click if nobody took the bar. `PutDown`: the press ended in another way.
 @derive(Copy, Eq, Show)
-pub enum BarAct { Start, Cancel, Finish, FixWord, CheckMicrophone, NextMicrophone, OpenApp, Menu, Yes, No, Switch, Take, LetGo, PutDown, CloseAnswer, CopyAnswer, TypeAnswer, Off }
+pub enum BarAct { Start, Cancel, Finish, FixWord, CheckMicrophone, NextMicrophone, OpenApp, Menu, Yes, No, Switch, Take, LetGo, PutDown, CloseAnswer, CopyAnswer, TypeAnswer, Off, Write }
 
 /// The room around the small bar's middle that its larger shapes can use.
 @derive(Copy, Eq, Show)

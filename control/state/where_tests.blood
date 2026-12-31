@@ -1,0 +1,167 @@
+namespace control.state
+
+fn files() -> control.platform.Front { control.platform.Front { app: "Files", title: "Reports - Files", window: 1u64 } }
+fn mail() -> control.platform.Front { control.platform.Front { app: "Mail", title: "Inbox - Mail", window: 9u64 } }
+
+const LIST: str = "Reports - Files\t0\t0\nReports - Files\nbutton\tSort\t\t\nrow\tBudget 2025\t\t\nrow\tBudget 2026\t\t\nedit\tName\t\t"
+const INBOX: str = "Inbox - Mail\t0\t0\nInbox - Mail\nbutton\tSort\t\t"
+
+/// The next task with this window in front.
+fn State.does_in(mut s: control.state.State, front: control.platform.Front) -> str {
+    for _ in 0u64..4u64 {
+        s.in_front(front)
+        if s.next(front) is .Some(t) { return "${t.job} ${t.n} ${t.a}".replace("Job.", "").trim().clone() }
+        if !s.goes_on() { break }
+    }
+    "nothing"
+}
+
+/// They said this with the files in front, and the model was asked.
+fn asked_in_files(words: str) -> control.state.State {
+    let s = control.state.for_goals()
+    s.talk()
+    assert s.does_in(control.state.files()) == "Look 2"
+    s.hear(.Finished { number: control.state.PEEK, answer: .Done, ms: 9u64, app: "" })
+    s.see(control.state.LIST)
+    s.listen(words, .Last)
+    let _ = s.does_in(control.state.files())
+    assert (s.ask_mind.take() ?? "").contains(words)
+    s
+}
+
+test "nothing is done in another window, and the request goes on when they come back" {
+    let s = control.state.asked_in_files("oldest at the top")
+    s.in_front(control.state.mail())
+    s.answers("goal \"Oldest first\"\nclick \"Sort\" 1\ndone")
+    assert s.does_in(control.state.mail()) == "nothing" && s.live().mode == .Elsewhere && s.busy()
+    // The other window has a button with the same name, and isn't taken in.
+    s.hear(.Seen)
+    s.see(control.state.INBOX)
+    assert s.does_in(control.state.mail()) == "nothing" && s.sight.title == "Reports - Files"
+    // It looks again first, and needs no second question.
+    assert s.does_in(control.state.files()).starts_with("Look")
+    s.finish(.Done)
+    s.see(control.state.LIST)
+    assert s.does_in(control.state.files()) == "Press 1 Sort" && s.ask_mind is .None
+}
+
+test "text and keys wait too, and a request isn't kept for ever" {
+    for line in ["write \"Thanks\"", "key ctrl+b", "scroll down"] {
+        let s = control.state.asked_in_files("add a kind word")
+        s.answers("goal \"Do it\"\n$line\ndone")
+        assert s.does_in(control.state.mail()) == "nothing"
+        s.ms += control.state.AWAY_MS + 1u64
+        assert s.does_in(control.state.mail()) == "nothing" && !s.busy() && s.note().contains("another window")
+    }
+}
+
+test "what needs no window is done all the same" {
+    let s = control.state.asked_in_files("which budget is newer")
+    s.in_front(control.state.mail())
+    s.answers("goal \"Which is newer\"\nanswer\nThe one of 2026.")
+    let _ = s.does_in(control.state.mail())
+    assert !s.busy() && (if s.reply is .Some(r) { r.text.contains("2026") } else { false })
+}
+
+test "a window that its own step brings is the one it goes on with" {
+    let s = control.state.asked_in_files("a smaller copy of this")
+    s.answers("goal \"Smaller copy\"\nclick \"Sort\" 1\nlook")
+    assert s.does_in(control.state.files()) == "Press 1 Sort"
+    s.finish(.Done)
+    let dialog = control.platform.Front { app: "Files", title: "Export", window: 2u64 }
+    assert s.does_in(dialog).starts_with("Look")
+    s.finish(.Done)
+    s.see("Export\t0\t0\nExport\nbutton\tSmall\t\t")
+    let _ = s.does_in(dialog)
+    assert (s.ask_mind.take() ?? "").contains("1 button Small") && s.live().mode == .Thinking
+    // From then on that is the one, and somebody who leaves it is waited for.
+    s.ms += control.state.OPENS_MS
+    s.answers("goal \"Smaller copy\"\nclick \"Small\" 1\ndone")
+    assert s.does_in(control.state.mail()) == "nothing" && s.live().mode == .Elsewhere
+}
+
+test "another tab before anything was done is shown to the model, and a counter in the title isn't another tab" {
+    let s = control.state.asked_in_files("make it stand out")
+    s.answers("goal \"Bold\"\nkey ctrl+b\ndone")
+    let tab = control.state.files()
+    tab.title = "Bank - Files"
+    assert s.does_in(tab).starts_with("Look")
+    let t = control.state.asked_in_files("make it stand out")
+    t.answers("goal \"Bold\"\nkey ctrl+b\ndone")
+    let more = control.state.files()
+    more.title = "(3) Reports - Files"
+    assert t.does_in(more) == "Keys 0 ctrl+b"
+}
+
+test "what they ask for in the other window is something new, and stop is still stop" {
+    let s = control.state.asked_in_files("oldest at the top")
+    s.in_front(control.state.mail())
+    s.ask("clear all of this out")
+    assert s.list.len() == 2u64 && s.list[0u64].stage == .Failed && s.busy()
+    assert s.does_in(control.state.mail()).starts_with("Look")
+    s.stop("Stopped")
+    assert !s.busy() && s.does_in(control.state.files()) == "nothing"
+}
+
+test "nobody is held up where windows can't be told apart" {
+    let s = control.state.asked_in_files("oldest at the top")
+    s.answers("goal \"Oldest first\"\nclick \"Sort\" 1\ndone")
+    assert s.does_in(control.platform.Front { app: "Mail", title: "Inbox" }) == "Press 1 Sort"
+}
+
+test "what stood beside the chosen one is known when they ask for the other one" {
+    let s = control.state.asked_in_files("last year's budget please")
+    s.answers("goal \"Open it\"\nclick \"Budget 2025\" 2\nlook")
+    assert s.does_in(control.state.files()) == "Press 2 Budget 2025"
+    s.finish(.Done)
+    let doc = control.platform.Front { app: "Writer", title: "Budget 2025 - Writer", window: 2u64 }
+    assert s.does_in(doc).starts_with("Look")
+    s.finish(.Done)
+    s.see("Budget 2025 - Writer\t0\t0\nBudget 2025 - Writer\nedit\tBody\t\t")
+    let _ = s.does_in(doc)
+    s.answers("goal \"Open it\"\ndone")
+    let _ = s.does_in(doc)
+    assert !s.busy()
+    s.ask("no the other one")
+    assert s.does_in(doc).starts_with("Look") || s.ask_mind is .Some(_)
+    if s.ask_mind is .None { s.finish(.Done); s.see("Budget 2025 - Writer\t0\t0\nBudget 2025 - Writer\nedit\tBody\t\t"); let _ = s.does_in(doc) }
+    let q = s.ask_mind.take() ?? ""
+    assert q.contains("Chosen in “Reports - Files”: row “Budget 2025”, with “Budget 2026” below")
+}
+
+test "an answer to an older question isn't taken for one to the newest" {
+    let s = control.state.asked_in_files("oldest at the top")
+    assert s.still_asked()
+    s.see(control.state.LIST.replace("Sort", "Arrange"))
+    s.answers("goal \"Oldest first\"\nclick \"Sort\" 1\ndone")
+    // What it named is gone, so it is asked again, and the old answer may still be written to the end.
+    assert s.ask_mind is .Some(_) && !s.still_asked()
+}
+
+test "a draft is let go of when nobody finishes the sentence" {
+    let s = control.state.with_draft()
+    s.drop()
+    s.forget_draft()
+    assert s.ask_mind == .Some("") && s.guess.is_empty() && s.guessed is .None
+}
+
+test "the times of a request are kept without its words" {
+    let s = control.state.for_goals()
+    s.talk()
+    s.ms += 900u64
+    s.listen("scroll down", .Steady)
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    assert s.does().starts_with("Scroll")
+    let _ = s.hand(control.state.Task { number: 1u32, job: .Scroll, n: 1i32 })
+    s.ms += 300u64
+    s.finish(.Done)
+    s.spoke(320u64)
+    s.listen("scroll down", .Last)
+    s.talk()
+    assert s.timed.len() == 1u64 && s.timed_new
+    let t = s.timed[0u64]
+    assert t.after(t.acted) == .Some(20i64) && t.after(t.last) == .Some(320i64) && t.calls == 0u64 && t.well
+    assert t.line() == "1,20,320,,,,20,320,320,,0,1"
+    assert t.line().split(",").len() == control.state.TIMES_HEAD.split(",").len()
+}

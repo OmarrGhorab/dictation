@@ -15,6 +15,8 @@ pub struct Said {
     pub at: i64 = 0i64
     pub app: str = ""
     pub words: str = ""
+    /// What was heard, when the words were put right before they were written.
+    pub heard: str = ""
     pub sound: bool = false
 }
 
@@ -73,6 +75,11 @@ pub struct Settings {
     pub mouse_by: i32 = 120i32
     /// A stable, explicit YouTube query may leave this computer before the last word.
     pub early_search: bool = true
+    /// Let the connected model interpret requests that need context.
+    pub plan_goals: bool = true
+    /// ChatGPT or Claude may put dictated words right, and how long these wait for that, in milliseconds.
+    pub mend: bool = false
+    pub mend_wait: u64 = 350u64
 }
 
 @derive(std.Json, Eq, Show)
@@ -139,6 +146,13 @@ pub fn fresh(all: Vec<control.mind.Learned>, now: i64) -> Vec<control.mind.Learn
 /// An empty list is written too, so that nothing stays behind.
 pub fn save_learned(folder: str, all: Vec<control.mind.Learned>) -> bool needs { std.sys.Fs } {
     dictation.store.write("$folder/learned.json", std.json.encode(dictation.store.Learned { all: all.clone() }))
+}
+
+/// How long the last requests to voice control took, to find out where the time goes. Numbers only.
+pub fn save_times(folder: str, all: Vec<control.state.Times>) -> bool needs { std.sys.Fs } {
+    let text = "${control.state.TIMES_HEAD}\n"
+    for t in all { text.push("${t.line()}\n") }
+    dictation.store.write("$folder/times.csv", text)
 }
 
 pub fn sound_path(folder: str, at: i64) -> str { "$folder/sounds/$at.wav" }

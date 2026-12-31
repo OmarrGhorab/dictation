@@ -51,7 +51,7 @@ pub fn State.no_trigger(s: control.state.State, say: str) -> str {
 pub fn State.on_autopilot(s: control.state.State) -> bool { if s.errand is .Some(e) { e.auto } else { false } }
 
 /// How to go about the request, for the model.
-fn State.manner(s: control.state.State) -> str { if s.on_autopilot() || (s.errand is .None && s.draft_auto) { control.mind.AUTOPILOT.clone() } else { "" } }
+fn State.manner(s: control.state.State) -> str { if s.on_autopilot() || (s.errand is .None && s.draft_auto) { control.mind.AUTOPILOT.clone() } else if s.planning() && s.asks_far() { if s.typed { control.mind.GOALS.clone() } else { "${control.mind.GOALS}${control.mind.HEARD}" } } else { "" } }
 
 /// Looks again with a word about why, instead of giving up. False when that was done often enough.
 fn Errand.nudge(mut e: control.state.Errand, why: str) -> bool {
@@ -73,12 +73,12 @@ fn Errand.tell(mut e: control.state.Errand, why: str) {
 }
 
 /// Whether it still has to make sure that all of it is finished: the model said so before it saw what its last steps did.
-fn Errand.unsure(e: control.state.Errand) -> bool { e.auto && e.thoughts > 0u64 && e.steps.len() > 1u64 && e.checks < control.state.NUDGES }
+fn Errand.unsure(e: control.state.Errand) -> bool { (e.auto && e.checks < control.state.NUDGES || e.contextual && e.checks == 0u64) && e.thoughts > 0u64 && e.steps.len() > 1u64 }
 
 /// What they said yes to is done, so the next thing like that needs a yes of its own. What was to come after it is thought about again,
 /// with the screen as it is then.
 fn Errand.used_yes(mut e: control.state.Errand, s: control.mind.Sight) {
-    if !e.auto || !e.allowed || e.at == 0u64 || e.at > e.steps.len() { return }
+    if (!e.auto && !e.contextual) || !e.allowed || e.at == 0u64 || e.at > e.steps.len() { return }
     let asked = if e.at > 1u64 { e.steps[e.at - 2u64] is .Ask { .. } } else { false }
     if !asked && !control.mind.needs_yes(e.goal, e.steps[0u64..e.at], s) { return }
     e.allowed = false

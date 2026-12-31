@@ -12,6 +12,12 @@ Press Right Ctrl for a single command or Alt + Shift + V for hands-free control 
 
 The early route currently recognizes specific English YouTube commands. Trigger words also prepare local steps while you speak. Only matching drafts are reused. A changed screen or changed instructions can force a new plan. In hands-free mode a cloud planner can receive a stable, recognized trigger after it has been identified as a command. Your selected provider can apply its own restrictions.
 
+## Typing instead of talking
+
+Alt + Shift + A opens a field over any app. So do “Type a request” in the menu of the bar and of the tray icon, and the pencil on the bar while the pointer is on it. Enter sends what is in it, and the request is about the app under it, which gets the keyboard back first. Escape or a press elsewhere closes it, and what was typed is still there the next time. The field on the Voice control page does the same.
+
+Typing works while voice control listens to nothing. The list on the page says “typed” instead of how long hearing took, so the same request spoken and typed shows what the microphone adds.
+
 ## From words to a click
 
 1. **A command it knows** (`words/`) is carried out at once, often while the person still talks: open, search, scroll, tabs, back, media, volume, typing.
@@ -66,6 +72,32 @@ Without a key, trigger words that are the whole sentence need nobody to say whom
 
 The person is. When they move the mouse during a request, voice control lets go and waits until the mouse has been still for a moment. Then it looks again and does what is left. What they say meanwhile changes the course of the request (`State.redirect`), and Esc ends it. `State.live()` in `state/live.blood` says what it is doing, what comes next and where on the screen, for whoever draws it.
 
+## Understanding goals
+
+With a ChatGPT or Claude account, "Understand goals" on the page is on unless the person turns it off (`State.plan_goals`, `state/context.blood`). What is exactly a known command, a key, or the name of one thing on the screen is still done at once. Everything else goes to the model instead of being guessed here: "keep playing", "the other one", "put the older ones first".
+
+- **What it gets to know:** the window, what was asked in the last two minutes (four requests at most), the answer that is still there, and for something that was chosen from a list what stood beside it (`Errand.chooses`), because the list may be gone when "the other one" is asked for. Names only, never the numbers of an older screen.
+- **What is checked:** when it says that it's done right after its steps, it has to look at the screen once more. An answer to an older question is dropped (`State.still_asked`).
+
+## Which window a request is about
+
+The one in front when the person began to speak, and then the one that its own steps led to (`state/where.blood`). `ctl_front` gives every window a number, because two of them can have the same title.
+
+- **In another window nothing is pressed, typed or scrolled.** The request waits, says so, and goes on once they are back, after another look. It gives up after 20 seconds, and on autopilot never. An answer to read, or something that opens a program or page, waits for nothing.
+- **A window that its own step brought** isn't another one: whatever comes for 8 seconds after opening something and for 2.5 seconds after any other step, and later further windows of the same program.
+- **Another tab** in the same window, before anything was done: the model is shown the new page and told so.
+- **What they say there** is a new request, unless it begins with "no".
+- The control that has the cursor isn't kept, only the window. What is written for the person goes back to their text box all the same, because the app keeps that (`State.aims`).
+
+## Dictated words that were misheard
+
+"Fix what I misheard" is off until the person chooses it (`app/state/mend.blood`, `mind/mend.blood`). The words, the app's name and the person's own names then go to ChatGPT or Claude on a line of their own (`Line.Dictation`), and never through what reads steps.
+
+- **Asked early:** whenever the words stand still, and the answer only counts for exactly the final words. After the last word they wait 0.35, 1 or 2 seconds for it, as chosen, and are then written as they were heard. A late answer is dropped.
+- **Refused:** anything but the agreed JSON, and a text that changes a number, a negation, a link, a quotation, one of their names or more than a third of the words.
+- **Never sent:** the text of a snippet, because it's put in afterwards.
+- **The way back:** the list on the Home page keeps what was heard, and "Copy it as I first heard it" brings that back.
+
 ## Why it is quick
 
 | What | How |
@@ -95,13 +127,17 @@ The person can choose "ChatGPT" on the page. Then the third and fourth step go t
 - **Codex has the sign-in.** Voice control starts [Codex](https://learn.chatgpt.com/docs/far.cli), OpenAI's own program, as `codex app-server` and talks with it over its input and output. Somebody who is signed in to Codex has nothing to do. "Continue with ChatGPT" lets Codex open OpenAI's page in the browser. Voice control never sees a password or a token, and doesn't read Codex's files.
 - **What OpenAI gets:** the request in words, the list of what is in the window in front and on the taskbar, what was asked in the last two minutes, and sometimes a picture of the whole screen the window is on. Never the sound of a voice.
 - **When it gets a picture:** the list says little, the words are about what can be seen ("the red one", "in the taskbar"), the request before went wrong or is said once more, or the model asks for it with `see`. A question about the world ("how do you say good morning in Spanish") goes without, whatever is on the screen. "I can't find that" is never passed on before it has seen the screen. Every other request goes without, because a picture takes longer to answer.
-- **What it doesn't get:** without a key, the model on this computer still decides whom words were meant for, if it was downloaded. Without it, every sentence that is heard goes to OpenAI as text, and the page says that too.
+- **What it doesn't get:** without a key, the model on this computer still decides whom words were meant for, if it was downloaded. Without it, every sentence that is heard goes to OpenAI as text, and with what is on the screen when it begins like a request. The page says that too.
 - **What Codex gets to do:** nothing. Each request is a thread of its own without tools, without the person's settings, and without a record.
 - **Why it is quick enough:** the model is asked to answer without thinking first, and only thinks when a step didn't work or it can't do without. The steps of one request stay in one thread, so the connection is there already and only the new screen is sent. Two threads are kept ready while somebody talks. An answer may also say what to press on the screens that come after (`then click "Play"`); that is done without asking again when exactly that is there, and still asks for a yes where one is needed.
 - **The first step while it thinks:** when the model on this computer is there too, it reads the screen ahead and is asked for the first action alone, at the same moment as ChatGPT (`mind/quick.blood`, `state/quick.blood`). Only a press, a program to open or a search counts, and only when it is sure: the first word at least 75 percent likely and the others 60. ChatGPT's answer goes on from there, and when it had something else in mind it sees what was done and the new screen. Of 60 requests on six written-down screens, which those numbers were chosen with, it was that sure of 21, and of 22 of 53 others on six other screens. All of those were right. While ChatGPT still writes, the screen is looked at after that first step, so that the next one can follow at once. In the middle of a request it is asked again when ChatGPT ended with `look`, which says that something is left to do. Without ChatGPT it is asked for the first action alone and then for all of it, because its goal and its note take longer to write than that. A press is done as soon as only one name on the screen begins with what is written so far, which is after three pieces of eight. When it is less sure, the pointer goes there and waits, and nothing is pressed.
 - **And the ones after it:** once the screen that the first step led to is known, the model here is asked for the next step on it, up to four in all, until ChatGPT writes its first line. A later step has to be surer, and never presses "Back" or "Close". ChatGPT's answer is compared with what was done, line by line, and goes on after it; when it had something else in mind it gets to see the screen as it is now.
 - **Whom and what at once:** a plain order, such as "minimize everything", needs nobody to say whom it was meant for (`plain_order`). Otherwise, without a key, the first action is asked for at the same moment as whom the words are meant for. Both questions stay on this computer, and nothing is done before the second is answered.
 - **Before the sentence is over:** an order that loses nothing when more is said after it, such as "maximize this window" or "open my downloads", begins as soon as its words stand still (`begins_plain`). What comes after it with an "and" is done next.
+- **The first part while the rest is still said** (`state/ahead.blood`, with "Understand goals"): when a whole thing to do was said and the next one has begun ("go to my list and open …"), and those words stood for 320 ms, the first one is worked on at once. Until the sentence is over it only opens, searches, scrolls and presses links or what was named. Typing, keys, other buttons, and what sends, buys or deletes wait, and so does everything after an "if" or a "no, wait". What was said after it goes into the same request while that is still going on, and is the next one when it is done.
+- **An early answer is kept:** what was asked while the person still spoke counts as long as it is the same page and three of four things on it are as they were. What is to be pressed is looked for again by its name. Words that stood still while the screen was being read are asked about as soon as it is known.
+- **What only makes sense for a computer** ("click the second one", "open the last email") needs nobody to say whom it was meant for (`for_computer`). Without the model on this computer, other words that begin like a request are asked about together with the screen while the account still says whom they were for. Nothing is done before it has.
+- **Spoken words may be wrong:** the model is told so, and that a word that doesn't fit is likely one that sounds like it. For typed ones it isn't.
 - **What is still on its way is waited for:** "open the second result", said while Google's page is still white, waits for the list, and a song by its name doesn't wait for the page before it to be read (`song_now`).
 - **Steps go before own readings:** for 40 ms after a step the program reads nothing by itself, a reading makes way between its parts, and after a slow one the next waits twice as long.
 - **Goes on when the page comes:** when something that should have been on the next page wasn't there yet, ChatGPT is asked. If it turns up before the answer does, it is pressed and the question is called off.
@@ -162,4 +198,4 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 
 ## Checks
 
-`blood test` runs the tests beside each file. They need no language model, no account and no Windows. To try it by hand on Windows without the app, use `tools/trycontrol` as shown above.
+`tools/replay` plays whole requests, and says whether hearing, understanding or clicking went wrong. `blood test` runs the tests beside each file, and those too. They need no language model, no account and no Windows. To try it by hand on Windows without the app, use `tools/trycontrol` as shown above.

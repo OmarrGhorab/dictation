@@ -1,0 +1,155 @@
+/// The written form of a case. README.md says what each line means.
+namespace replay
+
+/// One window as voice control sees it.
+pub struct Screen { pub name: str, pub title: str, pub app: str, pub window: u64, pub things: Vec<str> = [], pub goes: Vec<(str, str)> = [] }
+
+/// What a model would answer when it is asked about this screen and all these words are in the question.
+pub struct Plan { pub screen: str, pub needs: Vec<str>, pub lines: str = "" }
+
+/// Something the person does while a request is worked on, so many milliseconds after the last word.
+@derive(Eq, Show)
+pub enum Deed { Goes { to: str }, Says { words: str }, Stops }
+
+/// One sentence, how it was heard, and what has to come of it.
+pub struct Turn {
+    pub say: str
+    pub heard: str = ""
+    /// What was heard while they still spoke, and when. Without it the words come at an ordinary pace.
+    pub parts: Vec<(u64, str)> = []
+    pub deeds: Vec<(u64, replay.Deed)> = []
+    /// What has to be done, in this order. Other steps may come between.
+    pub want: Vec<str> = []
+    pub ends: str = ""
+    /// It has to ask back, or to answer, with these words.
+    pub asks: str = ""
+    /// At most so many questions to a model.
+    pub calls: Option<u64> = .None
+}
+
+pub struct Case {
+    pub name: str
+    pub group: str
+    /// It isn't looked at while the code is changed.
+    pub unseen: bool = false
+    /// Nobody pressed a key for it.
+    pub open: bool = false
+    /// Nobody is signed in to an account.
+    pub alone: bool = false
+    /// The programs that are installed.
+    pub apps: Vec<str> = []
+    pub screens: Vec<replay.Screen> = []
+    pub plans: Vec<replay.Plan> = []
+    pub turns: Vec<replay.Turn> = []
+    pub never: Vec<str> = []
+}
+
+fn rest(line: str, word: str) -> str { line[word.len()..line.len()].trim().clone() }
+
+fn listed(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for one in text.split(";") { if !one.trim().is_empty() { out.push(one.trim().clone()) } }
+    out
+}
+
+/// The part before and after the first `mark`.
+fn halves(text: str, mark: str) -> (str, str) {
+    if (try text.find(mark)) is .Ok(at) { (text[0u64..at].trim().clone(), text[at + mark.len()..text.len()].trim().clone()) } else { (text.trim().clone(), "") }
+}
+
+/// Reads cases. The second part says what couldn't be read.
+pub fn read(text: str) -> (Vec<replay.Case>, Vec<str>) {
+    let all: Vec<replay.Case> = []
+    let wrong: Vec<str> = []
+    let in_plan = false
+    for raw in text.split("\n") {
+        let line = raw.trim().clone()
+        if line.is_empty() { in_plan = false; continue }
+        if line.starts_with("//") { continue }
+        if line.starts_with("# ") {
+            let parts = replay.listed(replay.rest(line, "# "))
+            let c = replay.Case { name: parts[0u64].clone(), group: if parts.len() > 1u64 { parts[1u64].clone() } else { "" } }
+            c.unseen = parts.contains("unseen")
+            c.open = parts.contains("open")
+            c.alone = parts.contains("alone")
+            all.push(move c)
+            in_plan = false
+            continue
+        }
+        if all.is_empty() { wrong.push("before the first case: $line"); continue }
+        let at = all.len() - 1u64
+        // The lines of a screen and of an answer are indented.
+        if raw.starts_with("  ") {
+            if in_plan && !all[at].plans.is_empty() { let p = all[at].plans.len() - 1u64; if !all[at].plans[p].lines.is_empty() { all[at].plans[p].lines.push("\n") }; all[at].plans[p].lines.push(line); continue }
+            if all[at].screens.is_empty() { wrong.push("${all[at].name}: $line"); continue }
+            let i = all[at].screens.len() - 1u64
+            if line.starts_with("go ") {
+                let (does, to) = replay.halves(replay.rest(line, "go "), "->")
+                all[at].screens[i].goes.push((does, to))
+            } else {
+                let (kind, name) = replay.halves(line, " ")
+                let (called, more) = replay.halves(name, " | ")
+                let (value, how) = replay.halves(more, " | ")
+                all[at].screens[i].things.push("$kind\t$called\t$value\t$how")
+            }
+            continue
+        }
+        in_plan = false
+        let (word, after) = replay.halves(line, " ")
+        let t = all[at].turns.len()
+        match word {
+            "apps" => all[at].apps = replay.listed(after)
+            "never" => { for one in replay.listed(after) { all[at].never.push(one.clone()) } }
+            "screen" => {
+                let (name, window) = replay.halves(after, " = ")
+                let (title, app) = replay.halves(window, " | ")
+                let (called, number) = replay.halves(app, " | ")
+                all[at].screens.push(replay.Screen { name, title, app: called, window: std.num.parse_u64(number) ?? (100u64 + all[at].screens.len()) })
+            }
+            "plan" => {
+                let (screen, needs) = replay.halves(after, " needs ")
+                all[at].plans.push(replay.Plan { screen, needs: replay.listed(needs) })
+                in_plan = true
+            }
+            "say" => all[at].turns.push(replay.Turn { say: after })
+            _ => {
+                if t == 0u64 { wrong.push("${all[at].name}: $line"); continue }
+                let i = t - 1u64
+                match word {
+                    "heard" => all[at].turns[i].heard = after
+                    "part" => { let (ms, words) = replay.halves(after, " "); all[at].turns[i].parts.push((std.num.parse_u64(ms) ?? 0u64, words)) }
+                    "goes" => { let (ms, to) = replay.halves(after, " "); all[at].turns[i].deeds.push((std.num.parse_u64(ms) ?? 0u64, .Goes { to })) }
+                    "says" => { let (ms, words) = replay.halves(after, " "); all[at].turns[i].deeds.push((std.num.parse_u64(ms) ?? 0u64, .Says { words })) }
+                    "stops" => all[at].turns[i].deeds.push((std.num.parse_u64(after) ?? 0u64, .Stops))
+                    "want" => all[at].turns[i].want = replay.listed(after)
+                    "ends" => all[at].turns[i].ends = after
+                    "asks" => all[at].turns[i].asks = after
+                    "calls" => all[at].turns[i].calls = .Some(std.num.parse_u64(after) ?? 0u64)
+                    _ => wrong.push("${all[at].name}: $line")
+                }
+            }
+        }
+    }
+    for c in all {
+        for s in c.screens { for (_, to) in s.goes { if c.at(to) is .None { wrong.push("${c.name}: there is no screen $to") } } }
+        for p in c.plans { if c.at(p.screen) is .None { wrong.push("${c.name}: there is no screen ${p.screen}") } }
+        for t in c.turns { if !t.ends.is_empty() && c.at(t.ends) is .None { wrong.push("${c.name}: there is no screen ${t.ends}") } }
+        if c.screens.is_empty() || c.turns.is_empty() { wrong.push("${c.name}: needs a screen and something said") }
+    }
+    (all, wrong)
+}
+
+/// Which of the screens has this name.
+pub fn Case.at(c: replay.Case, name: str) -> Option<u64> {
+    for i in 0u64..c.screens.len() { if c.screens[i].name == name { return .Some(i) } }
+    .None
+}
+
+/// The screen in the form in which the computer tells it.
+pub fn Case.told(c: replay.Case, at: u64) -> str {
+    let titles: Vec<str> = []
+    for s in c.screens { if s.window != c.screens[at].window || s.name == c.screens[at].name { if !titles.contains(s.title) { titles.push(s.title.clone()) } } }
+    let out = "${c.screens[at].title}\t0\t0\n${std.text.join(titles, "\t")}"
+    for t in c.screens[at].things { out.push("\n$t") }
+    out
+}

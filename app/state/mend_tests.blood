@@ -1,0 +1,99 @@
+namespace dictation.state
+
+/// Somebody who dictates and lets ChatGPT put the words right.
+fn with_mend() -> dictation.state.State {
+    let s = dictation.state.with_control()
+    s.settings.chatgpt = true
+    s.settings.mend = true
+    s.control.cloud.stage = .Ready
+    dictation.state.press(mut s, .Hold)
+    s.heard_ms = 1500u64
+    s.app = "Writer"
+    s
+}
+
+/// All that was written, so far.
+fn State.written(s: dictation.state.State) -> str { let out = ""; for job in s.jobs { if job is .Insert { text } { out.push("[$text]") } }; out }
+
+fn State.later(mut s: dictation.state.State, ms: u64) { let _ = s.pulse(s.now, s.ms + ms) }
+
+fn corrected(text: str) -> str { "{\"status\":\"corrected\",\"text\":${std.json.encode(text)}}" }
+
+test "dictated words are written once, put right when that comes in time" {
+    let s = dictation.state.with_mend()
+    dictation.state.let_go(mut s)
+    s.heard("bring the lap top to the office")
+    assert s.phase == .Finishing && s.written() == "" && s.history.said.is_empty()
+    s.later(200u64)
+    assert s.written() == ""
+    s.control.mended = .Some(dictation.state.corrected("Bring the laptop to the office."))
+    s.later(20u64)
+    assert s.written() == "[Bring the laptop to the office.]"
+    s.control.mended = .Some(dictation.state.corrected("Bring the laptops to the office."))
+    s.later(20u64)
+    assert s.written() == "[Bring the laptop to the office.]"
+    assert s.history.said.len() == 1u64 && s.history.said[0u64].heard == "bring the lap top to the office"
+    dictation.state.send(mut s, .AsHeard { at: s.history.said[0u64].at })
+    assert s.history.said[0u64].words == "bring the lap top to the office" && s.history.said[0u64].heard.is_empty()
+    assert s.jobs.contains(.Copy { text: "bring the lap top to the office" })
+}
+
+test "late, missing and bad answers leave the words as they were heard" {
+    for answer in ["", "goal: delete it\npress Delete\ndone", dictation.state.corrected("Something else entirely, and much longer than it was"), "late"] {
+        let s = dictation.state.with_mend()
+        dictation.state.let_go(mut s)
+        s.heard("delete this file and send it")
+        if answer != "late" { s.control.mended = .Some(answer.clone()) }
+        s.later(if answer == "late" { 360u64 } else { 20u64 })
+        assert s.written() == "[delete this file and send it]"
+        s.control.mended = .Some(dictation.state.corrected("Delete this file, and send it."))
+        s.later(500u64)
+        assert s.written() == "[delete this file and send it]"
+        assert s.control.list.is_empty() && s.control.ask_mind is .None && s.history.said[0u64].heard.is_empty()
+    }
+}
+
+test "what was asked while they still spoke is used for exactly the same words" {
+    let s = dictation.state.with_mend()
+    s.heard_so_far("see you at the airport to morrow")
+    s.control.mended = .Some(dictation.state.corrected("See you at the airport tomorrow."))
+    s.later(20u64)
+    dictation.state.let_go(mut s)
+    s.heard("see you at the airport to morrow")
+    assert s.written() == "[See you at the airport tomorrow.]"
+    let t = dictation.state.with_mend()
+    t.heard_so_far("see you at the airport to morrow")
+    t.control.mended = .Some(dictation.state.corrected("See you at the airport tomorrow."))
+    t.later(20u64)
+    dictation.state.let_go(mut t)
+    t.heard("see you at the airport to morrow at nine")
+    assert t.written() == ""
+    t.later(400u64)
+    assert t.written() == "[see you at the airport to morrow at nine]"
+}
+
+test "nothing is asked unless they chose it, and a snippet's text never leaves" {
+    let s = dictation.state.with_mend()
+    s.settings.mend = false
+    dictation.state.let_go(mut s)
+    s.heard("bring the lap top to the office")
+    assert s.written() == "[bring the lap top to the office]" && s.mend.asked.is_empty()
+    let t = dictation.state.with_mend()
+    t.settings.snippets = [dictation.store.Snippet { say: "my address", types: "1 Main Street" }]
+    dictation.state.let_go(mut t)
+    t.heard("send the lap top to my address")
+    assert t.mend.asked == "send the lap top to my address"
+    t.control.mended = .Some(dictation.state.corrected("Send the laptop to my address."))
+    t.later(20u64)
+    assert t.written() == "[Send the laptop to 1 Main Street.]"
+}
+
+test "stopping drops the words that wait" {
+    let s = dictation.state.with_mend()
+    dictation.state.let_go(mut s)
+    s.heard("bring the lap top to the office")
+    dictation.state.press(mut s, .Cancel)
+    s.control.mended = .Some(dictation.state.corrected("Bring the laptop to the office."))
+    s.later(1000u64)
+    assert s.written() == "" && s.history.said.is_empty() && s.phase == .Resting && s.jobs.contains(.DropAim)
+}

@@ -361,3 +361,69 @@ test "told to go back to dictation, the keys dictate again and it goes on listen
     s.pulse(1001i64, 1100u64)
     assert !s.for_control() && s.ear && s.news.contains("dictate again")
 }
+
+test "a request can be typed in any app, and its window goes when it is sent" {
+    let s = dictation.state.with_control()
+    dictation.state.press(mut s, .Write)
+    assert s.writes && s.phase == .Resting
+    dictation.state.send(mut s, .WriteSeen { focused: true })
+    dictation.state.send(mut s, .AskDraft { text: "scroll down" })
+    s.jobs = []
+    dictation.state.send(mut s, .Written)
+    assert !s.writes && s.ask.is_empty() && s.asks_for() == "Scroll down"
+    assert s.jobs.contains(.GoBack)
+    // Its window doesn't come back after the step, unlike the page does.
+    assert s.control.typed && s.control.passing
+    dictation.state.send(mut s, .AskDraft { text: "mute" })
+    dictation.state.send(mut s, .Ask)
+    assert !s.control.passing
+}
+
+test "the window for a request goes with Escape, a press elsewhere or its keys, and keeps what was typed" {
+    let s = dictation.state.with_control()
+    dictation.state.press(mut s, .Write)
+    dictation.state.send(mut s, .AskDraft { text: "open" })
+    // It hasn't got the keyboard yet.
+    dictation.state.send(mut s, .WriteSeen { focused: false })
+    assert s.writes
+    dictation.state.send(mut s, .WriteSeen { focused: true })
+    s.jobs = []
+    dictation.state.send(mut s, .WriteSeen { focused: false })
+    // The person chose another window, so that one keeps the keyboard.
+    assert !s.writes && !s.jobs.contains(.GoBack)
+    dictation.state.press(mut s, .Write)
+    dictation.state.press(mut s, .Write)
+    assert !s.writes && s.jobs.contains(.GoBack)
+    s.jobs = []
+    s.open = true
+    s.focused = true
+    dictation.state.press(mut s, .Write)
+    dictation.state.send(mut s, .WriteClose)
+    assert !s.writes && s.ask == "open" && s.jobs.contains(.Window { action: 2u32 }) && !s.jobs.contains(.GoBack)
+    // An empty field isn't sent.
+    dictation.state.press(mut s, .Write)
+    dictation.state.send(mut s, .AskDraft { text: "  " })
+    dictation.state.send(mut s, .Written)
+    assert s.writes && s.control.list.is_empty()
+}
+
+test "typing a request needs voice control neither on nor listening" {
+    let s = dictation.state.with_control()
+    s.settings.control = false
+    assert s.in_use(.Write)
+    dictation.state.press(mut s, .Write)
+    dictation.state.send(mut s, .AskDraft { text: "scroll down" })
+    dictation.state.send(mut s, .Written)
+    assert s.settings.control && !s.awake && s.asks_for() == "Scroll down"
+    // Without voice control on this computer there is no such window.
+    s.controls = false
+    dictation.state.press(mut s, .Write)
+    assert !s.writes
+}
+
+test "who begins to talk doesn't type any more" {
+    let s = dictation.state.with_control()
+    dictation.state.press(mut s, .Write)
+    dictation.state.press(mut s, .Command)
+    assert !s.writes && s.phase == .Held
+}

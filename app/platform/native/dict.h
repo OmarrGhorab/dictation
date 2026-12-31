@@ -32,7 +32,7 @@ enum {
 enum { DICT_TYPED, DICT_NO_BOX, DICT_BOX_GONE };
 
 // Shortcuts, in the order Settings shows them.
-enum { DICT_KEY_HOLD, DICT_KEY_HANDS_FREE, DICT_KEY_PASTE, DICT_KEY_LANGUAGE, DICT_KEY_CANCEL, DICT_KEY_OPEN, DICT_KEY_COMMAND, DICT_KEY_AWAKE, DICT_KEYS };
+enum { DICT_KEY_HOLD, DICT_KEY_HANDS_FREE, DICT_KEY_PASTE, DICT_KEY_LANGUAGE, DICT_KEY_CANCEL, DICT_KEY_OPEN, DICT_KEY_COMMAND, DICT_KEY_AWAKE, DICT_KEY_WRITE, DICT_KEYS };
 enum { DICT_CTRL = 1, DICT_ALT = 2, DICT_SHIFT = 4, DICT_META = 8 };
 // Keys have the numbers Windows gives them, on every system. keys.blood has their names.
 enum { DICT_VK_CAPS = 0x14, DICT_VK_ESC = 0x1B, DICT_VK_SPACE = 0x20, DICT_VK_RMETA = 0x5C, DICT_VK_RSHIFT = 0xA1, DICT_VK_RCTRL = 0xA3, DICT_VK_RALT = 0xA5 };
@@ -85,7 +85,9 @@ uint32_t dict_aim_away(void);                    // 1: the person is somewhere e
 void dict_insert(const uint8_t *text, size_t len); // DICT_EV_TYPED says how it went. Forgets the box
 void dict_copy(const uint8_t *text, size_t len);
 
-enum { DICT_WIN_MINIMIZE, DICT_WIN_MAXIMIZE, DICT_WIN_FRONT, DICT_WIN_DRAG, DICT_WIN_DRESS };
+// The last two are for the small window in which a request to voice control is typed: it gets the keyboard, and lets presses
+// through while it fades away. macOS and Linux have no voice control, so nothing opens that window there and they do nothing.
+enum { DICT_WIN_MINIMIZE, DICT_WIN_MAXIMIZE, DICT_WIN_FRONT, DICT_WIN_DRAG, DICT_WIN_DRESS, DICT_WIN_WRITE, DICT_WIN_WRITTEN };
 void dict_window(uint32_t action);
 // Where the bar is in its window, in points from the window's corner. The window is larger, so that the bar can change
 // its size without moving it, and presses beside the bar go to whatever is under it. Called again and again.

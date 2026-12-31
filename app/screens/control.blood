@@ -15,7 +15,7 @@ fn control(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dic
     dictation.screens.at(mut v, "bubble", 602.0 + dx, 70.0) { mut v => dictation.kit.bubble(mut v, "bubble", dictation.screens.reply(s), .Right) }
     dictation.screens.at(mut v, "asked", 224.0, 328.0) { mut v =>
         dictation.kit.sheet(mut v, t, "sheet", w, 416.0 + dy, ui.Insets { left: SHEET_PAD, right: SHEET_PAD, top: SHEET_PAD }) { mut v =>
-            if on { dictation.kit.composer(mut v, t, "ask", if s.control.busy() { "Change your mind any time" } else { "What do you want done?" }, s.ask, { move text => .AskDraft { text } }, .Ask) }
+            if s.controls { dictation.kit.composer(mut v, t, "ask", dictation.screens.ask_hint(s), s.ask, { move text => .AskDraft { text } }, .Ask) }
             if s.controls { dictation.screens.missing(mut v, s, t) }
             let steps = s.steps()
             // The request that is being done opens under the field, and closes when it is over.
@@ -28,11 +28,11 @@ fn control(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dic
                     }
                 }
             }
-            v.scroll("list", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { top: if on { CARD_SPACE } else { 0.0 }, bottom: SHEET_PAD } }) { mut v =>
+            v.scroll("list", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { top: if s.controls { CARD_SPACE } else { 0.0 }, bottom: SHEET_PAD } }) { mut v =>
                 let rows = dictation.screens.is_over(s).to_f32() * dictation.kit.REQUEST_H
                 dictation.kit.room_above(mut v, "over", rows) { mut v => dictation.screens.asked_for(mut v, s, t, w - 2.0 * SHEET_PAD) }
                 // The ideas have the sheet to themselves at first. Later they stay below as long as their pictures have room.
-                let left = 416.0 + dy - 2.0 * SHEET_PAD - (if on { 64.0 + CARD_SPACE } else { 0.0 }) - dictation.screens.missing_h(s)
+                let left = 416.0 + dy - 2.0 * SHEET_PAD - (if s.controls { 64.0 + CARD_SPACE } else { 0.0 }) - dictation.screens.missing_h(s)
                 let first = rows == 0.0 && !s.control.busy()
                 if !first { left = left - rows - CARD_SPACE - (if s.control.busy() { dictation.kit.live_request_h(steps.len()) + CARD_SPACE } else { 0.0 }) }
                 let lines = if first { 2u64 } else if left >= dictation.kit.PICTURED { 1u64 } else { 0u64 }
@@ -45,12 +45,15 @@ fn control(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dic
     }
 }
 
+/// What the field for a request says while it is empty.
+fn ask_hint(s: dictation.state.State) -> str { if s.control.busy() { "Change your mind any time" } else { "Type what you want done" } }
+
 /// How voice control is set up now. A press opens the panel where it can be changed.
 fn how(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, on: bool) {
     if !s.controls || !on {
         v.row("off", ui.Box { w: .Hug, h: .Hug, gap: 16.0, align: .Center }) { mut v =>
             if s.controls { dictation.kit.big_button(mut v, "on", "Switch it on", .White, .Control) }
-            dictation.kit.text(mut v, dictation.screens.theme(s), "text", if s.controls { "Then just say what you want." } else { "It only works on Windows for now." }, .Lead, .On { room: dictation.screens.room(s) })
+            dictation.kit.text(mut v, dictation.screens.theme(s), "text", if s.controls { "Then just say it. Or type it below." } else { "It only works on Windows for now." }, .Lead, .On { room: dictation.screens.room(s) })
         }
         return
     }
@@ -122,6 +125,7 @@ fn reply(s: dictation.state.State) -> str {
     if s.control.asking() { return "${dictation.words.beginning(s.control.question(), 26u64)}?" }
     if s.commanding { return "Mhm…" }
     if s.live.now.mode == .Yours { return "After you." }
+    if s.live.now.mode == .Elsewhere { return "I’ll wait for that window." }
     if s.control.busy() { return "On it." }
     if s.notice == .Did && s.about_request { return if s.gave_up() { "Hm, sorry." } else { "Done!" } }
     if s.notice == .DidNot && s.about_request { return "Hm, sorry." }
@@ -140,8 +144,23 @@ fn how_it_works(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
         dictation.screens.far_option(mut v, s, t, .Anthropic)
         let here = if s.mind != .Idle || (!s.has_mind && s.mind_bytes > 0u64) { dictation.screens.mind_note(s) } else if s.has_mind { "Private and free, but slower to understand." } else { "Private and free, but slower to understand. ${dictation.state.tenths(dictation.state.MIND_BYTES)} GB to download once." }
         dictation.kit.option(mut v, t, "here", "This ${s.computer()}", here, s.mind == .Failed, !s.thinks_far(), 0.0, .ThinkWith { who: .Here }) { mut _v => () }
+        if s.thinks_far() {
+            dictation.kit.setting(mut v, t, "plan-goals", "Understand goals", "Keep shortcuts instant. Ask ${s.control.far_name()} about the rest.", 64.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "goals", "Understand goals", s.settings.plan_goals, .PlanGoals) }
+        }
+        if s.thinks_far() {
+            dictation.kit.panel_title(mut v, t, "dictated", "When you dictate")
+            dictation.kit.setting(mut v, t, "mend", "Fix what I misheard", "Your words, your names and the app’s name go to ${s.control.far_name()}.", 64.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", "Fix what I misheard", s.settings.mend, .Mend) }
+            dictation.kit.room(mut v, "mend-room", if s.settings.mend { 44.0 } else { 0.0 }) { mut v =>
+                if s.settings.mend { dictation.kit.unfold(mut v, "is", 0.0, 0.0) { mut v =>
+                    dictation.kit.setting(mut v, t, "mend-wait", "Wait for it up to", "", 44.0, .Primary) { mut v =>
+                        dictation.kit.segments(mut v, t, "by", ["0.35 s", "1 s", "2 s"], dictation.screens.mend_wait_at(s)) { ix => .MendWait { ix } }
+                    }
+                } }
+            }
+        }
         dictation.kit.panel_title(mut v, t, "when", "When I listen")
         dictation.screens.shortcut(mut v, s, t, .Awake, 44.0)
+        dictation.screens.shortcut(mut v, s, t, .Write, 44.0)
         if s.in_use(.Command) { dictation.screens.shortcut(mut v, s, t, .Command, 44.0) }
         v.col("when-note", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 2.0 } }) { mut v => dictation.kit.paragraph(mut v, t, "note", dictation.screens.when_note(s), .Body, .Secondary, dictation.kit.PANEL_W - 52.0) }
         dictation.kit.panel_title(mut v, t, "leaves", "What leaves this ${s.computer()}")
@@ -151,6 +170,8 @@ fn how_it_works(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
         if s.settings.control { v.col("never", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 2.0, top: 14.0, bottom: 4.0 } }) { mut v => dictation.kit.link(mut v, t, "link", "I don’t want voice control at all", .Label, .Secondary, false, .Control) } }
     }
 }
+
+fn mend_wait_at(s: dictation.state.State) -> u64 { for i in 0..dictation.state.MEND_WAITS.len { if dictation.state.MEND_WAITS[i] == s.mend_wait() { return i } }; 0u64 }
 
 /// When the microphone is open for voice control, and when it isn't.
 fn when_note(s: dictation.state.State) -> str {
@@ -287,6 +308,6 @@ fn asked_for(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: d
         i = i - 1u64
         let e = s.control.list[i]
         if e.stage != .Done && e.stage != .Failed { continue }
-        dictation.kit.request(mut v, t, i, dictation.state.without_stop(dictation.state.asked_words(e.goal)), e.note, e.stage == .Failed, dictation.state.time_of(e), e.stage == .Done && e.thoughts == 0u64, w, .AskAgain { ix: i })
+        dictation.kit.request(mut v, t, i, dictation.state.without_stop(dictation.state.asked_words(e.goal)), dictation.state.came_of(e), e.stage == .Failed, dictation.state.time_of(e), e.stage == .Done && e.thoughts == 0u64, w, .AskAgain { ix: i })
     }
 }

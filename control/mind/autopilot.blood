@@ -16,6 +16,8 @@ pub const AUTOPILOT: str = "\n\nYou are on autopilot: they want all of this done
 /// What it is told before it may say that it's done.
 pub const LOOK_OVER: str = "Look whether all of what they want is finished now. If it is, answer with done alone. If not, go on."
 pub const NO_WAY_YET: str = "That didn't get there. If there is another way that is allowed, take it. If there is none, say so once more."
+/// What stands behind a press after which the list was the same. It may still have done something that the list doesn't show.
+pub const NOTHING_NEW: str = ", and nothing in the list changed"
 pub const NOTHING_CHANGED: str = "That changed nothing. Do something else, or end with done if it is finished, or with say."
 
 /// The letters alone. A speech model writes "auto pilot" for "autopilot", or the other way around.

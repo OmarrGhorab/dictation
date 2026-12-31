@@ -63,4 +63,5 @@ uint32_t ctl_person(uint32_t follow) { (void)follow; return 0x7fffffff; }
 void ctl_watch(uint32_t how) { (void)how; }
 uint64_t ctl_numbers(uint8_t *out, size_t cap) { (void)out, (void)cap; return 0; }
 uint64_t ctl_sight(uint8_t *out, size_t cap) { (void)out, (void)cap; return 0; }
+void ctl_back(void) {}
 uint64_t ctl_front(uint8_t *out, size_t cap) { (void)out, (void)cap; return 0; }

@@ -178,6 +178,7 @@ fn State.press_bar(mut s: dictation.state.State, act: dictation.kit.BarAct) {
         }
         .TypeAnswer => s.control.type_reply()
         .Off => s.rest()
+        .Write => s.open_writing()
     }
 }
 
@@ -249,12 +250,11 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .UseModel { ix } => s.choose_model(ix)
         .Hurry { fast } => { s.settings.chatgpt_fast = fast; s.control.cloud.hurry(fast); s.job(.SaveSettings) }
         .AskDraft { text } => { s.ask = move text }
-        .Ask => {
-            let words = s.ask.trim().clone()
-            s.ask = ""
-            // While something is being done, more words change that instead of waiting for its end.
-            if !words.is_empty() && !s.control.redirect(words) { s.command(words) }
-        }
+        .Ask => { if s.ask_typed() { s.control.passing = false } }
+        .Write => s.open_writing()
+        .WriteClose => s.close_writing(true)
+        .WriteSeen { focused } => s.see_writing(focused)
+        .Written => s.send_writing()
         .AskThis { ix } => if ix < dictation.state.IDEAS.len && s.can_command() { s.command(dictation.state.IDEAS[ix].ask) }
         .AskAgain { ix } => if ix < s.control.list.len() && s.can_command() { let words = dictation.state.again_words(s.control.list[ix].goal); s.command(words) }
         .HowItWorks { on } => { s.how_it_works = on; s.choosing_model = false; s.asks_plan = false; if on { s.show_triggers(false); s.show_hands(false) } }
@@ -291,6 +291,10 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .HandSave => s.save_hand()
         .HandClose => { s.hand = dictation.state.HandDraft {} }
         .ScrollBy { ix } => if ix < dictation.state.SCROLLS.len { s.settings.scroll_by = dictation.state.SCROLLS[ix]; s.use_hands(); s.setting() }
+        .Mend => { s.settings.mend = !s.settings.mend; if !s.settings.mend && s.phase == .Resting { s.drop_mend() }; s.setting() }
+        .MendWait { ix } => if ix < dictation.state.MEND_WAITS.len { s.settings.mend_wait = dictation.state.MEND_WAITS[ix]; s.setting() }
+        .AsHeard { at } => s.as_heard(at)
+        .PlanGoals => { s.settings.plan_goals = !s.settings.plan_goals; s.use_hands(); s.setting() }
         .EarlySearch => { s.settings.early_search = !s.settings.early_search; s.use_hands(); s.setting() }
         .MouseBy { ix } => if ix < dictation.state.MOVES.len { s.settings.mouse_by = dictation.state.MOVES[ix]; s.use_hands(); s.setting() }
 
@@ -350,7 +354,7 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
 
         .Autostart => { s.settings.autostart = !s.settings.autostart; s.job(.Autostart); s.setting() }
         .Live => { s.settings.live = !s.settings.live; s.setting() }
-        .Keep => { s.settings.keep = !s.settings.keep; if !s.settings.keep { s.control.learned = []; s.control.learned_new = true }; s.setting() }
+        .Keep => { s.settings.keep = !s.settings.keep; if !s.settings.keep { s.control.learned = []; s.control.learned_new = true; s.control.timed = []; s.control.timed_new = true }; s.setting() }
         .Sounds => { s.settings.sounds = !s.settings.sounds; s.setting() }
         .Dark => { s.settings.dark = !s.settings.dark; s.setting() }
         .Talk { press } => s.talk(press)
