@@ -2,7 +2,9 @@
 namespace control.words
 
 /// Two spellings of one thing. The left one is what a speech model may write.
-const SAME: [(str, str); 56] = [
+const SAME: [(str, str); 93] = [
+    ("go to down", "scroll down"), ("go to the down", "scroll down"), ("go to up", "scroll up"), ("go to the up", "scroll up"), ("go down a little", "scroll down"), ("go up a little", "scroll up"), ("go down a bit", "scroll down"), ("go up a bit", "scroll up"), ("go down more", "scroll down"), ("go up more", "scroll up"), 
+    ("low the volume", "lower the volume"), ("low the sound", "lower the volume"), ("make the sound higher", "louder"), ("make the sound lower", "quieter"), ("make the volume higher", "louder"), ("make the volume lower", "quieter"), ("up the volume", "raise the volume"), ("make the sound louder", "louder"), ("return back", "go back"), ("return to the previous page", "go back"),  ("make the video big", "full screen"), ("make the video bigger", "full screen"), ("make the screen full", "full screen"), ("stop the sound", "mute the sound"), ("make a screenshot", "take a screenshot"), ("make screenshot", "take a screenshot"), ("take screenshot", "take a screenshot"), ("change the window", "switch window"), ("change window", "switch window"), ("switch the window", "switch window"), ("change the tab", "next tab"), ("change tab", "next tab"), ("switch the tab", "next tab"), ("switch tab", "next tab"), ("switch tabs", "next tab"), ("open another tab", "new tab"), ("open me a new tab", "new tab"), 
     ("a bit louder", "louder"), ("a little louder", "louder"), ("a bit quieter", "quieter"), ("a little quieter", "quieter"),
     ("mute everything", "mute the sound"), ("go full screen", "full screen"),
     // As they are written in Britain.
@@ -256,7 +258,8 @@ const BYE: [str; 16] = [" bro", ", bro", " dude", ", dude", ", man", " buddy", "
 const OWN_TEXT: [str; 18] = ["type", "write", "say", "tell", "send", "reply", "note", "take a note", "dictate", "insert", "message", "search", "google", "look up", "اكتب", "ابعت", "قول", "دور"]
 
 /// How people begin while they still think, or say the same more politely, and what is left of it.
-const THINKING: [(str, str); 63] = [
+const THINKING: [(str, str); 82] = [
+    ("can you ", ""), ("could you ", ""), ("i need you to ", ""), ("i want you to ", ""), ("i need to ", ""), ("i have to ", ""), ("i want to ", ""), ("please ", ""), ("open for me ", "open "), ("open me ", "open "), ("close for me ", "close "), ("close me ", "close "), ("play for me ", "play "), ("play me ", "play "), ("show for me ", "show me "), ("go inside ", "open "), ("go into ", "open "), ("enter to ", "open "), ("enter the ", "open the "), 
     ("ah ", ""), ("oh ", ""), ("hmm ", ""), ("er ", ""), ("erm ", ""), ("well ", ""), ("so ", ""), ("right ", ""), ("alright ", ""), ("okay ", ""), ("ok ", ""), ("yup ", ""), 
     ("محتاج ", "افتح "), ("عايز ", "افتح "), ("عاوز ", "افتح "), 
     ("get me to ", "open "), ("pull up ", "open "), ("load up ", "open "), ("hop on ", "open "), ("hop over to ", "go to "),
@@ -337,9 +340,9 @@ const LAST: [str; 8] = ["please", "for me", "now", "instead", "a little bit", "a
 /// The end of a command that asks for a tab of its own, also as a speech model may write it.
 const IN_TAB: [str; 8] = ["in a new tab", "in new tab", "in another tab", "in the new tab", "on a new tab", "on new tab", "in a new tap", "in new tap"]
 const CHANGE: [str; 8] = ["make that", "make it", "change that to", "change it to", "i mean", "i meant", "i said", "instead"]
-const SEARCH_YOUTUBE: [str; 7] = ["search youtube com for", "search in youtube com for", "search youtube for", "search on youtube for", "search in youtube for", "search youtube", "look on youtube for"]
-const SEARCH_GOOGLE: [str; 8] = ["search google com for", "search on google com for", "search in google for", "search google for", "search on google for", "search the web for", "search the internet for", "google"]
-const SEARCH_HERE: [str; 6] = ["search for", "search", "look up", "look for", "find me", "find"]
+const SEARCH_YOUTUBE: [str; 11] = ["search youtube about", "search in youtube about", "search on youtube about", "look in youtube for", "search youtube com for", "search in youtube com for", "search youtube for", "search on youtube for", "search in youtube for", "search youtube", "look on youtube for"]
+const SEARCH_GOOGLE: [str; 12] = ["search google about", "search in google about", "search on google about", "look on google for", "search google com for", "search on google com for", "search in google for", "search google for", "search on google for", "search the web for", "search the internet for", "google"]
+const SEARCH_HERE: [str; 7] = ["search about", "search for", "search", "look up", "look for", "find me", "find"]
 /// Where the words of a search may say they belong, at their end.
 const ON_YOUTUBE: [str; 4] = ["on youtube", "in youtube", "on youtube com", "from youtube"]
 const ON_GOOGLE: [str; 3] = ["on google", "in google", "on google com"]

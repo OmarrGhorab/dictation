@@ -12,7 +12,8 @@ pub fn State.few(s: control.state.State, language: str) -> str { control.words.f
 pub enum Whole { Unknown, Yes, No }
 
 /// Whether what was heard so far says all there is to say.
-pub fn State.whole(s: control.state.State, text: str) -> control.state.Whole {
+pub fn State.whole(s: control.state.State, said: str) -> control.state.Whole {
+    let text = s.without_ums(said)
     if text.trim().is_empty() { return .Unknown }
     if s.asking() { return if control.mind.yes(text) is .Some(_) { .Yes } else { .Unknown } }
     if s.busy() && (control.words.halts(text) || control.words.holds(text)) { return .Yes }

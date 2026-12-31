@@ -650,3 +650,32 @@ test "words that nobody has to make up are written down" {
     assert !s.certain(read, "write hello to sara")
     assert !s.certain(s.book.read("write a poem about cats", true), "write a poem about cats")
 }
+
+test "what people say whose first language is another is understood as well" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    for (said, does) in [
+        ("Low the volume.", "Sound 3"), ("Make the sound higher.", "Sound 2"), ("Return back.", "Back 0"), ("Change the window.", "Keys 0 alt+tab"), ("Change the tab.", "NextTab 0"),
+        ("Search in Google about cats.", "Replace 0 https://www.google.com/search?q=cats"), ("Search about cats in YouTube.", "Replace 0 https://www.youtube.com/results?search_query=cats"),
+        ("Okay, can you open for me YouTube?", "Page 0 https://www.youtube.com/"), ("I need to open Gmail.", "Page 0 https://mail.google.com/"), ("Go inside the settings.", "App 0 Settings"), ("Go down a little.", "Scroll 1"),
+    ] {
+        s.ask(said)
+        let did = s.does()
+        assert if did.starts_with(does) { "" } else { "$said $did" } == ""
+        s.stop("Stopped")
+    }
+}
+
+test "a sentence that begins with an um is over as soon as the rest of it is" {
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    assert s.whole("open a new tab") == .Yes
+    assert s.whole("Uh, open a new tab.") == .Yes
+    assert s.whole("Would you mind opening Notepad?") == .Yes
+    assert s.whole("Can you please open for me YouTube?") == .Yes
+    assert s.whole("Would you mind") != .Yes
+    s.talk()
+    s.listen("Uh, minimize this window", .Steady)
+    s.peek = false
+    assert s.does() == "FullScreen 2"
+}

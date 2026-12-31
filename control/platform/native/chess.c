@@ -604,10 +604,13 @@ int chess_follow(const Chess *c, const int8_t at[64], const ChessMove *hope, Che
     return found;
 }
 
-// The squares that show something else than this position, up to `most`.
+static bool known(int what) { return what && abs(what) <= K; }
+
+// How much the squares show something else than this position: 4 for each, and 5 where a piece is seen that is known, because what
+// covers a square seldom looks like one. Not more than a little over `most` squares are looked at.
 static int others(const Chess *c, const int8_t at[64], int most) {
     int n = 0;
-    for (int i = 0; i < 64 && n <= most; i++) n += at[i] == CHESS_SOME || (c->at[i] > 0) != (at[i] > 0) || (c->at[i] < 0) != (at[i] < 0);
+    for (int i = 0; i < 64 && n <= most * 4; i++) if (at[i] == CHESS_SOME || (c->at[i] > 0) != (at[i] > 0) || (c->at[i] < 0) != (at[i] < 0)) n += known(at[i]) ? 5 : 4;
     return n;
 }
 
@@ -618,12 +621,12 @@ static bool shows(const Chess *c, const int8_t at[64], ChessMove m) {
 }
 
 // How badly this move fits what is seen. What covers a square can look like a piece that went there, so one that is known counts more.
-static int misfit(const Chess *c, const int8_t at[64], ChessMove m, int most) { return others(c, at, most) * 4 + (at[m.to] != c->at[m.to]) + (abs(at[m.to]) > K) + (at[m.from] != 0); }
+static int misfit(const Chess *c, const int8_t at[64], ChessMove m, int most) { return others(c, at, most) + (at[m.to] != c->at[m.to]) + (abs(at[m.to]) > K) + known(at[m.from]); }
 
 int chess_follow_covered(const Chess *c, const int8_t at[64], const ChessMove *hope, ChessMove went[2], int *left) {
     enum { COVERED = 6 };
     ChessMove one[CHESS_MOVES], two[CHESS_MOVES];
-    int least = others(c, at, COVERED) * 4, found = 0, n = chess_moves(c, one);
+    int least = others(c, at, COVERED), found = 0, n = chess_moves(c, one);
     bool sure = true;
     for (int i = 0; i < n; i++) {
         Chess t = *c;
