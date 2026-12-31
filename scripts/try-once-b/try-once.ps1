@@ -24,6 +24,6 @@ Write-Host "== ChatGPT and the model here"; Go $all
 Remove-Item env:DICTATION_CHATGPT
 Write-Host "== the model here alone"; Go $all
 $env:DICTATION_CHATGPT = "1"
-$plain = "open youtube and search for red pandas", "search red pandas on youtube and play the first video", "pause the video", "play some lofi on youtube", "go to youtube and play the second video", "open wikipedia", "go to the previous tab", "go to tab 2", "find the word panda on this page", "put this window on the left", "open notepad", "open notepad", "select all and copy", "open the calculator and notepad", "minimize this window", "what is seven times eight", "what is 15% of 80", "close the calculator"
+$plain = "open youtube and search for red pandas", "search red pandas on youtube and play the first video", "pause the video", "play some lofi on youtube", "go to youtube and play the second video", "open wikipedia", "go to the previous tab", "go to tab 2", "find the word panda on this page", "put this window on the left", "open notepad", "open notepad", "select all and copy", "open the calculator and notepad", "minimize this window", "what is seven times eight", "what is 15% of 80", "close the calculator", "what's the weather in Cairo", "show me pictures of cats", "search my computer for notepad", "press escape"
 Write-Host "== nothing to think about"; Go $plain
 exit 0
