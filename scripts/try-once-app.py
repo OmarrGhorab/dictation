@@ -25,7 +25,12 @@ for n in ('model.gguf', 'eyes.gguf'): (mind / n).write_text('x')
 codex = home / 'codex'; codex.mkdir(); (codex / 'codex.cmd').write_text(f'@python "{here / "try-once-codex.py"}" %*\n')
 log = pathlib.Path(tempfile.gettempdir()) / 'standin.log'; log.write_text('')
 subprocess.run(['reg', 'add', r'HKLM\SOFTWARE\Policies\Microsoft\Edge', '/v', 'HideFirstRunExperience', '/t', 'REG_DWORD', '/d', '1', '/f'], capture_output=True)
-subprocess.Popen(['cmd', '/c', 'start', 'msedge', 'https://en.wikipedia.org/wiki/Main_Page']); time.sleep(6)
+brave = r'C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe'
+if os.path.exists(brave):
+    for kind in ('MSEdgeHTM', 'MSEdgePDF'): print(subprocess.run(['reg', 'add', r'HKLM\SOFTWARE\Classes\%s\shell\open\command' % kind, '/ve', '/d', '"%s" --single-argument %%1' % brave, '/f'], capture_output=True, text=True).stdout.strip())
+    subprocess.Popen([brave, '--no-first-run', '--no-default-browser-check', 'https://en.wikipedia.org/wiki/Main_Page'])
+else: print('no Brave here'); subprocess.Popen(['cmd', '/c', 'start', 'msedge', 'https://en.wikipedia.org/wiki/Main_Page'])
+time.sleep(8)
 import imageio_ffmpeg
 film = subprocess.Popen([imageio_ffmpeg.get_ffmpeg_exe(), '-y', '-loglevel', 'error', '-f', 'gdigrab', '-framerate', '12', '-i', 'desktop', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '26', '-pix_fmt', 'yuv420p', str(out / 'film.mp4')], stdin=subprocess.PIPE)
 time.sleep(1); t0 = time.time(); print('the film begins at 0', flush=True)

@@ -39,7 +39,7 @@ int chess_see(const uint8_t *pixels, int wide, int high, const ChessBoard *b, co
 // Finds the one or two moves that lead from the position to what is seen. How many, 0 when nothing has changed, or -1. `hope`: what
 // the first one should be, or NULL.
 int chess_follow(const Chess *c, const int8_t at[64], const ChessMove *hope, ChessMove went[2]);
-// The same when something lies over a few squares. `left`: how many show something else after that.
+// The same when something lies over a few squares. `left`: how much still doesn't fit after that.
 int chess_follow_covered(const Chess *c, const int8_t at[64], const ChessMove *hope, ChessMove went[2], int *left);
 // Takes what is seen for the position when the moves to it are lost. False when that can't be.
 bool chess_guess(Chess *c, const int8_t at[64], bool black);

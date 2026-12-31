@@ -617,17 +617,20 @@ static bool shows(const Chess *c, const int8_t at[64], ChessMove m) {
     return at[m.from] != moved && at[m.to] != CHESS_SOME && at[m.to] && (at[m.to] > 0) == (c->at[m.to] > 0);
 }
 
+// How badly this move fits what is seen. What covers a square can look like a piece that went there, so one that is known counts more.
+static int misfit(const Chess *c, const int8_t at[64], ChessMove m, int most) { return others(c, at, most) * 4 + (at[m.to] != c->at[m.to]) + (abs(at[m.to]) > K) + (at[m.from] != 0); }
+
 int chess_follow_covered(const Chess *c, const int8_t at[64], const ChessMove *hope, ChessMove went[2], int *left) {
     enum { COVERED = 6 };
     ChessMove one[CHESS_MOVES], two[CHESS_MOVES];
-    int least = others(c, at, COVERED), found = 0, n = chess_moves(c, one);
+    int least = others(c, at, COVERED) * 4, found = 0, n = chess_moves(c, one);
     bool sure = true;
     for (int i = 0; i < n; i++) {
         Chess t = *c;
         chess_make(&t, one[i]);
         bool hoped = hope && same(*hope, one[i]);
         if (shows(&t, at, one[i])) {
-            int u = others(&t, at, COVERED);
+            int u = misfit(&t, at, one[i], COVERED);
             if (u < least) least = u, found = 1, went[0] = one[i], sure = true; else if (u == least && found) sure = false;
         }
         bool stayed = at[one[i].from] && (at[one[i].from] > 0) == (c->at[one[i].from] > 0); // what stands there still can't have gone
@@ -636,12 +639,12 @@ int chess_follow_covered(const Chess *c, const int8_t at[64], const ChessMove *h
             Chess v = t;
             chess_make(&v, two[k]);
             if (!shows(&v, at, two[k])) continue;
-            int u = others(&v, at, COVERED);
+            int u = misfit(&v, at, two[k], COVERED);
             if (u < least) least = u, found = 2, went[0] = one[i], went[1] = two[k], sure = true; else if (u == least && found) sure = false;
         }
     }
     *left = least;
-    return least > COVERED || !sure ? -1 : found;
+    return least > COVERED * 4 + 3 || !sure ? -1 : found;
 }
 
 bool chess_choices(const uint8_t *pixels, int wide, int high, const ChessBoard *b, int *x, int *y) {

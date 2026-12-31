@@ -311,7 +311,7 @@ bool table_step(Table *t, const uint8_t *pixels, int wide, int high, uint32_t (*
             bool own = t->prior.black == t->black;
             n = chess_follow_covered(&t->now, at, t->tries ? &t->mine : NULL, went, &left);
             int m = t->prior_count ? chess_follow_covered(&t->prior, at, own ? &t->mine : NULL, other, &less) : -1;
-            if ((m == 1 || (m == 2 && own)) && (n < 0 || less < left)) { n = m; memcpy(went, other, sizeof went); t->now = t->prior; t->past.count = t->prior_count; t->tries = 0; }
+            if ((m == 1 || (m == 2 && own)) && (n < 0 || less / 4 < left / 4)) { n = m; memcpy(went, other, sizeof went); t->now = t->prior; t->past.count = t->prior_count; t->tries = 0; }
             t->covered = n >= 0;
         }
         for (int i = 0; i < n; i++) {

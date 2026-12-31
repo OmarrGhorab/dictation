@@ -24,6 +24,7 @@ jobs:
           python scripts/try-once-times.py
           blood build dictation.main --target windows-x64 -o dist/dictation.exe
           pip install -q imageio-ffmpeg
+          choco install brave -y --no-progress | tail -5 || true
       - name: Speak to it
         shell: pwsh
         timeout-minutes: 9
