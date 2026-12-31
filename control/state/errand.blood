@@ -40,6 +40,8 @@ pub struct Errand {
     allowed: bool = false
     /// It opened a page itself where nobody but the computer plays.
     alone: bool = false
+    /// It was against another person, and the computer was offered instead.
+    offered: bool = false
     /// The model should see the screen with the next question. `blind`: there was no picture to be had.
     wants: bool = false
     blind: bool = false
@@ -258,7 +260,8 @@ pub fn State.agree(mut s: control.state.State, yes: bool) {
     if s.errand.take() is .Some(e) {
         let number = e.number
         if !yes { s.errand = .Some(move e); s.end(number, true, "Left alone"); return }
-        e.allowed = true
+        // That yes was about who is played against, and not about anything that costs something.
+        e.allowed = !e.offered || e.ask != control.state.INSTEAD
         if e.play is .Some(_) { e.play_agreed(); if s.entry(number) is .Some(i) { s.list[i].note = e.goal.clone() }; s.errand = .Some(move e); return }
         e.phase = .Acting
         // When the question was the model's own last line, it has to look again to do it.
@@ -288,6 +291,8 @@ pub fn State.see(mut s: control.state.State, text: str) {
     if s.waits_for_mind() { s.glimpse(); return }
     if s.errand.take() is .Some(e) {
         e.still = if news { 0u64 } else { e.still + 1u64 }
+        // It was only looked at to know who the game is against.
+        if e.play.take() is .Some(p) { p.clear = true; e.play = .Some(move p); if e.phase == .Looking { e.phase = .Acting }; s.errand = .Some(move e); return }
         // The look began before this was asked for, and what is to be done doesn't rest on it.
         if e.phase == .Acting && !e.hopes && !e.peeks && !e.resumes && e.at < e.steps.len() { if control.state.blind(e.steps[e.at]) { s.errand = .Some(move e); return } }
         // A step that was foreseen, or something that was asked for by its name, needs no more thought.
@@ -392,6 +397,7 @@ fn State.put_errand(mut s: control.state.State) {
         return
     }
     if s.plays() { s.put_play(); return }
+    if s.against_person() { s.offer_computer(); return }
     let wanted = if s.errand is .Some(e) { e.words.clone() } else { "" }
     if s.worth_showing(wanted) && !s.picture_new() {
         if s.eyes != .Wanted { s.look_away(); s.eyes = .Wanted }
@@ -638,6 +644,10 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
             e.more = false
         }
         let step = e.steps[e.at].clone()
+        // Another person would be waiting for the moves.
+        if match step { .Press { .. } | .Point { .. } | .Touch { .. } | .Grip { .. } | .Fill { .. } | .Keys { .. } => true, _ => false } {
+            if !e.alone && control.mind.wants_match(e.words) && s.sight.rival() == .Person { s.errand = .Some(move e); s.offer_computer(); return .None }
+        }
         e.at += 1u64
         let fresh = e.fresh
         e.fresh = false
