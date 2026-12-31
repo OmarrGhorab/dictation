@@ -7,7 +7,7 @@ const NOTE: str = "Untitled - Notepad\nUntitled - Notepad\nedit\tText editor\t\t
 fn does_here(said: str, screen: str) -> str {
     let t = control.mind.handy(said, control.mind.sight(screen)) ?? control.mind.Thought {}
     let out: Vec<str> = []
-    for step in t.steps { match step { .Keys { keys } => out.push(keys.clone()), .Write { text } => out.push("write $text"), .Open { name } => out.push("open $name"), _ => {} } }
+    for step in t.steps { match step { .Keys { keys } => out.push(keys.clone()), .Write { text } => out.push("write $text"), .Open { name } => out.push("open $name"), .Search { site, words } => out.push("search $site $words"), .Web { address } => out.push(address.clone()), .Press { n } => out.push("press $n"), _ => {} } }
     std.text.join(out, ", ")
 }
 
@@ -15,10 +15,21 @@ test "everyday requests are the same few keys, and only where they mean somethin
     let pages: Vec<(str, str)> = [
         ("Go to tab 3.", "ctrl+3"), ("switch to the second tab", "ctrl+2"), ("open tab number five please", "ctrl+5"), ("go to the last tab", "ctrl+9"), ("open the last tab I closed", "ctrl+shift+t"), ("open incognito", "ctrl+shift+n"),
         ("bookmark this page", "ctrl+d"), ("find the word panda on this page", "ctrl+f, write panda, enter"), ("make the text bigger", "ctrl+plus"), ("copy everything", "ctrl+a, ctrl+c"), ("put this window on the left", "win+left"), ("move the window to the right half", "win+right"),
-        ("lock my computer", "open lock screen"), ("close Brave", "alt+f4"),
+        ("روح على التاب التالت", "ctrl+3"), ("lock my computer", "open lock screen"), ("close Brave", "alt+f4"),
     ]
     for (said, keys) in pages { assert "$said: ${control.mind.does_here(said, control.mind.PAGE)}" == "$said: $keys" }
     for other in ["close the calculator", "close the tea tab", "go to the tea tab", "go to tab nine hundred", "find a cheap tea", "put it on the left", "move this to the left", "lock the document", "copy the first line"] { assert control.mind.does_here(other, control.mind.PAGE) == "" }
     for only in ["go to tab 3", "make the text bigger", "open incognito", "bookmark this page"] { assert control.mind.does_here(only, control.mind.NOTE) == "" }
     assert control.mind.does_here("close notepad", control.mind.NOTE) == "alt+f4" && control.mind.does_here("minimize everything", control.mind.NOTE) == "win+d"
+}
+
+test "the weather, pictures and the way somewhere are searches, and what is on this computer isn't" {
+    let asked: Vec<(str, str)> = [
+        ("What's the weather like in Alexandria?", "search google weather in alexandria"), ("how's the weather today", "search google weather today"), ("what's the weather", "search google weather"), ("الجو عامل ايه", "search google weather"),
+        ("show me pictures of cats", "search images cats"), ("directions to Cairo airport", "https://www.google.com/maps/dir//cairo+airport"), ("search my computer for invoice", "win+s, write invoice"),
+    ]
+    for (said, does) in asked { assert "$said: ${control.mind.does_here(said, control.mind.NOTE)}" == "$said: $does" }
+    for other in ["show me pictures of my dog", "the weather app"] { assert control.mind.does_here(other, control.mind.NOTE) == "" }
+    let ad = "Video - Brave\nVideo - Brave\nbutton\tPlay\t\t\nbutton\tSkip Ads\t\t"
+    assert control.mind.does_here("skip the ad", ad) == "press 2" && control.mind.does_here("skip the ad", control.mind.NOTE) == ""
 }

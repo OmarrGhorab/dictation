@@ -2,7 +2,7 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 39] = [
+const ALWAYS: [(str, str); 57] = [
     ("copy everything", "ctrl+a ctrl+c"), ("copy all of it", "ctrl+a ctrl+c"), ("copy all of this", "ctrl+a ctrl+c"), ("copy the whole thing", "ctrl+a ctrl+c"),
     ("minimize everything", "win+d"), ("minimize all", "win+d"), ("minimize all windows", "win+d"), ("minimize all the windows", "win+d"), ("hide everything", "win+d"), ("hide all windows", "win+d"),
     ("clipboard history", "win+v"), ("show clipboard history", "win+v"), ("show my clipboard history", "win+v"), ("open clipboard history", "win+v"), ("open my clipboard history", "win+v"),
@@ -10,6 +10,8 @@ const ALWAYS: [(str, str); 39] = [
     ("open the emoji picker", "win+dot"), ("show emojis", "win+dot"), ("open emojis", "win+dot"), ("show all windows", "win+tab"), ("show me all windows", "win+tab"), ("show me all my windows", "win+tab"), ("show all my windows", "win+tab"),
     ("print this page", "ctrl+p"), ("print the page", "ctrl+p"), ("print it", "ctrl+p"),
     ("صغر كل حاجه", "win+d"), ("صغر كل النوافذ", "win+d"), ("وريني سطح المكتب", "win+d"), ("سطح المكتب", "win+d"), ("انسخ كل حاجه", "ctrl+a ctrl+c"), ("انسخ الكل", "ctrl+a ctrl+c"), ("قايمه ابدا", "win"), ("اطبع الصفحه", "ctrl+p"), ("اطبع", "ctrl+p"),
+    ("اقفل النافذه دي", "alt+f4"), ("اقفل النافذه", "alt+f4"), ("اقفل الشباك", "alt+f4"), ("انسخ ده", "ctrl+c"), ("انسخ دي", "ctrl+c"), ("انسخها", "ctrl+c"), ("انسخه", "ctrl+c"), ("الصق هنا", "ctrl+v"), ("الصقها", "ctrl+v"), ("الصقه", "ctrl+v"),
+    ("احفظ الملف", "ctrl+s"), ("احفظه", "ctrl+s"), ("احفظها", "ctrl+s"), ("حدد الكل", "ctrl+a"), ("حدد كل حاجه", "ctrl+a"), ("صور الشاشه", "win+printscreen"), ("خد سكرين شوت", "win+printscreen"), ("سكرين شوت", "win+printscreen"),
 ]
 /// Only where pages are.
 const IN_BROWSER: [(str, str); 30] = [
@@ -26,6 +28,12 @@ const CLOSES: [str; 6] = ["close down", "close", "quit", "exit", "اقفل", "ا
 const TO_LEFT: [str; 9] = ["on the left", "to the left", "on the left side", "to the left side", "on the left half", "to the left half", "left", "علي الشمال", "شمال"]
 const TO_RIGHT: [str; 9] = ["on the right", "to the right", "on the right side", "to the right side", "on the right half", "to the right half", "right", "علي اليمين", "يمين"]
 const TO_TAB: [str; 9] = ["go to", "switch to", "open", "show me", "show", "jump to", "take me to", "افتح", "روح علي"]
+/// What is looked for in a place of its own.
+const WEATHER: [str; 18] = ["whats the weather", "whats the weather like", "what is the weather", "what is the weather like", "hows the weather", "how is the weather", "show me the weather", "check the weather", "weather", "the weather", "whats the weather going to be", "weather forecast", "show me the weather forecast", "الجو عامل ايه", "الجو ايه", "الطقس", "حاله الطقس", "الجو"]
+const IMAGES: [str; 14] = ["show me pictures of", "show me photos of", "show me images of", "show pictures of", "find pictures of", "find me pictures of", "find photos of", "find images of", "search for pictures of", "search for images of", "pictures of", "وريني صور", "هات صور", "دور علي صور"]
+const WAYS: [str; 8] = ["show me directions to", "get directions to", "get me directions to", "give me directions to", "find directions to", "directions to", "show me the way to", "الطريق الي"]
+const IN_PC: [str; 10] = ["search my computer for", "search this computer for", "search my pc for", "search this pc for", "search the computer for", "search windows for", "search my files for", "search on my computer for", "look on my computer for", "دور في الكمبيوتر علي"]
+const SKIPS: [str; 8] = ["skip ad", "skip ads", "skip the ad", "skip the ads", "skip this ad", "skip the advert", "تخطي الاعلان", "عدي الاعلان"]
 const ON_PAGE: [str; 5] = ["on this page", "on the page", "in this page", "in the page", "in here"]
 
 /// Whether a page is in front, and not another program.
@@ -44,6 +52,22 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     let goal = control.mind.sentence(said)
     for (say, keys) in control.mind.ALWAYS { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
     for say in control.mind.LOCKS { if said == say { return .Some(control.mind.Thought { goal, steps: [.Open { name: "lock screen" }, .Done] }) } }
+    for start in control.mind.WEATHER {
+        if control.words.after(said, start) is .Some(when) {
+            when = control.words.after(when, "like") ?? control.words.after(when, "going to be like") ?? control.words.after(when, "going to be") ?? when
+            // "Weather" alone may begin anything: only the time and the place may follow.
+            let fits = when.is_empty()
+            for more in ["in", "today", "tomorrow", "now", "for", "this", "right now", "outside", "النهارده", "بكره", "في"] { if control.words.after(when, more) is .Some(_) { fits = true } }
+            if fits { return .Some(control.mind.Thought { goal: "The weather", steps: [.Search { site: "google", words: "weather $when".trim().clone() }, .Done] }) }
+        }
+    }
+    if control.mind.past(said, control.mind.IMAGES) is .Some(what) { if !what.starts_with("my ") && !what.starts_with("me ") && what != "me" && !what.contains(" on ") { return .Some(control.mind.Thought { goal: "Pictures of $what", steps: [.Search { site: "images", words: what }, .Done] }) } }
+    if control.mind.past(said, control.mind.WAYS) is .Some(where) { return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) }
+    if control.mind.past(said, control.mind.IN_PC) is .Some(what) { return .Some(control.mind.Thought { goal: "Look for “$what” on this computer", steps: [.Keys { keys: "win+s" }, .Write { text: what }, .Done] }) }
+    for say in control.mind.SKIPS {
+        if said != say { continue }
+        for t in s.things { if t.number > 0i32 && t.how != "greyed out" && control.mind.is_button(t.kind) && (control.words.letters(t.name) == "skip" || control.words.letters(t.name).starts_with("skip ad")) { return .Some(control.mind.Thought { goal, steps: [.Press { n: t.number }, .Done] }) } }
+    }
     // "Put this window on the left"
     let rest = said.clone()
     let asked = false
@@ -73,6 +97,7 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     let n = 0i32
     if control.mind.past(tab, ["tab number", "tab", "تاب رقم", "تاب"]) is .Some(which) { n = control.mind.count_of(which) ?? 0i32 }
     if control.words.before(tab, "tab") is .Some(which) { if control.mind.place_named(which) is .Some(place) { n = place.to_i32() } }
+    if control.words.after(tab, "التاب") is .Some(which) { if control.mind.place_named(which) is .Some(place) { n = place.to_i32() } }
     if n >= 1i32 && n <= 8i32 { return .Some(control.mind.typed_keys(goal, "ctrl+$n")) }
     // "Find the word panda on this page"
     for end in control.mind.ON_PAGE {

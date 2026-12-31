@@ -160,7 +160,7 @@ const PHRASES: [control.words.Phrase; 85] = [
 /// Things people open by name. Without an address it is a program.
 struct Thing { say: str, name: str, url: str = "", run: str = "" }
 
-const THINGS: [control.words.Thing; 40] = [
+const THINGS: [control.words.Thing; 46] = [
     Thing { say: "youtube", name: "YouTube", url: "https://www.youtube.com/" }
     Thing { say: "google", name: "Google", url: "https://www.google.com/" }
     Thing { say: "gmail", name: "Gmail", url: "https://mail.google.com/" }
@@ -194,6 +194,12 @@ const THINGS: [control.words.Thing; 40] = [
     Thing { say: "the terminal", name: "Terminal", run: "wt" }
     Thing { say: "the task manager", name: "Task Manager", run: "taskmgr" }
     Thing { say: "task manager", name: "Task Manager", run: "taskmgr" }
+    Thing { say: "device manager", name: "Device Manager", run: "devmgmt.msc" }
+    Thing { say: "the device manager", name: "Device Manager", run: "devmgmt.msc" }
+    Thing { say: "control panel", name: "Control Panel", run: "control" }
+    Thing { say: "the control panel", name: "Control Panel", run: "control" }
+    Thing { say: "command prompt", name: "Command Prompt", run: "cmd" }
+    Thing { say: "the command prompt", name: "Command Prompt", run: "cmd" }
     Thing { say: "the camera", name: "Camera", run: "microsoft.windows.camera:" }
     Thing { say: "photos", name: "Photos", run: "ms-photos:" }
     Thing { say: "word", name: "Word", run: "winword" }
