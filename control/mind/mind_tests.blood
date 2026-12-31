@@ -81,7 +81,7 @@ test "folders, settings and addresses" {
     assert control.mind.address("file:///c:/windows") is .None
     assert control.mind.address("javascript:alert(1)") is .None
     assert control.mind.results("YouTube", "red pandas") == "https://www.youtube.com/results?search_query=red+pandas"
-    assert control.mind.results("ebay", "mouse") == "https://www.google.com/search?q=mouse+ebay"
+    assert control.mind.results("ebay", "mouse") == "https://www.ebay.com/sch/i.html?_nkw=mouse"
 }
 
 test "what the server gives back" {

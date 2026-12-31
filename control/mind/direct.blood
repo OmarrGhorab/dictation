@@ -5,7 +5,7 @@ namespace control.mind
 const POLITE: [str; 9] = ["please", "can you", "could you", "i want to", "i would like to", "id like to", "now", "okay", "just"]
 const FINDS: [str; 8] = ["search for", "search", "find me", "find", "look for", "look up", "look", "google"]
 const GOES: [str; 7] = ["open up", "open", "show me", "show", "go to", "take me to", "bring up"]
-const SITES: [str; 11] = ["youtube", "wikipedia", "amazon", "github", "reddit", "google maps", "maps", "google images", "images", "google", "ebay"]
+const SITES: [str; 32] = ["youtube", "wikipedia", "amazon", "github", "reddit", "google maps", "maps", "google images", "images", "google news", "google scholar", "google drive", "google", "ebay", "etsy", "imdb", "netflix", "spotify", "twitter", "linkedin", "pinterest", "stack overflow", "tiktok", "noon", "jumia", "hugging face", "npm", "steam", "the play store", "play store", "gmail", "facebook"]
 
 /// What is left of the words after the first of these they start with.
 fn past(s: str, starts: [str]) -> Option<str> {
@@ -160,4 +160,10 @@ pub fn on_screen(text: str, s: control.mind.Sight) -> Option<control.mind.Though
         if which is .Some(i) { let t = s.things[i].clone(); return .Some(control.mind.Thought { goal: "Press “${t.name}”", steps: [.Press { n: t.number }, .Done] }) }
     }
     .None
+}
+
+/// Whether this is a search on a site of its own, and not on Google or YouTube, which the fixed commands know.
+pub fn elsewhere(text: str) -> bool {
+    if control.mind.direct(text) is .Some(t) { if t.steps.len() > 0u64 { if t.steps[0u64] is .Search { site, .. } { return site != "google" && site != "youtube" } } }
+    false
 }

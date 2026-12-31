@@ -1,0 +1,68 @@
+/// Requests for the computer itself, which no key does: "set the volume to 50%", "turn on dark mode", "restart the computer".
+namespace control.mind
+
+/// The names of these as something to open, and what the computer calls them. The last three end what is running.
+const SWITCHES: [(str, str); 7] = [
+    ("lock screen", "lock:"), ("dark mode", "theme:dark"), ("light mode", "theme:light"), ("sleep windows", "power:sleep"),
+    ("shut down windows", "power:off"), ("restart windows", "power:restart"), ("sign out of windows", "power:out"),
+]
+const ENDS_ALL: [str; 3] = ["power:off", "power:restart", "power:out"]
+
+/// What the computer calls the switch with this name.
+fn switch_named(name: str) -> Option<str> {
+    let s = control.words.plain(name)
+    for (say, run) in control.mind.SWITCHES { if s == say { return .Some(run.clone()) } }
+    if control.words.after(s, "volume") is .Some(much) { if control.mind.count_or_zero(much) is .Some(n) { if n >= 0i32 && n <= 100i32 { return .Some("volume:$n") } } }
+    .None
+}
+
+fn among(what: str, all: [str]) -> bool { for one in all { if one == what { return true } }; false }
+
+/// Whether opening this ends every program, which is always asked first.
+fn ends_all(name: str) -> bool { if control.mind.switch_named(name) is .Some(run) { control.mind.among(run, control.mind.ENDS_ALL) } else { false } }
+
+const VOLUME: [str; 22] = [
+    "set the volume to", "set volume to", "set the volume at", "set volume at", "set the volume", "set my volume to", "set the sound to", "turn the volume up to", "turn the volume down to", "turn up the volume to", "turn down the volume to", "turn the volume to",
+    "change the volume to", "put the volume at", "put the volume to", "put the volume on", "make the volume", "volume to", "volume at", "volume", "خلي الصوت علي", "خلي الصوت",
+]
+const ON: [str; 9] = ["turn on", "switch on", "enable", "activate", "use", "switch to", "go to", "go", "شغل"]
+const OFF: [str; 5] = ["turn off", "switch off", "disable", "deactivate", "اقفل"]
+const DARK: [str; 7] = ["dark mode", "the dark mode", "dark theme", "the dark theme", "dark", "الوضع الداكن", "الوضع المظلم"]
+const LIGHT: [str; 6] = ["light mode", "the light mode", "light theme", "the light theme", "light", "الوضع الفاتح"]
+const LOCKS: [str; 12] = ["lock the computer", "lock my computer", "lock this computer", "lock the pc", "lock my pc", "lock this pc", "lock the screen", "lock my screen", "lock windows", "lock it down", "اقفل الشاشه", "اقفل الكمبيوتر"]
+const MACHINE: [str; 9] = ["the computer", "my computer", "this computer", "the pc", "my pc", "this pc", "windows", "the machine", "الكمبيوتر"]
+
+fn switched(goal: str, name: str) -> Option<control.mind.Thought> {
+    let steps: Vec<control.mind.Step> = []
+    if control.mind.ends_all(name) { steps.push(.Ask { what: goal.clone() }) }
+    steps.push(.Open { name: name.clone() })
+    steps.push(.Done)
+    .Some(control.mind.Thought { goal: goal.clone(), steps })
+}
+
+/// Whether these words name the dark or the light look of Windows.
+fn mode(what: str) -> Option<bool> { if control.mind.among(what, control.mind.DARK) { .Some(true) } else if control.mind.among(what, control.mind.LIGHT) { .Some(false) } else { .None } }
+
+fn shaded(dark: bool) -> Option<control.mind.Thought> { if dark { control.mind.switched("Dark mode", "dark mode") } else { control.mind.switched("Light mode", "light mode") } }
+
+/// The steps for such a request, whose words are already plain.
+fn switches(said: str) -> Option<control.mind.Thought> {
+    for say in control.mind.LOCKS { if said == say { return control.mind.switched("Lock the computer", "lock screen") } }
+    if control.mind.past(said, control.mind.VOLUME) is .Some(much) {
+        for (say, n) in [("max", 100i32), ("maximum", 100i32), ("the maximum", 100i32), ("full", 100i32), ("half", 50i32), ("zero", 0i32)] { if much == say { return control.mind.switched("Volume $n%", "volume $n") } }
+        let bare = control.words.before(much, "percent") ?? control.words.before(much, "per cent") ?? control.words.before(much, "في الميه") ?? much
+        if control.mind.count_or_zero(bare) is .Some(n) { if n >= 0i32 && n <= 100i32 { return control.mind.switched("Volume $n%", "volume $n") } }
+    }
+    // "Turn dark mode on" is the same as "turn on dark mode".
+    let asked = said.clone()
+    if control.words.after(said, "turn") is .Some(rest) { for end in ["on", "off"] { if control.words.before(rest, end) is .Some(what) { asked = "turn $end $what" } } }
+    if control.mind.past(asked, control.mind.ON) is .Some(what) { if control.mind.mode(what) is .Some(dark) { return control.mind.shaded(dark) } }
+    if control.mind.past(asked, control.mind.OFF) is .Some(what) { if control.mind.mode(what) is .Some(dark) { return control.mind.shaded(!dark) } }
+    for what in control.mind.MACHINE {
+        if said == "restart $what" || said == "reboot $what" { return control.mind.switched("Restart the computer", "restart windows") }
+        if said == "shut down $what" || said == "shutdown $what" || said == "turn off $what" || said == "switch off $what" || said == "power off $what" || said == "shut $what down" || said == "turn $what off" { return control.mind.switched("Shut the computer down", "shut down windows") }
+        if said == "put $what to sleep" || said == "send $what to sleep" { return control.mind.switched("Put the computer to sleep", "sleep windows") }
+        if said == "sign out of $what" || said == "log out of $what" { return control.mind.switched("Sign out of Windows", "sign out of windows") }
+    }
+    .None
+}

@@ -2,7 +2,7 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 61] = [
+const ALWAYS: [(str, str); 118] = [
     ("copy everything", "ctrl+a ctrl+c"), ("copy all of it", "ctrl+a ctrl+c"), ("copy all of this", "ctrl+a ctrl+c"), ("copy the whole thing", "ctrl+a ctrl+c"),
     ("minimize everything", "win+d"), ("minimize all", "win+d"), ("minimize all windows", "win+d"), ("minimize all the windows", "win+d"), ("hide everything", "win+d"), ("hide all windows", "win+d"),
     ("clipboard history", "win+v"), ("show clipboard history", "win+v"), ("show my clipboard history", "win+v"), ("open clipboard history", "win+v"), ("open my clipboard history", "win+v"),
@@ -12,17 +12,28 @@ const ALWAYS: [(str, str); 61] = [
     ("صغر كل حاجه", "win+d"), ("صغر كل النوافذ", "win+d"), ("وريني سطح المكتب", "win+d"), ("سطح المكتب", "win+d"), ("انسخ كل حاجه", "ctrl+a ctrl+c"), ("انسخ الكل", "ctrl+a ctrl+c"), ("قايمه ابدا", "win"), ("اطبع الصفحه", "ctrl+p"), ("اطبع", "ctrl+p"),
     ("اقفل النافذه دي", "alt+f4"), ("اقفل النافذه", "alt+f4"), ("اقفل الشباك", "alt+f4"), ("انسخ ده", "ctrl+c"), ("انسخ دي", "ctrl+c"), ("انسخها", "ctrl+c"), ("انسخه", "ctrl+c"), ("الصق هنا", "ctrl+v"), ("الصقها", "ctrl+v"), ("الصقه", "ctrl+v"),
     ("احفظ الملف", "ctrl+s"), ("احفظه", "ctrl+s"), ("احفظها", "ctrl+s"), ("حدد الكل", "ctrl+a"), ("حدد كل حاجه", "ctrl+a"), ("صور الشاشه", "win+printscreen"), ("خد سكرين شوت", "win+printscreen"), ("سكرين شوت", "win+printscreen"),
+    ("paste as plain text", "ctrl+shift+v"), ("paste it as plain text", "ctrl+shift+v"), ("paste without formatting", "ctrl+shift+v"), ("make it bold", "ctrl+b"), ("make this bold", "ctrl+b"), ("make that bold", "ctrl+b"), ("bold this", "ctrl+b"), ("bold it", "ctrl+b"),
+    ("make it italic", "ctrl+i"), ("make this italic", "ctrl+i"), ("make that italic", "ctrl+i"), ("delete the last word", "ctrl+backspace"), ("remove the last word", "ctrl+backspace"), ("new line", "shift+enter"), ("next line", "shift+enter"), ("new paragraph", "shift+enter shift+enter"),
+    ("select this line", "home shift+end"), ("select the line", "home shift+end"), ("switch to the last window", "alt+tab"), ("go to the last window", "alt+tab"), ("switch to the previous window", "alt+tab"), ("go to the previous window", "alt+tab"), ("go back to the previous window", "alt+tab"), ("go back to the last window", "alt+tab"), ("last window", "alt+tab"), ("previous window", "alt+tab"),
+    ("move this window to the other screen", "win+shift+right"), ("move the window to the other screen", "win+shift+right"), ("move this window to my other screen", "win+shift+right"), ("move this window to the other monitor", "win+shift+right"), ("move this to the other screen", "win+shift+right"), ("move this window to the second screen", "win+shift+right"),
+    ("record my screen", "win+alt+r"), ("record the screen", "win+alt+r"), ("start recording my screen", "win+alt+r"), ("start recording the screen", "win+alt+r"), ("stop recording my screen", "win+alt+r"), ("stop recording the screen", "win+alt+r"), ("stop the screen recording", "win+alt+r"),
+    ("open quick settings", "win+a"), ("quick settings", "win+a"), ("open the quick settings", "win+a"), ("show my notifications", "win+n"), ("open my notifications", "win+n"), ("open notifications", "win+n"), ("show the notifications", "win+n"), ("notifications", "win+n"), ("open the calendar on the taskbar", "win+n"),
+    ("change the keyboard language", "win+space"), ("switch the keyboard language", "win+space"), ("change keyboard language", "win+space"), ("switch keyboard language", "win+space"), ("غير لغه الكيبورد", "win+space"),
+    ("open the snipping tool", "win+shift+s"), ("snip the screen", "win+shift+s"), ("take a screenshot of part of the screen", "win+shift+s"), ("take a screenshot of an area", "win+shift+s"),
 ]
 /// Only where pages are.
-const IN_BROWSER: [(str, str); 30] = [
+const IN_BROWSER: [(str, str); 64] = [
     ("make the text bigger", "ctrl+plus"), ("make the page bigger", "ctrl+plus"), ("make the text smaller", "ctrl+minus"), ("make the page smaller", "ctrl+minus"), ("reset the zoom", "ctrl+0"), ("normal size", "ctrl+0"),
     ("last tab", "ctrl+9"), ("go to the last tab", "ctrl+9"), ("open the last tab", "ctrl+9"), ("switch to the last tab", "ctrl+9"),
     ("open the last tab i closed", "ctrl+shift+t"), ("open the tab i closed", "ctrl+shift+t"), ("open the tab i just closed", "ctrl+shift+t"), ("bring back the last tab", "ctrl+shift+t"), ("bring back the tab i closed", "ctrl+shift+t"), ("reopen the tab i closed", "ctrl+shift+t"), ("reopen the closed tab", "ctrl+shift+t"), ("restore the last tab", "ctrl+shift+t"),
     ("open a new window", "ctrl+n"), ("new window", "ctrl+n"), ("bookmark this page", "ctrl+d"), ("bookmark this", "ctrl+d"), ("save this page to my bookmarks", "ctrl+d"),
     ("open history", "ctrl+h"), ("open my history", "ctrl+h"), ("show my history", "ctrl+h"), ("show me my history", "ctrl+h"), ("show history", "ctrl+h"), ("افتح التاب اللي قفلته", "ctrl+shift+t"), ("رجع التاب", "ctrl+shift+t"),
+    ("open my bookmarks", "ctrl+shift+o"), ("show my bookmarks", "ctrl+shift+o"), ("open bookmarks", "ctrl+shift+o"), ("show bookmarks", "ctrl+shift+o"), ("open the bookmarks", "ctrl+shift+o"), ("go to the address bar", "ctrl+l"), ("click the address bar", "ctrl+l"), ("open the last closed tab", "ctrl+shift+t"), ("open the closed tab", "ctrl+shift+t"),
+    ("copy the link of this page", "ctrl+l ctrl+c escape"), ("copy the link to this page", "ctrl+l ctrl+c escape"), ("copy the page link", "ctrl+l ctrl+c escape"), ("copy the address of this page", "ctrl+l ctrl+c escape"), ("copy the url", "ctrl+l ctrl+c escape"), ("copy this url", "ctrl+l ctrl+c escape"), ("copy the address", "ctrl+l ctrl+c escape"), ("انسخ لينك الصفحه", "ctrl+l ctrl+c escape"), ("انسخ اللينك", "ctrl+l ctrl+c escape"),
+    ("go to the end of the page", "ctrl+end"), ("scroll to the end", "ctrl+end"), ("scroll to the end of the page", "ctrl+end"), ("go to the bottom of the page", "ctrl+end"), ("scroll to the bottom of the page", "ctrl+end"), ("go to the top of the page", "ctrl+home"), ("scroll to the top of the page", "ctrl+home"), ("go to the beginning of the page", "ctrl+home"), ("scroll all the way down", "ctrl+end"), ("scroll all the way up", "ctrl+home"),
+    ("view the source of this page", "ctrl+u"), ("open the developer tools", "ctrl+shift+i"), ("open developer tools", "ctrl+shift+i"), ("open dev tools", "ctrl+shift+i"), ("hard refresh", "ctrl+shift+r"), ("open the downloads of the browser", "ctrl+j"),
 ]
-const PRIVATE: [str; 9] = ["open a private window", "new private window", "open private window", "open incognito", "open an incognito window", "open incognito window", "open a new incognito window", "open incognito mode", "go incognito"]
-const LOCKS: [str; 12] = ["lock the computer", "lock my computer", "lock this computer", "lock the pc", "lock my pc", "lock this pc", "lock the screen", "lock my screen", "lock windows", "lock it down", "اقفل الشاشه", "اقفل الكمبيوتر"]
+const PRIVATE: [str; 15] = ["open a private window", "new private window", "open private window", "open incognito", "open an incognito window", "open incognito window", "open a new incognito window", "open incognito mode", "go incognito", "open an incognito tab", "open incognito tab", "new incognito tab", "open a new incognito tab", "open a private tab", "new private tab"]
 /// What closes a program, for the one in front.
 const CLOSES: [str; 6] = ["close down", "close", "quit", "exit", "اقفل", "اقفلي"]
 const TO_LEFT: [str; 9] = ["on the left", "to the left", "on the left side", "to the left side", "on the left half", "to the left half", "left", "علي الشمال", "شمال"]
@@ -33,7 +44,12 @@ const WEATHER: [str; 18] = ["whats the weather", "whats the weather like", "what
 const IMAGES: [str; 14] = ["show me pictures of", "show me photos of", "show me images of", "show pictures of", "find pictures of", "find me pictures of", "find photos of", "find images of", "search for pictures of", "search for images of", "pictures of", "وريني صور", "هات صور", "دور علي صور"]
 const WAYS: [str; 8] = ["show me directions to", "get directions to", "get me directions to", "give me directions to", "find directions to", "directions to", "show me the way to", "الطريق الي"]
 const IN_PC: [str; 10] = ["search my computer for", "search this computer for", "search my pc for", "search this pc for", "search the computer for", "search windows for", "search my files for", "search on my computer for", "look on my computer for", "دور في الكمبيوتر علي"]
-const SKIPS: [str; 8] = ["skip ad", "skip ads", "skip the ad", "skip the ads", "skip this ad", "skip the advert", "تخطي الاعلان", "عدي الاعلان"]
+const SKIPS: [str; 12] = ["skip ad", "skip ads", "skip the ad", "skip the ads", "skip this ad", "skip the advert", "skip intro", "skip the intro", "skip recap", "skip the recap", "تخطي الاعلان", "عدي الاعلان"]
+/// Only in a folder's window.
+const IN_FOLDER: [(str, str); 14] = [
+    ("create a new folder", "ctrl+shift+n"), ("make a new folder", "ctrl+shift+n"), ("create a folder", "ctrl+shift+n"), ("new folder", "ctrl+shift+n"), ("add a new folder", "ctrl+shift+n"), ("اعمل فولدر جديد", "ctrl+shift+n"), ("rename this file", "f2"), ("rename this folder", "f2"), ("rename it", "f2"), ("rename this", "f2"),
+    ("show the properties", "alt+enter"), ("show its properties", "alt+enter"), ("go up one folder", "alt+up"), ("go to the parent folder", "alt+up"),
+]
 const ON_PAGE: [str; 5] = ["on this page", "on the page", "in this page", "in the page", "in here"]
 
 /// Whether a page is in front, and not another program.
@@ -51,7 +67,8 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     let said = control.mind.asked_plainly(text)
     let goal = control.mind.sentence(said)
     for (say, keys) in control.mind.ALWAYS { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
-    for say in control.mind.LOCKS { if said == say { return .Some(control.mind.Thought { goal, steps: [.Open { name: "lock screen" }, .Done] }) } }
+    if control.mind.switches(said) is .Some(t) { return .Some(t) }
+    if control.mind.player(said, s) is .Some(t) { return .Some(t) }
     for start in control.mind.WEATHER {
         if control.words.after(said, start) is .Some(when) {
             when = control.words.after(when, "like") ?? control.words.after(when, "going to be like") ?? control.words.after(when, "going to be") ?? when
@@ -66,7 +83,7 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if control.mind.past(said, control.mind.IN_PC) is .Some(what) { return .Some(control.mind.Thought { goal: "Look for “$what” on this computer", steps: [.Keys { keys: "win+s" }, .Write { text: what }, .Done] }) }
     for say in control.mind.SKIPS {
         if said != say { continue }
-        for t in s.things { if t.number > 0i32 && t.how != "greyed out" && control.mind.is_button(t.kind) && (control.words.letters(t.name) == "skip" || control.words.letters(t.name).starts_with("skip ad")) { return .Some(control.mind.Thought { goal, steps: [.Press { n: t.number }, .Done] }) } }
+        for t in s.things { if t.number > 0i32 && t.how != "greyed out" && control.mind.is_button(t.kind) && control.mind.skips(said, control.words.letters(t.name)) { return .Some(control.mind.Thought { goal, steps: [.Press { n: t.number }, .Done] }) } }
     }
     // "Put this window on the left"
     let rest = said.clone()
@@ -87,6 +104,7 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
         let app = control.words.letters(control.mind.app_of(s.title))
         if name.len() > 2u64 && (app == name || app.ends_with(" $name")) && !name.contains("tab") { return .Some(control.mind.typed_keys(goal, "alt+f4")) }
     }
+    if s.title.ends_with("File Explorer") { for (say, keys) in control.mind.IN_FOLDER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } } }
     if !s.browses() { return .None }
     for (say, keys) in control.mind.IN_BROWSER { if said == say { return .Some(control.mind.typed_keys(goal, keys)) } }
     // Firefox has another key for it.
@@ -110,6 +128,9 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     }
     .None
 }
+
+/// Whether the button with this name skips what was asked for.
+fn skips(said: str, name: str) -> bool { if said.contains("intro") || said.contains("recap") { name.starts_with("skip intro") || name.starts_with("skip recap") || name == "skip" } else { name == "skip" || name.starts_with("skip ad") } }
 
 /// With a large first letter, as it stands on the bar.
 fn sentence(s: str) -> str { if s.is_empty() || s.byte(0u64) >= 128u8 { s.clone() } else { "${s[0u64..1u64].upper()}${s[1u64..s.len()]}" } }

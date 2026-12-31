@@ -16,3 +16,12 @@ test "it knows the time and the day" {
     assert control.mind.date(0i64) == "Thursday, January 1, 1970" && control.mind.date(19782i64) == "Thursday, February 29, 2024" && control.mind.date(20819i64) == "Friday, January 1, 2027"
     assert control.mind.fact("what time is it", 0i64) is .None && control.mind.fact("what time is it in Tokyo", clock) is .None && control.mind.fact("what time is the meeting", clock) is .None
 }
+
+test "units of one kind go into each other" {
+    let asked: Vec<(str, str)> = [
+        ("how many kilometers in 10 miles", "10 mi ≈ 16.09 km"), ("How many kilometers are in ten miles?", "10 mi ≈ 16.09 km"), ("convert 5 feet to centimeters", "5 ft = 152.4 cm"), ("what is 3 kilometers in meters", "3 km = 3000 m"), ("100 kilos in pounds", "100 kg ≈ 220.46 lb"), ("how many inches is 1 meter", "1 m ≈ 39.37 in"),
+    ]
+    for (said, answer) in asked { assert "$said: ${if control.mind.fact(said, 0i64) is .Some(t) { t.goal } else { "" }}" == "$said: $answer" }
+    for other in ["how many pounds in 10 miles", "how many people live in cairo", "convert 100 dollars to egyptian pounds", "how many miles to cairo", "convert this to pdf"] { assert "$other: ${if control.mind.fact(other, 0i64) is .Some(t) { t.goal } else { "" }}" == "$other: " }
+    assert control.mind.fact("thank you", 0i64) is .Some(_) && control.mind.fact("what can you do", 0i64) is .Some(_) && control.mind.fact("thank you note", 0i64) is .None
+}

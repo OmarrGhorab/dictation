@@ -555,6 +555,7 @@ fn risky(step: control.mind.Step, s: control.mind.Sight, talks: bool) -> bool {
         .Point { what } | .Touch { what, .. } => control.mind.says(what, control.mind.RISKY)
         // A right click only opens a menu. What is dragged somewhere may be lost there.
         .Grip { how, to, what, .. } => (how == .Double || how == .Hold || how == .Drag || how == .Press) && (control.mind.says(what, control.mind.RISKY) || (if s.thing(to) is .Some(t) { control.mind.says(t.name, ["recycle bin", "trash", "bin"]) } else { false }))
+        .Open { name } => control.mind.ends_all(name)
         .Keys { keys } => keys == "delete" || keys == "del" || keys.ends_with("+delete") || (talks && (keys == "enter" || keys == "return")) || keys == "ctrl+enter"
         _ => false
     }
@@ -754,7 +755,7 @@ pub fn known(name: str) -> Option<str> {
     let s = control.words.plain(name)
     for (say, run) in control.mind.FOLDERS { if s == say || s == "$say folder" { return .Some(run.clone()) } }
     if s == "settings" || s == "windows settings" { return .Some("ms-settings:") }
-    if s == "lock screen" { return .Some("lock:") }
+    if control.mind.switch_named(s) is .Some(run) { return .Some(run) }
     if !(s.contains("settings") || s.contains("display") || s.contains("night light") || s.contains("wallpaper") || s.contains("bluetooth") || s.contains("windows update")) { return .None }
     for (say, page) in control.mind.SETTINGS { if s.contains(say) { return .Some("ms-settings:$page") } }
     .None
@@ -775,6 +776,15 @@ fn on_github(words: str) -> Option<str> {
     .None
 }
 
+/// Sites with a page of results of their own.
+const SEARCHED: [(str, str); 22] = [
+    ("ebay", "https://www.ebay.com/sch/i.html?_nkw="), ("etsy", "https://www.etsy.com/search?q="), ("imdb", "https://www.imdb.com/find/?q="), ("netflix", "https://www.netflix.com/search?q="), ("spotify", "https://open.spotify.com/search/"),
+    ("twitter", "https://x.com/search?q="), ("linkedin", "https://www.linkedin.com/search/results/all/?keywords="), ("pinterest", "https://www.pinterest.com/search/pins/?q="), ("stack overflow", "https://stackoverflow.com/search?q="),
+    ("tiktok", "https://www.tiktok.com/search?q="), ("noon", "https://www.noon.com/egypt-en/search/?q="), ("jumia", "https://www.jumia.com.eg/catalog/?q="), ("google news", "https://news.google.com/search?q="), ("google scholar", "https://scholar.google.com/scholar?q="),
+    ("hugging face", "https://huggingface.co/models?search="), ("npm", "https://www.npmjs.com/search?q="), ("steam", "https://store.steampowered.com/search/?term="), ("the play store", "https://play.google.com/store/search?q="), ("play store", "https://play.google.com/store/search?q="),
+    ("gmail", "https://mail.google.com/mail/u/0/#search/"), ("facebook", "https://www.facebook.com/search/top?q="), ("google drive", "https://drive.google.com/drive/search?q="),
+]
+
 /// The page that has the results of a search.
 pub fn results(site: str, words: str) -> str {
     let q = control.mind.encoded(words)
@@ -788,6 +798,7 @@ pub fn results(site: str, words: str) -> str {
     if s.contains("github") { return control.mind.on_github(words) ?? "https://github.com/search?q=$q" }
     if s.contains("reddit") { return "https://www.reddit.com/search/?q=$q" }
     if s.contains("image") { return "https://www.google.com/search?udm=2&q=$q" }
+    for (name, start) in control.mind.SEARCHED { if s == name { return "$start${if start.ends_with("/") { q.replace("+", "%20") } else { q }}" } }
     for b in control.mind.BROWSERS { if b == s { return "https://www.google.com/search?q=$q" } }
     if s.is_empty() || s.contains("google") || s == "web" || s == "bing" { return "https://www.google.com/search?q=$q" }
     if control.mind.address(site) is .Some(_) { return "https://www.google.com/search?q=$q+site:${site.replace("https://", "").split("/")[0u64]}" }

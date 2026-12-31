@@ -7,7 +7,7 @@ const NOTE: str = "Untitled - Notepad\nUntitled - Notepad\nedit\tText editor\t\t
 fn does_here(said: str, screen: str) -> str {
     let t = control.mind.handy(said, control.mind.sight(screen)) ?? control.mind.Thought {}
     let out: Vec<str> = []
-    for step in t.steps { match step { .Keys { keys } => out.push(keys.clone()), .Write { text } => out.push("write $text"), .Open { name } => out.push("open $name"), .Search { site, words } => out.push("search $site $words"), .Web { address } => out.push(address.clone()), .Press { n } => out.push("press $n"), _ => {} } }
+    for step in t.steps { match step { .Keys { keys } => out.push(keys.clone()), .Write { text } => out.push("write $text"), .Open { name } => out.push("open $name"), .Ask { what } => out.push("ask $what"), .Search { site, words } => out.push("search $site $words"), .Web { address } => out.push(address.clone()), .Press { n } => out.push("press $n"), _ => {} } }
     std.text.join(out, ", ")
 }
 
@@ -32,4 +32,47 @@ test "the weather, pictures and the way somewhere are searches, and what is on t
     for other in ["show me pictures of my dog", "the weather app"] { assert control.mind.does_here(other, control.mind.NOTE) == "" }
     let ad = "Video - Brave\nVideo - Brave\nbutton\tPlay\t\t\nbutton\tSkip Ads\t\t"
     assert control.mind.does_here("skip the ad", ad) == "press 2" && control.mind.does_here("skip the ad", control.mind.NOTE) == ""
+}
+
+test "the computer's own switches are thrown at once, and what ends everything asks first" {
+    let asked: Vec<(str, str)> = [
+        ("set the volume to 50%", "open volume 50"), ("Turn the volume up to eighty", "open volume 80"), ("volume at 30 percent", "open volume 30"), ("set volume to max", "open volume 100"), ("خلي الصوت 40", "open volume 40"),
+        ("turn on dark mode", "open dark mode"), ("turn dark mode off", "open light mode"), ("switch to light mode", "open light mode"), ("lock my computer", "open lock screen"), ("put the computer to sleep", "open sleep windows"),
+        ("restart the computer", "ask Restart the computer, open restart windows"), ("shut down my pc", "ask Shut the computer down, open shut down windows"),
+    ]
+    for (said, does) in asked { assert "$said: ${control.mind.does_here(said, control.mind.NOTE)}" == "$said: $does" }
+    for other in ["volume up", "turn on the lights", "set the volume to 500", "volume mixer", "restart the video", "turn off the music", "shut down the server room list"] { assert "$other: ${control.mind.does_here(other, control.mind.NOTE)}" == "$other: " }
+    assert control.mind.known("volume 35") == .Some("volume:35") && control.mind.known("dark mode") == .Some("theme:dark") && control.mind.known("dark mode settings") == .Some("ms-settings:colors")
+    // A model that opens one of these by itself has to ask, too.
+    let t = control.mind.guard(control.mind.Thought { goal: "Restart", steps: [.Open { name: "restart windows" }, .Done] }, control.mind.sight(control.mind.NOTE))
+    assert t.steps.len() == 3u64 && t.steps[0u64] is .Ask { .. }
+}
+
+test "a video on YouTube has a key for everything, but not while somebody writes there" {
+    let video = "Red pandas - YouTube - Brave\nRed pandas - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com/watch\t\nedit\tSearch\t\t\nbutton\tPause\t\t"
+    let asked: Vec<(str, str)> = [
+        ("go forward 10 seconds", "l"), ("go back 30 seconds", "j, j, j"), ("rewind 15 seconds", "j, left"), ("skip ahead a minute", "l, l, l, l, l, l"), ("turn on subtitles", "c"), ("make the video full screen", "f"), ("play it faster", "shift+dot"), ("رجع عشر ثواني", "j"),
+    ]
+    for (said, does) in asked { assert "$said: ${control.mind.does_here(said, video)}" == "$said: $does" }
+    for other in ["go back", "go back 7 seconds", "go back two pages", "skip the first 20 minutes and 3 seconds", "go forward 40 minutes"] { assert "$other: ${control.mind.does_here(other, video)}" == "$other: " }
+    assert control.mind.does_here("turn on subtitles", video.replace("edit\tSearch\t\t", "edit\tSearch\t\tcursor here")) == "" && control.mind.does_here("rewind", control.mind.PAGE) == ""
+}
+
+test "files, windows and words have their keys, each in its place" {
+    let folder = "Downloads - File Explorer\nDownloads - File Explorer\nbutton\tNew\t\t"
+    assert control.mind.does_here("create a new folder", folder) == "ctrl+shift+n" && control.mind.does_here("rename this file", folder) == "f2" && control.mind.does_here("create a new folder", control.mind.PAGE) == ""
+    assert control.mind.does_here("move this window to the other screen", control.mind.NOTE) == "win+shift+right" && control.mind.does_here("make it bold", control.mind.NOTE) == "ctrl+b" && control.mind.does_here("go back to the previous window", control.mind.NOTE) == "alt+tab"
+    assert control.mind.does_here("copy the link of this page", control.mind.PAGE) == "ctrl+l, ctrl+c, escape" && control.mind.does_here("open an incognito tab", control.mind.PAGE) == "ctrl+shift+n"
+    assert control.mind.does_here("skip the intro", "Film - Brave\nFilm - Brave\nbutton\tSkip Intro\t\t") == "press 1" && control.mind.does_here("skip the ad", "Film - Brave\nFilm - Brave\nbutton\tSkip Intro\t\t") == ""
+}
+
+test "a search says itself which site it is for" {
+    let sites: Vec<(str, str)> = [
+        ("search amazon for headphones", "https://www.amazon.com/s?k=headphones"), ("go to reddit and search for dictation apps", "https://www.reddit.com/search/?q=dictation+apps"), ("search spotify for amr diab", "https://open.spotify.com/search/amr%20diab"), ("find a lamp on ebay", "https://www.ebay.com/sch/i.html?_nkw=a+lamp"),
+    ]
+    for (said, address) in sites {
+        assert control.mind.elsewhere(said)
+        if control.mind.direct(said) is .Some(t) { if t.steps[0u64] is .Search { site, words } { assert control.mind.results(site, words) == address } else { assert false } } else { assert false }
+    }
+    assert !control.mind.elsewhere("search youtube for cats") && !control.mind.elsewhere("search for headphones") && !control.mind.elsewhere("google the weather")
 }

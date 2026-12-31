@@ -51,6 +51,11 @@ fn hundredths(n: i64) -> str {
 
 const ASKS_TIME: [str; 12] = ["what time is it", "what time is it now", "whats the time", "what is the time", "tell me the time", "the time", "what s the time", "do you know what time it is", "الساعه كام", "الساعه كام دلوقتي", "كم الساعه", "كام الساعه"]
 const ASKS_DAY: [str; 14] = ["what day is it", "what day is it today", "whats the date", "what is the date", "whats the date today", "what is the date today", "whats todays date", "what is todays date", "what s the date", "what date is it", "what day is today", "النهارده ايه", "النهارده كام", "التاريخ ايه"]
+const ASKS_TOMORROW: [str; 7] = ["what day is tomorrow", "whats the date tomorrow", "what is the date tomorrow", "what s the date tomorrow", "whats tomorrows date", "what is tomorrows date", "بكره ايه"]
+const THANKS: [str; 9] = ["thank you", "thanks", "thank you so much", "thank you very much", "thanks a lot", "great thanks", "شكرا", "متشكر", "تسلم"]
+const NO_MORE: [str; 5] = ["never mind", "nevermind", "forget it", "forget about it", "خلاص مش مهم"]
+const ASKS_HELP: [str; 8] = ["what can you do", "what can you do for me", "what can i say", "what can i ask", "what can i ask you", "help", "how can you help me", "بتعرف تعمل ايه"]
+const HELP: str = "Whatever you do with the mouse and the keyboard. Say it as you’d say it to a friend: “open Notepad and write a shopping list”, “play some lofi on YouTube”, “press the blue button”, “close this tab”. Say “stop” and I stop at once."
 const DAYS: [str; 7] = ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"]
 const MONTHS: [str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 
@@ -75,6 +80,11 @@ pub fn fact(text: str, clock: i64) -> Option<control.mind.Thought> {
     if clock > 0i64 {
         for ask in control.mind.ASKS_TIME { if s == ask { let m = clock % 86400i64 / 60i64; answer = "${m / 60i64}:${if m % 60i64 < 10i64 { "0" } else { "" }}${m % 60i64}" } }
         for ask in control.mind.ASKS_DAY { if s == ask { answer = control.mind.date(clock / 86400i64) } }
+        for ask in control.mind.ASKS_TOMORROW { if s == ask { answer = control.mind.date(clock / 86400i64 + 1i64) } }
     }
+    if answer.is_empty() { answer = control.mind.converted(s) ?? "" }
+    for say in control.mind.THANKS { if s == say { answer = "You’re welcome." } }
+    for say in control.mind.ASKS_HELP { if s == say { answer = control.mind.HELP } }
+    for say in control.mind.NO_MORE { if s == say { return .Some(control.mind.Thought { goal: "Never mind", steps: [.Done] }) } }
     if answer.is_empty() { .None } else { .Some(control.mind.Thought { goal: answer.clone(), steps: [.Answer { text: answer }] }) }
 }

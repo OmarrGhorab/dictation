@@ -285,6 +285,8 @@ fn State.certain(s: control.state.State, read: control.words.Reading, text: str)
     // Which one that is depends on what is on the screen.
     if s.can_try(text) { for step in read.steps { if step.goal is .Result { .. } { return false } } }
     for step in read.steps { if !step.exact { return !control.mind.presses(text) && s.known(text) is .None && s.by_name(text) is .None } }
+    // "Search Amazon for headphones" isn't about "Amazon for headphones", and "make it bold" doesn't change a search.
+    if control.mind.elsewhere(text) || control.mind.handy(text, s.sight) is .Some(_) { return false }
     // Who says "play" doesn't only want to see what there is.
     if s.thinks() && control.mind.on_youtube(text) is .Some(_) { return false }
     true
