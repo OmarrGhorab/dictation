@@ -21,7 +21,7 @@ def answer(x):
         return 'goal "Open the orders"\nclick "My orders" %s\ndone' % number(x, 'My orders')
     if 'answered' in done or 'type “Dear' in done or 'write “Dear' in done or 'insert' in done: return 'goal "Finished"\ndone'
     if 'cake' in said or 'thank' in said: return 'goal "Write a thank-you note"\ninsert\nDear Sara,\n\nThank you so much for the birthday cake. It was delicious, and it made my day!'
-    if 'about' in said: return 'goal "Explain the page"\nanswer\nThe Giza pyramids: three great royal tombs near Cairo, built around 2600 to 2500 BC, with the Great Sphinx beside them.'
+    if 'arrive' in said or 'chair' in said: return 'goal "Say when it arrives"\nanswer\nMonday, 4 January.' if 'Arrives Monday' in x else 'goal "Say when it arrives"\nanswer\nThe date is not on the screen.'
     return 'goal "Finished"\ndone'
 def turn(p, u):
     t, x, e = p['threadId'], p['input'][-1]['text'], p.get('effort') or 'low'
