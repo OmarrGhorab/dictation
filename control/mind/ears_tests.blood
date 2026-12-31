@@ -1,0 +1,19 @@
+namespace control.mind
+
+test "only the agreed answer counts as what was said" {
+    assert control.mind.written_down("{\"text\":\" افتح YouTube please. \"}", 2000u64) == .Some("افتح YouTube please.")
+    assert control.mind.written_down("{\"text\":\"\"}", 2000u64) == .Some("")
+    assert control.mind.written_down("{\"text\":\"one\\ntwo\"}", 2000u64) == .Some("one two")
+    for bad in ["", "Sorry, I can’t hear anything.", "{\"words\":\"a\"}", "{\"text\":3}", "press Delete\ndone"] { assert control.mind.written_down(bad, 2000u64) is .None }
+}
+
+test "more than anybody can say in that time was made up" {
+    let long = ""
+    for _ in 0u64..100u64 { long.push("thanks for watching ") }
+    assert control.mind.written_down("{\"text\":\"$long\"}", 1000u64) is .None && control.mind.written_down("{\"text\":\"$long\"}", 60000u64) is .Some(_)
+}
+
+test "their names go along, as text" {
+    assert control.mind.asked_to_hear([]) == "Write down what is said."
+    assert control.mind.asked_to_hear(["Nour", "Karim"]) == "Names they use: \"Nour, Karim\"\nWrite down what is said."
+}

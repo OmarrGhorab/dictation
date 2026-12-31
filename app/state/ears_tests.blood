@@ -1,0 +1,154 @@
+namespace dictation.state
+
+fn listener() -> control.cloud.Cloud {
+    let c = control.cloud.Cloud {}
+    c.stage = .Ready
+    c.models = [control.cloud.Model { id: "terra", name: "Terra" }, control.cloud.Model { id: "astra", name: "Astra", hears: true }]
+    c.model = "terra"
+    c
+}
+
+/// Somebody who talks with these keys while ChatGPT listens.
+fn with_ears(key: dictation.platform.Key) -> dictation.state.State {
+    let s = dictation.state.with_control()
+    s.settings.chatgpt = true
+    s.control.far = true
+    s.control.cloud = dictation.state.listener()
+    dictation.state.press(mut s, key)
+    s.heard_ms = 1500u64
+    s.app = "Writer"
+    s
+}
+
+fn said_in(text: str) -> Option<Option<str>> { .Some(.Some("{\"text\":${std.json.encode(text)}}")) }
+
+fn State.sent_to_ears(s: dictation.state.State) -> u64 { let n = 0u64; for job in s.jobs { if job is .AskEars { .. } { n += 1u64 } }; n }
+
+test "what ChatGPT wrote down is written, in any language, and the way back is kept" {
+    let s = dictation.state.with_ears(.Hold)
+    dictation.state.let_go(mut s)
+    s.heard("a foot tea her")
+    assert s.phase == .Finishing && s.written() == "" && s.jobs.contains(.AskEars { parts: [0u64], text: "Write down what is said." })
+    s.later(2400u64)
+    assert s.written() == ""
+    s.control.wrote_down = dictation.state.said_in("ابعت الـ report النهارده.")
+    s.later(20u64)
+    assert s.written() == "[ابعت الـ report النهارده.]" && s.history.said[0u64].heard == "a foot tea her"
+    assert s.jobs.contains(.DropHeard { parts: [0u64] })
+    // Nothing is written twice.
+    s.control.wrote_down = dictation.state.said_in("Again.")
+    s.later(20u64)
+    assert s.history.said.len() == 1u64
+}
+
+test "when nothing comes of it the words are what was heard here" {
+    for answer in ["late", "failed", "I can’t help with that.", "{\"text\":\"\"}"] {
+        let s = dictation.state.with_ears(.Hold)
+        dictation.state.let_go(mut s)
+        s.heard("see you tomorrow")
+        if answer == "failed" { s.control.wrote_down = .Some(.None) } else if answer != "late" { s.control.wrote_down = .Some(.Some(answer.clone())) }
+        s.later(if answer == "late" { 9000u64 } else { 20u64 })
+        assert s.written() == "[see you tomorrow]" && s.jobs.contains(.DropHeard { parts: [0u64] })
+    }
+}
+
+test "somebody the small model can't hear at all is still understood" {
+    let s = dictation.state.with_ears(.Hold)
+    dictation.state.let_go(mut s)
+    s.heard("")
+    assert s.phase == .Finishing
+    s.control.wrote_down = dictation.state.said_in("Dobrý den.")
+    s.later(20u64)
+    assert s.written() == "[Dobrý den.]" && s.history.said[0u64].heard.is_empty()
+}
+
+test "a command it knows is done at once, and the rest waits for better words" {
+    let s = dictation.state.with_ears(.Command)
+    dictation.state.let_go(mut s)
+    s.heard("scroll down")
+    assert s.sent_to_ears() == 0u64 && s.phase == .Resting && s.asks_for() != ""
+    let t = dictation.state.with_ears(.Command)
+    dictation.state.let_go(mut t)
+    t.heard("reed the last male from Sarah")
+    assert t.sent_to_ears() == 1u64 && t.asks_for() == ""
+    t.control.wrote_down = dictation.state.said_in("Read the last mail from Sarah")
+    t.later(20u64)
+    assert t.asks_for().contains("last mail from Sarah") && t.phase == .Resting
+}
+
+/// Voice control is on and somebody said this without a key.
+fn overheard(words: str) -> dictation.state.State {
+    let s = dictation.state.with_ears(.Command)
+    s.stop()
+    s.jobs = []
+    s.awake = true
+    s.ear = true
+    s.speaks(words)
+    s
+}
+
+fn State.speaks(mut s: dictation.state.State, words: str) {
+    s.hear(.Voice { on: true })
+    s.heard_ms = 1500u64
+    s.hear(.Voice { on: false })
+    s.heard(words)
+}
+
+test "who goes on talking is asked about once more, with both recordings" {
+    let s = dictation.state.overheard("reed the last male")
+    assert s.jobs.contains(.AskEars { parts: [0u64], text: "Write down what is said." })
+    s.hear(.Voice { on: true })
+    assert s.phase == .HandsFree
+    // The answer to the first half comes while they talk, and also before the words of the second one are there.
+    s.control.wrote_down = dictation.state.said_in("Read the last mail")
+    s.later(20u64)
+    s.hear(.Voice { on: false })
+    s.later(20u64)
+    assert s.phase == .Finishing && s.ears.waits
+    s.heard("from Sarah")
+    assert s.jobs.contains(.AskEars { parts: [0u64, 1u64], text: "Write down what is said." }) && s.ears.here == "reed the last male from Sarah"
+    s.later(6100u64)
+    assert s.phase == .Resting && !s.ears.waits && s.jobs.contains(.DropHeard { parts: [0u64, 1u64] })
+}
+
+test "stop is stop, a noise changes nothing, and turning it off drops what waits" {
+    let s = dictation.state.overheard("reed the last male from Sarah")
+    s.speaks("stop")
+    assert !s.ears.waits && s.sent_to_ears() == 1u64
+    let t = dictation.state.overheard("reed the last male from Sarah")
+    t.speaks("")
+    assert t.ears.waits && t.phase == .Finishing && t.sent_to_ears() == 1u64
+    dictation.state.press(mut t, .Cancel)
+    assert !t.ears.waits && t.phase == .Resting && t.jobs.contains(.DropHeard { parts: [0u64] })
+    let u = dictation.state.overheard("")
+    assert u.sent_to_ears() == 0u64 && u.phase == .Resting
+}
+
+test "with Claude, ChatGPT only listens when the person wants that" {
+    let s = dictation.state.with_ears(.Hold)
+    s.settings.chatgpt = false
+    s.settings.claude = true
+    s.follow_far()
+    // The one that was ChatGPT's stands aside now.
+    s.control.other = dictation.state.listener()
+    assert !s.ears_on() && !s.control.other.wanted
+    dictation.state.send(mut s, .Ears)
+    s.follow_far()
+    assert s.settings.claude_ears && s.ears_on() && s.control.other.wanted && s.thinker_note().contains("OpenAI") && s.thinker_note().contains("Anthropic")
+    dictation.state.let_go(mut s)
+    s.heard("hello there")
+    assert s.sent_to_ears() == 1u64
+}
+
+test "nothing is sent while the computer itself does the thinking, or when it was turned off" {
+    let s = dictation.state.with_ears(.Hold)
+    s.settings.chatgpt = false
+    dictation.state.let_go(mut s)
+    s.heard("hello there")
+    assert s.sent_to_ears() == 0u64 && s.written() == "[hello there]"
+    let t = dictation.state.with_ears(.Hold)
+    dictation.state.send(mut t, .Ears)
+    dictation.state.let_go(mut t)
+    t.heard("hello there")
+    assert t.sent_to_ears() == 0u64 && t.written() == "[hello there]"
+}

@@ -148,6 +148,10 @@ fn how_it_works(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State) {
             dictation.kit.setting(mut v, t, "plan-goals", "Understand goals", "Keep shortcuts instant. Ask ${s.control.far_name()} about the rest.", 64.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "goals", "Understand goals", s.settings.plan_goals, .PlanGoals) }
         }
         if s.thinks_far() {
+            dictation.kit.panel_title(mut v, t, "ears-title", "Who listens")
+            let lack = if s.ears_on() { s.ears_lack() } else { "" }
+            let about = if !lack.is_empty() { lack } else if s.settings.claude { "Claude can’t. ChatGPT can, and OpenAI gets the recordings." } else { "More languages, also mixed. OpenAI gets the recordings." }
+            dictation.kit.setting(mut v, t, "ears", "Let ChatGPT listen", about, 64.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", "Let ChatGPT listen", s.ears_on(), .Ears) }
             dictation.kit.panel_title(mut v, t, "dictated", "When you dictate")
             dictation.kit.setting(mut v, t, "mend", "Fix what I misheard", "Your words, your names and the app’s name go to ${s.control.far_name()}.", 64.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", "Fix what I misheard", s.settings.mend, .Mend) }
             dictation.kit.room(mut v, "mend-room", if s.settings.mend { 44.0 } else { 0.0 }) { mut v =>

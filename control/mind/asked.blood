@@ -24,6 +24,7 @@ pub fn told_first(line: control.cloud.Line) -> (str, str) {
         .Request => (control.mind.ASSISTANT.clone(), "${control.mind.lines(control.mind.RULES)}\n\n${control.mind.FEW_LOOKS}\n\n${control.mind.SEEING}\n\n${control.mind.answers()}\n${control.mind.SHOW_PLACE}\n\n${control.mind.HANDS}\n\n${control.mind.CAN_PLAY}\n\n${control.mind.NAMES}\n\n${control.mind.ONLY_LINES}")
         .Whom => ("You tell who a sentence is for.", "${control.mind.lines(control.mind.WHO)}\nAnswer with one word: computer or people.")
         .Dictation => ("You correct transcripts.", control.mind.lines(control.mind.MENDS))
+        .Hearing => ("You write down what is said in recordings.", control.mind.lines(control.mind.HEARS))
         .Picture => ("You find things in pictures of a computer screen.", "Answer with the point to click, in pixels of the picture, as JSON: {\"point_2d\": [x, y]}. When it isn’t in the picture, answer none.")
     }
 }

@@ -262,7 +262,7 @@ priv fn draw_questions(mut v: web.View<()>) {
                 v.text("Only after you turn it on, and the bar says so for as long as it is. The same keys turn it off again. Or leave it off, and hold the right Ctrl key while you ask for one thing.")
             }
             question("What does the assistant see and hear?", false, mut v) { v =>
-                v.text("What you say while it’s on, the window in front and your taskbar, sometimes as a picture. All of that stays on your computer. Only if you choose ChatGPT or Claude for the thinking does it go to OpenAI or Anthropic. What you say goes there as text, never as sound.")
+                v.text("What you say while it’s on, the window in front and your taskbar, sometimes as a picture. All of that stays on your computer. Only if you choose ChatGPT or Claude for the thinking does it go to OpenAI or Anthropic. Claude gets what you say as text. ChatGPT gets recordings too, also of what you dictate, until you turn that off.")
             }
             question("What does the assistant need?", false, mut v) { v =>
                 v.text("Windows. Everyday requests work right away, and in our tests they began within half a second of the last word. For everything else I need a model that thinks: a 3.4 GB download that runs best on a graphics card, your own ChatGPT plan with Codex, or your own Claude API key with Claude Code.")
