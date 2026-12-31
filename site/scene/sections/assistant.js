@@ -5,6 +5,7 @@ import { setMood, squash } from '../body-state.js';
 import { pose } from '../hands.js';
 import { say } from '../speech.js';
 import { perchOn } from './shared.js';
+import { gelOn } from '../gel.js';
 
 /* the assistant: Blood works the pretend computer, the character sits on it and watches */
 const screen = byId('screen');
@@ -19,6 +20,7 @@ export const assistant = {
   p: 0.1,
   pose: 'perch',
   init() {
+    this.gel = gelOn(screen);
     /* Blood changes this after it has redrawn the screen */
     new MutationObserver(() => stage.section === this && this.react()).observe(screen, {
       attributes: true,
@@ -45,7 +47,8 @@ export const assistant = {
       after(60, () => stage.section === this && say('There you go.', 1900));
     }
   },
-  frame() {
+  frame(ms) {
+    this.gel(ms);
     if (stage.section !== this) return;
     const hand = byId('hand');
     stage.lookAt = hand ? stageBox(hand) : null;

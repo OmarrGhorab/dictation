@@ -57,7 +57,7 @@ const ROOMS = {
       pose('perch');
       after(500, () => {
         setMood('happy', 1500);
-        say('Just ask.', 2000);
+        say('I’m all ears.', 2000);
       });
     },
   },
