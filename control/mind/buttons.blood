@@ -32,7 +32,8 @@ const INTENTS: [(str, str); 26] = [
 ]
 
 /// Keys that mean this only in some programs: whose window it is, what people say, and the keys.
-const IN_PROGRAM: [(str, str, str); 14] = [
+const IN_PROGRAM: [(str, str, str); 15] = [
+    ("word|excel|powerpoint|notepad", "delete that|delete it|delete this|delete the selection|delete what is selected|remove that|erase that|امسح ده|امسحه|امسحها", "delete"),
     ("word|excel|powerpoint|notepad", "open a new document|create a new document|new document|new file|open a new file|create a new file", "ctrl+n"),
     ("word|excel|powerpoint|notepad", "find and replace|open find and replace", "ctrl+h"),
     ("word|powerpoint", "center this|center it|center this text|center the text|align it to the center", "ctrl+e"),

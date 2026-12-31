@@ -233,3 +233,12 @@ test "a request that was done while it was being said is over" {
     t.says(["Switch to the Google", "Switch to the Google tab."])
     assert t.wishes() == "“Switch to the Google tab.”"
 }
+
+test "delete that takes out what is selected in a text, and nothing in a folder" {
+    for (title, want) in [("*note.txt - Notepad", "Keys 0 delete"), ("Downloads - File Explorer", "Look 2"), ("Inbox - Gmail - Brave", "Look 2")] {
+        let s = control.state.thinking()
+        s.see("$title\n$title\nedit\tText editor\t\t")
+        s.ask("delete that")
+        assert "$title: ${s.does()}" == "$title: $want"
+    }
+}
