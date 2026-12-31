@@ -216,3 +216,11 @@ test "a page is searched, not the web for the words this page" {
     assert control.mind.handy("Put it back to normal speed.", page) is .Some(pace) && pace.steps[0] == control.mind.Step.Keys { keys: "shift+comma" }
     assert control.mind.handy("take a screenshot of this window", page) is .Some(shot) && shot.steps[0] == control.mind.Step.Keys { keys: "alt+printscreen" }
 }
+
+test "more of what Egyptians say to a video and to windows" {
+    let page = control.mind.sight("Lofi - YouTube - Brave\nLofi - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com/watch\t")
+    for (said, keys) in [("رجع الفيديو دقيقة", "j"), ("قدم الفيديو دقيقة", "l"), ("بدل للشباك التاني", "alt+tab"), ("افتح شباك جديد", "ctrl+n"), ("افتح تاب متخفي", "ctrl+shift+n"), ("دور على كلمة سعر في الصفحة", "ctrl+f")] {
+        let first = if control.mind.handy(said, page) is .Some(t) { if t.steps[0] is .Keys { keys: k } { k.clone() } else { "" } } else { "nothing" }
+        assert "$said $first" == "$said $keys"
+    }
+}

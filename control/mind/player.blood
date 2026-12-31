@@ -76,6 +76,8 @@ fn player(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
 /// "Go back 20 seconds": one key moves ten seconds, another one five.
 fn wound(said: str, starts: [str], ten: str, five: str) -> Option<str> {
     let much = control.mind.past(said, starts)?
+    // "رجع الفيديو دقيقه" has no number in it.
+    if much == "دقيقه" { much = "1 دقيقه" }
     let seconds = 0i32
     for (unit, each) in [("seconds", 1i32), ("second", 1i32), ("minutes", 60i32), ("minute", 60i32), ("ثانيه", 1i32), ("ثواني", 1i32), ("دقيقه", 60i32)] {
         if control.words.before(much, unit) is .Some(n) {

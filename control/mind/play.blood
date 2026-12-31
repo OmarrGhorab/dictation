@@ -200,7 +200,7 @@ fn sits_down(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     for one in [" lets play ", " let s play ", " can you play ", " could you play ", " please play ", " i want you to play ", " open and play ", " start ", " play ", " العب ", " العبلي ", " عايزك تلعب "] { if said.starts_with(one) { said = " ${said[one.len()..said.len()].trim()} "; begins = true; break } }
     if !begins { return .None }
     for (name, _) in control.mind.GAMES { said = said.replace(" $name ", " ") }
-    for one in ["against the computer", "against a computer", "against a bot", "against the bot", "ضد الكمبيوتر", "ضد كمبيوتر", "a game of", "a round of", "a new game of", "a match of", "for me", "please", "game", "online", "now", "and win", "دور", "بدالي", "لو سمحت", "دلوقتي", "a", "ال"] { said = said.replace(" $one ", " ") }
+    for one in ["against the computer", "against a computer", "against a bot", "against the bot", "ضد الكمبيوتر", "ضد كمبيوتر", "مع الكمبيوتر", "مع كمبيوتر", "قصاد الكمبيوتر", "a game of", "a round of", "a new game of", "a match of", "for me", "please", "game", "online", "now", "and win", "دور", "بدالي", "لو سمحت", "دلوقتي", "a", "ال"] { said = said.replace(" $one ", " ") }
     if !said.trim().is_empty() { return .None }
     let title = control.words.letters(s.title)
     for (name, is) in control.mind.GAMES { if is == game && title.contains(name) { return .None } }

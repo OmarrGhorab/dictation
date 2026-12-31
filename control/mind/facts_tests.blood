@@ -38,3 +38,8 @@ test "sums that are said in other ways are worked out too" {
     for (said, answer) in days { assert "$said: ${if control.mind.fact(said, clock) is .Some(t) { t.goal } else { "" }}" == "$said: $answer" }
     assert control.mind.fact("how many days until my birthday", clock) is .None
 }
+
+test "hundreds in Egyptian Arabic are numbers" {
+    assert control.mind.sum("ميتين زائد تلتمية") == .Some("200 + 300 = 500")
+    assert control.mind.sum("خمسمية وعشرين في اتنين") == .Some("520 × 2 = 1,040") || control.mind.sum("خمسمية وعشرين في اتنين") == .Some("520 × 2 = 1040")
+}

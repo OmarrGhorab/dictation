@@ -32,6 +32,8 @@ fn without_the(s: str) -> str {
 /// Which English command these words are, in either letters.
 fn loan(words: str) -> Option<str> {
     let s = control.words.without_the(words)
+    // By itself it sounds like "scroll up".
+    if s == "سكرول" { return .Some("scroll down") }
     for said in control.words.WRITTEN { if s == said.0 || s.starts_with("${said.0} ") { return .Some(said.1.clone()) } }
     for end in control.words.OF_IT { if control.words.before(s, end) is .Some(rest) { s = rest; break } }
     if control.words.all_ascii(s) { return .Some(s) }

@@ -1,8 +1,8 @@
 namespace control.words
 
 test "English words inside an Arabic request are understood in either letters" {
-    let cases: [(str, str); 22] = [
-        ("اعمل refresh", "refresh"), ("اعمل ريفريش", "refresh"), ("اعمل سكرول داون", "scroll down"), ("اعمل scroll down شوية", "scroll down"), ("افتح ال settings", "open settings"), ("افتح نيو تاب", "new tab"),
+    let cases: [(str, str); 23] = [
+        ("اعمل refresh", "refresh"), ("اعمل سكرول", "scroll down"), ("اعمل ريفريش", "refresh"), ("اعمل سكرول داون", "scroll down"), ("اعمل scroll down شوية", "scroll down"), ("افتح ال settings", "open settings"), ("افتح نيو تاب", "new tab"),
         ("اقفل ال tab ده", "close tab"), ("شغل ال music", "play music"), ("اعمل باوز", "pause"), ("اعمل close للبرنامج", "close this window"), ("اعمل كلوز للتاب", "close this tab"), ("اعمل باك", "go back"), ("اعمل انتر", "press enter"),
         ("اعمل بوكمارك للصفحة", "bookmark this page"), ("اعمل زوم إن", "zoom in"), ("اعمل شات داون", "shut down the computer"),
         // Not one of these.

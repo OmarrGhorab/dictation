@@ -2,7 +2,8 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 364] = [
+const ALWAYS: [(str, str); 367] = [
+    ("بدل للشباك التاني", "alt+tab"), ("روح للشباك التاني", "alt+tab"), ("هات الشباك التاني", "alt+tab"),
     ("take a screenshot of this window", "alt+printscreen"), ("screenshot this window", "alt+printscreen"), ("take a picture of this window", "alt+printscreen"), ("take a screenshot of the window", "alt+printscreen"), ("copy a picture of this window", "alt+printscreen"), ("صور الشباك ده", "alt+printscreen"), ("صور النافذه دي", "alt+printscreen"),
     ("switch between windows", "alt+tab"), ("switch between my windows", "alt+tab"), ("switch between the windows", "alt+tab"), ("switch between apps", "alt+tab"), ("بدل بين الشبابيك", "alt+tab"),
     ("switch to arabic keyboard", "win+space"), ("switch to the arabic keyboard", "win+space"), ("switch the keyboard to arabic", "win+space"), ("change the keyboard to arabic", "win+space"), ("switch to english keyboard", "win+space"), ("switch to the english keyboard", "win+space"), ("switch the keyboard to english", "win+space"), ("change the keyboard to english", "win+space"), ("change the language of the keyboard", "win+space"), ("switch the language of the keyboard", "win+space"), ("switch the input language", "win+space"), ("غير اللغه", "win+space"), ("حول الكيبورد عربي", "win+space"), ("حول الكيبورد انجليزي", "win+space"), ("خلي الكيبورد عربي", "win+space"), ("خلي الكيبورد انجليزي", "win+space"), ("غير الكيبورد لعربي", "win+space"), ("غير الكيبورد لانجليزي", "win+space"),
@@ -42,7 +43,8 @@ const ALWAYS: [(str, str); 364] = [
     ("open the snipping tool", "win+shift+s"), ("snip the screen", "win+shift+s"), ("take a screenshot of part of the screen", "win+shift+s"), ("take a screenshot of an area", "win+shift+s"),
 ]
 /// Only where pages are.
-const IN_BROWSER: [(str, str); 158] = [
+const IN_BROWSER: [(str, str); 161] = [
+    ("افتح شباك جديد", "ctrl+n"), ("شباك جديد", "ctrl+n"), ("افتح نافذه جديده", "ctrl+n"),
     ("search this page", "ctrl+f"), ("search the page", "ctrl+f"), ("search in this page", "ctrl+f"), ("search on this page", "ctrl+f"), ("search in the page", "ctrl+f"), ("ابحث في الصفحه", "ctrl+f"), ("ابحث في الصفحه دي", "ctrl+f"), ("دور في الصفحه", "ctrl+f"), ("دور في الصفحه دي", "ctrl+f"),
     ("reopen the window i just closed", "ctrl+shift+t"), ("reopen the window i closed", "ctrl+shift+t"), ("open the window i just closed", "ctrl+shift+t"), ("bring back the window i closed", "ctrl+shift+t"), ("bring back the window i just closed", "ctrl+shift+t"),
     ("go to the other tab", "ctrl+tab"), ("switch to the other tab", "ctrl+tab"), ("i closed a tab by mistake", "ctrl+shift+t"), ("i closed the wrong tab", "ctrl+shift+t"), ("i closed that tab by mistake", "ctrl+shift+t"), ("get my tab back", "ctrl+shift+t"),
@@ -62,7 +64,7 @@ const IN_BROWSER: [(str, str); 158] = [
     ("go to the end of the page", "ctrl+end"), ("scroll to the end", "ctrl+end"), ("scroll to the end of the page", "ctrl+end"), ("go to the bottom of the page", "ctrl+end"), ("scroll to the bottom of the page", "ctrl+end"), ("go to the top of the page", "ctrl+home"), ("scroll to the top of the page", "ctrl+home"), ("go to the beginning of the page", "ctrl+home"), ("scroll all the way down", "ctrl+end"), ("scroll all the way up", "ctrl+home"),
     ("view the source of this page", "ctrl+u"), ("open the developer tools", "ctrl+shift+i"), ("open developer tools", "ctrl+shift+i"), ("open dev tools", "ctrl+shift+i"), ("hard refresh", "ctrl+shift+r"), ("open the downloads of the browser", "ctrl+j"),
 ]
-const PRIVATE: [str; 15] = ["open a private window", "new private window", "open private window", "open incognito", "open an incognito window", "open incognito window", "open a new incognito window", "open incognito mode", "go incognito", "open an incognito tab", "open incognito tab", "new incognito tab", "open a new incognito tab", "open a private tab", "new private tab"]
+const PRIVATE: [str; 20] = ["افتح تاب متخفي", "افتح شباك متخفي", "افتح نافذه متخفيه", "افتح التصفح المتخفي", "افتح انكوجنيتو", "open a private window", "new private window", "open private window", "open incognito", "open an incognito window", "open incognito window", "open a new incognito window", "open incognito mode", "go incognito", "open an incognito tab", "open incognito tab", "new incognito tab", "open a new incognito tab", "open a private tab", "new private tab"]
 /// What closes a program, for the one in front.
 const CLOSES: [str; 11] = ["kill", "قفل", "قفلي", "سكر", "اغلق", "close down", "close", "quit", "exit", "اقفل", "اقفلي"]
 const TO_LEFT: [str; 9] = ["on the left", "to the left", "on the left side", "to the left side", "on the left half", "to the left half", "left", "علي الشمال", "شمال"]
