@@ -40,6 +40,7 @@ fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought
     if s.thinks() { if control.mind.on_youtube(text) is .Some(t) { return .Some(t) } }
     if s.closes(text, s.sight) is .Some(t) { return .Some(t) }
     if s.beside(text) is .Some(t) { return .Some(t) }
+    if s.fresh_paper(text) is .Some(t) { return .Some(t) }
     if s.turns(text, s.sight) is .Some(t) { return .Some(t) }
     if s.several(text) is .Some(t) { return .Some(t) }
     s.softly(text)
@@ -233,6 +234,32 @@ fn State.program(s: control.state.State, name: str) -> Option<control.words.Goal
         let read = s.book.read("$open $name", true)
         if read.steps.len() == 1u64 && read.steps[0u64].exact && read.lost.is_empty() && !read.stretched { return .Some(read.steps[0u64].goal.clone()) }
     }
+    .None
+}
+
+const MAKES: [str; 25] = ["create an", "make an", "open an", "start an", "create a new", "create a", "create new", "make a new", "make a", "start a new", "start a", "open a new", "open a blank", "open a", "open new", "new", "blank", "a new", "add a new", "اعملي", "اعمل", "افتحلي", "افتح", "ابدا", "انشئ"]
+/// What a new one is called, where it is made in the browser, or the program and what its first page calls an empty one.
+const PAPERS: [(str, str, str); 6] = [
+    ("google doc|google docs|google document|google docs document|doc in google docs|document in google docs|document on google docs|google docs file|جوجل دوك|جوجل دوكس|ملف جوجل دوكس", "https://docs.google.com/document/create", ""),
+    ("google sheet|google sheets|google spreadsheet|google sheets file|sheet in google sheets|spreadsheet in google sheets|جوجل شيت|جوجل شيتس|ملف جوجل شيتس", "https://docs.google.com/spreadsheets/create", ""),
+    ("google slide|google slides|google slides presentation|google presentation|presentation in google slides|presentation on google slides|جوجل سلايدز", "https://docs.google.com/presentation/create", ""),
+    ("word document|word doc|word file|document in word|blank word document|ملف وورد|ملف ورد|وورد جديد", "word", "Blank document"),
+    ("excel sheet|excel file|excel document|excel spreadsheet|excel workbook|spreadsheet in excel|sheet in excel|workbook in excel|blank excel sheet|ملف اكسل|ملف اكسيل|شيت اكسل|شيت اكسيل", "excel", "Blank workbook"),
+    ("powerpoint|powerpoint presentation|powerpoint file|presentation in powerpoint|blank powerpoint|ملف باوربوينت|ملف باور بوينت|بريزنتيشن", "powerpoint", "Blank Presentation"),
+]
+
+/// "Create a new Google Doc", "open a new Word document": an empty one.
+fn State.fresh_paper(s: control.state.State, text: str) -> Option<control.mind.Thought> {
+    let said = control.mind.asked_plainly(text)
+    let what = control.mind.past(said, control.state.MAKES)?
+    if control.words.before(what, "جديد") is .Some(rest) { what = rest }
+    for (names, place, empty) in control.state.PAPERS { if control.mind.one_of(what, names) {
+        let goal = control.mind.sentence(said)
+        if empty.is_empty() { return .Some(control.mind.Thought { goal, steps: [.Web { address: place.clone() }, .Done] }) }
+        // It is there already, with something in it.
+        if control.words.plain(s.sight.title).ends_with(place) { return .Some(control.mind.Thought { goal, steps: [.Keys { keys: "ctrl+n" }, .Done] }) }
+        return .Some(control.mind.Thought { goal, steps: [control.state.step_of(s.program(place)?)?, .Then { line: "click \"$empty\"" }] })
+    } }
     .None
 }
 

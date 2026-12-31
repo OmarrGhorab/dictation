@@ -790,3 +790,16 @@ test "a page moves on by itself until they say stop, or want something else" {
         }
     }
 }
+
+test "a new document is begun at once, in the browser and in Office" {
+    for (words, first) in [("Create a new Google Doc.", "https://docs.google.com/document/create"), ("New Google Sheet", "https://docs.google.com/spreadsheets/create"), ("Create an Excel sheet.", "Blank workbook"), ("افتح ملف وورد جديد.", "Blank document")] {
+        let s = control.state.thinking()
+        let t = s.fresh_paper(words) ?? control.mind.Thought { goal: "", steps: [] }
+        let found = false
+        for step in t.steps { if step is .Web { address } { if address == first { found = true } } else if step is .Then { line } { if line == "click \"$first\"" { found = true } } }
+        assert found
+    }
+    // What it is about needs a model, and one that exists already is opened by name.
+    let s = control.state.thinking()
+    for words in ["Make a PowerPoint presentation about cats.", "Open Google Docs.", "Open a new window."] { assert s.fresh_paper(words) is .None }
+}
