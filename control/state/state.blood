@@ -21,6 +21,9 @@ pub struct Entry {
     /// How much of that went into waiting for a model, and how often one was asked.
     pub thought_ms: u64 = 0u64
     pub thoughts: u64 = 0u64
+    /// It was typed. Otherwise how long after the last word all of it was understood, once that is known.
+    pub typed: bool = false
+    pub heard_ms: Option<u64> = .None
     /// What was done for it, for the next request to be understood by.
     did: str = ""
     /// What was chosen from a list for it, and what stood beside that.
@@ -135,6 +138,8 @@ pub struct State {
     pub far: bool = false
     /// The desktop preference for leaving uncertain requests to the connected model.
     pub plan_goals: bool = false
+    /// What came back about dictated words, for the dictation that asked. Empty when nothing did. Nothing here reads it.
+    pub mended: Option<str> = .None
     pub cloud: control.cloud.Cloud = control.cloud.Cloud {}
     pub other: control.cloud.Cloud = control.cloud.claude()
     /// The last question of each kind went there.
@@ -337,7 +342,7 @@ fn State.entry(s: control.state.State, number: u32) -> Option<u64> {
 
 fn State.add(mut s: control.state.State, move goal: control.words.Goal, stage: control.state.Stage, note: str) {
     s.last_number += 1u32
-    s.list.push(control.state.Entry { number: s.last_number, goal: move goal, stage, note: note.clone(), utterance: s.serial, revision: s.revision })
+    s.list.push(control.state.Entry { number: s.last_number, goal: move goal, stage, note: note.clone(), utterance: s.serial, revision: s.revision, typed: s.typed, heard_ms: s.took_to_hear() })
     // The list is for looking back a little, not a record.
     if s.list.len() > 60u64 && s.list[0].stage != .Waiting && s.list[0].stage != .Working { let _ = try s.list.remove(0u64) }
 }
@@ -515,7 +520,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if !s.talking { return }
     if how == .Changing { s.begin(said); return }
     let last = how == .Last
-    if last { s.times.last = .Some(s.ms) } else { control.state.once(mut s.times.steady, s.ms) }
+    if last { s.times.last = .Some(s.ms); s.heard_all() } else { control.state.once(mut s.times.steady, s.ms) }
     if s.asking() { if !last { return }; if s.answered(said) { s.drop(); return } }
     // In a game "up" is a move, and nothing scrolls.
     if !last && s.plays() && !control.words.halts(said) { return }

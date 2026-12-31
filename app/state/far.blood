@@ -27,7 +27,7 @@ pub fn State.follow_far(mut s: dictation.state.State) {
     if s.thinks_far() { s.control.think_far(if s.settings.claude { .Anthropic } else { .OpenAI }) }
     s.control.far = s.asks_out()
     s.control.cloud.looked_at = looks
-    s.control.cloud.wanted = looks || (s.asks_out() && s.settings.control)
+    s.control.cloud.wanted = looks || (s.asks_out() && s.settings.control) || s.mends()
     s.control.other.looked_at = looks
     s.control.other.wanted = looks
 }

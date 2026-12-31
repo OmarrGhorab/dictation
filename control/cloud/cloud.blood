@@ -35,12 +35,12 @@ pub enum Trouble { None, Limit, SignIn, Model, Away, Other }
 /// what Codex calls its fast speed, which uses more of the plan. Empty when it has none. `slow` once the account was refused it.
 pub struct Model { pub id: str, pub name: str, pub effort: str = "low", pub sees: bool = true, pub quick: bool = true, pub fast: str = "", pub slow: bool = false }
 
-/// The questions have lines of their own, as with the model on this computer: a request, whom some words were meant for, and
-/// where something is in a picture.
+/// The questions have lines of their own, as with the model on this computer: a request, whom some words were meant for,
+/// where something is in a picture, and dictated words to put right. What comes on that last one is text and never something to do.
 @derive(Copy, Eq, Show)
-pub enum Line { Request, Whom, Picture }
+pub enum Line { Request, Whom, Picture, Dictation }
 
-pub const LINES: [control.cloud.Line; 3] = [.Request, .Whom, .Picture]
+pub const LINES: [control.cloud.Line; 4] = [.Request, .Whom, .Picture, .Dictation]
 
 /// What was asked under a number.
 @derive(Eq, Show)
@@ -131,7 +131,7 @@ pub struct Cloud {
     login: str = ""
     last: u32 = 0u32
     asked: Vec<(u32, control.cloud.Asked)> = []
-    talks: Vec<control.cloud.Talk> = [control.cloud.Talk {}, control.cloud.Talk {}, control.cloud.Talk {}]
+    talks: Vec<control.cloud.Talk> = [control.cloud.Talk {}, control.cloud.Talk {}, control.cloud.Talk {}, control.cloud.Talk {}]
 }
 
 /// How long an answer may take, how long Codex may try again after something went wrong, and how long a thread is kept for a question.
@@ -159,7 +159,7 @@ const SLEEP_MS: u64 = 1800000u64
 /// Claude Code is a program for every talk and is there again in no time, so it ends sooner.
 const NAP_MS: u64 = 300000u64
 
-fn Line.at(l: control.cloud.Line) -> u64 { match l { .Request => 0u64, .Whom => 1u64, .Picture => 2u64 } }
+fn Line.at(l: control.cloud.Line) -> u64 { match l { .Request => 0u64, .Whom => 1u64, .Picture => 2u64, .Dictation => 3u64 } }
 
 fn quote(s: str) -> str { std.json.encode(s) }
 
@@ -490,13 +490,16 @@ fn Cloud.drop_kept(mut c: control.cloud.Cloud, line: control.cloud.Line) {
 
 /// Begins threads before there is a question. Codex connects to OpenAI meanwhile, so the answer comes sooner. Nothing the person
 /// said or sees is in them.
-pub fn Cloud.prepare(mut c: control.cloud.Cloud) {
+pub fn Cloud.prepare(mut c: control.cloud.Cloud) { c.prepare_line(.Request, control.cloud.SPARES) }
+
+pub fn Cloud.prepare_line(mut c: control.cloud.Cloud, line: control.cloud.Line, want: u64) {
+    let i = line.at()
     if c.stage != .Ready || !c.known { return }
     let fresh: Vec<(str, u64)> = []
     let old: Vec<str> = []
-    for one in c.talks[0u64].spare { let (thread, at) = one; if c.ms - at < control.cloud.SPARE_MS { fresh.push((thread.clone(), at)) } else { old.push(thread.clone()) } }
-    if !old.is_empty() { c.talks[0u64].spare = fresh; for thread in old { c.forget(thread) } }
-    while c.talks[0u64].spare.len() + c.talks[0u64].starting < control.cloud.SPARES { c.begin_thread(.Request) }
+    for one in c.talks[i].spare { let (thread, at) = one; if c.ms - at < control.cloud.SPARE_MS { fresh.push((thread.clone(), at)) } else { old.push(thread.clone()) } }
+    if !old.is_empty() { c.talks[i].spare = fresh; for thread in old { c.forget(thread) } }
+    while c.talks[i].spare.len() + c.talks[i].starting < want { c.begin_thread(line) }
 }
 
 fn Cloud.begin_thread(mut c: control.cloud.Cloud, line: control.cloud.Line) {

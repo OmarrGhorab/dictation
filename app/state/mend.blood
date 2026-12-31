@@ -1,0 +1,109 @@
+/// Dictated words that a model may put right before they are written, when the person wants that. What it says can only become text
+/// in the box they began in: it goes nowhere near voice control.
+namespace dictation.state
+
+/// How long the words may wait for it after the last one, in milliseconds.
+pub const MEND_WAITS: [u64; 3] = [350u64, 1000u64, 2000u64]
+/// Fewer words than this give nothing to go by, and more would take too long.
+const MEND_LEAST: u64 = 3u64
+const MEND_MOST: u64 = 160u64
+/// The time between two questions while they still speak.
+const MEND_EVERY_MS: u64 = 1200u64
+
+pub struct Mend {
+    /// The words it was asked about last, and what it said about those.
+    asked: str = ""
+    asked_at: u64 = 0u64
+    got: Option<str> = .None
+    /// The final words, which wait for it, and since when.
+    waits: Option<str> = .None
+    since: u64 = 0u64
+}
+
+/// Whether dictated words go to ChatGPT or Claude first.
+pub fn State.mends(s: dictation.state.State) -> bool { s.settings.mend && s.asks_out() }
+
+pub fn State.mend_wait(s: dictation.state.State) -> u64 {
+    for one in dictation.state.MEND_WAITS { if one == s.settings.mend_wait { return one } }
+    dictation.state.MEND_WAITS[0u64]
+}
+
+fn State.can_mend(s: dictation.state.State) -> bool { s.mends() && s.step == .Done && !s.own && !s.commanding && s.control.cloud.stage == .Ready }
+
+/// What it can be asked about now, or nothing.
+fn State.to_mend(s: dictation.state.State, words: str) -> Option<str> {
+    let text = s.named(words)
+    let n = text.split(" ").len()
+    if n < dictation.state.MEND_LEAST || n > dictation.state.MEND_MOST { .None } else { .Some(text) }
+}
+
+fn State.ask_to_mend(mut s: dictation.state.State, text: str) {
+    let names: Vec<str> = []
+    for name in s.settings.names { names.push(name.word.clone()) }
+    s.mend.asked = text.clone()
+    s.mend.asked_at = s.ms
+    s.mend.got = .None
+    s.control.mended = .None
+    s.control.cloud.ask(.Dictation, control.mind.asked_to_mend(text, s.app, names), false, false, false)
+}
+
+/// They dictate: it is got ready, so that the question can go at once.
+fn State.warm_mend(mut s: dictation.state.State) {
+    if s.can_mend() && (s.phase == .Held || s.phase == .HandsFree) { s.control.cloud.wake(); s.control.cloud.prepare_line(.Dictation, 1u64) }
+}
+
+/// The words stand still. They may be all of it already, and then the answer is there sooner.
+fn State.mend_early(mut s: dictation.state.State, words: str) {
+    if !s.can_mend() || (s.phase != .Held && s.phase != .HandsFree) { return }
+    if s.to_mend(words) is .Some(text) {
+        if text == s.mend.asked || (!s.mend.asked.is_empty() && s.ms - s.mend.asked_at < dictation.state.MEND_EVERY_MS) { return }
+        s.ask_to_mend(text)
+    }
+}
+
+/// The words are final. True when they wait to be put right.
+fn State.mend_last(mut s: dictation.state.State, words: str) -> bool {
+    if !s.can_mend() { return false }
+    let text = s.to_mend(words) ?? return false
+    s.mend.waits = .Some(words.clone())
+    s.mend.since = s.ms
+    if text != s.mend.asked { s.ask_to_mend(text) }
+    s.phase = .Finishing
+    let _ = s.follow_mend()
+    true
+}
+
+/// Takes in what it said. The words are written once: put right, or as they were when it is late or changed too much.
+fn State.follow_mend(mut s: dictation.state.State) -> bool {
+    if s.control.mended.take() is .Some(answer) { s.mend.got = .Some(answer) }
+    if s.mend.waits is .None { return false }
+    if s.mend.got is .None && s.ms - s.mend.since < s.mend_wait() { return false }
+    let words = s.mend.waits.take() ?? ""
+    let named = s.named(words)
+    let keep: Vec<str> = []
+    for name in s.settings.names { keep.push(name.word.clone()) }
+    for one in s.settings.snippets { keep.push(one.say.clone()) }
+    let new: Option<str> = if s.mend.got is .Some(answer) { control.mind.mended(named, answer, keep) } else { .None }
+    s.drop_mend()
+    s.phase = .Resting
+    if new is .Some(text) { s.write(s.expanded(text), s.expanded(named)) } else { s.write(s.expanded(named), "") }
+    true
+}
+
+/// Nothing waits for it any more, and what it still says is dropped.
+fn State.drop_mend(mut s: dictation.state.State) {
+    s.control.cloud.call_off(.Dictation)
+    s.control.mended = .None
+    s.mend = dictation.state.Mend {}
+}
+
+/// The person wants the words as they were first heard. What was typed elsewhere can't be taken back, so they are copied.
+fn State.as_heard(mut s: dictation.state.State, at: i64) {
+    if s.said(at) is .Some(i) {
+        if s.history.said[i].heard.is_empty() { return }
+        s.history.said[i].words = std.mem.take(mut s.history.said[i].heard)
+        s.job(.Copy { text: s.history.said[i].words.clone() })
+        s.job(.SaveHistory)
+        s.fix = dictation.state.Fix {}
+    }
+}

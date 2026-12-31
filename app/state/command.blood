@@ -190,7 +190,8 @@ fn State.command(mut s: dictation.state.State, text: str) {
 
 /// The words stand still while the person may go on. A clear command doesn't wait for the end.
 pub fn State.heard_so_far(mut s: dictation.state.State, words: str) {
-    if s.commanding && (s.phase == .Held || s.phase == .HandsFree) { s.control.listen(words.trim(), .Steady) }
+    if !s.commanding { s.mend_early(words); return }
+    if s.phase == .Held || s.phase == .HandsFree { s.control.listen(s.named(words), .Steady) }
 }
 
 /// Whether the keys were let go but the last word of a command may not be over.

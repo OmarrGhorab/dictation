@@ -365,9 +365,13 @@ const HOLDS_MS: u64 = 400u64
 /// Thinking that was over sooner than this isn't worth a word. It often is when the answer was begun while the person still spoke.
 const NOTICED_MS: u64 = 100u64
 
-/// How long a request took, for the end of its line, and how much of that a model was thinking. Nothing for one that didn't work.
+/// How long a request took, for the end of its line: how long it took to hear it, how much of the rest a model was thinking, and
+/// all of it together. One that was typed says so, because nothing had to be heard. Nothing for one that didn't work.
 pub fn time_of(e: control.state.Entry) -> str {
-    if e.stage != .Done { "" } else if e.thoughts > 0u64 && e.thought_ms >= dictation.state.NOTICED_MS { "${dictation.state.span(e.thought_ms)} thinking, ${dictation.state.span(e.ms)}" } else { dictation.state.span(e.ms) }
+    if e.stage != .Done { return "" }
+    let first = if e.typed { "typed, " } else if e.heard_ms is .Some(ms) { "${dictation.state.span(ms)} hearing, " } else { "" }
+    let thought = if e.thoughts > 0u64 && e.thought_ms >= dictation.state.NOTICED_MS { "${dictation.state.span(e.thought_ms)} thinking, " } else { "" }
+    "$first$thought${dictation.state.span(e.ms + (e.heard_ms ?? 0u64))}"
 }
 
 /// What it says now is that it couldn't, although nothing went wrong: "I can't find that here".

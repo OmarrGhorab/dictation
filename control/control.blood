@@ -80,6 +80,7 @@ fn keep_clouds(mut s: control.state.State, folder: str) -> bool needs { control.
         match line {
             .Request => if s.still_asked() { s.think(if text is .Some(t) { .Some(control.mind.as_reply(t)) } else { .None }) }
             .Whom => if s.who_far && s.ask_who is .None { s.judge_said(if text is .Some(t) { .Some(control.mind.as_reply(t)) } else { .None }) }
+            .Dictation => s.mended = .Some(text.clone() ?? "")
             .Picture => if s.eyes_far && s.ask_eyes is .None { let size = control.platform.Computer.picture_size(); s.found(if text is .Some(t) { .Some(control.mind.as_place(t, size / 65536u32, size % 65536u32)) } else { .None }) }
         }
     }

@@ -33,7 +33,7 @@ fn State.begin(mut s: dictation.state.State, phase: dictation.state.Phase, comma
     s.ending = false
     s.commanding = command
     s.own = !command && s.writes_here()
-    if !command { s.control.forget_draft() }
+    if !command { s.control.forget_draft(); s.drop_mend() }
     if command {
         s.control.talk()
     } else if !s.own { s.job(.Aim) }
@@ -90,7 +90,7 @@ fn State.stop(mut s: dictation.state.State) {
     s.phase = .Resting
     s.ear = false
     s.by_ear = false
-    if s.commanding { s.commanding = false; s.control.drop(); s.control.forget_draft() } else { s.job(.DropAim) }
+    if s.commanding { s.commanding = false; s.control.drop(); s.control.forget_draft() } else { s.drop_mend(); s.job(.DropAim) }
     s.settled = ""
     s.unsettled = ""
     s.ending_at = 0u64
@@ -187,11 +187,12 @@ fn State.turn(mut s: dictation.state.State) {
 
 /// The words are final. They get the person's names and snippets, then go where the cursor is.
 pub fn State.heard(mut s: dictation.state.State, words: str) {
-    if s.phase != .Finishing || s.typing { return }
+    if s.phase != .Finishing || s.typing || s.mend.waits is .Some(_) { return }
     s.phase = .Resting
     s.settled = ""
     s.unsettled = ""
-    let text = s.polish(words)
+    // A snippet is something to write, and not a part of what voice control is asked.
+    let text = if s.commanding { s.named(words) } else { s.polish(words) }
     let by_ear = s.by_ear
     s.by_ear = false
     if s.commanding {
@@ -205,6 +206,7 @@ pub fn State.heard(mut s: dictation.state.State, words: str) {
     }
     if text.is_empty() {
         s.quiet = true
+        s.drop_mend()
         s.job(.DropAim)
         if s.step == .Done || s.step == .Ready { s.tell(.NothingHeard) }
         return
@@ -215,11 +217,18 @@ pub fn State.heard(mut s: dictation.state.State, words: str) {
         s.answer_ms = s.heard_ms
         return
     }
+    if s.mend_last(words) { return }
+    s.drop_mend()
+    s.write(move text, "")
+}
+
+/// Keeps the words and sends them where the person began to speak. `heard`: what they were before they were put right.
+fn State.write(mut s: dictation.state.State, move text: str, heard: str) {
     let at = s.now
     if !s.history.said.is_empty() && s.history.said[0u64].at >= at { at = s.history.said[0u64].at + 1i64 }
     let app = if s.own { "Dictation" } else { s.app.clone() }
     let sound = s.settings.keep
-    let all: Vec<dictation.store.Said> = [dictation.store.Said { at, app, words: text.clone(), sound }]
+    let all: Vec<dictation.store.Said> = [dictation.store.Said { at, app, words: text.clone(), heard: heard.clone(), sound }]
     for one in s.history.said { all.push(one.clone()) }
     s.history.said = move all
     if s.settings.keep {
@@ -234,10 +243,19 @@ pub fn State.heard(mut s: dictation.state.State, words: str) {
     s.job(.Insert { text })
 }
 
-fn State.polish(s: dictation.state.State, words: str) -> str {
-    let text = words.trim()
-    for name in s.settings.names { for wrong in name.heard { text = dictation.words.replace_phrase(text, wrong, name.word) } }
+/// With the person's names and snippets.
+fn State.polish(s: dictation.state.State, words: str) -> str { s.expanded(s.named(words)) }
+
+fn State.expanded(s: dictation.state.State, words: str) -> str {
+    let text = words.clone()
     for one in s.settings.snippets { text = dictation.words.expand(text, one.say, one.types) }
+    text
+}
+
+/// With the names spelled as the person wants them.
+fn State.named(s: dictation.state.State, words: str) -> str {
+    let text = words.trim().clone()
+    for name in s.settings.names { for wrong in name.heard { text = dictation.words.replace_phrase(text, wrong, name.word) } }
     text
 }
 
@@ -384,6 +402,8 @@ pub fn State.pulse(mut s: dictation.state.State, now: i64, ms: u64) -> bool {
     if s.paused != 0i64 && now >= s.paused { s.paused = 0i64; s.job(.KeysOff { off: false }) }
     if s.let_last_word_end() { changed = true }
     s.keep_ear()
+    s.warm_mend()
+    if s.follow_mend() { changed = true }
     if s.notice != .Resting && ms >= s.notice_end { s.notice = .Resting; changed = true }
     if s.typing && ms - s.typing_since > dictation.state.TYPING_MS { s.typed(.BoxGone); changed = true }
     if s.step == .Keys && !s.keys_done && s.held_since != 0u64 && ms - s.held_since >= dictation.state.PRACTICE_MS {

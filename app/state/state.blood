@@ -161,6 +161,11 @@ pub enum Msg {
     ScrollBy { ix: u64 }
     EarlySearch
     PlanGoals
+    /// Dictated words may be put right, and how long that may take.
+    Mend
+    MendWait { ix: u64 }
+    /// The words of this dictation as they were first heard.
+    AsHeard { at: i64 }
     MouseBy { ix: u64 }
     // Dictionary
     NameDraft { text: str }
@@ -304,6 +309,7 @@ pub struct State {
     pub typing: bool = false
     pub typing_since: u64 = 0u64
     pub typing_at: i64 = 0i64
+    pub mend: dictation.state.Mend = dictation.state.Mend {}
     /// The shortcut being replaced, the modifiers pressed for it so far, and why the last try was refused.
     pub recording: Option<dictation.platform.Key> = .None
     pub record_mods: u32 = 0u32

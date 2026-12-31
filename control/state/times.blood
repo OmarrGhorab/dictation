@@ -64,6 +64,21 @@ fn State.time_goes(mut s: control.state.State) {
     s.timed_new = true
 }
 
+/// How long it took from the last word until all words were final. Nothing for what was typed, or isn't over.
+fn State.took_to_hear(s: control.state.State) -> Option<u64> {
+    if s.typed || s.times.serial != s.serial { return .None }
+    let from = s.times.voiced ?? return .None
+    let to = s.times.last ?? return .None
+    .Some(to - std.num.min(from, to))
+}
+
+/// All words are final. What was begun while they still spoke gets to know it too.
+fn State.heard_all(mut s: control.state.State) {
+    let took = s.took_to_hear()
+    let serial = s.serial
+    for e in mut s.list { if e.utterance == serial && !e.typed && e.heard_ms is .None { e.heard_ms = took } }
+}
+
 /// The names of the columns, and one line for each request, in milliseconds after the last word.
 pub const TIMES_HEAD: str = "utterance,first_steady,final,context,asked,first_step,acted,changed,done,stopped,model_calls,well"
 

@@ -121,7 +121,7 @@ uint64_t ctl_pointed(uint8_t *out, size_t cap);
 // The makers' own programs, for people who would rather ask a model in their own account: OpenAI's Codex, and Anthropic's Claude
 // Code. Each runs in one of these ways, 0 for Codex and the others for talks with Claude. It isn't there, it has been started and
 // takes lines, a line from it waits for ctl_cloud_said, or it ended.
-enum { CTL_WAYS = 9, CTL_CODEX = 0, CTL_CLAUDE = 1, CTL_CLAUDE_PLAN = 2 }; // the last one: Claude Code with its own sign-in instead of a key
+enum { CTL_WAYS = 11, CTL_CODEX = 0, CTL_CLAUDE = 1, CTL_CLAUDE_PLAN = 2 }; // the last one: Claude Code with its own sign-in instead of a key
 enum { CTL_CLOUD_OFF = 0, CTL_CLOUD_STARTING, CTL_CLOUD_MISSING, CTL_CLOUD_UP, CTL_CLOUD_SAID, CTL_CLOUD_ENDED };
 void ctl_cloud(uint32_t way, uint32_t who, const uint8_t *folder, size_t len, const uint8_t *model, size_t model_len); // looks for it and starts it in this folder. Codex is told its model later
 void ctl_cloud_quit(uint32_t way);                    // doesn't wait until it is gone
