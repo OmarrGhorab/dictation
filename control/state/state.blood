@@ -104,9 +104,11 @@ pub struct State {
     pub mind: control.state.Mind = .Missing
     /// The model on this computer came with its eyes.
     own_eyes: bool = false
-    /// The person wants a model in their ChatGPT account to do the thinking, and how that one is getting on.
+    /// The person wants ChatGPT or Claude to do the thinking, and how that one is getting on. `other` is the one of the two that
+    /// isn't asked (`State.think_far`).
     pub far: bool = false
     pub cloud: control.cloud.Cloud = control.cloud.Cloud {}
+    pub other: control.cloud.Cloud = control.cloud.claude()
     /// The last question of each kind went there.
     went_far: bool = false
     who_far: bool = false

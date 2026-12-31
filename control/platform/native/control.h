@@ -117,15 +117,26 @@ uint64_t ctl_judged(uint8_t *out, size_t cap);
 void ctl_point(const uint8_t *body, size_t len);  // the same, about the last picture: that takes the place of CTL_PICTURE_HERE
 uint64_t ctl_pointed(uint8_t *out, size_t cap);
 
-// Codex, OpenAI's own program, for people who would rather ask a model in their ChatGPT account. It isn't there, it has been
-// started and takes lines, a line from it waits for ctl_cloud_said, or it ended.
+// The makers' own programs, for people who would rather ask a model in their own account: OpenAI's Codex, and Anthropic's Claude
+// Code. Each runs in one of these ways, 0 for Codex and the others for talks with Claude. It isn't there, it has been started and
+// takes lines, a line from it waits for ctl_cloud_said, or it ended.
+enum { CTL_WAYS = 9, CTL_CODEX = 0, CTL_CLAUDE = 1, CTL_CLAUDE_PLAN = 2 }; // the last one: Claude Code with its own sign-in instead of a key
 enum { CTL_CLOUD_OFF = 0, CTL_CLOUD_STARTING, CTL_CLOUD_MISSING, CTL_CLOUD_UP, CTL_CLOUD_SAID, CTL_CLOUD_ENDED };
-void ctl_cloud(const uint8_t *folder, size_t len); // looks for it on this computer and starts it in this folder
-void ctl_cloud_quit(void);
-uint32_t ctl_cloud_state(void);
-void ctl_cloud_say(const uint8_t *line, size_t len);  // one message, without a line break. The last picture takes the place of "(the picture)"
+void ctl_cloud(uint32_t way, uint32_t who, const uint8_t *folder, size_t len, const uint8_t *model, size_t model_len); // looks for it and starts it in this folder. Codex is told its model later
+void ctl_cloud_quit(uint32_t way);                    // doesn't wait until it is gone
+void ctl_cloud_over(void);                            // ends all of them, and waits
+uint32_t ctl_cloud_state(uint32_t way);
+void ctl_cloud_say(uint32_t way, const uint8_t *line, size_t len); // one message, without a line break. The last picture takes the place of "(the picture)"
+uint64_t ctl_cloud_said(uint32_t way, uint8_t *out, size_t cap);   // the next message from it, which is gone from here once it fits
+
+// The person's Claude API key. The app never gets to see it: it goes from the clipboard to where Windows keeps passwords, and from
+// there to Claude Code. A key in ANTHROPIC_API_KEY counts when none was given here.
+enum { CTL_KEY_NONE = 0, CTL_KEY_KEPT, CTL_KEY_SET };
+uint32_t ctl_key_there(void);
+enum { CTL_KEY_TAKEN = 0, CTL_KEY_NOT_ONE, CTL_KEY_OF_A_PLAN, CTL_KEY_NOT_KEPT };
+uint32_t ctl_key_take(void);                          // takes what is on the clipboard, when it is a key
+void ctl_key_forget(void);
 void ctl_wake(void);                                  // the interface may be asleep, and there is news for it
-uint64_t ctl_cloud_said(uint8_t *out, size_t cap);    // the next message from it, which is gone from here once it fits
 uint32_t ctl_picture_size(void);                      // of the last picture: its width * 65536 + its height. 0 when there is none
 
 // The part of the screen that the last picture shows, when it shows a whole one: left, top, width and height. 0 when it doesn't.
@@ -137,6 +148,8 @@ void ctl_get_stop(void);
 uint64_t ctl_got(const uint8_t *folder, size_t len); // how many bytes of the model are there
 
 // Between this folder's own files.
+enum { CTL_KEY = 512 };
+void ctl_key(char out[CTL_KEY]);                      // empty when there is none
 #define CTL_PICTURE_HERE "(the picture)"      // in a question's data
 #define CTL_PICTURE_MARK "<__the_picture__>"  // in its text, where the picture belongs
 uint8_t *ctl_picture(size_t *size); // the last picture, as a BMP file for the caller to free. NULL when there is none

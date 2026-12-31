@@ -184,6 +184,7 @@ test "it tries another way before it gives up, and gives up in the end" {
 test "a trigger can be for a game, which is still never played against other people" {
     let s = control.state.with_triggers()
     s.ask("game on")
+    s.looks_at(control.state.TABLE)
     let q = s.sees_game()
     assert q.ends_with("What they want: Play this game for me\n(Play the game)")
     s.plays_so("ask \"Is this chess against the computer, and not against another person\"")
@@ -192,14 +193,35 @@ test "a trigger can be for a game, which is still never played against other peo
     assert !s.busy()
     let t = control.state.with_triggers()
     t.ask("game on")
+    t.looks_at(control.state.TABLE)
     let _ = t.sees_game()
     t.plays_so("over \"I don’t play against other people online\"")
     assert t.does() == "nothing" && !t.busy()
 }
 
+test "on autopilot a game against a person ends with a no, and a yes is only for playing the computer" {
+    for said in ["no", ""] {
+        let s = control.state.with_triggers()
+        s.ask("game on")
+        s.looks_at(control.state.LIVE)
+        assert s.does() == "nothing" && s.asking() && s.note().contains("against another person")
+        // Saying nothing for long is a no.
+        if said.is_empty() { s.ms += control.state.PATIENCE_MS + 1u64; assert s.tidy() } else { s.ask(said) }
+        assert "$said ${s.busy()} ${s.does()}" == "$said false nothing"
+    }
+    let s = control.state.with_triggers()
+    s.ask("game on")
+    s.looks_at(control.state.LIVE)
+    let _ = s.does()
+    s.ask("yes")
+    assert s.does() == "Page 0 https://www.chess.com/play/computer" && s.on_autopilot()
+    assert if s.errand is .Some(e) { !e.allowed } else { false }
+}
+
 test "in a game every press that costs something needs its own yes" {
     let s = control.state.with_triggers()
     s.ask("game on")
+    s.looks_at(control.state.TABLE)
     let _ = s.sees_game()
     s.plays_so("click 500 250\nclick 100 100\nlook")
     assert s.does().starts_with("At")

@@ -16,7 +16,7 @@ fn home(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictat
                     v.col("lock", ui.Box { w: .Hug, pad: ui.Insets { top: 18.0 } }) { mut v => dictation.kit.symbol(mut v, t, "icon", .Lock, .Secondary, 24.0) }
                     v.col("words", ui.Box { gap: 6.0 }) { mut v =>
                         dictation.kit.text(mut v, t, "a", "Everything you say will be listed here.", .Title, .Primary)
-                        dictation.kit.text(mut v, t, "b", if s.settings.chatgpt && s.settings.control { "What you dictate stays on this ${s.computer()}. Only voice control asks ChatGPT." } else { "It stays on this ${s.computer()}. Nothing is sent anywhere." }, .Words, .Secondary)
+                        dictation.kit.text(mut v, t, "b", if s.thinks_far() && s.settings.control { "What you dictate stays on this ${s.computer()}. Only voice control asks ${s.control.far_name()}." } else { "It stays on this ${s.computer()}. Nothing is sent anywhere." }, .Words, .Secondary)
                     }
                 }
             }
