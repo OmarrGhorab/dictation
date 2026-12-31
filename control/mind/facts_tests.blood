@@ -48,3 +48,9 @@ test "a sum is asked about with the question at either end" {
     assert control.mind.asks_sum("5 في 7 بكام؟") && control.mind.asks_sum("What is five times seven?")
     assert !control.mind.asks_sum("five times seven") && !control.mind.asks_sum("five times seven please")
 }
+
+test "temperatures and lengths of time go into each other" {
+    for (said, told) in [("convert 30 celsius to fahrenheit", "30 °C = 86 °F"), ("what is 100 degrees fahrenheit in celsius", "100 °F ≈ 37.78 °C"), ("how many minutes in a day", "1 day = 1440 min"), ("how many hours in a week", "1 week = 168 h"), ("how many days in three weeks", "3 weeks = 21 days"), ("convert 90 minutes to hours", "90 min = 1.5 h"), ("كام دقيقه في اليوم", "1 يوم = 1440 دقيقة"), ("how many minutes until the meeting", "nothing"), ("convert 5 miles to hours", "nothing")] {
+        assert "$said: ${control.mind.converted(said) ?? "nothing"}" == "$said: $told"
+    }
+}
