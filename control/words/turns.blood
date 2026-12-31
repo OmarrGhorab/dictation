@@ -26,7 +26,9 @@ pub fn few(language: str, counts: bool, moves: bool) -> str {
 /// A word that says what to do in a game.
 pub fn moves(text: str) -> bool { control.words.is_one(text, control.words.MOVES) || control.words.is_one(text, control.words.MOVES_ARABIC) }
 
-const HALTS: [str; 32] = [
+const HALTS: [str; 57] = [
+    "stop playing", "stop the game", "stop this game", "stop playing the game", "stop playing chess", "quit", "quit the game", "end the game", "وقف اللعب", "وقف اللعبه", "بطل لعب", "بطل", "كفايه كده", "خلاص كده", "خلاص وقف",
+    "وفظوا", "وفظو", "وقفوا", "وقفو", "وفقوا", "وفقو", "وفق", "وقفا", "وكف", "وفت",
     "وقهم", "وقفه", "وقفها", "وقفي",
     "stop", "stop it", "stop that", "stop now", "stop stop", "no stop", "wait stop", "cancel", "cancel that", "cancel it", "never mind", "nevermind", "forget it", "forget that", "abort", "quit it", "enough", "thats enough",
     "وقف", "توقف", "قف", "الغي", "الغاء", "بلاش", "خلاص", "سيبه", "كفايه", "انسي",

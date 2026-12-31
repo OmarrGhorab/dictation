@@ -68,6 +68,10 @@ fn player(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
         return if control.mind.among(said, control.mind.MUTES) { .Some(control.mind.Thought { goal: control.mind.sentence(said), steps: [.Act { act: .Mute }, .Done] }) } else { .None }
     }
     let goal = control.mind.sentence(said)
+    // In a list of videos nothing plays yet, so "play the video" means the first of them.
+    if control.mind.among(said, ["play the video", "play video", "play this video", "play a video", "watch the video", "شغل الفيديو", "شغل فيديو", "شغل الفيديو ده", "افتح الفيديو"]) && s.address().contains("/results") {
+        if s.first_video() is .Some(n) { return .Some(control.mind.Thought { goal, steps: [.Press { n }, .Done] }) }
+    }
     for (say, starts) in control.mind.BUTTONS {
         if said != say { continue }
         for t in s.things {

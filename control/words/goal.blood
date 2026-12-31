@@ -226,7 +226,7 @@ const PHRASES: [control.words.Phrase; 148] = [
 /// `plain` names are only taken for what they are when every letter is right, so that "open Cursor" isn't taken for Vercel.
 struct Thing { say: str, name: str, url: str = "", run: str = "", plain: bool = false }
 
-const THINGS: [control.words.Thing; 137] = [
+const THINGS: [control.words.Thing; 138] = [
     Thing { say: "x", name: "X", url: "https://x.com/" }
     Thing { say: "youtube music", name: "YouTube Music", url: "https://music.youtube.com/" }
     Thing { say: "google news", name: "Google News", url: "https://news.google.com/" }
@@ -356,6 +356,7 @@ const THINGS: [control.words.Thing; 137] = [
     Thing { say: "slack", name: "Slack", run: "slack:" }
     Thing { say: "telegram", name: "Telegram", run: "tg:" }
     Thing { say: "outlook", name: "Outlook", run: "outlook" }
+    Thing { say: "the store", name: "Microsoft Store", run: "ms-windows-store:", plain: true }
     Thing { say: "the microsoft store", name: "Microsoft Store", run: "ms-windows-store:" }
     Thing { say: "microsoft store", name: "Microsoft Store", run: "ms-windows-store:" }
     Thing { say: "the clock", name: "Clock", run: "ms-clock:" }

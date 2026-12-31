@@ -144,7 +144,7 @@ fn bare_request(text: str) -> str {
 const SEEK_AT: [(str, str); 12] = [("في يوتيوب", "youtube"), ("علي يوتيوب", "youtube"), ("في اليوتيوب", "youtube"), ("علي اليوتيوب", "youtube"), ("في جوجل", "google"), ("علي جوجل", "google"), ("في النت", "google"), ("علي النت", "google"), ("علي الانترنت", "google"), ("في الانترنت", "google"), ("في غوغل", "google"), ("علي غوغل", "google")]
 
 /// Sites with a search of their own, other than those that are commands anyway.
-fn searches_itself(site: str) -> bool { for one in ["amazon", "wikipedia", "github", "reddit", "netflix", "spotify", "twitter", "linkedin", "tiktok", "facebook", "google maps", "noon", "jumia", "amazon egypt", "aliexpress", "udemy", "coursera", "soundcloud"] { if site == one { return true } }; false }
+fn searches_itself(site: str) -> bool { for one in ["amazon", "wikipedia", "github", "reddit", "netflix", "spotify", "twitter", "linkedin", "tiktok", "facebook", "google maps", "gmail", "noon", "jumia", "amazon egypt", "aliexpress", "udemy", "coursera", "soundcloud"] { if site == one { return true } }; false }
 
 /// The site at the end of what is searched for, how many words stand before it, and how many name it.
 fn on_site(rest: str) -> Option<(str, u64, u64)> {

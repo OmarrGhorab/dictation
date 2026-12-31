@@ -750,3 +750,19 @@ test "a search in a new tab is not for a new tab" {
         assert s.does() == "Page 0 $address"
     }
 }
+
+test "play the video means the first one of a list" {
+    let list = "lofi - YouTube - Brave\nlofi - YouTube - Brave\nedit\tAddress and search bar\tyoutube.com/results?search_query=lofi\t\nlink\tLofi beats 4 minutes, 12 seconds\t\t\nbutton\tAction menu\t\t"
+    for (said, does) in [("Play the video.", "Press 2 Lofi beats 4 minutes, 12 seconds"), ("شغل الفيديو.", "Press 2 Lofi beats 4 minutes, 12 seconds")] {
+        let s = control.state.with_chatgpt(true)
+        s.ms = 5000u64
+        s.untouched = true
+        s.see(list)
+        s.look_at = false
+        s.ask(said)
+        assert s.does() == does
+    }
+    let s = control.state.with_chatgpt(true)
+    s.see(control.mind.NOTE)
+    assert s.surely_known(s.as_meant("وطي صوتي.")) && s.surely_known("روح على الشباك الثاني.")
+}

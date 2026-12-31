@@ -2,7 +2,9 @@
 namespace control.mind
 
 /// In any program.
-const ALWAYS: [(str, str); 426] = [
+const ALWAYS: [(str, str); 437] = [
+    ("اقفل الشباك ده", "alt+f4"), ("اقفل الشباك دا", "alt+f4"), ("اقفل الشباك دي", "alt+f4"), ("اقفل النافذه ده", "alt+f4"),
+    ("open the clipboard history", "win+v"), ("restore the window", "win+down"), ("turn on the on screen keyboard", "win+ctrl+o"), ("open the on screen keyboard", "win+ctrl+o"), ("show the on screen keyboard", "win+ctrl+o"), ("open the virtual keyboard", "win+ctrl+o"), ("افتح الكيبورد اللي علي الشاشه", "win+ctrl+o"),
     ("افتح الحافظه", "win+v"), ("وريني الحافظه", "win+v"), 
     ("show my clipboard", "win+v"), ("open the clipboard", "win+v"), ("open clipboard", "win+v"), ("open my clipboard", "win+v"), ("show the clipboard", "win+v"), ("show the emoji panel", "win+dot"), ("highlight this line", "home shift+end"), ("zoom in more", "ctrl+plus"), ("zoom out more", "ctrl+minus"), 
     ("escape", "escape"), ("esc", "escape"), ("hit escape", "escape"), ("اسكيب", "escape"), ("cut", "ctrl+x"), 
@@ -92,7 +94,8 @@ const IN_FOLDER: [(str, str); 35] = [
     ("show the properties", "alt+enter"), ("show its properties", "alt+enter"), ("go up one folder", "alt+up"), ("go to the parent folder", "alt+up"),
 ]
 /// What a page of the settings is for.
-const PAGES: [(str, str); 40] = [
+const PAGES: [(str, str); 59] = [
+    ("change the theme", "themes settings"), ("change my theme", "themes settings"), ("change the windows theme", "themes settings"), ("change the microphone", "sound settings"), ("change my microphone", "sound settings"), ("switch the sound to my headphones", "sound settings"), ("change the sound output", "sound settings"), ("change the output device", "sound settings"), ("change the speakers", "sound settings"), ("change the time zone", "time settings"), ("change the keyboard language", "language settings"), ("change the display language", "language settings"), ("show me my recent files", "recent files"), ("open recent files", "recent files"), ("show my recent files", "recent files"), ("show recent files", "recent files"), ("وريني الملفات الاخيره", "recent files"), ("غير الثيم", "themes settings"), ("غير المايك", "sound settings"),
     ("where are my downloads", "downloads"), ("where are my downloaded files", "downloads"), ("show me my downloads", "downloads"), ("find my last download", "downloads"), ("where did my download go", "downloads"), ("whats on my desktop", "desktop"), ("show me whats on my desktop", "desktop"), ("where are my documents", "documents"), ("where are my pictures", "pictures"), ("where are my photos", "pictures"), ("where are my screenshots", "pictures"), ("i need a calculator", "calculator"), ("i need the calculator", "calculator"),
     ("connect to wifi", "wifi settings"), ("connect to the wifi", "wifi settings"), ("connect to wi fi", "wifi settings"), ("connect me to wifi", "wifi settings"), ("change my wallpaper", "wallpaper settings"), ("change the wallpaper", "wallpaper settings"), ("change my background", "wallpaper settings"),
     ("change my desktop background", "wallpaper settings"), ("check for updates", "windows update settings"), ("check for windows updates", "windows update settings"), ("update windows", "windows update settings"), ("how much storage do i have", "storage settings"), ("how much storage do i have left", "storage settings"),
@@ -113,7 +116,8 @@ fn typed_keys(goal: str, keys: str) -> control.mind.Thought {
 
 fn always(said: str) -> Option<control.mind.Thought> {
     for (say, keys) in control.mind.ALWAYS { if said == say { return .Some(control.mind.typed_keys(control.mind.sentence(said), keys)) } }
-    .None
+    // "الثاني" is how the books write "التاني".
+    if said.contains("الثاني") { control.mind.always(said.replace("الثاني", "التاني")) } else { .None }
 }
 
 /// The steps for such a request, or none when it is none of them.
@@ -128,8 +132,9 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if control.mind.switches(said) is .Some(t) { return .Some(t) }
     if control.mind.player(said, s) is .Some(t) { return .Some(t) }
     if control.mind.buttons(said, s) is .Some(t) { return .Some(t) }
+    let asks = control.mind.past(said, ["عايز اعرف", "عاوز اعرف", "قولي", "قوللي", "tell me", "i want to know"]) ?? said
     for start in control.mind.WEATHER {
-        if control.words.after(said, start) is .Some(when) {
+        if control.words.after(asks, start) is .Some(when) {
             when = control.words.before(when, "ايه") ?? when
             when = control.words.after(when, "like") ?? control.words.after(when, "going to be like") ?? control.words.after(when, "going to be") ?? when
             // "Weather" alone may begin anything: only the time and the place may follow.
@@ -323,12 +328,13 @@ fn videos_of(said: str) -> Option<str> {
 }
 
 /// Pages of their own that people have on a site.
-const OWN_PAGES: [(str, str); 15] = [
+const OWN_PAGES: [(str, str); 16] = [
     ("youtube studio|my youtube studio|يوتيوب ستوديو|يوتيوب استوديو", "https://studio.youtube.com/"), ("youtube shorts|shorts on youtube|يوتيوب شورتس|شورتس", "https://www.youtube.com/shorts"),
     ("my github notifications|github notifications|my notifications on github", "https://github.com/notifications"), ("my pull requests|my github pull requests|my pull requests on github", "https://github.com/pulls"),
     ("my github issues|my issues on github", "https://github.com/issues"), ("linkedin jobs|jobs on linkedin", "https://www.linkedin.com/jobs/"), ("google ai studio|ai studio", "https://aistudio.google.com/"),
     ("whats the news|what is the news|whats the news today|whats in the news|what is in the news|whats on the news|whats happening in the world|show me the news|show me the latest news|open the news|read me the news|افتح الاخبار|وريني الاخبار|عايز اشوف الاخبار|اشوف الاخبار|وريني اخر الاخبار", "https://news.google.com/"),
-    ("what is my ip|whats my ip|what is my ip address|whats my ip address", "https://www.google.com/search?q=what+is+my+ip+address"),
+    ("check my internet speed|test my internet speed|internet speed test|run a speed test|do a speed test|how fast is my internet|speed test|قيس سرعه النت|اختبر سرعه النت|سرعه النت كام", "https://www.google.com/search?q=internet+speed+test"),
+    ("my ip address|my ip|what is my ip|whats my ip|what is my ip address|whats my ip address", "https://www.google.com/search?q=what+is+my+ip+address"),
     ("my youtube history|youtube history|my watch history|my history on youtube", "https://www.youtube.com/feed/history"),
     ("my subscriptions|my youtube subscriptions|youtube subscriptions|my subscriptions on youtube", "https://www.youtube.com/feed/subscriptions"),
     ("my watch later|watch later|my watch later list|my watch later playlist|the watch later list", "https://www.youtube.com/playlist?list=WL"),

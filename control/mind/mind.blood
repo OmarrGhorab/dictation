@@ -784,7 +784,8 @@ const SETTINGS: [(str, str); 46] = [
     ("privacy", "privacy"),
 ]
 
-const FOLDERS: [(str, str); 23] = [
+const FOLDERS: [(str, str); 24] = [
+    ("recent files", "shell:Recent"),
     ("drive c", "C:\\"), ("drive d", "D:\\"), ("drive e", "E:\\"),
     ("c drive", "C:\\"), ("local disk", "C:\\"), ("d drive", "D:\\"), ("e drive", "E:\\"),
     ("my computer", "explorer.exe"), ("computer", "explorer.exe"), ("startup", "shell:Startup"), ("fonts", "shell:Fonts"), ("trash", "shell:RecycleBinFolder"), ("bin", "shell:RecycleBinFolder"),
@@ -835,6 +836,8 @@ pub fn results(site: str, words: str) -> str {
     // Only the videos, without the channels, mixes and Shorts that may come before the first of them.
     if s == "youtube videos" { return "https://www.youtube.com/results?search_query=$q&sp=EgIQAQ%253D%253D" }
     if s.contains("youtube") { return "https://www.youtube.com/results?search_query=$q" }
+    // "The way to the airport" is no place.
+    if s.contains("maps") { for way in ["the way to", "a way to", "directions to", "the directions to", "the route to", "a route to", "route to", "الطريق ل", "الطريق الي", "طريق"] { if control.words.after(control.words.plain(words), way) is .Some(to) { if !to.is_empty() { return "https://www.google.com/maps/dir//${control.mind.encoded(to)}" } } } }
     if s.contains("maps") { return "https://www.google.com/maps/search/$q" }
     if s == "amazon egypt" { return "https://www.amazon.eg/s?k=$q" }
     if s.contains("amazon") { return "https://www.amazon.com/s?k=$q" }

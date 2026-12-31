@@ -35,7 +35,8 @@ const SHUTS: [str; 6] = ["اقفل الكمبيوتر", "اقفل الجهاز",
 const MACHINE: [str; 9] = ["the computer", "my computer", "this computer", "the pc", "my pc", "this pc", "windows", "the machine", "الكمبيوتر"]
 
 /// What has a switch in the settings: how it's said, the page it's on, and what the switch is called there.
-const FLIPS: [(str, str, str); 18] = [
+const FLIPS: [(str, str, str); 24] = [
+    ("hotspot", "hotspot settings", "Mobile hotspot"), ("the hotspot", "hotspot settings", "Mobile hotspot"), ("mobile hotspot", "hotspot settings", "Mobile hotspot"), ("my hotspot", "hotspot settings", "Mobile hotspot"), ("الهوت سبوت", "hotspot settings", "Mobile hotspot"), ("الهوتسبوت", "hotspot settings", "Mobile hotspot"),
     ("الويفي", "wifi settings", "Wi-Fi"), ("الوايفاي", "wifi settings", "Wi-Fi"), ("البلوط", "bluetooth settings", "Bluetooth"), ("بلوتوث", "bluetooth settings", "Bluetooth"),
     ("bluetooth", "bluetooth settings", "Bluetooth"), ("the bluetooth", "bluetooth settings", "Bluetooth"), ("البلوتوث", "bluetooth settings", "Bluetooth"),
     ("wifi", "wifi settings", "Wi-Fi"), ("wi fi", "wifi settings", "Wi-Fi"), ("the wifi", "wifi settings", "Wi-Fi"), ("the wi fi", "wifi settings", "Wi-Fi"), ("الواي فاي", "wifi settings", "Wi-Fi"),
