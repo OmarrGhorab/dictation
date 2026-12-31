@@ -58,6 +58,7 @@ pub fn wake(mut w: dictation.work.Work, mut s: dictation.state.State) needs { di
     s.os = dictation.platform.os()
     s.settings = dictation.store.load(w.data)
     s.use_triggers()
+    s.use_hands()
     s.history = dictation.store.load_history(w.data)
     s.now = dictation.platform.System.now()
     s.utc_offset = dictation.platform.System.utc_offset(s.now)

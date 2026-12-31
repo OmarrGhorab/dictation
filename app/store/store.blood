@@ -63,6 +63,11 @@ pub struct Settings {
     pub snippets: Vec<dictation.store.Snippet> = []
     /// The person's own words that put voice control on autopilot, and what it does then.
     pub triggers: Vec<control.mind.Trigger> = []
+    /// What the person changed about the words for mouse and keys, and their own shortcuts. How far one scroll goes, in percent, and how
+    /// far the mouse moves at once, in pixels.
+    pub hands: Vec<control.mind.Own> = []
+    pub scroll_by: i32 = 100i32
+    pub mouse_by: i32 = 120i32
 }
 
 @derive(std.Json, Eq, Show)

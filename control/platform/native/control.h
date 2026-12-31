@@ -10,7 +10,7 @@ enum {
     CTL_APP = 1,    // a: name in the start menu, b: how to start it when nothing there has that name. Without b also a file or folder of theirs
     CTL_PAGE,       // a: address, opened in a new tab
     CTL_REPLACE,    // a: address, opened in the tab in front when its title contains b, otherwise in a new tab
-    CTL_SCROLL,     // n: -1 up, 1 down, -2 to the top, 2 to the bottom, -3 and 3 a little and a pause, -4 and 4 with a longer pause
+    CTL_SCROLL,     // a: how far in percent, 100 without it. n: -1 up, 1 down, -2 to the top, 2 to the bottom, -3 and 3 a little and a pause, -4 and 4 with a longer pause
     CTL_BACK, CTL_FORWARD, CTL_REFRESH,
     CTL_NEXT_TAB, CTL_PREVIOUS_TAB, CTL_NEW_TAB, CTL_CLOSE_TAB,
     CTL_FULL_SCREEN, // n: 1 on, 0 off, 2 the window goes down to the taskbar
@@ -22,7 +22,7 @@ enum {
                      // a: the name of what is needed next, and the look is over as soon as that is there. b: anything when it was there before
     CTL_PRESS,       // n: a number from the last look, a: its name then
     CTL_FILL,        // n: a number from the last look, a: the text that replaces what is there
-    CTL_KEYS,        // a: keys pressed together, such as "ctrl+shift+t". "w 500" holds one for so many milliseconds
+    CTL_KEYS,        // a: keys pressed together, such as "ctrl+shift+t". "w 500" holds one for so many milliseconds. n: how often, once without it
     CTL_PICTURE,     // takes a picture of the window in front, for ctl_point. n: 1 when it may answer CTL_SAME and keep the last one,
                      // 2 of the whole screen
     CTL_AT,          // n: a spot in that picture, x * 1024 + y in thousandths, or below zero one of ctl_numbers. The answer's text is the name of what is there
@@ -34,6 +34,8 @@ enum {
     CTL_PLAY,        // plays in the window that was in the last picture. a: what to do, as control/mind/play.blood writes it, n: for how many milliseconds after the moves
                      // before the next look, or 0 until it stands still. What answers to the screen goes on after the job is over, until the next one
                      // or ctl_halt. The answer's text says what it did; CTL_GONE when another window came to the front
+    CTL_HAND,        // the mouse where it is now, whatever lies under it and without looking. n: a CTL_HAND_... number, a: how often, or how far: in
+                     // pixels for the mouse, in percent of a notch for the wheel
     CTL_COME_BACK = 256, // added to any of them: afterwards this program's own window is in front again, when it was before
 };
 
@@ -51,6 +53,9 @@ enum {
     CTL_GONE,        // what had this number isn't there any more
     CTL_SAME,        // the window looks as it did in the last picture
 };
+
+enum { CTL_HAND_CLICK = 0, CTL_HAND_DOUBLE, CTL_HAND_RIGHT, CTL_HAND_MIDDLE, CTL_HAND_HOLD, CTL_HAND_LET, CTL_HAND_UP, CTL_HAND_DOWN, CTL_HAND_LEFT, CTL_HAND_RIGHTWARD,
+    CTL_HAND_CENTER, CTL_HAND_TURN_LEFT, CTL_HAND_TURN_RIGHT };
 
 // What a hand does. `how much` is how long to hold in milliseconds, or how far to turn the wheel.
 enum { CTL_GRIP_RIGHT = 0, CTL_GRIP_DOUBLE, CTL_GRIP_MIDDLE, CTL_GRIP_HOVER, CTL_GRIP_HOLD, CTL_GRIP_DRAG, CTL_GRIP_WHEEL, CTL_GRIP_PRESS };

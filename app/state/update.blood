@@ -21,6 +21,7 @@ fn State.go(mut s: dictation.state.State, page: dictation.state.Page) {
     s.all_languages = false
     s.how_it_works = false
     s.show_triggers(false)
+    s.show_hands(false)
     s.fix = dictation.state.Fix {}
     s.draft = dictation.state.Draft {}
     s.search = ""
@@ -247,7 +248,7 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         }
         .AskThis { ix } => if ix < dictation.state.IDEAS.len && s.can_command() { s.command(dictation.state.IDEAS[ix].ask) }
         .AskAgain { ix } => if ix < s.control.list.len() && s.can_command() { let words = dictation.state.again_words(s.control.list[ix].goal); s.command(words) }
-        .HowItWorks { on } => { s.how_it_works = on; s.choosing_model = false; if on { s.show_triggers(false) } }
+        .HowItWorks { on } => { s.how_it_works = on; s.choosing_model = false; if on { s.show_triggers(false); s.show_hands(false) } }
         .Triggers { on } => s.show_triggers(on)
         .TriggerNew => { s.pilot = dictation.state.Draft { open: true }; s.job(.Focus { place: .TriggerSay }) }
         .TriggerStart { ix } => if ix < dictation.state.PILOTS.len {
@@ -267,6 +268,21 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         }
         .TriggerSave => s.save_trigger()
         .TriggerClose => { s.pilot = dictation.state.Draft {} }
+        .Hands { on } => s.show_hands(on)
+        .HandNew => { s.hand = dictation.state.HandDraft { open: true }; s.job(.Focus { place: .HandSay }) }
+        .HandEdit { id } => { s.hand = dictation.state.HandDraft { open: true, id: id.clone(), say: control.mind.own_of(id, s.settings.hands).say }; s.job(.Focus { place: .HandSay }) }
+        .HandEditOwn { ix } => if ix < s.settings.hands.len() {
+            let one = s.settings.hands[ix].clone()
+            s.hand = dictation.state.HandDraft { open: true, ix: .Some(ix), say: one.say, keys: control.state.on_keyboard(one.keys) }
+        }
+        .HandRemove { ix } => if ix < s.settings.hands.len() { s.settings.hands = dictation.state.without(s.settings.hands, ix); s.use_hands(); s.setting() }
+        .HandSwitch { id } => { let one = control.mind.own_of(id, s.settings.hands); one.off = !one.off; s.keep_hand(move one) }
+        .HandSay { text } => { s.hand.say = move text }
+        .HandKeys { text } => { s.hand.keys = move text }
+        .HandSave => s.save_hand()
+        .HandClose => { s.hand = dictation.state.HandDraft {} }
+        .ScrollBy { ix } => if ix < dictation.state.SCROLLS.len { s.settings.scroll_by = dictation.state.SCROLLS[ix]; s.use_hands(); s.setting() }
+        .MouseBy { ix } => if ix < dictation.state.MOVES.len { s.settings.mouse_by = dictation.state.MOVES[ix]; s.use_hands(); s.setting() }
 
         .NameTeach => s.job(.Focus { place: .Name })
         .NameDraft { text } => { s.name_draft = move text }

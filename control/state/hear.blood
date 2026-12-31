@@ -8,6 +8,7 @@ const HALVES_MS: u64 = 1100u64
 pub fn State.few(s: control.state.State, language: str) -> str {
     let few = control.words.few(language, !s.numbered.is_empty(), s.plays())
     // A trigger that is one word is as short as those.
+    if !few.is_empty() { for say in control.mind.short_hands(language == "ar", s.own_hands) { if !few.split("\n").contains(say) { few.push("\n$say") } } }
     if !few.is_empty() { for t in s.triggers { let say = control.words.letters(t.say); if !say.contains(" ") && say.is_ascii() == (language != "ar") { few.push("\n$say") } } }
     few
 }
@@ -26,6 +27,7 @@ pub fn State.whole(s: control.state.State, said: str) -> control.state.Whole {
     if s.about_numbers(text) { return .Yes }
     // More may come after the trigger words, but nobody has to say more.
     if s.triggered(text) is .Some((_, whole)) { return if whole { .Yes } else { .Unknown } }
+    if s.hands(text) is .Some(h) { return if h.off || h.more { .Unknown } else { .Yes } }
     if control.words.undone(text) { return .No }
     let read = s.book.read(text, true)
     if s.certain(read, text) {
@@ -67,7 +69,7 @@ fn State.notes_down(mut s: control.state.State, said: str) -> bool {
     // A noise without words, such as a click of the keys, doesn't end the wait.
     if text.is_empty() { return false }
     let at = s.noting.take() ?? return false
-    if s.asking() || s.ms - at > control.state.NOTING_MS || (s.noted && !s.follows) || s.about_numbers(text) || s.certain(s.book.read(text, true), text) || s.known(text) is .Some(_) { return false }
+    if s.asking() || s.ms - at > control.state.NOTING_MS || (s.noted && !s.follows) || s.about_numbers(text) || s.certain(s.book.read(text, true), text) || s.known(text) is .Some(_) || s.hands(text) is .Some(_) { return false }
     let step: control.mind.Step = .Write { text: if s.noted { " ${control.mind.sentence(text)}" } else { control.mind.sentence(text) } }
     if s.errand.take() is .Some(e) {
         // Notepad is still opening.
@@ -98,7 +100,7 @@ fn State.joined(s: control.state.State, text: str) -> str {
     if !s.open || !s.follows || s.half.is_empty() || text.trim().is_empty() || control.mind.wrong(text) || s.about_numbers(text) { return "" }
     // "Scroll down" is a request, whatever came before it. "For cats" isn't.
     if s.about_numbers(text) { return "" } // a number on the screen is said alone
-    if !control.words.undone(s.half) && s.certain(s.book.read(text, true), text) { return "" }
+    if !control.words.undone(s.half) && (s.hands(text) is .Some(_) || s.certain(s.book.read(text, true), text)) { return "" }
     let first = s.half.trim().clone()
     for end in [".", ",", "،", "؟", "?"] { if first.ends_with(end) { first = first[0u64..first.len() - end.len()].clone() } }
     "$first ${text.trim()}"

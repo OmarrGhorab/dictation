@@ -71,7 +71,7 @@ pub enum Job {
 
 /// The fields a cursor can be put in.
 @derive(Copy, Eq, Show)
-pub enum Place { Hello, Ask, Name, SnippetSay, SnippetLine { line: u64 }, TriggerSay, TriggerLine { line: u64 }, Fix, Search }
+pub enum Place { Hello, Ask, Name, SnippetSay, SnippetLine { line: u64 }, TriggerSay, TriggerLine { line: u64 }, HandSay, Fix, Search }
 
 @derive(Eq, Show)
 pub enum Msg {
@@ -136,6 +136,20 @@ pub enum Msg {
     TriggerBreak { line: u64 }
     TriggerSave
     TriggerClose
+    /// Opens or closes the panel with the commands for mouse and keys.
+    Hands { on: bool }
+    HandNew
+    /// One of those that are built in, by its name, or one of the person's own, by where it stands in the settings.
+    HandEdit { id: str }
+    HandEditOwn { ix: u64 }
+    HandRemove { ix: u64 }
+    HandSwitch { id: str }
+    HandSay { text: str }
+    HandKeys { text: str }
+    HandSave
+    HandClose
+    ScrollBy { ix: u64 }
+    MouseBy { ix: u64 }
     // Dictionary
     NameDraft { text: str }
     NameAdd
@@ -191,6 +205,10 @@ pub struct Fix { pub open: bool = false, pub at: i64 = 0i64, pub ix: Option<u64>
 
 /// The snippet being written. `ix` is the one it replaces.
 pub struct Draft { pub open: bool = false, pub ix: Option<u64> = .None, pub say: str = "", pub lines: Vec<str> = [""] }
+
+/// A command for mouse and keys while its words are being written. Without an `id` it's a shortcut of their own.
+@derive(Eq, Show)
+pub struct HandDraft { pub open: bool = false, pub id: str = "", pub ix: Option<u64> = .None, pub say: str = "", pub keys: str = "" }
 
 pub struct State {
     pub settings: dictation.store.Settings = dictation.store.Settings {}
@@ -321,6 +339,9 @@ pub struct State {
     /// The panel with the trigger words is open, and the ones that are being written there.
     pub shows_triggers: bool = false
     pub pilot: dictation.state.Draft = dictation.state.Draft {}
+    /// The panel with the commands for mouse and keys is open, and the one that is being changed there.
+    pub shows_hands: bool = false
+    pub hand: dictation.state.HandDraft = dictation.state.HandDraft {}
     /// Fetching its language model: what happens now, and how much is here.
     pub mind: dictation.state.Get = .Idle
     pub has_mind: bool = false

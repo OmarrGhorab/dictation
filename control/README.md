@@ -7,6 +7,7 @@ As it comes, everything happens on the computer: the words, the pictures of the 
 ## From words to a click
 
 1. **A command it knows** (`words/`) is carried out at once, often while the person still talks: open, search, scroll, tabs, back, media, volume, typing.
+   What a hand does with the mouse and the keys (`mind/hands.blood`) belongs to these: "click", "right click", "hold the mouse", "scroll", "move the mouse left", "press enter three times". It is done where the mouse is, without a look and without asking whom it was meant for. The person can add words to each, switch it off, say how far a scroll or a move goes, and make shortcuts of their own. Their words come before everything else that is known. Scrolling and moving the mouse begin before the sentence is over. "Click" waits until it surely is, because "click subscribe" begins with it.
 2. **A clear request** (`mind/direct.blood`) needs no thinking either: "open my downloads", "find red pandas on Wikipedia".
 3. **Anything else** goes to a small language model, together with a numbered list of what is in the window in front. It answers with what the person wants, a short note, and a few lines such as `click "Add to basket" 14`. If something is left to do, it looks again and goes on.
 4. **What has no name** is found in a picture of the window. The model says where it is, and voice control clicks there.
@@ -125,7 +126,7 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 | `see.c` | The list of what is in a window, from UI Automation, and pressing and filling it |
 | `live.c` | The newest picture of the screen, straight from the graphics card |
 | `picture.c`, `words.c`, `icons.c` | Pictures of a window, the words in them, and the icons that were found in them |
-| `hands.c` | The mouse: right and double clicks, dragging, holding, the wheel |
+| `hands.c` | The mouse: clicks where it is, moving it, right and double clicks, dragging, holding, the wheel |
 | `shapes.c` | Finds what stands out in a picture and what colour it has, and moves a click that lies beside a small thing onto it. The same on every system. |
 | `game.c`, `play.c` | Follows the moves and rules of a game, and gives it eyes and hands on a thread of its own |
 | `table.c` | Plays a board game to its end: finds the board, thinks, clicks or presses keys, watches what the other side does |

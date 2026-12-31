@@ -153,6 +153,13 @@ pub struct State {
     pub learned_new: bool = false
     /// The person's own trigger words (`autopilot.blood`).
     pub triggers: Vec<control.mind.Trigger> = []
+    /// What the person changed about the plain commands for mouse and keys, how far one scroll goes in percent, and how far the mouse
+    /// moves at once in pixels (`hands.blood`).
+    pub own_hands: Vec<control.mind.Own> = []
+    pub scroll_by: i32 = 100i32
+    pub mouse_by: i32 = 120i32
+    /// What the one that was begun before the sentence was over does.
+    begun_hand: str = ""
     /// What becomes of what was found in pictures.
     pub learn: Option<control.platform.Learn> = .None
     /// The computer has looked at the screen, and what it saw has to be fetched.
@@ -268,6 +275,7 @@ fn label(t: control.state.Task) -> str {
         .Press | .Fill | .Type | .Touch => t.a.trim().clone()
         .Scroll => match t.n { -1i32 => "Scrolling up", 1i32 => "Scrolling down", -2i32 => "To the top", _ => "To the bottom" }
         .Keys => control.state.on_keyboard(t.a)
+        .Hand => t.b.clone()
         .Back => "Going back", .Forward => "Going forward", .Refresh => "Refreshing"
         .NextTab => "Next tab", .PreviousTab => "Previous tab", .NewTab => "New tab", .CloseTab => "Closing the tab"
         .FullScreen => if t.n == 1i32 { "Full screen" } else { "Leaving full screen" }
@@ -348,6 +356,7 @@ pub fn State.ask(mut s: control.state.State, words: str) {
     if s.answered(text) || s.about_reply(text) { return }
     let read = s.book.read(text, true)
     if s.meanwhile(text) { return }
+    if s.by_hand(text, true) { return }
     s.keep_last(text)
     if !s.certain(read, text) && s.can_try(text) { s.request(text, []); return }
     for step in read.steps { s.take(step.goal.clone()) }
@@ -414,6 +423,7 @@ pub fn State.talk(mut s: control.state.State) {
     s.typed = false
     s.early = []
     s.begun = ""
+    s.begun_hand = ""
     s.guess = ""
     s.guessed = .None
     s.sees_first = ""
@@ -442,7 +452,7 @@ fn State.worth(s: control.state.State, text: str) -> bool {
 }
 
 /// What was said is of no interest after all.
-pub fn State.drop(mut s: control.state.State) { s.talking = false; s.early = []; s.begun = "" }
+pub fn State.drop(mut s: control.state.State) { s.talking = false; s.early = []; s.begun = ""; s.begun_hand = "" }
 
 /// Takes in what was heard so far, or all of it once the person is done. While somebody still talks, only a command that
 /// stands still and that no further word can change is carried out. Nothing is ever taken back.
@@ -460,8 +470,10 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if last && s.says_nothing(text) { s.half = ""; s.drop(); return }
     if last { s.keep_half(text) }
     if last && s.early.is_empty() && s.about_reply(text) { s.drop(); return }
+    if s.by_hand(text, last) { if last { s.half = ""; s.drop() }; return }
     if last { s.keep_last(text) }
     if last && s.was_begun(text) { s.drop(); return }
+    if last && s.hand_first(text) { s.drop(); return }
     let read = s.book.read(text, last)
     let whole_read = s.book.read(text, true)
     if !last && s.open && s.worth(text) && (!s.certain(whole_read, text) || s.doubtful(whole_read, text)) {
@@ -702,6 +714,7 @@ pub fn State.take_up(mut s: control.state.State) -> bool {
     if s.waits.is_empty() && !s.later.is_empty() && !s.talking && !s.busy() {
         let next = s.later.clone()
         s.later = ""
+        if s.by_hand(next, true) { return true }
         let read = s.book.read(next, true)
         if s.certain(read, next) { for step in read.steps { s.take(step.goal.clone()) } } else { s.wish(next, []) }
         return true
@@ -903,6 +916,7 @@ pub fn State.next(mut s: control.state.State, front: control.platform.Front) -> 
                 control.state.Task { number, job: .Replace, n: fresh, a: control.state.address(to, words), b: control.state.mark_of(to, front, fresh == 1i32) }
             }
             .Type { words } => control.state.Task { number, job: .Type, a: words }
+            .Hand { does, name, times } => control.state.hand_task(number, does, name, times)
             .Act { act } => control.state.act(number, act)
             .Result { .. } | .Refused { .. } | .Wish { .. } => control.state.Task { number, job: .None }
         }
@@ -999,6 +1013,7 @@ pub fn wish(goal: control.words.Goal) -> str {
         }
         .Change { words } => "Make that “$words”"
         .Type { words } => "Type “${control.state.short(words)}”"
+        .Hand { name, times, .. } => if times > 1u64 { "$name, $times times" } else { name.clone() }
         .Result { n } => "Open result $n"
         .Refused { words } | .Wish { words } => "“${control.state.short(words)}”"
         .Act { act } => match act {
@@ -1027,7 +1042,7 @@ fn failed(goal: control.words.Goal, answer: control.platform.Answer, app: str) -
         .Stopped => "Stopped"
         .NotFound => if goal is .App { name, .. } { "I can’t find $name on this computer" } else { "I can’t find that" }
         .NoWindow => "No window is open to do that in"
-        .NotThere => "$app has nothing like that"
+        .NotThere => if goal is .Hand { .. } { "There was nothing to copy" } else { "$app has nothing like that" }
         .NothingOn => if goal == (control.words.Goal.Act { act: .Play }) { "There is nothing to play" } else { "Nothing is playing" }
         .Protected => "$app runs as administrator, so Windows doesn’t let me"
         .Failed => "That didn’t work"

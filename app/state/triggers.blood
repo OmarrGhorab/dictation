@@ -43,5 +43,5 @@ fn State.save_trigger(mut s: dictation.state.State) {
 fn State.show_triggers(mut s: dictation.state.State, on: bool) {
     s.shows_triggers = on
     s.pilot = dictation.state.Draft {}
-    if on { s.how_it_works = false }
+    if on { s.how_it_works = false; s.show_hands(false) }
 }

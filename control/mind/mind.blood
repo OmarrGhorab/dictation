@@ -575,6 +575,12 @@ fn risky(step: control.mind.Step, s: control.mind.Sight, talks: bool) -> bool {
     }
 }
 
+/// Whether the text cursor is where people write to each other.
+fn talks_here(s: control.mind.Sight) -> bool {
+    for x in s.things { if x.how == "cursor here" && control.mind.takes_text(x.kind) && control.mind.is_talk(x) { return true } }
+    false
+}
+
 fn is_talk(t: control.mind.Thing) -> bool {
     if t.kind != "edit" && t.kind != "combobox" { return false }
     let head = control.mind.head(t.name)

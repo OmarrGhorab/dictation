@@ -1,0 +1,137 @@
+/// Plain work for the hands (`control/mind/hands.blood`): done the moment it's said, before anything else that is known, and without
+/// asking whom it was meant for.
+namespace control.state
+
+/// What these words ask the hands to do, with "again" for what was asked last. The person's trigger words come first.
+fn State.hands(s: control.state.State, text: str) -> Option<control.mind.Handy> {
+    if s.triggered(text) is .Some(_) { return .None }
+    if control.mind.hands_for(text, s.own_hands[..]) is .Some(h) { return .Some(h) }
+    let more = control.state.more_of(text)
+    if more == 0u64 || s.last.is_empty() || s.ms - s.last_at > control.state.AGAIN_MS { return .None }
+    if control.mind.hands_for(s.last, s.own_hands[..]) is .Some(h) { h.times = std.num.min(h.times * more, control.mind.MOST_TIMES.to_u64()); return .Some(h) }
+    .None
+}
+
+/// Single words that are for the computer, whoever is in the room.
+const SURE_WORDS: [str; 4] = ["scroll", "scrol", "سكرول", "اسكرول"]
+
+/// Whether a yes may be needed first: it deletes, or sends what was written to somebody.
+fn State.asks_before(s: control.state.State, h: control.mind.Handy) -> bool {
+    let keys = control.words.after(h.does, "keys") ?? return false
+    if keys.ends_with("enter") && !s.sight_known() { return true }
+    control.mind.risky(.Keys { keys }, s.sight, control.mind.talks_here(s.sight))
+}
+
+/// The command for it. What was a command before stays the same one.
+fn hand_goal(h: control.mind.Handy, times: u64) -> control.words.Goal {
+    match h.does {
+        "down" => .Act { act: .ScrollDown }
+        "up" => .Act { act: .ScrollUp }
+        "top" => .Act { act: .Top }
+        "bottom" => .Act { act: .Bottom }
+        _ => .Hand { does: h.does.clone(), name: h.name.clone(), times }
+    }
+}
+
+/// What the computer is handed for it, numbered as in `control.h`.
+fn hand_task(number: u32, does: str, name: str, times: u64) -> control.state.Task {
+    if control.words.after(does, "keys") is .Some(keys) { return control.state.Task { number, job: .Keys, n: if times > 1u64 { times.to_i32() } else { 0i32 }, a: keys } }
+    let n = match does {
+        "click" => 0i32, "double" => 1i32, "right" => 2i32, "middle" => 3i32, "hold" => 4i32, "drop" => 5i32, "go-up" => 6i32, "go-down" => 7i32, "go-left" => 8i32, "go-right" => 9i32
+        "go-middle" => 10i32, "turn-left" => 11i32, _ => 12i32
+    }
+    control.state.Task { number, job: .Hand, n, a: "$times", b: name.clone() }
+}
+
+/// The same with how far the person wants a scroll and the mouse to go.
+pub fn State.measured(s: control.state.State, t: control.state.Task) -> control.state.Task {
+    let out = control.state.Task { number: t.number, job: t.job, n: t.n, a: t.a.clone(), b: t.b.clone() }
+    if t.job == .Scroll && (t.n == 1i32 || t.n == -1i32) && s.scroll_by != 100i32 { out.a = "${s.scroll_by}" }
+    if t.job == .Hand && t.n >= 6i32 && t.n != 10i32 { let times = control.mind.number(t.a); out.a = "${times * (if t.n >= 11i32 { 5i32 * s.scroll_by } else { s.mouse_by })}" }
+    out
+}
+
+/// Whether this is said for something that they switched off, in other words than the usual ones: "scroll back down".
+fn State.is_off(s: control.state.State, text: str) -> bool {
+    let any = false
+    for o in s.own_hands { if o.off { any = true } }
+    if !any || control.words.halts(text) || s.triggered(text) is .Some(_) { return false }
+    let goal = s.book.exact(control.words.english(text))
+    let keys = ""
+    if control.state.at_once(text, s.sight) is .Some(t) { if t.steps.len() == 2u64 { if t.steps[0u64] is .Keys { keys: k } { keys = "keys $k" } } }
+    for h in control.mind.HANDS_KNOWN {
+        if !control.mind.own_of(h.id, s.own_hands[..]).off { continue }
+        if !keys.is_empty() && h.does == keys { return true }
+        if goal is .Some(g) { if g is .Act { .. } { if g == control.state.hand_goal(control.mind.found(h, 1u64, true), 1u64) { return true } } }
+    }
+    false
+}
+
+/// Does what these words ask the hands to do. `last`: the sentence is over. True when nothing else should be made of them for now.
+fn State.by_hand(mut s: control.state.State, text: str, last: bool) -> bool {
+    if text.trim().is_empty() { return false }
+    let h = control.mind.Handy { does: "", name: "", off: true }
+    if s.hands(text) is .Some(found) { h = found } else if !s.is_off(text) { return false }
+    if !s.early.is_empty() { return false } // something was done for these words when they still were others
+    // When it's overheard, a single word such as "escape" or "save" may be said to somebody else. It goes the way it always went.
+    if s.open && !h.own && !h.off && (h.does.starts_with("keys") || h.soon) && control.state.more_of(text) == 0u64 && !control.mind.asked_plainly(text).contains(" ") && !control.mind.among(control.mind.asked_plainly(text), control.state.SURE_WORDS) { return false }
+    if !h.off && s.asks_before(h) {
+        // Deleting and sending are asked about, and for that the screen has to be known.
+        if last { s.keep_last(text); s.request(if h.own { "press ${(control.words.after(h.does, "keys") ?? "").replace("+", " ")}" } else { text.clone() }, []) }
+        return true
+    }
+    if h.off {
+        if last && !s.open { s.add(.Refused { words: text.clone() }, .Failed, "You switched that one off") }
+        return true
+    }
+    if !last {
+        // The next word may make something else of it.
+        if !s.begun.is_empty() || !h.soon || h.times > 1u64 || s.held() || s.flinching() || s.may_trigger(text) || control.mind.hands_grow(text, h.does, s.own_hands[..]) { return true }
+        s.begun = control.words.plain(text)
+        s.begun_hand = h.does.clone()
+        s.begun_does = []
+        let goal = control.state.hand_goal(h, 1u64)
+        if control.state.step_of(goal) is .Some(step) { s.begun_does = [step, .Done] }
+        s.take(goal)
+        return true
+    }
+    s.keep_last(text)
+    let left = h.times
+    if s.begun_hand == h.does && left > 0u64 { left -= 1u64 }
+    s.do_by_hand(h, left)
+    true
+}
+
+fn State.do_by_hand(mut s: control.state.State, h: control.mind.Handy, times: u64) {
+    if times == 0u64 { return }
+    let goal = control.state.hand_goal(h, times)
+    if goal is .Hand { .. } { s.take(goal); return }
+    for _ in 0u64..times { s.take(goal.clone()) }
+}
+
+/// "Right click and choose rename": the first of it is done at once, where the mouse is, and the rest comes next. True when it was that.
+fn State.hand_first(mut s: control.state.State, text: str) -> bool {
+    if !s.early.is_empty() || !s.begun.is_empty() || s.triggered(text) is .Some(_) || s.known(text) is .Some(_) { return false }
+    let low = text.lower()
+    if low.len() != text.len() { return false }
+    for link in [" and then ", ", then ", " then ", " and ", " وبعدين "] {
+        let at = low.find(link) ?? continue
+        let rest = text[at + link.len()..text.len()].trim().clone()
+        let h = s.hands(text[0u64..at].clone()) ?? return false
+        // "Click and drag it to the bin" is one thing to do.
+        if h.off || !h.more || rest.is_empty() || control.mind.past(control.words.letters(rest), ["drag", "hold", "move"]) is .Some(_) { return false }
+        s.do_by_hand(h, h.times)
+        s.later = rest
+        return true
+    }
+    false
+}
+
+/// Why these can't be somebody's own words for the mouse or the keys. Empty when they can.
+pub fn State.no_hand(s: control.state.State, say: str) -> str {
+    let words = control.words.letters(say)
+    if words.len() < 2u64 { return "“$words” is too short to hear for sure." }
+    if control.words.halts(words) || control.words.holds(words) || control.mind.yes(words) is .Some(_) { return "“$words” already means something while I work." }
+    if s.triggered(words) is .Some(_) { return "“$words” is one of your trigger words." }
+    ""
+}

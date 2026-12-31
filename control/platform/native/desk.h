@@ -54,6 +54,8 @@ bool hands_move(POINT at);
 bool hands_turn(int dx, int dy);      // moves it on from where it is, for games that turn with it
 bool hands_button(int which, bool down);
 bool hands_wheel(int notches);        // up is above zero
+uint32_t hands_here(int32_t how, int32_t much); // where the mouse is; all as with CTL_HAND, but for the wheel
+void hands_let_go(void);              // of a button that CTL_HAND_HOLD holds. From any thread
 uint32_t hands_grip(int32_t how, POINT at, POINT to, int32_t much); // a CTL_GRIP_... number
 
 // picture.c: pictures of a window. They stay in this program's memory, and only the model that the person chose gets them.

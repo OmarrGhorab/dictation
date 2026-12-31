@@ -343,6 +343,7 @@ fn again_words(goal: control.words.Goal) -> str {
     match goal {
         .Search { site, words, tab } => "search ${match site { .YouTube => "YouTube ", .Google => "Google ", .Here => "" }}for $words${if tab { " in a new tab" } else { "" }}"
         .Type { words } => "type $words"
+        .Hand { does, name, times } => "${control.mind.said_for(does, name)}${if times > 1u64 { " $times times" } else { "" }}"
         _ => dictation.state.asked_words(goal)
     }
 }
