@@ -9,7 +9,7 @@ const SIGNS: [(str, str); 15] = [
     (" في المية من ", "%"), (" في الميه من ", "%"), (" بالمايه من ", "%"), (" علي ", "÷"), (" في ", "×"), (" ضرب ", "×"), (" زايد ", "+"), (" ناقص ", "−"),
 ]
 /// The same as people type them. A hyphen alone may stand inside a number, as in "twenty-five".
-const TYPED: [(str, str); 9] = [("%", " percent "), ("×", " times "), (" x ", " times "), ("*", " times "), ("+", " plus "), ("÷", " divided by "), ("/", " divided by "), (" - ", " minus "), ("−", " minus ")]
+const TYPED: [(str, str); 10] = [("%", " percent "), ("٪", " في الميه "), ("×", " times "), (" x ", " times "), ("*", " times "), ("+", " plus "), ("÷", " divided by "), ("/", " divided by "), (" - ", " minus "), ("−", " minus ")]
 
 /// The answer to a sum of two numbers, such as "7 × 8 = 56".
 fn sum(text: str) -> Option<str> {

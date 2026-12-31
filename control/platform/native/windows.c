@@ -612,6 +612,10 @@ static void wait_for_window(HWND was, bool browser, DWORD ms, Before *b) {
     ULONGLONG begin = GetTickCount64();
     while (GetTickCount64() - begin < ms) {
         HWND w = GetForegroundWindow();
+        // When the overview or the Start menu was in front, the window before it comes back first, and isn't what was opened.
+        bool early = !is_place(was) && !browser && GetTickCount64() - begin < 700, old = false;
+        for (int i = 0; early && i < b->count; i++) old = old || b->all[i] == w;
+        if (old) w = NULL;
         if (is_place(w) && (w != was || (browser && is_browser(w)))) return;
         if (!rest(15)) return;
         if (GetTickCount64() - begin < 500) continue; // most come to the front by themselves

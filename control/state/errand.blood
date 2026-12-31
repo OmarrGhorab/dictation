@@ -59,6 +59,8 @@ pub struct Errand {
     resumes: bool = false
     /// What it hopes for isn't clear yet, so it waits until the screen stands still.
     calmly: bool = false
+    /// How often it went farther down to find what it hopes for.
+    downs: u64 = 0u64
     /// What it was about to press had gone, which is worth a second look once.
     again: bool = false
     /// Where the pointer waits while it is being thought about.
@@ -300,6 +302,17 @@ pub fn State.see(mut s: control.state.State, text: str) {
             // It was looked for the moment it appeared, and there may be two of it for a moment.
             if !e.calmly && s.sight.any(e.hope()) { e.calmly = true; e.hopes = true; e.phase = .Looking; s.errand = .Some(move e); return }
             e.calmly = false
+            if e.downs < control.state.DOWNS && e.at < e.steps.len() && s.sight.pages_below() { if e.steps[e.at] is .Then { line } { if control.mind.result_of(line) is .Some(_) {
+                // An answer or a map fills the window, and the pages stand below it.
+                e.downs += 1u64
+                let on: Vec<control.mind.Step> = [.Scroll { n: 1i32 }]
+                for k in e.at..e.steps.len() { on.push(e.steps[k].clone()) }
+                e.steps = move on
+                e.at = 0u64
+                e.phase = .Acting
+                s.errand = .Some(move e)
+                return
+            } } }
             for k in e.at..e.steps.len() { e.missing.push(e.steps[k].clone()) }
         }
         let fills = control.mind.about_field(e.words)
@@ -333,6 +346,8 @@ pub fn State.see(mut s: control.state.State, text: str) {
 /// looks that bring nothing new say that all of it is there.
 const FIELD_MS: u64 = 4000u64
 const STILL: u64 = 2u64
+/// How often a list of pages is looked for farther down.
+const DOWNS: u64 = 2u64
 
 /// Asks about the request that is being worked on, with the screen as it is now.
 fn State.put_errand(mut s: control.state.State) {

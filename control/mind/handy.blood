@@ -107,7 +107,7 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
             if fits { return .Some(control.mind.Thought { goal: "The weather", steps: [.Search { site: "google", words: "weather $when".trim().clone() }, .Done] }) }
         }
     }
-    if control.mind.looked_up(said) is .Some(words) { return .Some(control.mind.Thought { goal, steps: [.Search { site: "google", words }, .Done] }) }
+    if control.mind.looked_up(if text.contains("$$") || text.contains("€") || text.contains("£") { control.mind.asked_plainly(control.mind.spelled(text)) } else { said }) is .Some(words) { return .Some(control.mind.Thought { goal, steps: [.Search { site: "google", words }, .Done] }) }
     for (say, address) in control.mind.OWN_PAGES { if control.mind.one_of(control.mind.past(said, ["open", "show me", "show", "go to", "افتح"]) ?? said, say) { return .Some(control.mind.Thought { goal, steps: [.Web { address: address.clone() }, .Done] }) } }
     if control.mind.past(said, control.mind.IMAGES) is .Some(what) { if !what.starts_with("my ") && !what.starts_with("me ") && what != "me" && !what.contains(" on ") { return .Some(control.mind.Thought { goal: "Pictures of $what", steps: [.Search { site: "images", words: what }, .Done] }) } }
     if control.mind.past(said, control.mind.WAYS) is .Some(where) { return .Some(control.mind.Thought { goal: "The way to $where", steps: [.Web { address: "https://www.google.com/maps/dir//${control.words.encoded(where)}" }, .Done] }) }
@@ -173,6 +173,17 @@ const OWN_PAGES: [(str, str); 6] = [
 const MONEY: [str; 24] = ["dollars", "dollar", "us dollars", "usd", "euros", "euro", "eur", "pounds", "pound", "british pounds", "egyptian pounds", "egp", "saudi riyals", "riyals", "sar", "dirhams", "aed", "yen", "lira", "rupees", "francs", "دولار", "يورو", "جنيه"]
 const RAINS: [str; 8] = ["is it going to rain", "will it rain", "is it raining", "does it rain", "is it cold", "is it hot", "how hot is it", "how cold is it"]
 
+/// "$100" is "100 dollars".
+fn spelled(text: str) -> str {
+    let out: Vec<str> = []
+    for word in text.split(" ") {
+        let whole = word.clone()
+        for (sign, name) in [("$$", "dollars"), ("€", "euros"), ("£", "pounds")] { if word.starts_with(sign) && word.len() > sign.len() { whole = "${word[sign.len()..word.len()]} $name" } }
+        out.push(whole)
+    }
+    std.text.join(out, " ")
+}
+
 /// What changes from day to day, and stands in the first line of a search: "how much is 200 dollars in euros", "is it going to rain".
 fn looked_up(said: str) -> Option<str> {
     for start in control.mind.RAINS {
@@ -182,6 +193,7 @@ fn looked_up(said: str) -> Option<str> {
             if fits { return .Some(said.clone()) }
         }
     }
+    // "How much is $100 in euros"
     let sum = control.mind.past(said, ["how much is", "how much are", "convert", "change", "what is", "whats", "كام", "حول"]) ?? said
     for middle in [" in ", " to ", " into ", " كام ", " بال"] {
         let at = sum.find(middle) ?? 0u64

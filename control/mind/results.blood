@@ -43,6 +43,13 @@ pub fn Sight.result(s: control.mind.Sight, place: u64) -> Option<i32> {
     .None
 }
 
+/// Whether the pages of Google's list aren't in the window yet, because something else stands above them.
+pub fn Sight.pages_below(s: control.mind.Sight) -> bool {
+    if !s.at_google() || s.result(1u64) is .Some(_) { return false }
+    for t in s.things { let low = t.name.lower(); if low.starts_with("sponsored") || low.starts_with("إعلان") { return false } }
+    s.things.len() > 20u64
+}
+
 /// Which one of a list to open, for "open the first result" and "click on the second link".
 pub fn picked(text: str) -> Option<u64> {
     let what = control.mind.past(control.mind.asked_plainly(text), control.mind.PICKS)?

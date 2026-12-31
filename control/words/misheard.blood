@@ -1,0 +1,82 @@
+/// Arabic requests that the speech model wrote down with other letters: "اتبع الصفحة" for "اطبع الصفحة". They are compared by
+/// their consonants, because short vowels aren't written and the long ones are what is misheard most.
+namespace control.words
+
+/// What is left of each letter. Letters that sound alike in Arabic as it's spoken are the same here.
+const BONES: [(str, str); 32] = [
+    (" ", ""), ("ا", ""), ("و", ""), ("ي", ""), ("ع", ""), ("ه", ""), ("ح", ""), ("ء", ""), ("ط", "t"), ("ت", "t"), ("ض", "d"), ("ظ", "d"), ("ذ", "d"), ("د", "d"), ("ز", "z"), ("ص", "s"), ("ث", "s"), ("س", "s"),
+    ("غ", "q"), ("ق", "q"), ("خ", "x"), ("ك", "k"), ("ج", "j"), ("ش", "J"), ("ف", "f"), ("ڤ", "f"), ("ل", "l"), ("م", "m"), ("ن", "n"), ("ب", "b"), ("پ", "b"), ("ر", "r"),
+]
+
+/// Requests of the other folders, as they are said. Together with `SAID` this is what a whole sentence may have been.
+const WHOLE: [str; 62] = [
+    "احفظ الملف", "اطبع الصفحه", "امسح اخر كلمه", "امسح السطر ده", "امسح الكلمه", "حدد كل حاجه", "انسخ الكل", "انسخ كل حاجه", "الصق هنا", "خد سكرين شوت", "صور الشاشه", "وريني سطح المكتب", "وريني كل الشبابيك", "وريني كل النوافذ", "صغر كل حاجه",
+    "اقفل البرنامج", "اقفل البرنامج ده", "اقفل النافذه", "اقفل الشباك", "اقفل الجهاز", "اقفل الكمبيوتر", "اقفل الشاشه", "اعمل ريستارت", "كبر الصفحه", "صغر الصفحه", "كبر الخط", "صغر الخط", "كبر الفيديو", "صغر الفيديو", "اعمل زووم",
+    "شغل الوضع الداكن", "فعل الوضع الداكن", "الغي الوضع الداكن", "شغل الوضع الليلي", "شغل الدارك مود", "خلي الشاشه ضلمه", "خلي الشاشه منوره", "خلي الصوت علي النص", "خلي الصوت علي الاخر",
+    "الساعه كام", "الساعه كام دلوقتي", "كام الساعه", "النهارده ايه", "بكره ايه", "الجو عامل ايه", "الجو عامل ايه النهارده", "الجو عامل ايه بكره",
+    "حط الشباك علي اليمين", "حط الشباك علي الشمال", "شغل الترجمه", "اقفل الترجمه", "سرع الفيديو", "بطء الفيديو", "اعمل لايك", "اعمل سبسكرايب", "اعمل اشتراك", "اشترك في القناه", "تخطي الاعلان",
+    "افتح نفس الصفحه في تاب جديد", "رجع الشبابيك", "غير لغه الكيبورد", "اعمل فولدر جديد",
+]
+
+/// How far apart they may be, and how much farther the next request has to be that means something else.
+const FAR_BONES: f32 = 0.17
+const LEAD_BONES: f32 = 0.05
+/// What closes something has to be nearly the same.
+const FAR_CLOSING: f32 = 0.05
+/// Fewer consonants than these are in anything somebody says.
+const FEW_BONES: u64 = 4u64
+
+/// How a request may begin when its first words were misheard.
+const FIRST_HEARD: [(str, str); 21] = [
+    ("خل", "خلي"), ("وتي", "وطي"), ("اتبع", "اطبع"), ("اغفل", "اقفل"), ("اكفل", "اقفل"), ("اخفل", "اقفل"), ("افتحه", "افتح"), ("افتحو", "افتح"), ("افتحوا", "افتح"), ("افتح لي يا", "افتح"), ("صفر ال", "صغر ال"), ("كان كيلو", "كام كيلو"), ("كان متر", "كام متر"),
+    ("وريني سور", "وريني صور"), ("شغل غاني", "شغل اغاني"), ("ازي روح", "ازاي اروح"), ("ازي اروح", "ازاي اروح"), ("دوسوا انت", "دوس انتر"), ("دوس انت", "دوس انتر"), ("دوسوا", "دوس"), ("ابحس عن", "ابحث عن"),
+]
+
+fn bones(text: str) -> str {
+    let s = control.words.letters(text)
+    for (letter, is) in control.words.BONES { s = s.replace(letter, is) }
+    let out: Vec<u8> = []
+    for i in 0u64..s.len() { let b = s.byte(i); if out.is_empty() || out[out.len() - 1u64] != b { out.push(b) } }
+    std.text.from_utf8_lossy(out[..])
+}
+
+/// The one that sounds like this, of requests with what each of them means. None when it isn't surely one of them.
+fn nearest(said: str, all: [(str, str)]) -> Option<u64> {
+    let s = control.words.bones(said)
+    if s.len() < control.words.FEW_BONES { return .None }
+    let best: f32 = 9.0
+    let next: f32 = 9.0
+    let which: Option<u64> = .None
+    for i in 0u64..all.len {
+        let (say, means) = all[i]
+        let d = control.words.apart(s, control.words.bones(say))
+        let same = if which is .Some(w) { all[w].1 == means } else { false }
+        if d < best { if !same { next = best }; best = d; which = .Some(i) } else if !same && d < next { next = d }
+    }
+    if best <= control.words.FAR_BONES && next - best >= control.words.LEAD_BONES { which } else { .None }
+}
+
+/// The Arabic request that was probably said, or the same words. Whoever calls this tries the words as they are first.
+pub fn as_meant(text: str) -> str {
+    if !control.words.is_arabic(text) { return text.clone() }
+    let s = control.words.bare_request(text)
+    for (heard, said) in control.words.FIRST_HEARD {
+        if heard.ends_with(" ال") { if s.starts_with(heard) { s = "$said${s[heard.len()..s.len()]}" } }
+        else if control.words.after(s, heard) is .Some(rest) { s = "$said $rest".trim().clone(); break }
+    }
+    if s.starts_with("كان ") && s.len() > 9u64 { let b = s.byte("كان ".len()); if b >= '0' && b <= '9' { s = "كام ${s["كان ".len()..s.len()]}" } }
+    // One of the requests that are known as a whole.
+    let all: Vec<(str, str)> = []
+    for one in control.words.SAID { all.push(one.clone()) }
+    for one in control.words.WHOLE { all.push((one.clone(), one.clone())) }
+    if control.words.nearest(s, all[..]) is .Some(i) {
+        let (say, means) = all[i]
+        let closing = means.starts_with("close") || say.starts_with("اقفل") || say.starts_with("اغلق")
+        if !closing || control.words.apart(control.words.bones(s), control.words.bones(say)) <= control.words.FAR_CLOSING { return say.clone() }
+    }
+    // Something with a name: "أقفل نوت بعد".
+    for word in ["اقفل", "اغلق", "افتح", "شغل", "روح علي", "وريني"] {
+        if control.words.after(s, word) is .Some(rest) { if control.words.nearest(rest, control.words.NAMES[..]) is .Some(i) { let (name, _) = control.words.NAMES[i]; return "$word $name" } }
+    }
+    s
+}

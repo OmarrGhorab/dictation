@@ -280,3 +280,27 @@ test "a new tab and a page are one tab" {
     t.listen("Open a new tab. Go to Wikipedia.", .Last)
     assert t.does() == "Replace 0 https://www.wikipedia.org/*"
 }
+
+test "the first page of a search is looked for farther down when an answer stands above it" {
+    let s = control.state.thinking()
+    s.ask("search for red pandas and open the first result")
+    assert s.does().starts_with("Page 0")
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.does() == "Look 1 https"
+    s.finish(.Done)
+    let head = "red pandas - Google Search - Brave\nred pandas - Google Search - Brave\nedit\tAddress and search bar\tgoogle.com/search\t"
+    let answer = head
+    for i in 0..24 { answer.push("\ntext\tRed pandas eat bamboo, part $i\t\t") }
+    s.see(answer)
+    let went = s.does()
+    if went.starts_with("Look 3") { s.finish(.Done); s.see(answer); went = s.does() }
+    assert "$went" == "Scroll 1"
+    s.finish(.Done)
+    let look = s.does()
+    if look == "nothing" { look = s.does() }
+    assert "${look.starts_with("Look")} ${look.contains("https")}" == "true true"
+    s.finish(.Done)
+    s.see("$answer\nlink\tRed panda - Wikipedia https://en.wikipedia.org › wiki\t\t")
+    let press = s.does()
+    assert press == "Press 2 Red panda - Wikipedia https://en.wikipedia.org › wiki"
+}

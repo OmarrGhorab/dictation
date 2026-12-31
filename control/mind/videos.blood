@@ -45,6 +45,19 @@ pub fn Sight.video(s: control.mind.Sight, place: u64) -> Option<i32> {
     if place == 0u64 && last != 0i32 { .Some(last) } else { .None }
 }
 
+/// The first video there is, whatever stands before it. Who wants to hear some lofi doesn't mean the advert above it, or a playlist.
+pub fn Sight.first_video(s: control.mind.Sight) -> Option<i32> {
+    for i in 0u64..s.things.len() {
+        let t = s.things[i]
+        if t.kind != "link" || t.number <= 0i32 || t.how == "greyed out" { continue }
+        let name = control.words.letters(t.name)
+        if control.mind.runs_for(name) && !name.starts_with("sponsored ") { return .Some(t.number) }
+        // What is live says how many are watching instead.
+        if i + 2u64 < s.things.len() && control.words.letters(s.things[i + 1u64].name) == "action menu" { let says = " ${control.words.letters(s.things[i + 2u64].name)} "; if says.contains(" watching ") || says.contains(" مشاهد") || says.contains(" يشاهد") { return .Some(t.number) } }
+    }
+    .None
+}
+
 const PLACES_IN_LIST: [(str, u64); 27] = [
     ("first", 1u64), ("1st", 1u64), ("top", 1u64), ("second", 2u64), ("2nd", 2u64), ("third", 3u64), ("3rd", 3u64), ("fourth", 4u64), ("4th", 4u64), ("fifth", 5u64), ("5th", 5u64), ("sixth", 6u64), ("last", 0u64),
     ("الاول", 1u64), ("الاولي", 1u64), ("التاني", 2u64), ("الثاني", 2u64), ("التانيه", 2u64), ("الثانيه", 2u64), ("التالت", 3u64), ("الثالث", 3u64), ("الرابع", 4u64), ("الخامس", 5u64), ("الاخير", 0u64), ("اول", 1u64), ("تاني", 2u64), ("تالت", 3u64),

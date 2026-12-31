@@ -296,6 +296,8 @@ fn State.certain(s: control.state.State, read: control.words.Reading, text: str)
     // "Type hello and press enter": the key isn't to be typed.
     for step in read.steps { if step.goal is .Type { words } { if words.contains(" and ") || words.contains(" then ") || words.contains(" و") { if s.several(text) is .Some(_) { return false } } } }
     for step in read.steps { if step.goal is .Search { words, .. } { if words.contains(" and ") || words.contains(" then ") || words.contains(" و") { if s.several(text) is .Some(_) { return false } } } }
+    // "And click buy now" isn't to be searched for.
+    for step in read.steps { if step.goal is .Search { words, .. } { if s.can_try(text) && control.mind.goes_on(words) { return false } } }
     // Who says "play" doesn't only want to see what there is.
     if s.thinks() && control.mind.on_youtube(text) is .Some(_) { return false }
     true
@@ -313,7 +315,8 @@ fn State.unknown(s: control.state.State) -> str {
 }
 
 /// Takes in everything one sentence asked for.
-pub fn State.ask(mut s: control.state.State, text: str) {
+pub fn State.ask(mut s: control.state.State, words: str) {
+    let text = s.as_meant(words)
     s.typed = true
     s.used_at = .Some(s.ms)
     s.spoke(0u64)
@@ -325,6 +328,18 @@ pub fn State.ask(mut s: control.state.State, text: str) {
     for step in read.steps { s.take(step.goal.clone()) }
     if !read.lost.is_empty() { s.add(.Refused { words: read.lost }, .Failed, s.unknown()) }
 }
+
+/// Arabic words that the speech model wrote with other letters, as they were meant. Only when nothing else is known for them, and
+/// something is for what they may have been.
+fn State.as_meant(s: control.state.State, text: str) -> str {
+    if !control.words.is_arabic(text) || s.asking() || s.surely_known(text) { return text.clone() }
+    let parts: Vec<str> = []
+    for part in control.state.joined(text.replace(" وأ", " وا").replace(" وإ", " وا")).split(" and ") { parts.push(control.words.as_meant(part.trim())) }
+    let meant = std.text.join(parts, "، ")
+    if s.surely_known(meant) { meant } else { text.clone() }
+}
+
+fn State.surely_known(s: control.state.State, text: str) -> bool { s.certain(s.book.read(text, true), text) || s.known(text) is .Some(_) }
 
 /// A yes or a no, when something was asked. Anything else is a new request, and what was asked is left alone.
 fn State.answered(mut s: control.state.State, text: str) -> bool {
@@ -380,6 +395,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if last && s.meanwhile(said) { s.half = ""; s.drop(); return }
     let whole = s.joined(said)
     let text = if whole.is_empty() { said.clone() } else { whole.clone() }
+    if last { text = s.as_meant(text) }
     if last { s.keep_half(text) }
     if last && s.early.is_empty() && s.about_reply(text) { s.drop(); return }
     if last { s.keep_last(text) }

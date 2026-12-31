@@ -12,6 +12,13 @@ const SOME: [str; 13] = ["some", "a bit of", "a little", "a song by", "songs by"
 /// What begins another thing to do. Any other "and" belongs to what is wanted: "rock and roll".
 const ELSE: [str; 26] = ["play", "watch", "open", "click", "press", "pick", "choose", "search", "find", "go", "type", "write", "turn", "make", "skip", "scroll", "like", "subscribe", "close", "pause", "then", "put", "set", "mute", "send", "save"]
 
+/// Whether another thing to do follows in these words: "a lamp and click buy now".
+pub fn goes_on(words: str) -> bool {
+    let parts = words.replace(" and then ", " and ").replace(" then ", " and ").split(" and ")
+    for i in 1u64..parts.len() { if control.mind.past("${parts[i]} .", control.mind.ELSE) is .Some(_) { return true } }
+    false
+}
+
 /// How `Then` says which video of a list it means.
 const ROW: str = "row "
 /// Every row of such a list has this, so the rows are there when it is.

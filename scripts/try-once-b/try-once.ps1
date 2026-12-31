@@ -30,11 +30,11 @@ $plain = "open youtube and search for red pandas", "search red pandas on youtube
 Write-Host "== nothing to think about"; Go $plain
 $shot = "$env:TEMP\panels.exe"
 Go "search for red pandas and open the first result"; Start-Sleep 1; & $shot "seen\a-first.bmp"
-Go "put notepad on the left and the calculator on the right"; Start-Sleep 1; & $shot "seen\b-beside.bmp"
-Go "open the c drive"; Start-Sleep 1; & $shot "seen\c-drive.bmp"
-Go "open my documents"; Start-Sleep 1; Go "create a folder called Red Pandas"; Start-Sleep 1; & $shot "seen\d-folder.bmp"
-Go "rename this folder to Blue Pandas"; Start-Sleep 1; & $shot "seen\e-rename.bmp"
-Go "open a new tab"; Start-Sleep 1; Go "play some lofi on youtube"; Start-Sleep 4; Go "play it at double speed", "how much is 200 dollars in euros"; Start-Sleep 1; & $shot "seen\f-euro.bmp"
-Go "go to the previous tab"; Start-Sleep 1; & $shot "seen\g-speed.bmp"
-Go "open a new tab and go to wikipedia", "go back to the top", "put the browser and notepad side by side"; Start-Sleep 1; & $shot "seen\h-side.bmp"
+Go "show all windows"; Start-Sleep 1; Go "press escape", "open my downloads"; Start-Sleep 1; Go "create a new folder"; Start-Sleep 1; & $shot "seen\b-folder.bmp"
+Go "press escape", "open settings and go to bluetooth"; Start-Sleep 1; & $shot "seen\c-bluetooth.bmp"
+Go "search google for the nile and open the second result"; Start-Sleep 1; & $shot "seen\d-second.bmp"
+Go "copy the link of this page and open notepad and paste it"; Start-Sleep 1; & $shot "seen\e-link.bmp"
+Go "open a new tab"; Start-Sleep 1; Go "play some lofi on youtube"; Start-Sleep 4; & $shot "seen\f-lofi.bmp"
+Go "make the text bigger", "scroll down three times", "go back to the top"; Start-Sleep 1; & $shot "seen\g-bigger.bmp"
+Go "what is 15 percent of 260"; Start-Sleep 1; & $shot "seen\h-sum.bmp"
 exit 0

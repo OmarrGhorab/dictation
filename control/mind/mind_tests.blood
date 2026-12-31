@@ -340,4 +340,8 @@ test "a live stream counts as a video, and anything else without a running time 
     for (place, name) in [(1u64, "lofi hip hop radio 📚 beats to relax/study to"), (2u64, "Rain and lofi 45 minutes")] { assert (s.video(place) is .Some(n)) && (s.thing(n) is .Some(t)) && t.name == name }
     assert s.video(3u64) is .None
     assert control.mind.sight(control.mind.LIVE_FIRST.replace("9.6K watching", "Playlist")).video(1u64) is .None
+    // Who only wants to hear something gets the first video, and not the advert before it.
+    let advert = control.mind.sight("lofi - YouTube\nlofi - YouTube\nlink\tWomens Solid Color 2 Piece Outfit\t\t\ntext\tSponsored\t\t\nbutton\tAction menu\t\t\nlink\tShop now\t\t\nlink\tlofi hip hop radio\t\t\nbutton\tAction menu\t\t\ntext\t5.1K watching\t\t\nlink\tBest of lofi 2021 6 hours\t\t")
+    assert advert.video(1u64) is .None
+    assert (advert.first_video() is .Some(n)) && (advert.thing(n) is .Some(t)) && t.name == "lofi hip hop radio"
 }

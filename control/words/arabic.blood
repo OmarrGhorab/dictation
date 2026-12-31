@@ -48,10 +48,10 @@ const SAID: [(str, str); 150] = [
 /// What opens something, with its name behind it.
 const OPEN: [str; 22] = ["وريني", "هاتلي", "هات لي", "افتحلي", "افتح لي", "افتح", "تفتحلي", "تفتح لي", "تفتح", "يفتح", "فتح", "روح علي", "روح الي", "روح", "اذهب الي", "ادخل علي", "ادخل الي", "ادخل", "وديني علي", "شغلي", "شغل", "انتقل الي"]
 
-const NAMES: [(str, str); 89] = [
+const NAMES: [(str, str); 90] = [
     ("فولدر التنزيلات", "downloads"), ("فولدر الداونلودز", "downloads"), ("فولدر الصور", "pictures folder"), ("فولدر المستندات", "documents"), ("سطح المكتب", "desktop folder"),
     ("الواتس", "whatsapp"), ("واتس", "whatsapp"), ("الانستا", "instagram"), ("التليجرام", "telegram"), ("الديسكورد", "discord"), ("ماسنجر", "messenger"), ("الماسنجر", "messenger"), ("المتصفح", "browser"),
-    ("الداونلودز", "downloads"), ("الداونلود", "downloads"), ("التحميلات", "downloads"), ("التنزيلات", "downloads"), ("المستندات", "documents"), ("المستندات بتاعتي", "documents"), ("سله المهملات", "recycle bin"), ("الزباله", "recycle bin"), ("المتصفح", "my browser"), ("البراوزر", "my browser"), ("فيجما", "figma"), ("تليجرام", "telegram"), ("تيليجرام", "telegram"), ("لينكد ان", "linkedin"), ("امازون", "amazon"), ("التيرمنال", "terminal"),
+    ("الداونلودز", "downloads"), ("الداونلود", "downloads"), ("الداونود", "downloads"), ("التحميلات", "downloads"), ("التنزيلات", "downloads"), ("المستندات", "documents"), ("المستندات بتاعتي", "documents"), ("سله المهملات", "recycle bin"), ("الزباله", "recycle bin"), ("المتصفح", "my browser"), ("البراوزر", "my browser"), ("فيجما", "figma"), ("تليجرام", "telegram"), ("تيليجرام", "telegram"), ("لينكد ان", "linkedin"), ("امازون", "amazon"), ("التيرمنال", "terminal"),
     ("نوشن", "notion"),
     ("يوتيوب", "youtube"), ("اليوتيوب", "youtube"), ("جوجل", "google"), ("غوغل", "google"), ("قوقل", "google"), ("جي ميل", "gmail"), ("جيميل", "gmail"), ("خرائط جوجل", "google maps"), ("جوجل مابس", "google maps"),
     ("جيت هب", "github"), ("جيتهب", "github"), ("ويكيبيديا", "wikipedia"), ("ريديت", "reddit"), ("تويتش", "twitch"), ("نتفليكس", "netflix"), ("نتفلكس", "netflix"),

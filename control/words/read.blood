@@ -2,10 +2,16 @@
 namespace control.words
 
 /// Two spellings of one thing. The left one is what a speech model may write.
-const SAME: [(str, str); 17] = [
+const SAME: [(str, str); 49] = [
+    // As they are written in Britain.
+    ("minimise", "minimize"), ("maximise", "maximize"), ("colour", "color"), ("favourite", "favorite"), ("favourites", "favorites"), ("centre", "center"),
+    // What the speech model writes for them.
+    ("logoff", "log off"), ("runbox", "run box"), ("note pay", "notepad"), ("note pair", "notepad"), ("notepair", "notepad"), ("note page", "notepad"), ("downloves", "downloads"), ("sea drive", "c drive"), ("see drive", "c drive"),
+    ("opening cognito", "open incognito"), ("lofy", "lofi"), ("low fi", "lofi"), ("lo fi", "lofi"), ("low fy", "lofi"), ("my scream", "my screen"), ("myscream", "my screen"), ("open clawed", "open claude"),
+    ("close yuzu", "close youtube"), ("open yuzu", "open youtube"), ("open yusu", "open youtube"), ("close yusu", "close youtube"), ("to yuzu", "to youtube"), ("to yusu", "to youtube"), ("on yuzu", "on youtube"), ("on yusu", "on youtube"),
     ("you two", "youtube"),     ("you tube", "youtube"), ("note pad", "notepad"), ("fullscreen", "full screen"), ("face book", "facebook"), ("git hub", "github"),
     ("chat gpt", "chatgpt"), ("power point", "powerpoint"), ("1st", "first"), ("2nd", "second"), ("3rd", "third"), ("4th", "fourth"),
-    ("forth", "fourth"), ("paws", "pause"), ("5th", "fifth"), ("yt", "youtube"), ("fb", "facebook"),
+    ("forth", "fourth"), ("paws", "pause"), ("5th", "fifth"), ("yt", "youtube"), ("يوتيو", "يوتيوب"), ("fb", "facebook"),
 ]
 
 /// Words that change nothing.
@@ -219,10 +225,22 @@ pub fn Book.closest(b: control.words.Book, text: str) -> control.words.Closest {
 /// Before an "and" that joins nothing.
 const EAGER: [str; 5] = ["go ahead and ", "go on and ", "hurry up and ", "go and ", "come on and "]
 
-/// The request without what only urges to do it: "go ahead and close this tab".
+/// How a request may begin when the speech model misheard its first words.
+const STARTS: [(str, str); 15] = [
+    ("bill back", "go back"), ("phil back", "go back"), ("phil, back", "go back"), ("fill back", "go back"), ("feel back", "go back"), ("bill to", "go to"), ("phil to", "go to"), ("phil, to", "go to"), ("fill to", "go to"), ("boom in", "zoom in"),
+    ("boom out", "zoom out"), ("zoom outer little", "zoom out a little"), ("ray is the volume", "raise the volume"), ("paced from", "paste from"), ("rider", "redo"), 
+]
+
+/// The request without what only urges to do it, "go ahead and close this tab", and with its first words as they were meant.
 pub fn urged(text: str) -> str {
     let low = text.lower()
-    for start in control.words.EAGER { if low.starts_with(start) && low.len() == text.len() { return text[start.len()..text.len()].clone() } }
+    if low.len() != text.len() { return text.clone() }
+    for start in control.words.EAGER { if low.starts_with(start) { return control.words.urged(text[start.len()..text.len()].clone()) } }
+    for (heard, said) in control.words.STARTS {
+        if !low.starts_with(heard) { continue }
+        let rest = text[heard.len()..text.len()].clone()
+        if rest.is_empty() || !control.words.keeps(low.byte(heard.len())) { return "$said$rest" }
+    }
     text.clone()
 }
 
@@ -380,7 +398,9 @@ fn typed(raw: str) -> str {
     while at < raw.len() && !control.words.keeps(std.text.ascii_lower(raw.byte(at))) { at += 1u64 }
     // A mark before the words belongs to them.
     for open in ["«", "“", "„", "‘", "\""] { if at >= open.len() { if raw[0u64..at].ends_with(open) { at -= open.len(); break } } }
-    control.words.unquoted(raw[at..raw.len()], false)
+    let words = control.words.unquoted(raw[at..raw.len()], false)
+    // A word or two is no sentence, and the stop behind them is only how it was heard.
+    if words.ends_with(".") && words.split(" ").len() <= 3u64 && (words.find(".") ?? 0u64) + 1u64 == words.len() { words[0u64..words.len() - 1u64].clone() } else { words }
 }
 
 /// Words that begin a request of their own. "Upload a photo" only sounds like "play a photo", and "load more" like "louder".
