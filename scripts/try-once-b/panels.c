@@ -22,8 +22,9 @@ static void shot(const char *file) {
     BITMAPFILEHEADER f = { 0x4d42, sizeof f + sizeof i + row * h, 0, 0, sizeof f + sizeof i }; FILE *o = fopen(file, "wb"); fwrite(&f, sizeof f, 1, o); fwrite(&i, sizeof i, 1, o); fwrite(bits, row, h, o); fclose(o);
 }
 static void look(const char *what, const char *file, int ms) { Sleep(ms); printf("%s after %d ms, in front:\n", what, ms); about(GetForegroundWindow(), "*"); EnumWindows(one, 0); shot(file); fflush(stdout); }
-int main(void) {
+int main(int n, char **a) {
     SetProcessDPIAware();
+    if (n == 2) { look(a[1], a[1], 700); return 0; }
     tap(VK_LWIN, 0); look("start", "seen\\start.bmp", 200); look("start", "seen\\start2.bmp", 1500);
     keybd_event('N', 0, 0, 0); keybd_event('N', 0, KEYEVENTF_KEYUP, 0); look("start and a letter", "seen\\start-n.bmp", 1500); tap(VK_ESCAPE, 0); Sleep(300); tap(VK_ESCAPE, 0); Sleep(500);
     tap(VK_LWIN, 'S'); look("search", "seen\\search.bmp", 1500); tap(VK_ESCAPE, 0); Sleep(500);

@@ -149,18 +149,27 @@ static bool one_of(HWND w, const wchar_t *const *names, size_t n);
 
 // The Start menu, the search, the quick settings or the overview of all windows. They count only while they are in front.
 static bool is_panel(HWND w) {
-    static const wchar_t *const KINDS[] = { L"Windows.UI.Core.CoreWindow", L"XamlExplorerHostIslandWindow", L"MultitaskingViewFrame" };
-    static const wchar_t *const NAMES[] = { L"startmenuexperiencehost", L"searchhost", L"searchapp", L"shellexperiencehost", L"explorer" };
+    static const wchar_t *const KINDS[] = { L"Windows.UI.Core.CoreWindow", L"XamlExplorerHostIslandWindow", L"MultitaskingViewFrame", L"ControlCenterWindow" };
+    static const wchar_t *const NAMES[] = { L"startmenuexperiencehost", L"searchhost", L"searchapp", L"shellexperiencehost", L"shellhost", L"explorer" };
     wchar_t class[128] = L"";
     if (!w || !IsWindowVisible(w) || hidden_by_system(w) || !GetClassNameW(w, class, 128)) return false;
     for (size_t i = 0; i < sizeof KINDS / sizeof *KINDS; i++) if (!wcscmp(class, KINDS[i])) return one_of(w, NAMES, sizeof NAMES / sizeof *NAMES);
     return false;
 }
 
+// The Start menu lies above the search, which has the keyboard meanwhile.
+static HWND seen_panel(HWND w) {
+    RECT r;
+    if (!GetWindowRect(w, &r)) return w;
+    HWND above = GetAncestor(WindowFromPoint((POINT){ (r.left + r.right) / 2, (r.top + r.bottom) / 2 }), GA_ROOT);
+    return above != w && is_panel(above) ? above : w;
+}
+
 // The window a command is for: the one in front, or the one that was in front before the person came to ours.
 static HWND place(void) {
     HWND w = GetForegroundWindow();
-    if (is_place(w) || is_panel(w)) return w;
+    if (is_place(w)) return w;
+    if (is_panel(w)) return seen_panel(w);
     w = g_last;
     if (is_place(w) && !IsIconic(w)) return w;
     w = NULL;
@@ -270,7 +279,7 @@ static bool rest(DWORD ms) {
 }
 
 static bool bring_front(HWND w) {
-    if (GetForegroundWindow() == w) return true;
+    if (GetForegroundWindow() == w || is_panel(w)) return true; // the Start menu is there without being the window in front
     if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
     // Windows only lets the program that made the last input choose the window in front.
     INPUT nothing = { .type = INPUT_MOUSE, .mi = { .dwExtraInfo = OURS } };
@@ -356,13 +365,14 @@ static WORD key_named(const wchar_t *s) {
 
 // Waits for what these keys open. What is written next would go to the window before it otherwise.
 static bool await_opened(const WORD *vk, UINT n, HWND from) {
-    enum { FRONT_MS = 1500, FIELD_MS = 600, EACH_MS = 10 };
+    enum { FRONT_MS = 1500, AGAIN_MS = 300, FIELD_MS = 600, EACH_MS = 10 };
     WORD k = n == 2 ? vk[1] : 0;
     bool field = k == 'S' || k == 'Q' || k == 'R';
     if (!n || vk[0] != VK_LWIN || n > 2 || (k && !field && k != 'A' && k != 'N' && k != 'X' && k != 'I' && k != 'E' && k != VK_TAB)) return true;
     HWND w = from;
-    for (int i = 0; i < FRONT_MS / EACH_MS && (w == from || !w); i++, w = GetForegroundWindow()) if (!rest(EACH_MS)) return false;
-    for (int i = 0; field && w != from && i < FIELD_MS / EACH_MS && !see_writes(); i++) if (!rest(EACH_MS)) return false;
+    int most = is_panel(from) ? AGAIN_MS : FRONT_MS; // from the Start menu to the search the window in front may stay the same
+    for (int i = 0; i < most / EACH_MS && (w == from || !(is_panel(w) || is_place(w))); i++, w = GetForegroundWindow()) if (!rest(EACH_MS)) return false;
+    for (int i = 0; field && i < FIELD_MS / EACH_MS && !see_writes(); i++) if (!rest(EACH_MS)) return false;
     return true;
 }
 
