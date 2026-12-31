@@ -149,6 +149,26 @@ pub fn request<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, ix: u64, asked:
     }
 }
 
+/// Turns something on or off on a room's own color, and says which it is and the keys that do the same.
+/// Figma: Room switch
+pub fn room_switch<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, label: str, words: str, keys: str, on: bool, beat: f32, move msg: Msg) {
+    let skin = v.style(ui.Style { radius: 18.0, bg: .Some(t.pick(0x5b80f8u32, 0x2f45a6u32)), hover_bg: .Some(t.pick(0x7393fau32, 0x3b53bdu32)), animate: true, transition: .Curve(dictation.kit.SMALL) })
+    let x = v.spring("$key-knob", if on { 22.0 } else { 4.0 }, motion.SNAP)
+    let glow = 0.5 + 0.5 * std.f32.cos(beat * motion.TAU)
+    v.row(key, ui.Box { style: skin, w: .Hug, h: dictation.kit.pt(36.0), gap: 9.0, align: .Center, pad: ui.Insets { left: 8.0, right: 14.0 } }) { mut v =>
+        v.on_click(move msg)
+        v.describe_click_label(label)
+        v.describe_switch(on)
+        let track = v.style(ui.Style { radius: 11.0, animate: true, bg: .Some(dictation.kit.white().with_alpha(if on { 1.0 } else { 0.28 })), transition: .Curve(dictation.kit.SMALL) })
+        let knob = v.style(ui.Style { radius: 7.0, animate: true, bg: .Some(if on { dictation.kit.cobalt() } else { dictation.kit.white() }), opacity: if on { 0.72 + 0.28 * glow } else { 1.0 }, transition: .Curve(dictation.kit.SMALL) })
+        v.stack("track", ui.Box { style: track, w: dictation.kit.pt(40.0), h: dictation.kit.pt(22.0), pad: ui.Insets { left: x, top: 4.0 } }) { mut v =>
+            v.rect("knob", ui.Box { style: knob, w: dictation.kit.pt(14.0), h: dictation.kit.pt(14.0) })
+        }
+        dictation.kit.caption(mut v, "words", words, .Label, dictation.kit.white())
+        if !keys.is_empty() { dictation.kit.caption(mut v, "keys", keys, .Small, dictation.kit.white().with_alpha(0.75)) }
+    }
+}
+
 /// A choice shown on a room's own color, which opens something. `live`: a light on it says that it is going on now.
 /// Figma: Room choice
 pub fn room_choice<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, key: str, icon: Option<dictation.kit.Icon>, live: bool, words: str, beat: f32, move msg: Msg) {

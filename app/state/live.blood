@@ -1,4 +1,4 @@
-/// What the assistant shows of itself while it works: its face, what it says beside it, and the steps on the way. It only reads
+/// What the assistant shows of itself while it works: its drop, what the pill under it says, and the steps on the way. It only reads
 /// what voice control does, so nothing ever waits for it.
 namespace dictation.state
 
@@ -37,10 +37,14 @@ pub struct Live {
     past: bool = false
     /// The answer that was seen last, for the moment in which the card goes.
     last_answer: dictation.kit.Answer = dictation.kit.Answer {}
-    /// Where the person's own pointer is, and whether it is close enough for the face to look at it.
+    /// Where the person's own pointer is, and whether it is close enough for the drop to lean towards it.
     mouse_x: f32 = 0.0
     mouse_y: f32 = 0.0
     watches: bool = false
+    /// How far the drop's liquid is on its round, and where the drop is on the screen.
+    flow: u64 = 0u64
+    pub drop_x: f32 = 0.0
+    pub drop_y: f32 = 0.0
 }
 
 /// Something to ask for: what the card says, what it means, and what is asked when it is pressed.
@@ -62,19 +66,20 @@ pub const STARTERS: [dictation.state.Idea; 3] = [
     Idea { icon: .Pencil, picture: .Link, words: "My calendar link", note: "Nobody can say a link", ask: "my calendar link" }
 ]
 
-/// How often it blinks, about, and how long that takes.
-const BLINK_EVERY_MS: u64 = 3900u64
-const BLINK_MS: u64 = 170u64
-/// How near the person's pointer has to be for the face to follow it.
+/// How often the drop takes a breath while nothing goes on, about, and how long that takes.
+const BREATH_EVERY_MS: u64 = 6400u64
+const BREATH_MS: u64 = 1500u64
+/// One slow round of its liquid.
+const FLOW_MS: u64 = 20000u64
+/// How near the person's pointer has to be for the drop to lean towards it.
 const NOTICES: f32 = 420.0
 
-/// How far the eyes are closed at this moment, from 0 to 1. It doesn't come evenly, or it would look like a machine.
-fn blink(ms: u64) -> f32 {
-    let round = ms / dictation.state.BLINK_EVERY_MS
-    let start = round * 7919u64 % 2600u64
-    let at = ms % dictation.state.BLINK_EVERY_MS
-    if at < start || at >= start + dictation.state.BLINK_MS { return 0.0 }
-    std.f32.sin((at - start).to_f32() / dictation.state.BLINK_MS.to_f32() * motion.TAU / 2.0)
+/// How far it is with a breath at this moment, from 0 to 1 and back. They don't come evenly, or it would look like a machine.
+fn breath(ms: u64) -> f32 {
+    let start = ms / dictation.state.BREATH_EVERY_MS * 7919u64 % 4000u64
+    let at = ms % dictation.state.BREATH_EVERY_MS
+    if at < start || at >= start + dictation.state.BREATH_MS { return 0.0 }
+    0.5 - 0.5 * std.f32.cos((at - start).to_f32() / dictation.state.BREATH_MS.to_f32() * motion.TAU)
 }
 
 /// "Yes, send it" for "Send this message to Maya". The button says what it does.
@@ -150,19 +155,19 @@ fn State.does_now(s: dictation.state.State) -> dictation.kit.Does {
     if s.control.asking() { return dictation.kit.Does { title: "${s.control.question()}?", yes: dictation.state.yes_to(s.control.question()) } }
     if s.control.busy() {
         let (done, left) = (s.live.count(.Done), s.live.count(.Next))
-        if s.live.now.mode == .Yours { return dictation.kit.Does { title: "You’ve got the mouse", under: "I’ll go on when you stop", done, now: true, left } }
+        if s.live.now.mode == .Yours { return dictation.kit.Does { title: "You’ve got the mouse", under: "I’ll go on when you stop", tells: true, done, now: true, left } }
         for one in s.live.now.steps { if one.stand == .Now { return dictation.kit.Does { title: one.words.clone(), under: if s.live.now.auto { dictation.state.BY_ITSELF.clone() } else { s.live.request.clone() }, done, now: true, left } } }
-        if s.control.plays() { return dictation.kit.Does { title: if s.live.request.is_empty() { "Playing" } else { s.live.request.clone() }, under: "Take the mouse any time" } }
+        if s.control.plays() { return dictation.kit.Does { title: if s.live.request.is_empty() { "Playing" } else { s.live.request.clone() }, under: "Take the mouse any time", tells: true } }
         let wish = if s.control.errand is .None && !s.live.heard.is_empty() { s.live.heard.clone() } else if s.live.request.is_empty() { s.control.doing() } else { s.live.request.clone() }
         let under = if s.live.now.auto { dictation.state.BY_ITSELF.clone() } else if s.live.now.mode != .Thinking { "One moment" } else if s.live.now.shows { "Looking at your screen" } else { "Thinking" }
         return dictation.kit.Does { title: if wish.is_empty() { "Working it out" } else { move wish }, under, done, now: done + left > 0u64, left }
     }
     let took = ""
-    if s.notice == .Did && s.control.list.len() > 0u64 { let e = s.control.list[s.control.list.len() - 1u64]; if e.stage == .Done && !s.live.asked && !s.gave_up() { took = dictation.state.span(e.ms) } }
+    if s.notice == .Did && s.about_request && s.control.list.len() > 0u64 { let e = s.control.list[s.control.list.len() - 1u64]; if e.stage == .Done && !s.live.asked && !s.gave_up() { took = dictation.state.span(e.ms) } }
     dictation.kit.Does { title: s.news.clone(), took }
 }
 
-/// Tells the face where the person's pointer is. True when the eyes have to move for it.
+/// Tells the drop where the person's pointer is. True when it has to lean another way for it.
 pub fn State.notice_mouse(mut s: dictation.state.State, x: f32, y: f32) -> bool {
     let near = std.f32.abs(x - s.bar_x) < dictation.state.NOTICES && std.f32.abs(y - s.bar_y) < dictation.state.NOTICES
     let moved = near && (std.f32.abs(x - s.live.mouse_x) > 3.0 || std.f32.abs(y - s.live.mouse_y) > 3.0)
@@ -173,22 +178,33 @@ pub fn State.notice_mouse(mut s: dictation.state.State, x: f32, y: f32) -> bool 
     s.shows_face()
 }
 
-/// The bar is for voice control now, and has its face on.
-pub fn State.shows_face(s: dictation.state.State) -> bool { s.commanding || (s.phase == .Resting && (s.for_control() || s.ear)) }
+/// The bar has its drop. At rest that means that voice control is on, so a bar whose keys are only for voice control
+/// gets it when the pointer is there and it says so.
+pub fn State.shows_face(s: dictation.state.State) -> bool { s.commanding || (s.phase == .Resting && (s.is_on() || (s.over && s.for_control()))) }
 
-/// Whether the face moves by itself at this moment, so that it has to be drawn again.
+/// Whether the drop moves by itself at this moment, so that it has to be drawn again.
 pub fn State.face_moves(s: dictation.state.State) -> bool {
-    (s.shows_face() || s.control.busy() || s.live.answer is .Some(_)) && (dictation.state.blink(s.ms) > 0.0 || dictation.state.blink(s.ms - std.num.min(s.ms, 40u64)) > 0.0 || s.control.busy() || s.phase == .Finishing)
+    if s.commanding || s.control.busy() || s.pointer.there || s.notice == .Did || s.notice == .DidNot { return true }
+    if !s.shows_face() && s.live.answer is .None { return false }
+    dictation.state.breath(s.ms) > 0.0 || dictation.state.breath(s.ms - std.num.min(s.ms, 60u64)) > 0.0
 }
 
-/// How long until the next blink begins, in milliseconds.
-pub fn State.to_blink(s: dictation.state.State) -> u64 {
-    let at = s.ms % dictation.state.BLINK_EVERY_MS
-    let start = s.ms / dictation.state.BLINK_EVERY_MS * 7919u64 % 2600u64
-    if at < start { start - at } else { dictation.state.BLINK_EVERY_MS - at }
+/// It moves, and that is because something goes on. Its breaths are slow and need fewer pictures.
+pub fn State.face_works(s: dictation.state.State) -> bool { s.face_moves() && (s.commanding || s.control.busy() || s.pointer.there || s.notice == .Did || s.notice == .DidNot) }
+
+/// How long until the next breath begins, in milliseconds.
+pub fn State.to_breath(s: dictation.state.State) -> u64 {
+    let at = s.ms % dictation.state.BREATH_EVERY_MS
+    let start = s.ms / dictation.state.BREATH_EVERY_MS * 7919u64 % 4000u64
+    if at < start { start - at } else { dictation.state.BREATH_EVERY_MS - at }
 }
 
-/// The face for what the bar shows.
+/// Lets the liquid go on for the `ms` that passed. It stands still while nothing moves, and goes on from there.
+pub fn State.flows(mut s: dictation.state.State, ms: u64) { if s.face_moves() { s.live.flow = (s.live.flow + std.num.min(ms, 60u64)) % dictation.state.FLOW_MS } }
+
+fn Live.round(l: dictation.state.Live) -> f32 { l.flow.to_f32() / dictation.state.FLOW_MS.to_f32() }
+
+/// The drop for what the bar shows.
 fn State.look(s: dictation.state.State, state: dictation.kit.BarState) -> dictation.kit.Look {
     let beat = (s.ms % 1100u64).to_f32() / 1100.0
     let works = s.pointer.there && s.live.now.mode == .Acting
@@ -198,16 +214,17 @@ fn State.look(s: dictation.state.State, state: dictation.kit.BarState) -> dictat
         .Working => if s.live.now.mode == .Yours { .Resting } else if works { .Working } else { .Thinking }
         .Asking => .Asking
         .Did => if s.gave_up() { .Sorry } else { .Happy }
-        .Answer => if s.reads() is .Some(a) { if a.writing { .Working } else { .Calm } } else { .Calm }
+        .Answer => if s.reads() is .Some(a) { if a.writing { .Thinking } else { .Calm } } else { .Calm }
         .DidNot => .Sorry
         _ => if s.paused != 0i64 || s.mic_blocked { .Resting } else { .Calm }
     }
-    let (x, y): (f32, f32) = if mood == .Thinking { (0.75 * std.f32.sin(s.ms.to_f32() % 3600000.0 / 640.0), -0.5) } else if mood == .Working {
-        let (px, py) = s.pointer.at(s.ms)
-        dictation.state.toward(px - s.bar_x, py - s.bar_y)
-    } else if s.live.watches && (mood == .Calm || mood == .Asking || state == .Answer) { dictation.state.toward(s.live.mouse_x - s.bar_x, s.live.mouse_y - s.bar_y) } else { (0.0, 0.0) }
-    let blink = if mood == .Happy || mood == .Resting { 0.0 } else { dictation.state.blink(s.ms) }
-    dictation.kit.Look { mood, x, y, blink, beat }
+    let (x, y): (f32, f32) = if s.live.watches && (mood == .Calm || mood == .Asking || state == .Answer) { dictation.state.toward(s.live.mouse_x - s.bar_x, s.live.mouse_y - s.bar_y) } else { (0.0, 0.0) }
+    let breath = if mood == .Calm { dictation.state.breath(s.ms) } else { 0.0 }
+    // Where its pointer is, as long as that is close. Farther away it is on its own.
+    let (px, py) = s.pointer.at(s.ms)
+    let (out_x, out_y) = (px - s.live.drop_x, py - s.live.drop_y)
+    let out = s.pointer.there && std.f32.abs(out_x) + std.f32.abs(out_y) > 3.0
+    dictation.kit.Look { mood, x, y, breath, beat, flow: s.live.round(), out, out_x, out_y }
 }
 
 /// Which way to look to see something this far away. What is near needs only a small turn.
@@ -290,6 +307,7 @@ pub fn State.layer(s: dictation.state.State, there: bool) -> dictation.kit.Layer
         left: s.pointer.left
         above: s.pointer.above
         turn
+        flow: s.live.round()
     }
 }
 
