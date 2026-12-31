@@ -57,6 +57,8 @@ static bool find_cells(const Part *all, int n, int cols, int rows, Grid *g) {
             int dx = all[k].l - all[i].l;
             if (dx <= w || dx > w * 2 || !beside(all[k].t, all[i].t, by) || !beside(all[k].r - all[k].l, w, by + 2) || !beside(all[k].b - all[k].t, h, by + 2)) continue;
             int dy = dx + h - w, have = 0;
+            const Part *under = there(all, n, all[i].l, all[i].t + dy, w, h, by + 2);
+            if (under) dy = under->t - all[i].t;
             for (int c = 0; c < cols * rows; c++) have += there(all, n, all[i].l + dx * (c % cols), all[i].t + dy * (c / cols), w, h, by + (c % cols + c / cols) / 2) != NULL;
             if (have * 100 < cols * rows * 88) continue;
             // More of them on any side: this is a part of something larger.

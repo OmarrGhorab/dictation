@@ -346,8 +346,26 @@ static int apart(const uint8_t *a, const uint8_t *b) { return abs(a[0] - b[0]) +
 enum { SQUARE_LEAST = 18, TOLERANT = 30, OTHER = 36, GRAIN = 80 }; // GRAIN: for boards of wood or stone, whose squares have no one colour
 typedef struct { int from, square, votes; } Guess;
 
-// Finds eight stretches of one length and two colours by turns in a line of pixels, as an empty part of a board has.
+// One more line in which eight squares can begin at `from`.
+static void vote(Guess *all, int *count, int cap, int from, int square, int votes) {
+    int at = -1;
+    for (int q = 0; q < *count && at < 0; q++) if (abs(all[q].from - from) <= 2 && abs(all[q].square - square) <= 4) at = q;
+    if (at < 0 && *count < cap) all[at = (*count)++] = (Guess){ from, square, 0 };
+    if (at >= 0) all[at].votes += votes;
+}
+
+// How many of the stretches that begin at `ends` have two colours by turns, or 0 when both are much the same.
+static int by_turns(const uint8_t *p, int step, const int *ends, int n, int soft, int tolerant) {
+    const uint8_t *a = p + (ptrdiff_t)(ends[2] + soft) * step, *b = p + (ptrdiff_t)(ends[3] + soft) * step;
+    int like = 0;
+    for (int q = 0; q < n; q++) like += apart(p + (ptrdiff_t)(ends[q] + soft + 1) * step, q & 1 ? b : a) <= tolerant;
+    return apart(a, b) >= tolerant + OTHER - TOLERANT ? like : 0;
+}
+
+// Finds eight stretches of one length and two colours by turns in a line of pixels, as an empty part of a board has. A frame of wood
+// can have the colour of the square beside it. Then there are only seven, with one more on either side.
 static void line_votes(const uint8_t *p, int step, int n, Guess *all, int *count, int cap, int tolerant) {
+    const int soft = tolerant > TOLERANT ? 8 : 3; // how wide the edge between two squares can be
     int ends[9], k = 0; // where the last stretches began
     const uint8_t *first = p;
     ends[k++] = 0;
@@ -356,21 +374,20 @@ static void line_votes(const uint8_t *p, int step, int n, Guess *all, int *count
         if (i < n && apart(here, first) <= tolerant) continue;
         int last = i - ends[k - 1];
         bool much = last > n / 8 + 2 || last < SQUARE_LEAST;
-        if (much && last <= 3 && k > 1) { first = i < n ? here : first; continue; } // a soft edge between two squares
-        if (k > 1 && !much && abs(last - (ends[k - 1] - ends[k - 2])) > 3 + last / 24) { ends[0] = ends[k - 1]; k = 1; }
+        if (much && last <= soft && k > 1) { first = i < n ? here : first; continue; } // a soft edge between two squares
+        bool another = k > 1 && !much && abs(last - (ends[k - 1] - ends[k - 2])) > 3 + last / 24;
+        if (k == 8 && tolerant > TOLERANT && (much || another) && by_turns(p, step, ends, 7, soft, tolerant) >= 6) {
+            int square8 = (ends[7] - ends[0]) * 8 / 7;
+            vote(all, count, cap, ends[0], square8, 1);
+            if (ends[0] >= square8 / 8) vote(all, count, cap, ends[0] - square8 / 8, square8, 1);
+        }
+        if (another) { ends[0] = ends[k - 1]; k = 1; }
         if (much) { k = 1; ends[0] = i; }
         else if (k == 9) { memmove(ends, ends + 1, 8 * sizeof *ends); ends[8] = i; }
         else ends[k++] = i;
         if (k == 9) {
-            const uint8_t *a = p + (ptrdiff_t)(ends[2] + 3) * step, *b = p + (ptrdiff_t)(ends[3] + 3) * step;
-            int like = 0;
-            for (int q = 0; q < 8; q++) like += apart(p + (ptrdiff_t)(ends[q] + 4) * step, q & 1 ? b : a) <= tolerant;
-            if (apart(a, b) >= tolerant + OTHER - TOLERANT && like >= 6) {
-                int square8 = ends[8] - ends[0], at = -1;
-                for (int q = 0; q < *count && at < 0; q++) if (abs(all[q].from - ends[0]) <= 2 && abs(all[q].square - square8) <= 4) at = q;
-                if (at < 0 && *count < cap) all[at = (*count)++] = (Guess){ ends[0], square8, 0 };
-                if (at >= 0) all[at].votes += (like - 5) * (like - 5); // a frame beside the board can pass for a square, but not for one of the right colour
-            }
+            int like = by_turns(p, step, ends, 8, soft, tolerant); // a frame beside the board can pass for a square, but not for one of the right colour
+            if (like >= 6) vote(all, count, cap, ends[0], ends[8] - ends[0], (like - 5) * (like - 5));
         }
         first = i < n ? here : first;
     }
@@ -585,6 +602,40 @@ int chess_follow(const Chess *c, const int8_t at[64], const ChessMove *hope, Che
         for (int k = 0; k < m; k++) { Chess v = t; chess_make(&v, two[k]); int u = unlike(&v, at); if (u >= 0 && !(hope && same(*hope, one[i]))) u += 100; if (u >= 0 && u < least) went[0] = one[i], went[1] = two[k], least = u, found = 2; }
     }
     return found;
+}
+
+// The squares that show something else than this position, up to `most`.
+static int others(const Chess *c, const int8_t at[64], int most) {
+    int n = 0;
+    for (int i = 0; i < 64 && n <= most; i++) n += at[i] == CHESS_SOME || (c->at[i] > 0) != (at[i] > 0) || (c->at[i] < 0) != (at[i] < 0);
+    return n;
+}
+
+static bool shows(const Chess *c, const int8_t at[64], ChessMove m) { return !at[m.from] && at[m.to] != CHESS_SOME && at[m.to] && (at[m.to] > 0) == (c->at[m.to] > 0); }
+
+int chess_follow_covered(const Chess *c, const int8_t at[64], const ChessMove *hope, ChessMove went[2]) {
+    enum { COVERED = 6 };
+    ChessMove one[CHESS_MOVES], two[CHESS_MOVES];
+    int least = others(c, at, COVERED), found = 0, n = chess_moves(c, one);
+    bool sure = true;
+    for (int i = 0; i < n; i++) {
+        Chess t = *c;
+        chess_make(&t, one[i]);
+        bool hoped = hope && same(*hope, one[i]);
+        if (shows(&t, at, one[i])) {
+            int u = others(&t, at, COVERED);
+            if (u < least) least = u, found = 1, went[0] = one[i], sure = true; else if (u == least && found) sure = false;
+        }
+        int m = hoped ? chess_moves(&t, two) : 0;
+        for (int k = 0; k < m; k++) {
+            Chess v = t;
+            chess_make(&v, two[k]);
+            if (!shows(&v, at, two[k])) continue;
+            int u = others(&v, at, COVERED);
+            if (u < least) least = u, found = 2, went[0] = one[i], went[1] = two[k], sure = true; else if (u == least && found) sure = false;
+        }
+    }
+    return least > COVERED || !sure ? -1 : found;
 }
 
 bool chess_dead(const Chess *c) {
