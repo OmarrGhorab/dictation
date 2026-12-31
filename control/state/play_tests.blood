@@ -160,3 +160,19 @@ test "games it can play by itself are known by many names" {
     assert control.mind.play_of("three\nlook").lines == ["three"]
     assert control.mind.play_of("click 1 2\n2048 2 0 0 0\nlook").moves_first().lines == ["click 1 2"]
 }
+
+test "a game that it knows needs no model at all when they say who plays" {
+    let s = control.state.thinking()
+    s.hear(.Mind { ready: true, eyes: true })
+    s.ask("play this chess game against the computer for me")
+    assert s.does() == "Picture 0"
+    s.finish(.Done)
+    assert s.ask_eyes.take() is .None && s.ask_mind.take() is .None
+    assert s.does() == "Play 0 picture 1000 1000\nchess"
+    // Without a board that it can read, the model has to help.
+    s.came("There is no chess board here that I can read")
+    assert s.does() == "Picture 0"
+    s.finish(.Done)
+    assert s.ask_eyes.take() is .Some(_)
+    assert control.mind.wants_play("play connect four here") && !control.mind.wants_play("play chess") && !control.mind.wants_play("play the 2048 song on spotify")
+}

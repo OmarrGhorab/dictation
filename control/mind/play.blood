@@ -159,7 +159,13 @@ const PLAY_WORDS: [str; 18] = ["play this chess game", "play this chess game for
 pub fn wants_play(text: str) -> bool {
     let (s, letters) = (control.words.plain(text), control.words.letters(text))
     for one in control.mind.PLAY_WORDS { if s == one || letters == one || letters == control.words.letters(one) { return true } }
-    false
+    // "Play this chess game against the computer for me": one that it knows, and that is there already.
+    if control.mind.game_of(text).is_empty() { return false }
+    let (begins, here) = (false, false)
+    for one in ["play this ", "win this ", "finish this ", "play the game of ", "العب دور ال", "كمل دور ال"] { if s.starts_with(one) { begins = true; here = true } }
+    if !begins { for one in ["play ", "win ", "العب "] { if s.starts_with(one) { begins = true } } }
+    if !here { for one in [" here", " on the screen", " on my screen", " قدامي"] { if s.contains(one) { here = true } } }
+    begins && here
 }
 
 /// The games that this computer plays by itself once somebody says which one it is (`native/table.c`), and what people call them.

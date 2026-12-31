@@ -52,3 +52,17 @@ jobs:
       - shell: pwsh
         timeout-minutes: 7
         run: scripts/try-once2/app.ps1 -Exe (Resolve-Path dist\trycontrol.exe).Path
+  find:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          clang -std=c23 -O2 scripts/try-once2/find.c -o find.exe -lole32 -loleaut32 -luser32 -luiautomationcore -luuid
+          python scripts/try-once2/make.py pages
+          New-Item HKLM:\SOFTWARE\Policies\Microsoft\Edge -Force | New-ItemProperty -Name HideFirstRunExperience -Value 1 -PropertyType DWord -Force | Out-Null
+          Start-Process msedge -ArgumentList "--start-maximized", "file:///$((Resolve-Path pages).Path.Replace('\','/'))/Delta.html"; Start-Sleep 8
+          ./find.exe; ./find.exe

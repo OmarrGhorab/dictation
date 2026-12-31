@@ -72,6 +72,25 @@ fn State.put_play(mut s: control.state.State) {
         let number = e.number
         if e.blind { s.errand = .Some(move e); s.end(number, false, "I can’t see the game"); return }
         if e.play.take() is .Some(p) {
+            // It knows this game by itself, and they have said who plays. So nobody has to be asked, unless it can't find the board.
+            let known = if p.turns == 0u64 && p.said.is_empty() { control.mind.game_of(e.words) } else { "" }
+            if !known.is_empty() && (e.allowed || known == "2048" || control.mind.against_computer(e.words)) {
+                p.turns = 1u64
+                p.wide = 1000u32
+                p.high = 1000u32
+                p.play = control.mind.Play { lines: [known.clone()] }
+                p.whole = true
+                p.done = false
+                p.given = 0u64
+                p.checks = []
+                e.phase = .Acting
+                e.steps = []
+                e.at = 0u64
+                e.play = .Some(move p)
+                s.trail.push("${s.ms - e.began} ms | plays $known by itself")
+                s.errand = .Some(move e)
+                return
+            }
             if p.here >= control.state.PICTURES || far != s.went_far { p.here = 0u64 }
             let wanted = if e.goal.is_empty() { e.words.clone() } else { "${e.words}\n(${e.goal})" }
             if far {

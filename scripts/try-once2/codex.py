@@ -20,7 +20,7 @@ def turn(p, u):
     said = x.split('The person said:')[-1]
     G = next((g for w, g in (('chess', 'chess'), ('tic tac', 'three'), ('connect four', 'four'), ('2048', '2048')) if w in x.split('What they want:')[-1].lower() or w in said.lower()), 'chess')
     a = 'computer' if x.startswith('Sentence:') else next((a for w, a in ANSWERS if w in said), 'goal "Nothing"\ndone')
-    if 'What they want:' in x or x.startswith('This is the game now'): a = 'over "%s"' % x.split('The game is over')[-1].split('\n')[0].strip(': .') if 'game is over' in x else 'key right' if G == '2048' and 'nothing' in x else 'look' if x.startswith('This is') else G + '\nlook'
+    if 'What they want:' in x or x.startswith('This is the game now'): a = 'over "%s"' % x.split('The game is over')[-1].split('\n')[0].strip(': .') if 'game is over' in x.split('This is the game now')[-1] and 'This is the game now' in x else 'key right' if G == '2048' and 'nothing' in x else 'look' if x.startswith('This is') else G + '\nlook'
     elif 'for me' in said and ('chess' in said or 'tic tac' in said or 'connect' in said or '2048' in said): a = 'goal "Play"\nplay "the game"'
     elif 'Done so far' in x: a = 'goal "Nothing"\ndone'
     log.write('%7.2f ' % (time.time() - T0) + 'ANSWER %r TO %r\n' % (a, x[-400:]) + 'asked: effort %s, picture %s, %r, screen %r, so far %r\n' % (e, any(i['type'] == 'image' for i in p['input']), said, x.split('\n')[0][:80], x.split('Done so far')[-1][:300] if 'Done so far' in x else '')); log.flush()

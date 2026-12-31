@@ -12,6 +12,7 @@ As it comes, everything happens on the computer: the words, the pictures of the 
 4. **What has no name** is found in a picture of the window. The model says where it is, and voice control clicks there.
 
 5. **A game** (`mind/play.blood`): the model gets a picture of the window, writes moves, and gets the next picture, until it is over or they say stop. No model answers in time for a jump, so it also writes rules, such as `when something in 170 480 70 45 then key space`. This computer follows them at every new picture of the screen by itself, also while the model thinks (`native/game.c`). It doesn't play against other people online for them.
+   Chess, tic tac toe, four in a row and 2048 need no model once one has said which it is (`chess`, `three`, `four`, `2048`): this computer reads the board from the live picture and plays to the end. Nobody has to know the look of the pieces before, because at the start of a game it is known where everything stands. Against other people on the internet it doesn't play, and when it can't tell, it asks.
 
 Something asked for by its colour ("press the red button", "the green one on the left") is found here without a model (`mind/colours.blood`), when it is certain which one is meant.
 
@@ -42,7 +43,8 @@ The person is. When they move the mouse during a request, voice control lets go 
 | What | How |
 |---|---|
 | Looks while the person talks | The list, and the picture when the list says little, are read by the model before the last word is said. |
-| Keeps up with the screen | Windows reports what changes. For five minutes after the last request the window is looked at again when it has changed and stands still, never in full screen. |
+| Keeps up with the screen, as in a screen share | Windows reports what changes, and the graphics card has every new picture of the screen (`live.c`). When a window or tab comes to the front, or its title changes, its list is read at once: what the program itself names first, and then words that are only drawn (`CTL_EV_SEEN` comes for each). Between reports a small copy of the picture is compared with the last one, so that what is only drawn is noticed too. This goes on for five minutes after the last request, and stops in full screen. |
+| Keeps the lists of the last eight windows and tabs | Going back to one shows its old list at once, and only what has changed is read again (`Scene` in `native/see.c`). |
 | Reads the rules once | The server can only go on from where a text it was given ended. So it is given the rules alone when it starts, and then every new screen is all it reads: about 180 tokens instead of 1580 (`mind.warm_rules`). |
 | Learns an icon once | What was found in a picture gets a small gray print and its name, in `icons.txt` beside the model. "No, not that one" forgets it. |
 | Looks only when something changed | A look or a picture that would show the same as the last one is skipped. |
@@ -98,6 +100,9 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 | `hands.c` | The mouse: right and double clicks, dragging, holding, the wheel |
 | `shapes.c` | Finds what stands out in a picture and what colour it has, and moves a click that lies beside a small thing onto it. The same on every system. |
 | `game.c`, `play.c` | Follows the moves and rules of a game, and gives it eyes and hands on a thread of its own |
+| `table.c` | Plays a board game to its end: finds the board, thinks, clicks or presses keys, watches what the other side does |
+| `chess.c` | The rules of chess, the best move in a moment, and which piece stands where in a picture |
+| `grid.c` | The same for tic tac toe, four in a row and 2048 |
 | `mind.c` | Starts llama.cpp's server on this computer and talks to it. The same on every system. |
 | `codex.c` | Finds Codex on this computer, starts it, and carries lines to it and back. The same on every system. |
 | `person.c` | When the person last moved the mouse themselves. Input that voice control sends is marked, so it doesn't count. |
