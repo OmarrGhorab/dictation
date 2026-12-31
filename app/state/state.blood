@@ -402,6 +402,8 @@ pub fn State.bar(s: dictation.state.State) -> Option<dictation.kit.BarState> {
         .Finishing => .Some(.Finishing)
         .Resting => {
             if s.control.asking() { return .Some(.Asking) }
+            // Something new was just said, so the old answer doesn't come back for a blink.
+            if !s.live.heard.is_empty() && s.ms < s.live.holds { return .Some(.Working) }
             if s.live.answer is .Some(_) { return .Some(.Answer) }
             if s.control.busy() { return .Some(.Working) }
             if s.notice != .Resting { return .Some(s.notice) }
