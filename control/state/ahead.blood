@@ -84,7 +84,7 @@ fn State.begin_clause(mut s: control.state.State, said: str) -> bool {
     if !s.may_begin(one) { s.firm_seen = firm; return s.clause }
     if s.open && !s.surely() {
         // Their own computer may know it at once. Otherwise somebody has to say first whom it is for.
-        if s.judged.is_empty() && s.worth(one) { s.judge(one) }
+        if s.for_computer(one) { s.judged = control.words.plain(one); s.meant = .Some(true) } else if s.judged.is_empty() && s.worth(one) { s.judge(one) }
         if !s.surely() { return s.clause }
     }
     let before = if s.clause { "${s.begun} and " } else { "" }
@@ -145,7 +145,8 @@ fn State.goes_further(mut s: control.state.State, text: str) {
     }
     if s.errand.take() is .Some(e) {
         e.clause = false
-        if rest.is_empty() { s.errand = .Some(move e); return }
+        // What needs no model comes right after it.
+        if rest.is_empty() || !s.needs_context(rest) { s.later = rest; s.errand = .Some(move e); return }
         e.words = text.clone()
         e.contextual = true
         if s.entry(e.number) is .Some(i) { s.list[i].goal = .Wish { words: text.clone() } }
