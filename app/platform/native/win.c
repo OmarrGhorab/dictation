@@ -721,6 +721,13 @@ void dict_open_settings(uint32_t which) {
 
 uint32_t dict_trusted(void) { return 1; }
 
+// When every window comes back at once, Windows tells more than one of them that it has the keyboard.
+uint32_t dict_in_front(void) {
+    HWND w = NULL;
+    EnumThreadWindows(GetCurrentThreadId(), pick_main, (LPARAM)&w);
+    return w && GetForegroundWindow() == w;
+}
+
 void dict_play(const uint8_t *path, size_t len) {
     wchar_t w[MAX_PATH];
     wide(path, len < MAX_PATH - 1 ? len : 0, w, MAX_PATH);

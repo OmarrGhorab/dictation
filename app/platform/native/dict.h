@@ -102,6 +102,7 @@ uint32_t dict_pressed(void); // a mouse button is down, in any app
 void dict_autostart(uint32_t on);
 void dict_open_settings(uint32_t which); // 0: microphone access, 1: access to type and see keys
 uint32_t dict_trusted(void);              // the system lets the app see keys and type into other apps
+uint32_t dict_in_front(void);             // 0 when the main window has the keyboard only by name
 
 uint32_t dict_system(void);                    // 0 Linux, 1 macOS, 2 Windows
 int64_t dict_now(void);                        // seconds since 1970

@@ -221,7 +221,7 @@ fn dress(mut g: dictation.Stage, mut r: ui.app.Runner<dictation.Win, dictation.s
             if dictation.kit.fit(mut w, info.w, info.h, if g.state.step == .Done { 1.0 } else { 1.5 }) { changed = true }
         }
         if info.w != g.state.w || info.h != g.state.h { g.state.w = info.w; g.state.h = info.h; changed = true }
-        g.state.focused = info.focused
+        g.state.focused = info.focused && dictation.platform.System.in_front() == 1u32
     }
     let scene = dictation.screens.scene(g.state)
     if scene != g.scene {

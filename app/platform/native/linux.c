@@ -749,6 +749,7 @@ void dict_autostart(uint32_t on) {
 
 void dict_open_settings(uint32_t which) { (void)which; }
 uint32_t dict_trusted(void) { return !g_wayland; }
+uint32_t dict_in_front(void) { return 1; } // the window itself knows it for sure
 
 void dict_play(const uint8_t *path, size_t len) {
     char p[1024];

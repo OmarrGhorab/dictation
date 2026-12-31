@@ -48,6 +48,8 @@ pub struct State {
     searched: Option<(control.words.Site, str)> = .None
     /// When a list of pages was asked for at Google. It may still be on its way when they ask for the first of them.
     lists_at: u64 = 0u64
+    /// The same for videos on YouTube.
+    videos_at: u64 = 0u64
     /// The site opened last and when, because a page that is still loading has no title.
     site: control.words.Site = .Here
     site_at: u64 = 0u64

@@ -31,6 +31,25 @@ test "who wants to hear something on YouTube gets the first video, without a mod
     for words in ["play lofi on youtube and send it to Sara", "play lofi"] { assert control.state.done_for(words) == "think" }
 }
 
+test "the first video is waited for while the page is still empty" {
+    let s = control.state.thinking()
+    s.ask("play lofi on YouTube")
+    let _ = s.does()
+    s.finish(.Done)
+    assert s.does() == "nothing" && s.does() == "Look 1 Action menu"
+    s.finish(.Done)
+    for _ in 0..2 {
+        s.ms += 2100u64
+        s.see("lofi - YouTube\nlofi - YouTube\nbutton\tSearch\t\t\nbutton\tSearch with your voice\t\t")
+        assert s.ask_mind is .None && s.does().starts_with("Look")
+        s.finish(.Done)
+    }
+    s.see(control.state.FOUND)
+    let press = s.does()
+    if press.starts_with("Look") { s.finish(.Done); s.see(control.state.FOUND); press = s.does() }
+    assert press.starts_with("Press")
+}
+
 test "the video in that place is pressed when the list is there" {
     let s = control.state.thinking()
     s.ask("search lofi on youtube and play the second video")
