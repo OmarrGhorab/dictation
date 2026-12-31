@@ -6,9 +6,13 @@ app, out = os.path.abspath(sys.argv[1]), pathlib.Path(sys.argv[2]); out.mkdir(ex
 here = pathlib.Path(__file__).resolve().parent
 SAY = [(8, 'Open YouTube.'), (3, 'Play Despacito.'), (12, 'Pause the video.'), (5, 'Full screen.'), (5, 'Exit full screen.'), (5, 'Take a note.'), (4, 'Call the dentist tomorrow.'), (5, 'Search Google for flights to Rome.'), (3, 'Open the second result.'), (10, 'Go back.'), (5, 'Open my downloads.'), (6, 'Maximize this window.'), (5, 'Put this window on the left.'), (5, 'Minimize everything.'), (5, 'Show my windows again.'), (5, 'Set the volume to thirty.'), (5, 'What is seven times eight?'), (5, 'Play twenty forty eight.'), (50, 'Stop.'), (25, 'Stop listening.')]
 wav = str(out / 'said.wav')
-arabic = bool(os.environ.get('TRY_ARABIC'))
+arabic = os.environ.get('TRY_ARABIC') in ('1', '3'); others = os.environ.get('TRY_ARABIC') in ('2', '3')
+if others and not arabic:
+    SAY = [(8, 'Open Wikipedia.'), (5, 'Search for red pandas.'), (6, 'Scroll down.'), (4, 'Go to the top.'), (4, 'Click on talk.'), (6, 'Go back.'), (4, 'Zoom in.'), (3, 'Zoom out.'), (4, 'Copy the link of this page.'), (4, 'Open Notepad.'), (4, 'Paste it here.'), (4, 'Switch to the browser.'), (4, 'Open a new tab and go to GitHub.'), (7, 'Close this tab.'), (4, 'Search Amazon for headphones.'), (8, 'Go to the first tab.'), (4, 'What time is it?'), (4, 'Open the calculator.'), (4, 'Close the calculator.'), (4, 'Open settings.'), (5, 'Close this window.'), (4, 'Search YouTube for lofi and play the first video.'), (14, 'Pause.'), (4, 'Mute the video.'), (4, 'Go forward thirty seconds.'), (4, 'Show numbers.'), (4, 'Hide the numbers.'), (4, 'Stop listening.')]
 if arabic:
+    B = [(8, 'افتح ويكيبيديا.'), (5, 'دور على الباندا الحمراء.'), (6, 'انزل تحت.'), (4, 'اطلع فوق.'), (4, 'كبر الصفحة.'), (4, 'صغر الصفحة.'), (4, 'افتح المفكرة.'), (4, 'اكتب مرحبا يا صديقي.'), (4, 'امسح اخر كلمة.'), (4, 'اقفل النافذة.'), (4, 'الساعة كام.'), (4, 'النهاردة ايه.'), (4, 'افتح الحاسبة.'), (4, 'اقفل الحاسبة.'), (4, 'خمسة في سبعة بكام.'), (4, 'افتح الاعدادات.'), (5, 'اقفل النافذة.'), (4, 'دور في جوجل على مطاعم في القاهرة.'), (7, 'روح اول تاب.'), (4, 'وطي الصوت.'), (4, 'افتح يوتيوب وشغل ام كلثوم.'), (14, 'وقف.'), (4, 'كمل.'), (4, 'اكتم الفيديو.'), (4, 'خد سكرين شوت.'), (5, 'بطل تسمع.')]
     SAY = [(8, 'افتح يوتيوب.'), (4, 'شغل سورة البقرة.'), (12, 'وقف الفيديو.'), (5, 'كبر الشاشة.'), (5, 'صغر الشاشة.'), (5, 'افتح التنزيلات.'), (6, 'كبر النافذة.'), (5, 'صغر كل الشبابيك.'), (5, 'رجع الشبابيك.'), (5, 'اكتب ملاحظة.'), (4, 'اشتري لبن وعيش.'), (6, 'امتى اذان المغرب.'), (8, 'خلي الصوت خمسين.'), (5, 'اقفل التاب.'), (5, 'افتح تاب جديد.'), (5, 'الدولار بكام النهاردة.'), (7, 'افتح اول نتيجة.'), (8, 'ارجع.'), (5, 'العب شطرنج.'), (40, 'وقف.'), (5, 'بطل تسمع.')]
+    if others: SAY = B
     import numpy as np, io
     from piper import PiperVoice
     base = 'https://huggingface.co/rhasspy/piper-voices/resolve/main/ar/ar_JO/kareem/medium/ar_JO-kareem-medium.onnx'

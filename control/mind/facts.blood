@@ -1,11 +1,11 @@
 /// Questions with one plain answer that this computer knows itself: "what's seven times eight", "what time is it".
 namespace control.mind
 
-const WANTS_SUM: [str; 16] = ["whats", "what is", "what s", "how much is", "how much are", "how many is", "work out", "calculate", "compute", "solve", "tell me", "can you calculate", "احسب", "احسبلي", "كام", "يساوي كام"]
-const SUM_ENDS: [str; 6] = ["for me", "equal", "equals", "please", "كام", "يساوي كام"]
+const WANTS_SUM: [str; 21] = ["whats", "what is", "what s", "how much is", "how much are", "how many is", "work out", "calculate", "compute", "solve", "tell me", "can you calculate", "احسب", "احسبلي", "كام", "يساوي كام", "حاصل ضرب", "ناتج ضرب", "حاصل جمع", "ناتج", "بكام"]
+const SUM_ENDS: [str; 14] = ["for me", "equal", "equals", "please", "بيساوي كام", "بتساوي كام", "يساوي كام", "تساوي كام", "يبقي كام", "تبقي كام", "يطلع كام", "تطلع كام", "بكام", "كام"]
 /// How they are said, and how they are written.
-const SIGNS: [(str, str); 15] = [
-    (" percent of ", "%"), (" divided by ", "÷"), (" multiplied by ", "×"), (" times ", "×"), (" plus ", "+"), (" minus ", "−"), (" over ", "÷"),
+const SIGNS: [(str, str); 16] = [
+    (" percent of ", "%"), (" percent من ", "%"), (" divided by ", "÷"), (" multiplied by ", "×"), (" times ", "×"), (" plus ", "+"), (" minus ", "−"), (" over ", "÷"),
     (" في المية من ", "%"), (" في الميه من ", "%"), (" بالمايه من ", "%"), (" علي ", "÷"), (" في ", "×"), (" ضرب ", "×"), (" زايد ", "+"), (" ناقص ", "−"),
 ]
 /// The same as people type them. A hyphen alone may stand inside a number, as in "twenty-five".

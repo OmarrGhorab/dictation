@@ -15,7 +15,7 @@ test "everyday requests are the same few keys, and only where they mean somethin
     let pages: Vec<(str, str)> = [
         ("Go to tab 3.", "ctrl+3"), ("switch to the second tab", "ctrl+2"), ("open tab number five please", "ctrl+5"), ("go to the last tab", "ctrl+9"), ("open the last tab I closed", "ctrl+shift+t"), ("open incognito", "ctrl+shift+n"),
         ("bookmark this page", "ctrl+d"), ("find the word panda on this page", "ctrl+f, write panda, enter"), ("make the text bigger", "ctrl+plus"), ("copy everything", "ctrl+a, ctrl+c"), ("put this window on the left", "win+left"), ("move the window to the right half", "win+right"),
-        ("روح على التاب التالت", "ctrl+3"), ("lock my computer", "open lock screen"), ("close Brave", "alt+f4"),
+        ("روح على التاب التالت", "ctrl+3"), ("روح لاول تاب", "ctrl+1"), ("افتح تاني تاب", "ctrl+2"), ("روح اخر تاب", "ctrl+9"), ("lock my computer", "open lock screen"), ("close Brave", "alt+f4"),
     ]
     for (said, keys) in pages { assert "$said: ${control.mind.does_here(said, control.mind.PAGE)}" == "$said: $keys" }
     for other in ["close the calculator", "close the tea tab", "go to the tea tab", "go to tab nine hundred", "find a cheap tea", "put it on the left", "move this to the left", "lock the document", "copy the first line"] { assert control.mind.does_here(other, control.mind.PAGE) == "" }

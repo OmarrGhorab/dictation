@@ -202,6 +202,14 @@ pub fn handy(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     if control.mind.past(tab, ["tab number", "tab", "تاب رقم", "تاب"]) is .Some(which) { n = control.mind.count_of(which) ?? 0i32 }
     if control.words.before(tab, "tab") is .Some(which) { if control.mind.place_named(which) is .Some(place) { n = place.to_i32() } }
     if control.words.after(tab, "التاب") is .Some(which) { if control.mind.place_named(which) is .Some(place) { n = place.to_i32() } }
+    // "روح لاول تاب", "تاني تاب", "اخر تاب"
+    let last = false
+    if control.words.before(tab, "تاب") is .Some(which) {
+        if which.starts_with("لا") || which.starts_with("لت") { which = which["ل".len()..which.len()].clone() }
+        if which == "اخر" { last = true } else if control.mind.place_named(which) is .Some(place) { n = place.to_i32() }
+    }
+    if tab == "التاب الاخير" || tab == "التاب الاخيره" { last = true }
+    if last { return .Some(control.mind.typed_keys(goal, "ctrl+9")) }
     if n >= 1i32 && n <= 8i32 { return .Some(control.mind.typed_keys(goal, "ctrl+$n")) }
     if control.mind.past(said, ["ابحث في الصفحه عن", "ابحث في الصفحه دي عن", "دور في الصفحه عن", "دور في الصفحه علي", "دور في الصفحه دي علي"]) is .Some(words) { if words.split(" ").len() <= 3u64 { return .Some(control.mind.Thought { goal, steps: [.Keys { keys: "ctrl+f" }, .Write { text: words }, .Keys { keys: "enter" }, .Done] }) } }
     // "Find the word panda on this page"

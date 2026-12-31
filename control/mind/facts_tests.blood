@@ -2,7 +2,7 @@ namespace control.mind
 
 test "sums of two numbers are worked out here" {
     let sums: Vec<(str, str)> = [
-        ("What's seven times eight?", "7 × 8 = 56"), ("What is seven times eighth?", "7 × 8 = 56"), ("work out seven times eight for me", "7 × 8 = 56"), ("What is 15% of 80?", "15% of 80 = 12"), ("12 x 7", "12 × 7 = 84"), ("ten divided by three", "10 ÷ 3 ≈ 3.33"),
+        ("What's seven times eight?", "7 × 8 = 56"), ("What is seven times eighth?", "7 × 8 = 56"), ("خمسة في سبعة بكام", "5 × 7 = 35"), ("خمسة في سبعة يساوي كام", "5 × 7 = 35"), ("15% من 200", "15% of 200 = 30"), ("work out seven times eight for me", "7 × 8 = 56"), ("What is 15% of 80?", "15% of 80 = 12"), ("12 x 7", "12 × 7 = 84"), ("ten divided by three", "10 ÷ 3 ≈ 3.33"),
         ("seven divided by two please", "7 ÷ 2 = 3.5"), ("what is five minus nine", "5 − 9 = −4"), ("twenty-five plus a hundred and three", "25 + 103 = 128"), ("how much is 15 percent of 90", "15% of 90 = 13.5"), ("zero plus four", "0 + 4 = 4"),
     ]
     for (said, answer) in sums { assert (control.mind.sum(said) ?? "none for $said") == answer }
