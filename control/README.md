@@ -32,7 +32,7 @@ Without a key the microphone also hears people talk and films. So before the thi
 
 What is said while something is being done is about that (`state/hear.blood`): "stop" and "never mind" end it, "wait" and "go on" hold it, "no, the other one" changes it, and "and then …" waits for its turn. As soon as a sentence begins with "no" or "wait", nothing new is begun until it is over. Without a key, what follows within 1.1 s of an unfinished request is the rest of it. `State.whole` tells the microphone whether words are missing, so that a complete command ends sooner.
 
-"Stop listening" lets go of the microphone for an hour, or until the key is pressed. A word that many other requests begin with, such as "play" or "go back", is only acted on once the sentence is over (`UNSURE` in `words/read.blood`): "go back to YouTube" doesn't go back a page.
+"Keep scrolling" moves a page at reading pace until somebody says stop, which then is only about the scrolling: music goes on. "Switch to dictation" gives the keys and the bar back to dictation. "Stop listening" lets go of the microphone for an hour, or until the key is pressed. A word that many other requests begin with, such as "play" or "go back", is only acted on once the sentence is over (`UNSURE` in `words/read.blood`): "go back to YouTube" doesn't go back a page.
 
 Commands it knows also work in Arabic (`words/arabic.blood`), when that is the language the app listens in.
 

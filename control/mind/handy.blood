@@ -84,7 +84,7 @@ const TO_LEFT: [str; 9] = ["on the left", "to the left", "on the left side", "to
 const TO_RIGHT: [str; 9] = ["on the right", "to the right", "on the right side", "to the right side", "on the right half", "to the right half", "right", "علي اليمين", "يمين"]
 const TO_TAB: [str; 11] = ["go to", "switch to", "open", "show me", "show", "jump to", "take me to", "افتح", "روح علي", "روح", "ارجع"]
 /// What is looked for in a place of its own.
-const WEATHER: [str; 27] = ["whats the temperature", "what is the temperature", "temperature", "درجه الحراره كام", "كام درجه الحراره", "درجه الحراره", "اخبار الجو ايه", "اخبار الجو", "ازي الجو", "whats the weather", "whats the weather like", "what is the weather", "what is the weather like", "hows the weather", "how is the weather", "show me the weather", "check the weather", "weather", "the weather", "whats the weather going to be", "weather forecast", "show me the weather forecast", "الجو عامل ايه", "الجو ايه", "الطقس", "حاله الطقس", "الجو"]
+const WEATHER: [str; 30] = ["what the weather", "what is weather", "how the weather is", "whats the temperature", "what is the temperature", "temperature", "درجه الحراره كام", "كام درجه الحراره", "درجه الحراره", "اخبار الجو ايه", "اخبار الجو", "ازي الجو", "whats the weather", "whats the weather like", "what is the weather", "what is the weather like", "hows the weather", "how is the weather", "show me the weather", "check the weather", "weather", "the weather", "whats the weather going to be", "weather forecast", "show me the weather forecast", "الجو عامل ايه", "الجو ايه", "الطقس", "حاله الطقس", "الجو"]
 const IMAGES: [str; 14] = ["show me pictures of", "show me photos of", "show me images of", "show pictures of", "find pictures of", "find me pictures of", "find photos of", "find images of", "search for pictures of", "search for images of", "pictures of", "وريني صور", "هات صور", "دور علي صور"]
 const WAYS: [str; 17] = ["how far is", "how long does it take to get to", "how do i get to", "how can i get to", "navigate to", "take me the way to", "ازاي اروح", "عايز اروح", "وديني", "show me directions to", "get directions to", "get me directions to", "give me directions to", "find directions to", "directions to", "show me the way to", "الطريق الي"]
 const IN_PC: [str; 30] = ["search for a file called", "search for the file called", "search for a file named", "search for the file named", "search for a folder called", "search for the folder called", "look for a folder called", "find a folder called", "find a file named", "look for the file named", "find the file called", "find a file called", "find my file called", "find the file named", "find the document called", "find the folder called", "where is the file called", "where is my file called", "look for the file called", "look for a file called", "search my computer for", "search this computer for", "search my pc for", "search this pc for", "search the computer for", "search windows for", "search my files for", "search on my computer for", "look on my computer for", "دور في الكمبيوتر علي"]
@@ -329,6 +329,13 @@ const TAB_MENU: [(str, str); 6] = [
     ("unmute this tab|unmute the tab|unmute this site", "Unmute site"),
 ]
 
+/// The name of a tab without what the browser says about it: "Inbox - Pinned", "Lofi - YouTube - Audio playing".
+fn tab_name(name: str) -> str {
+    let out = name.clone()
+    for mark in [" - Pinned", " - Audio", " - Muted", " - Memory usage", " - High memory", " - Part of", " - Crashed", " - Camera", " - Microphone"] { let at = out.find(mark) ?? 0u64; if at > 0u64 { out = out[0u64..at].clone() } }
+    out
+}
+
 /// "Close the other tabs" has no keys of its own. The menu of the tab in front has it.
 fn on_tab(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
     let title = control.words.letters(s.title)
@@ -336,7 +343,7 @@ fn on_tab(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
         for say in says.split("|") {
             if said != say { continue }
             let (at, what, seen) = (0i32, "", 0u64)
-            for t in s.things { if t.kind == "tab" && t.number > 0i32 { let one = control.words.letters(t.name); if !one.is_empty() && title.starts_with(one) { at = t.number; what = t.name.clone(); seen += 1u64 } } }
+            for t in s.things { if t.kind == "tab" && t.number > 0i32 { let one = control.words.letters(control.mind.tab_name(t.name)); if !one.is_empty() && title.starts_with(one) { at = t.number; what = t.name.clone(); seen += 1u64 } } }
             // Two with the same name can't be told apart.
             if seen != 1u64 { return .None }
             // Edge calls some of them otherwise.

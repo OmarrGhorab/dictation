@@ -245,6 +245,10 @@ test "one more game is played on a fresh page" {
         s.look_at = false
         s.ask(said)
         assert s.does() == "Page 0 https://cardgames.io/chess/"
+        s.finish(.Done)
+        assert s.does() == "Picture 0"
+        s.finish(.Done)
+        assert s.does() == "Play 0 picture 1000 1000\nchess comes"
     }
     assert control.mind.once_more("play again", control.mind.sight("lofi - YouTube - Brave\nlofi - YouTube - Brave\nlink\tHome\t\t")) is .None
 }

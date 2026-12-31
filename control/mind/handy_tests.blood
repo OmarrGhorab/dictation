@@ -284,3 +284,10 @@ test "a page is made as large as they say" {
     assert control.mind.does_here("Zoom to 150 percent", control.mind.PAGE) == "ctrl+0, ctrl+plus, ctrl+plus, ctrl+plus"
     assert control.mind.does_here("Zoom to 80%", control.mind.PAGE) == "ctrl+0, ctrl+minus, ctrl+minus"
 }
+
+test "a pinned tab and one that plays are found by their names" {
+    for name in ["Inbox - Pinned", "Inbox - Audio playing", "Inbox - Memory usage - 120 MB"] {
+        let s = control.mind.sight("Inbox and 2 more pages - Microsoft Edge\nInbox and 2 more pages - Microsoft Edge\ntab\t$name\t\t\ntab\tNews\t\t")
+        assert control.mind.on_tab("close the other tabs", s) is .Some(_)
+    }
+}

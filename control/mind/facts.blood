@@ -4,8 +4,8 @@ namespace control.mind
 const WANTS_SUM: [str; 21] = ["whats", "what is", "what s", "how much is", "how much are", "how many is", "work out", "calculate", "compute", "solve", "tell me", "can you calculate", "احسب", "احسبلي", "كام", "يساوي كام", "حاصل ضرب", "ناتج ضرب", "حاصل جمع", "ناتج", "بكام"]
 const SUM_ENDS: [str; 14] = ["for me", "equal", "equals", "please", "بيساوي كام", "بتساوي كام", "يساوي كام", "تساوي كام", "يبقي كام", "تبقي كام", "يطلع كام", "تطلع كام", "بكام", "كام"]
 /// How they are said, and how they are written.
-const SIGNS: [(str, str); 16] = [
-    (" percent of ", "%"), (" percent من ", "%"), (" divided by ", "÷"), (" multiplied by ", "×"), (" times ", "×"), (" plus ", "+"), (" minus ", "−"), (" over ", "÷"),
+const SIGNS: [(str, str); 21] = [
+    (" percent of ", "%"), (" percent من ", "%"), (" divided by ", "÷"), (" multiplied by ", "×"), (" multiply by ", "×"), (" multiply ", "×"), (" divide by ", "÷"), (" divided ", "÷"), (" divide ", "÷"), (" times ", "×"), (" plus ", "+"), (" minus ", "−"), (" over ", "÷"),
     (" في المية من ", "%"), (" في الميه من ", "%"), (" بالمايه من ", "%"), (" علي ", "÷"), (" في ", "×"), (" ضرب ", "×"), (" زايد ", "+"), (" ناقص ", "−"),
 ]
 /// The same as people type them. A hyphen alone may stand inside a number, as in "twenty-five".
@@ -109,7 +109,7 @@ fn hundredths(n: i64) -> str {
     "$less${all / 100i64}$end"
 }
 
-const ASKS_TIME: [str; 12] = ["what time is it", "what time is it now", "whats the time", "what is the time", "tell me the time", "the time", "what s the time", "do you know what time it is", "الساعه كام", "الساعه كام دلوقتي", "كم الساعه", "كام الساعه"]
+const ASKS_TIME: [str; 19] = ["what is the time now", "whats the time now", "what time now", "what the time", "what the time now", "what time is now", "what is time now", "what time is it", "what time is it now", "whats the time", "what is the time", "tell me the time", "the time", "what s the time", "do you know what time it is", "الساعه كام", "الساعه كام دلوقتي", "كم الساعه", "كام الساعه"]
 const ASKS_DAY: [str; 26] = ["النهارده كام في الشهر", "تاريخ النهارده ايه", "تاريخ النهارده", "ايه تاريخ النهارده", "احنا النهارده ايه", "احنا النهارده كام", "النهارده يوم ايه", "whats today", "what is today", "what day are we", "whats the day today", "what is the day today", "what day is it", "what day is it today", "whats the date", "what is the date", "whats the date today", "what is the date today", "whats todays date", "what is todays date", "what s the date", "what date is it", "what day is today", "النهارده ايه", "النهارده كام", "التاريخ ايه"]
 const ASKS_TOMORROW: [str; 13] = ["بكره كام في الشهر", "بكره يوم ايه", "تاريخ بكره", "what day is it tomorrow", "whats tomorrow", "what is tomorrow", "what day is tomorrow", "whats the date tomorrow", "what is the date tomorrow", "what s the date tomorrow", "whats tomorrows date", "what is tomorrows date", "بكره ايه"]
 const THANKS: [str; 9] = ["thank you", "thanks", "thank you so much", "thank you very much", "thanks a lot", "great thanks", "شكرا", "متشكر", "تسلم"]

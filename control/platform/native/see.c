@@ -473,6 +473,9 @@ static bool g_own;
 static bool makes_way(void) { return (g_own && desk_waits()) || desk_let_go(); }
 static ULONGLONG g_read_from; // when the last whole reading began
 
+// Only the menu that a right click opened is read, not the page behind it.
+static bool g_only_menu;
+
 // `early`: says so as soon as there is something to read, when the rest takes longer. False when it made way for a job.
 static bool take_in(HWND w, bool early) {
     ULONGLONG from = GetTickCount64();
@@ -501,7 +504,7 @@ static bool take_in(HWND w, bool early) {
         Popups p = { .main = w, .thread = GetWindowThreadProcessId(w, NULL) };
         EnumWindows(find_popup, (LPARAM)&p);
         for (int i = 0; i < p.count && !makes_way(); i++) list_window(p.found[i], cache, which, &l);
-        if (!makes_way()) list_window(w, cache, which, &l);
+        if (!g_only_menu && !makes_way()) list_window(w, cache, which, &l);
         if (makes_way()) {
             IUIAutomationCacheRequest_Release(cache);
             IUIAutomationCondition_Release(which);
@@ -519,7 +522,7 @@ static bool take_in(HWND w, bool early) {
         }
         g_bare_count = min(l.nameless, BARE);
         memcpy(g_bare, l.bare, sizeof g_bare);
-        l.poor = (own < 8 && l.words < 12) || l.nameless * 3 > own;
+        l.poor = !g_only_menu && ((own < 8 && l.words < 12) || l.nameless * 3 > own);
         if (l.poor) g_text[count_at + 4] = '1';
         for (int i = 2, n = min(l.nameless, 999); i >= 0; i--, n /= 10) g_text[count_at + (size_t)i] = (char)('0' + n % 10);
         if (early && l.poor && g_bar.at) {
@@ -536,7 +539,7 @@ static bool take_in(HWND w, bool early) {
             text_free();
             drop_now();
         } else early = false;
-        if (makes_way()) desk_again(); else list_drawn(w, &l, early);
+        if (makes_way()) desk_again(); else if (!g_only_menu) list_drawn(w, &l, early);
         for (int i = 2, n = min(l.nameless, 999); i >= 0; i--, n /= 10) g_text[count_at + (size_t)i] = (char)('0' + n % 10);
     } else early = false;
     if (cache) IUIAutomationCacheRequest_Release(cache);
@@ -731,6 +734,29 @@ void see_stepped(void) { g_step_end = GetTickCount64(); }
 // Whether the list was read after the last step, and nothing has changed since.
 static bool is_new(void) { return g_text_size && g_read_from > g_step_end && g_seen_in == looked_at() && desk_known(g_seen_in); }
 
+static volatile bool g_menu_due; // the last thing done was a right click
+
+// Waits for this in the menu that comes now. In a browser that is a window of its own with a few lines, while the page behind it may
+// take a second to read, and nothing on that page changes.
+static bool in_menu(const wchar_t *next, ULONGLONG begin) {
+    enum { MENU_MS = 900 };
+    bool there = false;
+    while (!there && GetTickCount64() - begin < MENU_MS) {
+        HWND w = looked_at();
+        Popups p = { .main = w, .thread = GetWindowThreadProcessId(w, NULL) };
+        EnumWindows(find_popup, (LPARAM)&p);
+        if (p.count) {
+            g_only_menu = true;
+            take_in(w, false);
+            g_only_menu = false;
+            desk_again(); // the rest of the window isn't in it
+            there = lists(next);
+        }
+        if (!there && !desk_rest(15)) break;
+    }
+    return there;
+}
+
 // Looks until the thing that is needed next is there. Nobody has to wait for the rest of a page.
 static uint32_t see_until(const wchar_t *next, bool had, ULONGLONG begin) {
     enum { PAGE_MS = 1500, SHOWS_MS = 400, OFTEN_MS = 120 };
@@ -765,6 +791,9 @@ static uint32_t look(int32_t how, const wchar_t *next, bool had) {
     uint32_t before = 0, last = sum(g_text, g_text_size), page = page_sum(S, how == 4);
     if (after && g_stepped) { last = g_step_text; page = g_step_page[how == 4]; }
     g_stepped = false;
+    bool menu = after && g_menu_due;
+    if (after) g_menu_due = false;
+    if (menu && next[0] && is_web(looked_at()) && in_menu(next, begin)) return CTL_OK;
     if (after && next[0]) {
         uint32_t found = see_until(next, had, begin);
         if (found != CTL_FAILED) return found;
@@ -1216,5 +1245,6 @@ uint32_t see_grip(const wchar_t *name, const wchar_t *what) {
     if (!under || GetWindowThreadProcessId(under, NULL) != GetWindowThreadProcessId(w, NULL)) return CTL_GONE; // something lies over it
     if (!desk_hands_off()) return CTL_FAILED;
     desk_spot(at.x, at.y, CTL_SPOT_PRESS);
+    if (n[0] == CTL_GRIP_RIGHT) g_menu_due = true;
     return hands_grip(n[0], at, to, n[3]);
 }

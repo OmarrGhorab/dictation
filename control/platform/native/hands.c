@@ -73,6 +73,7 @@ uint32_t hands_grip(int32_t how, POINT at, POINT to, int32_t much) {
         default: ok = ok && hands_button(which, true) && desk_rest(15); ok = hands_button(which, false) && ok;
     }
     desk_rest(40);
-    hands_move(back);
+    // A menu opens where the mouse is, and going back over it would open what lies under it there.
+    if (how != CTL_GRIP_RIGHT) hands_move(back);
     return ok ? CTL_OK : CTL_FAILED;
 }

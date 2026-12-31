@@ -2,7 +2,9 @@
 namespace control.words
 
 /// Two spellings of one thing. The left one is what a speech model may write.
-const SAME: [(str, str); 109] = [
+const SAME: [(str, str); 138] = [
+    ("the inner mode", "theater mode"), ("theatre mode", "theater mode"), ("the enter mode", "theater mode"), ("theater mod", "theater mode"),
+    ("give me the volume up", "volume up"), ("give me the volume down", "volume down"), ("make the volume more", "volume up"), ("make the volume less", "volume down"), ("make the volume low", "volume down"), ("make the volume high", "volume up"), ("make the sound low", "volume down"), ("make the sound high", "volume up"), ("make the sound more", "volume up"), ("make the sound less", "volume down"), ("make the video stop", "pause the video"), ("stop to play", "stop playing"), ("go more down", "scroll down"), ("go more up", "scroll up"), ("make zoom in", "zoom in"), ("make zoom out", "zoom out"), ("take picture for the screen", "take a screenshot"), ("take a picture for the screen", "take a screenshot"), ("take picture of the screen", "take a screenshot"), ("take photo of the screen", "take a screenshot"), ("close the all windows", "close all windows"), ("close the all tabs", "close all tabs"), ("go back to the last page", "go back"), ("go back to last page", "go back"), ("go back to the page before", "go back"),
     ("duck duck go", "duckduckgo"), ("opencon academy", "open khan academy"), ("con academy", "khan academy"), ("can academy", "khan academy"), ("cond academy", "khan academy"),
     ("turn off the music", "stop the music"), ("turn the music off", "stop the music"), ("turn off the video", "stop the video"), ("turn the video off", "stop the video"), ("turn on the music", "play the music"), ("turn the music on", "play the music"), ("turn on the sound", "unmute the sound"), ("turn the sound on", "unmute the sound"), ("put the video on full screen", "full screen"), ("make this full screen", "full screen"), ("put it on full screen", "full screen"), 
     ("go to down", "scroll down"), ("go to the down", "scroll down"), ("go to up", "scroll up"), ("go to the up", "scroll up"), ("go down a little", "scroll down"), ("go up a little", "scroll up"), ("go down a bit", "scroll down"), ("go up a bit", "scroll up"), ("go down more", "scroll down"), ("go up more", "scroll up"), 
@@ -156,7 +158,8 @@ pub fn Book.exact(b: control.words.Book, text: str) -> Option<control.words.Goal
 fn Book.grows_into(b: control.words.Book, text: str) -> Vec<control.words.Goal> {
     let start = control.words.core(text)
     let out: Vec<control.words.Goal> = []
-    for k in b.known { if !k.plain && k.core.starts_with(start) && k.core != start && !out.contains(k.goal) { out.push(k.goal.clone()) } }
+    // "Open Amazon" may still become "open Amazon Egypt", but half a word is nothing when the name is only known as a whole.
+    for k in b.known { if k.core.starts_with(start) && k.core != start && (!k.plain || k.core.byte(start.len()) == ' ') && !out.contains(k.goal) { out.push(k.goal.clone()) } }
     out
 }
 
@@ -260,7 +263,8 @@ const BYE: [str; 16] = [" bro", ", bro", " dude", ", dude", ", man", " buddy", "
 const OWN_TEXT: [str; 18] = ["type", "write", "say", "tell", "send", "reply", "note", "take a note", "dictate", "insert", "message", "search", "google", "look up", "اكتب", "ابعت", "قول", "دور"]
 
 /// How people begin while they still think, or say the same more politely, and what is left of it.
-const THINKING: [(str, str); 90] = [
+const THINKING: [(str, str); 127] = [
+    ("make open ", "open "), ("make close ", "close "), ("make play ", "play "), ("make search about ", "search for "), ("make search for ", "search for "), ("make search on ", "search on "), ("make a search about ", "search for "), ("make a search for ", "search for "), ("make a search on google about ", "search google for "), ("make a search on google for ", "search google for "), ("search me about ", "search for "), ("search me for ", "search for "), ("search for me about ", "search for "), ("search for me for ", "search for "), ("open to me ", "open "), ("close to me ", "close "), ("show to me ", "show me "), ("play to me ", "play "), ("put for me ", "play "), ("i want see ", "show me "), ("i want open ", "open "), ("i want watch ", "watch "), ("i want hear ", "play "), ("i want to hear ", "play "), ("i want listen to ", "play "), ("i want go to ", "go to "), ("i want search ", "search "), ("i want play ", "play "), ("i want close ", "close "), ("i want write ", "write "), ("i want you open ", "open "), ("i want you close ", "close "), ("enter on ", "open "), ("enter my ", "open my "), ("come back to ", "go back to "), ("return to ", "go back to "), ("return me to ", "go back to "),
     // "Write" sounds like it.
     ("right, good ", "write good "), ("right good ", "write good "), ("right, hello", "write hello"), ("right hello", "write hello"), ("right, my name", "write my name"), ("right my name", "write my name"), ("right, thank", "write thank"), ("right thank you ", "write thank you "),
     ("can you ", ""), ("could you ", ""), ("i need you to ", ""), ("i want you to ", ""), ("i need to ", ""), ("i have to ", ""), ("i want to ", ""), ("please ", ""), ("open for me ", "open "), ("open me ", "open "), ("close for me ", "close "), ("close me ", "close "), ("play for me ", "play "), ("play me ", "play "), ("show for me ", "show me "), ("go inside ", "open "), ("go into ", "open "), ("enter to ", "open "), ("enter the ", "open the "), 
@@ -277,6 +281,35 @@ const ASKED: [(str, str); 30] = [
     ("تقفل ", "اقفل "), ("تشغل ", "شغل "), ("تعلي ", "علي "), ("توطي ", "وطي "), ("تكتب ", "اكتب "), ("تدور ", "دور "), ("توقف ", "وقف "), ("تكتم ", "اكتم "), ("تنزل ", "انزل "), ("تطلع ", "اطلع "), ("ترجع ", "ارجع "), ("تروح ", "روح "), ("تكبر ", "كبر "), ("تصغر ", "صغر "), ("تنسخ ", "انسخ "), ("تلصق ", "الصق "), ("تمسح ", "امسح "), ("تحفظ ", "احفظ "), ("تحدث ", "حدث "), ("تبحث ", "ابحث "), ("تلعب ", "العب "), ("تعمل ", "اعمل "), ("توريني ", "وريني "), ("تجيب ", "هات "), ("تحط ", "حط "), ("تخلي ", "خلي "), ("تفتح ", "افتح "), ("تطفي ", "طفي "), ("تبدل ", "بدل "), ("تصور ", "صور "),
 ]
 
+/// How somebody asks for plain things who speaks another language at home, all of the sentence, and how it is said.
+const PLAIN_ASKS: [(str, str); 25] = [
+    ("make the video full|make video full|make it full|full the screen|make the screen full", "full screen"),
+    ("close this page|close the page|exit from this page|exit this page|exit the page|get out from this page|get out of this page|leave this page|delete this tab|remove this tab|delete the tab|remove the tab|exit this tab|exit from this tab|close me this tab|finish this tab", "close this tab"),
+    ("exit from the full screen|exit from full screen|get out from the full screen|get out from full screen|go out from full screen|go out of full screen|cancel the full screen|cancel full screen|remove the full screen|close the full screen|make it small screen", "exit full screen"),
+    ("turn back|page before|the page before|go page before|go to the page before|go to the last page before|back page|make back|do back|go for back", "go back"),
+    ("make refresh|do refresh|do a refresh|make a refresh|refresh to me the page|refresh me the page|make refresh for the page|make refresh to the page|make the page refresh|make reload|do reload|update the page|update this page", "refresh the page"),
+    ("make pause|do pause|do a pause|make a pause|make it pause|make it stop|make him stop|do stop|make stop the video|stop to me the video", "pause the video"),
+    ("make play|do play|make it continue|make continue|do continue|make it run|run the video", "resume the video"),
+    ("make mute|do mute|make it mute|make it silent|make silent|close the sound|close the voice|close the volume|cut the sound|remove the sound|without sound", "mute"),
+    ("open the sound|open the volume|return the sound|bring back the sound|give me the sound back", "unmute"),
+    ("raise volume up|raise up the volume|raise up the sound|increase the sound|increase the voice|make the voice high|make the voice higher|rise up the volume|rise the sound|up the sound|high the volume|high the sound|more loud|more louder|make it more loud|make it more louder|make volume up|make the volume up|make sound up|make the sound up", "volume up"),
+    ("lower volume down|lower down the volume|lower down the sound|decrease the sound|decrease the voice|make the voice low|make the voice lower|low the sound|down the volume|down the sound|less loud|make it less loud|make volume down|make the volume down|make sound down|make the sound down|make it low|make the voice down", "volume down"),
+    ("make new tab|do a new tab|do new tab|make a new tab|open other tab|open one more tab|open me a new tab|open to me a new tab|add new tab|add a tab|add a new tab|i want a new tab|i want new tab|one more tab", "open a new tab"),
+    ("make copy|do copy|do a copy|copy to me this|take copy|take a copy", "copy that"),
+    ("make paste|do paste|do a paste|make a paste|put what i copied|put what i copied here", "paste"),
+    ("do undo|make undo|make an undo|do an undo|make it undo|return what i did|cancel what i did|cancel the last thing", "undo"),
+    ("do redo|make redo|make a redo|do a redo", "redo"),
+    ("make select all|do select all|select everything here|choose all|choose everything|mark all|mark everything", "select all"),
+    ("make save|do save|do a save|make a save|make it save", "save this"),
+    ("make screen|take screen|take a screen|take me a screenshot|take to me a screenshot|do a screenshot|do screenshot|take screenshot for me|take shot of the screen|capture the screen|capture my screen", "take a screenshot"),
+    ("up up|more up|make scroll up|do scroll up|make it up|go up again|up again|more to up", "scroll up"),
+    ("down down|more down|make scroll down|do scroll down|make it down|go down again|down again|more to down", "scroll down"),
+    ("make zoom|do zoom|do zoom in|do a zoom|make it more big|make the page big|make the page bigger", "zoom in"),
+    ("do zoom out|make it more small|make the page small|make the page smaller", "zoom out"),
+    ("next one video|make next|do next|make it next|make next video|go next video|go to next video|bring the next video|give me the next video|the video after|the video after this|the video after it", "next video"),
+    ("bring the last video|the video before|the video before this|the video before it|go to the video before", "previous video"),
+]
+
 /// The request in such a sentence. Not for an answer to a question, because "yeah" is all of that.
 pub fn thought_over(text: str) -> str {
     // "ممكن تقفل التاب ده" asks for "اقفل التاب ده".
@@ -284,6 +317,10 @@ pub fn thought_over(text: str) -> str {
         for (asked, told) in control.words.ASKED { if text[ask.len()..text.len()].starts_with(asked) { return "$told${text[ask.len() + asked.len()..text.len()]}" } }
     } } }
     let low = text.lower()
+    if text.is_ascii() && text.len() < 48u64 {
+        let all = control.words.plain(text)
+        for (says, is) in control.words.PLAIN_ASKS { if says.contains(all) { for one in says.split("|") { if one == all { return is.clone() } } } }
+    }
     if low.len() != text.len() || text.contains("’") && low.replace("’", "'").len() == low.len() { return text.clone() }
     for (start, is) in control.words.THINKING {
         let at = if low.starts_with(start) { start.len() } else if low.starts_with("${start[0u64..start.len() - 1u64]}, ") { start.len() + 1u64 } else if low.replace("’", "'").starts_with(start) { start.len() + 2u64 } else { continue }
@@ -354,7 +391,7 @@ const IN_TAB: [str; 8] = ["in a new tab", "in new tab", "in another tab", "in th
 const CHANGE: [str; 8] = ["make that", "make it", "change that to", "change it to", "i mean", "i meant", "i said", "instead"]
 const SEARCH_YOUTUBE: [str; 11] = ["search youtube about", "search in youtube about", "search on youtube about", "look in youtube for", "search youtube com for", "search in youtube com for", "search youtube for", "search on youtube for", "search in youtube for", "search youtube", "look on youtube for"]
 const SEARCH_GOOGLE: [str; 12] = ["search google about", "search in google about", "search on google about", "look on google for", "search google com for", "search on google com for", "search in google for", "search google for", "search on google for", "search the web for", "search the internet for", "google"]
-const SEARCH_HERE: [str; 7] = ["search about", "search for", "search", "look up", "look for", "find me", "find"]
+const SEARCH_HERE: [str; 9] = ["search me about", "search me for", "search about", "search for", "search", "look up", "look for", "find me", "find"]
 /// Where the words of a search may say they belong, at their end.
 const ON_YOUTUBE: [str; 4] = ["on youtube", "in youtube", "on youtube com", "from youtube"]
 const ON_GOOGLE: [str; 3] = ["on google", "in google", "on google com"]
