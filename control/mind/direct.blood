@@ -151,6 +151,7 @@ pub fn presses(text: str) -> bool {
 /// The steps for a request that names something on the screen, or a key: "click Subscribe", "press enter". None when it isn't there,
 /// or is there more than once. A model would come to the same, seconds later.
 pub fn on_screen(text: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
+    if control.mind.on_field(text, s) is .Some(t) { return .Some(t) }
     let said = control.words.letters(text)
     while control.mind.past(said, control.mind.POLITE) is .Some(rest) { said = rest }
     if said.ends_with(" please") { said = said[0u64..said.len() - 7u64].trim().clone() }

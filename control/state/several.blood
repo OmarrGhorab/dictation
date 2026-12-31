@@ -4,6 +4,7 @@ namespace control.state
 /// The steps for a request that needs no model, or none.
 fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought> {
     let text = control.words.urged(said)
+    if s.last_again(text) is .Some(t) { return .Some(t) }
     if control.mind.direct(text) is .Some(t) { return .Some(t) }
     if control.mind.handy(text, s.sight) is .Some(t) { return .Some(t) }
     // In front of a calculator a sum that nobody asks about is meant for its buttons.
@@ -13,6 +14,37 @@ fn State.known(s: control.state.State, said: str) -> Option<control.mind.Thought
     if s.closes(text, s.sight) is .Some(t) { return .Some(t) }
     if s.several(text) is .Some(t) { return .Some(t) }
     s.softly(text)
+}
+
+const AGAINS: [str; 15] = ["again", "do that again", "do it again", "once more", "one more time", "one more", "repeat that", "repeat it", "same again", "do the same again", "do the same thing again", "تاني", "كمان", "كمان مره", "مره تانيه"]
+
+/// How often what they asked for last is to be done again. 0 when this isn't about that.
+fn more_of(text: str) -> u64 {
+    let said = control.mind.asked_plainly(text)
+    if control.mind.among(said, control.state.AGAINS) { return 1u64 }
+    if control.words.before(said, "more times") is .Some(rest) { let n = control.mind.count_of(control.mind.past(rest, ["do that", "do it", "repeat that"]) ?? rest) ?? 0i32; if n > 0i32 && n <= 10i32 { return n.to_u64() } }
+    0u64
+}
+
+/// Keeps what was asked for, for whoever says "again" next.
+fn State.keep_last(mut s: control.state.State, text: str) { if !text.trim().is_empty() && control.state.more_of(text) == 0u64 { s.last = text.clone(); s.last_at = s.ms } }
+
+/// So long "again" can mean what was asked for before it.
+const AGAIN_MS: u64 = 120000u64
+
+/// The last request once more, when that is something that can be done over and over.
+fn State.last_again(s: control.state.State, text: str) -> Option<control.mind.Thought> {
+    let times = control.state.more_of(text)
+    if times == 0u64 || s.last.is_empty() || s.ms - s.last_at > control.state.AGAIN_MS { return .None }
+    let some = s.easy(s.last, false, .None, true)
+    if some.is_empty() { if control.mind.on_screen(s.last, s.sight) is .Some(t) { for step in t.steps { if step is .Press { .. } | .Keys { .. } { some.push(step.clone()) } } } }
+    if some.is_empty() { if s.several(s.last) is .Some(t) { for step in t.steps { if !(step is .Done) { some.push(step.clone()) } } } }
+    if some.is_empty() { return .None }
+    for step in some { if !(step is .Keys { .. } || step is .Scroll { .. } || step is .Act { .. } || step is .Press { .. }) { return .None } }
+    let steps: Vec<control.mind.Step> = []
+    for _ in 0u64..times { for step in some { steps.push(step.clone()) } }
+    steps.push(.Done)
+    .Some(control.mind.Thought { goal: "${control.mind.sentence(s.last)}, once more", steps })
 }
 
 /// What people add to a request without meaning anything else by it.
@@ -122,7 +154,7 @@ fn State.easy(s: control.state.State, part: str, away: bool, before: Option<cont
     }
     // What is to be pressed may only be there once the rest was done.
     if before is .Some(_) && s.thinks() { if control.mind.named_press(part) is .Some(name) { return [.Then { line: "click \"$name\"" }] } }
-    if before is .None { if control.mind.presses(part) { if control.mind.on_screen(part, s.sight) is .Some(t) { for step in t.steps { if step is .Press { .. } { return [step.clone()] } } } } }
+    if before is .None { if control.mind.presses(part) || control.mind.on_field(part, s.sight) is .Some(_) { if control.mind.on_screen(part, s.sight) is .Some(t) { for step in t.steps { if step is .Press { .. } { return [step.clone()] } } } } }
     []
 }
 
@@ -164,13 +196,15 @@ fn State.several(s: control.state.State, text: str) -> Option<control.mind.Thoug
     let parts = said.split(" and ")
     if parts.len() > control.state.PARTS || (parts.len() == 1u64 && control.mind.times(text) is .None) { return .None }
     // "Type hello and press enter": a key at the end isn't a part of the words.
-    let keyed = parts.len() == 2u64 && control.mind.pressed_key(parts[1u64]) is .Some(_)
+    let keyed = parts.len() > 1u64 && control.mind.pressed_key(parts[parts.len() - 1u64]) is .Some(_)
+    // What goes into a field on this screen is one thing to do.
+    if parts.len() < 3u64 && control.mind.on_field(text, s.sight) is .Some(_) { return .None }
     let steps: Vec<control.mind.Step> = []
     let away = false
     for i in 0u64..parts.len() {
         let before: Option<control.mind.Step> = if steps.is_empty() { .None } else { .Some(steps[steps.len() - 1u64].clone()) }
         let part = s.meant(parts[i].trim(), away, before)
-        let last = i + 1u64 == parts.len() || (keyed && i == 0u64)
+        let last = i + 1u64 == parts.len() || (keyed && i + 2u64 == parts.len())
         // Each page of the settings has a name of its own, and on the page "Bluetooth" that name turns it off.
         if before is .Some(one) { if one is .Open { name } { if control.words.plain(name) == "settings" { if control.mind.named_press(part) is .Some(page) { if control.mind.known("$page settings") is .Some(run) { if run != "ms-settings:" {
             steps[steps.len() - 1u64] = .Open { name: "$page settings" }

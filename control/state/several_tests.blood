@@ -60,13 +60,14 @@ test "several things that are known one by one are known together" {
 }
 
 test "a part may be done again and again, or be about what was opened before it" {
-    let cases: [(str, str); 23] = [
+    let cases: [(str, str); 24] = [
         ("scroll down three times", "Scroll 1 ; Scroll 1 ; Scroll 1"), ("press down twice and enter", "Keys 0 down ; Keys 0 down ; Keys 0 enter"), ("go back two pages", "Keys 0 alt+left ; Keys 0 alt+left"), ("turn up the volume twice", "Sound 2 ; Sound 2"),
         ("scroll down 50 times", "think"), ("open Notepad three times", "think"),
         ("open Notepad and put it on the left", "App 0 Notepadnotepad ; Keys 0 win+left"), ("open the calculator and close it", "App 0 Calculatorcalc ; App 0 Calculatorclose:"), ("close Notepad and open Paint", "App 0 Notepadclose: ; App 0 Paintmspaint"),
         ("open my downloads and create a new folder", "App 0 shell:Downloads ; Keys 0 ctrl+shift+n"), ("copy everything and paste it into Notepad", "Keys 0 ctrl+a ; Keys 0 ctrl+c ; App 0 Notepadnotepad ; Keys 0 ctrl+v"),
         ("open settings and click bluetooth", "App 0 ms-settings:bluetooth"), ("go to github.com and press the sign in button", "Page 0 https://github.com/ ; Look 1 sign in"), ("open settings and click the first one", "think"), ("open settings and click find my device", "App 0 ms-settings: ; Look 1 find my device"),
         ("open a new tab and go to github.com", "Keys 0 ctrl+t ; Replace 0 https://github.com/*"), ("open a new tab and search for lofi", "NewTab 0 ; Replace 0 https://www.google.com/search?q=lofi*"),
+        ("open Notepad and type hello and press enter", "App 0 Notepadnotepad ; Type 0 hello ; Keys 0 enter"),
         ("type hello and press enter", "Type 0 hello ; Keys 0 enter"), ("type bread and butter", "Type 0 bread and butter"), ("print this page and close it", "think"),
         ("افتح يوتيوب ودور على قطط", "Page 0 https://www.youtube.com/results?search_query=%D9%82%D8%B7%D8%B7"), ("انزل تحت مرتين", "Scroll 1 ; Scroll 1"), ("اقفل نوتباد وافتح الحاسبة", "App 0 Notepadclose: ; App 0 Calculatorcalc"),
     ]
@@ -79,6 +80,26 @@ test "pages of the settings, and words that only make a request softer" {
         ("scroll down a little", "Scroll 1"), ("press escape again", "Keys 0 escape"), ("go to the next window", "Keys 0 alt+tab"), ("turn down the volume a bit", "Sound 3"), ("make it a bit nicer", "think"),
     ]
     for (words, want) in cases { assert "$words: ${control.state.done_for(words)}" == "$words: $want" }
+}
+
+test "again means what they asked for before it, for a while" {
+    let s = control.state.thinking()
+    s.ask("scroll down twice")
+    assert s.does() == "Scroll 1"
+    s.finish(.Done)
+    assert s.does() == "Scroll 1"
+    s.finish(.Done)
+    let _ = s.does()
+    s.ask("three more times")
+    for _ in 0u64..6u64 { assert s.does() == "Scroll 1"; s.finish(.Done) }
+    assert s.does() == "nothing" && !s.busy()
+    // What was sent, bought or searched isn't done over just like that.
+    s.ask("type hello")
+    assert s.known("do that again") is .None
+    s.ask("mute the sound")
+    assert s.known("do that again") is .Some(_)
+    s.ms += 200000u64
+    assert s.known("do that again") is .None
 }
 
 test "closing a tab by its name leaves the others alone" {

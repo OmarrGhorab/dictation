@@ -68,6 +68,9 @@ pub struct State {
     later: str = ""
     /// What was said last without a key when more may belong to it, when that was, and whether what is said now came right after.
     half: str = ""
+    /// What was asked for last, and when, for "do that again".
+    last: str = ""
+    last_at: u64 = 0u64
     half_at: u64 = 0u64
     follows: bool = false
     /// "No …", "wait …": nothing new is begun until it is known what they mean.
@@ -288,6 +291,8 @@ fn State.certain(s: control.state.State, read: control.words.Reading, text: str)
     // "Search Amazon for headphones" isn't about "Amazon for headphones", and "make it bold" doesn't change a search.
     if control.mind.elsewhere(text) || control.mind.handy(text, s.sight) is .Some(_) { return false }
     for step in read.steps { if step.goal is .Change { .. } { if s.known(text) is .Some(_) || (s.searched is .None && s.can_try(text)) { return false } } }
+    // "Type cats in the search bar": where it goes isn't to be typed either.
+    for step in read.steps { if step.goal is .Type { .. } | .Search { .. } { if control.mind.on_field(text, s.sight) is .Some(_) { return false } } }
     // "Type hello and press enter": the key isn't to be typed.
     for step in read.steps { if step.goal is .Type { words } { let parts = words.split(" and "); if control.mind.pressed_key(parts[parts.len() - 1u64]) is .Some(_) { if s.several(text) is .Some(_) { return false } } } }
     // Who says "play" doesn't only want to see what there is.
@@ -314,6 +319,7 @@ pub fn State.ask(mut s: control.state.State, text: str) {
     if s.answered(text) || s.about_reply(text) { return }
     let read = s.book.read(text, true)
     if s.meanwhile(text) { return }
+    s.keep_last(text)
     if !s.certain(read, text) && s.can_try(text) { s.request(text, []); return }
     for step in read.steps { s.take(step.goal.clone()) }
     if !read.lost.is_empty() { s.add(.Refused { words: read.lost }, .Failed, s.unknown()) }
@@ -375,6 +381,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     let text = if whole.is_empty() { said.clone() } else { whole.clone() }
     if last { s.keep_half(text) }
     if last && s.early.is_empty() && s.about_reply(text) { s.drop(); return }
+    if last { s.keep_last(text) }
     let read = s.book.read(text, last)
     if !last && s.open && s.worth(text) && !s.certain(s.book.read(text, true), text) {
         s.judge(text)
