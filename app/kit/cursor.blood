@@ -24,14 +24,18 @@ fn cursor_over<Msg>(scene: ui.Scene<Msg>) -> ui.PointerCursor {
     if what.target.action == ui.engine.Action.Field.to_u32() { .Text } else { .Pointer }
 }
 
-/// Where the bar is in its window, from the window's corner, and how wide and tall it is.
-pub fn bar_place<WinId: std.Eq, Msg>(mut r: ui.app.Runner<WinId, Msg>, win: WinId) -> Option<(f32, f32, f32, f32)> {
+/// Where the bar is in its window, from the window's corner, and how wide and tall it is. For voice control that is the drop
+/// and the pill under it together, and `pill` is where the pill begins.
+pub fn bar_place<WinId: std.Eq, Msg>(mut r: ui.app.Runner<WinId, Msg>, win: WinId) -> Option<(f32, f32, f32, f32, f32)> {
     let ix = r.find_slot(win)?
     let slot = r.take_slot(ix)?
-    let rect = slot.session.scene.rect_of(ui.key("bar-window").child("bar"))
+    let bar = ui.key("bar-window").child("at").child("bar")
+    let rect = slot.session.scene.rect_of(bar)
+    let pill = slot.session.scene.rect_of(bar.child("under").child("pill"))
     r.restore_slot(ix, move slot)
     let at = rect?
-    .Some((at.x, at.y, at.w, at.h))
+    let under = pill?
+    .Some((at.x, at.y, at.w, at.h, under.y - at.y))
 }
 
 /// Puts a window in front of the others that float.

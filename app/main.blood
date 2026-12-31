@@ -68,7 +68,7 @@ struct Stage {
     /// The bar is on its way somewhere, or the pointer is close to it, so the loop looks more often.
     bar_moves: bool = false
     bar_close: bool = false
-    /// The face on the bar has turned its eyes.
+    /// The drop on the bar leans another way.
     looks: bool = false
 }
 
@@ -164,7 +164,7 @@ fn lead_layer(mut g: dictation.Stage, news: bool) -> bool needs { dictation.plat
             // Nobody is sure of it yet, so the pointer only waits there and thinks.
             let leans = to.deed == .Lean
             if !leans { g.state.live.show_frame(at, to.deed == .Drag, end.x, end.y, ms) }
-            g.state.pointer.go(x, y, .Window, if leans { "" } else { to.name }, g.state.live.area, g.state.bar_x, g.state.bar_y, ms)
+            g.state.pointer.go(x, y, .Window, if leans { "" } else { to.name }, g.state.live.area, g.state.live.drop_x, g.state.live.drop_y, ms)
         }
         let places: Vec<dictation.state.Area> = []
         for one in g.state.live.now.marks { places.push(dictation.in_points(one.place)) }
@@ -173,10 +173,10 @@ fn lead_layer(mut g: dictation.Stage, news: bool) -> bool needs { dictation.plat
     if g.state.control.touch.take() is .Some(touch) {
         let at = dictation.in_points(control.mind.Place { x: touch.x, y: touch.y })
         g.state.live.area = dictation.monitor_at(at.x, at.y)
-        g.state.pointer.go(at.x, at.y, touch.hand, touch.words, g.state.live.area, g.state.bar_x, g.state.bar_y, ms)
+        g.state.pointer.go(at.x, at.y, touch.hand, touch.words, g.state.live.area, g.state.live.drop_x, g.state.live.drop_y, ms)
     }
     let busy = g.state.control.busy() && !g.state.control.asking()
-    let moves = g.state.pointer.turn(busy, ms)
+    let moves = g.state.pointer.turn(busy, g.state.live.drop_x, g.state.live.drop_y, ms)
     // Its window is there from the first word on, because opening one takes a moment.
     let turns = g.layer.turn(g.state.has_layer() || g.state.control.talking, ms)
     // The glow is slow, so half as many pictures are enough for it.
@@ -330,7 +330,7 @@ fn monitor_at(x: f32, y: f32) -> dictation.state.Area needs { dictation.platform
 
 /// Follows the pointer over the bar, lets it carry the bar, and ends what a press somewhere else ends. `shape` is the bar
 /// in its window, and `passed` how many milliseconds ago this ran before. True when there is something new to draw.
-fn follow_pointer(mut g: dictation.Stage, shape: Option<(f32, f32, f32, f32)>, passed: u64) -> bool needs { dictation.platform.System } {
+fn follow_pointer(mut g: dictation.Stage, shape: Option<(f32, f32, f32, f32, f32)>, passed: u64) -> bool needs { dictation.platform.System } {
     let changed = false
     let pressed = dictation.platform.System.pressed() == 1u32
     let px: i32 = 0i32
@@ -352,8 +352,16 @@ fn follow_pointer(mut g: dictation.Stage, shape: Option<(f32, f32, f32, f32)>, p
     let (window_x, window_y) = dictation.bar_place(g)
     let bar = dictation.state.Area { x, y, w: 0.0, h: 0.0 }
     g.bar_close = false
-    if shape is .Some((left, top, wide, tall)) {
-        dictation.platform.System.bar(left.to_i32(), top.to_i32(), wide.to_i32(), tall.to_i32())
+    g.state.live.drop_x = g.state.bar_x
+    g.state.live.drop_y = g.state.bar_y
+    if shape is .Some((left, top, wide, tall, pill)) {
+        // Beside the drop there is nothing to press, so presses there go to what is under the window.
+        let mid = left + wide / 2.0
+        let on_drop = pill > 1.0 && y < window_y + top + pill
+        let (from_x, from_y, part_w, part_h) = if on_drop { (std.num.max(mid - pill / 2.0, left), top, std.num.min(pill, wide), pill) } else { (left, top + pill, wide, tall - pill) }
+        dictation.platform.System.bar(from_x.to_i32(), from_y.to_i32(), part_w.to_i32(), part_h.to_i32())
+        g.state.live.drop_x = window_x + mid
+        g.state.live.drop_y = window_y + top + (if pill > 1.0 { pill } else { tall }) / 2.0
         bar = dictation.state.Area { x: window_x + left, y: window_y + top, w: wide, h: tall }
         let (rest_w, rest_h) = dictation.kit.bar_rest(g.state.settings.bar_stands)
         let small = dictation.state.Area { x: g.state.bar_x - rest_w / 2.0, y: g.state.bar_y - rest_h / 2.0, w: rest_w, h: rest_h }
@@ -401,12 +409,14 @@ fn pause(g: dictation.Stage) -> u64 {
     if s.last_word() { return 15u64 }
     if g.bar_moves { return 8u64 }
     if g.bar_close { return 16u64 }
+    if s.commanding && g.graphics { return 15u64 }
     if s.menu || s.phase == .Held || s.phase == .HandsFree || s.measuring || s.step == .Keys { return 40u64 }
     if s.pointer.there { return s.pointer.pause(s.ms) }
-    if s.control.busy() || s.face_moves() { return 15u64 }
+    if s.control.busy() || s.face_works() { return 15u64 }
+    if s.face_moves() { return 30u64 }
     if g.looks { return 25u64 }
     if s.open { return 33u64 }
-    if s.shows_face() && s.bar() is .Some(_) { return std.num.max(std.num.min(s.to_blink(), 50u64), 5u64) }
+    if s.shows_face() && s.bar() is .Some(_) { return std.num.max(std.num.min(s.to_breath(), 50u64), 5u64) }
     if s.bar() is .Some(_) { 50u64 } else { 500u64 }
 }
 
@@ -438,6 +448,7 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
         }
         let passed = ms - g.state.ms
         let changed = g.state.pulse(dictation.platform.System.now(), ms)
+        g.state.flows(passed)
         work.run(mut g.state)
         if work.listen(mut g.state) { changed = true }
         if work.control(mut g.state) { changed = true }
@@ -466,7 +477,7 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
         if changed { behind = true }
         if behind && (g.state.focused || g.state.step != .Done || ms - shown > dictation.BEHIND_MS) { r.invalidate(.Main); behind = false; shown = ms }
         if changed { for win in [dictation.Win.Bar, .Menu, .Layer] { r.invalidate(win) } } else {
-            // The face needs no more than every fourth picture where the processor has to draw them.
+            // The drop needs no more than every fourth picture where the processor has to draw them.
             let faces = (g.state.face_moves() || g.looks) && (g.graphics || ms - drawn > dictation.FACE_PAUSE)
             if g.bar_moves || faces { r.invalidate(.Bar); drawn = ms }
             if leads { r.invalidate(.Layer) }

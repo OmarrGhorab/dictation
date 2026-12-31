@@ -4,7 +4,7 @@ const DESK: dictation.state.Area = dictation.state.Area { x: 0.0, y: 0.0, w: 192
 
 test "the pointer comes from the bar, goes on from where it is, and leaves when nothing is left to do" {
     let p = dictation.state.Pointer {}
-    assert !p.turn(true, 900u64)
+    assert !p.turn(true, 0.0, 0.0, 900u64)
     p.go(400.0, 300.0, .Press, "Add to basket", DESK, 960.0, 1000.0, 1000u64)
     assert p.at(1000u64) == (960.0, 1000.0)
     assert p.shows(1000u64) == (.OnItsWay, 0.0)
@@ -13,12 +13,27 @@ test "the pointer comes from the bar, goes on from where it is, and leaves when 
     let half = p.at(1080u64)
     p.go(1000.0, 500.0, .Write, "Milk", DESK, 0.0, 0.0, 1080u64)
     assert p.at(1080u64) == half
-    assert p.turn(true, 5000u64)
+    assert p.turn(true, 960.0, 1000.0, 5000u64)
     assert p.there
-    assert p.turn(false, 5010u64)
+    assert p.turn(false, 960.0, 1000.0, 5010u64)
     assert p.there
-    assert p.turn(false, 5010u64 + STAYS_MS + 1u64)
-    assert !p.there
+    // It goes back into the drop, also when that has moved in the meantime.
+    let leaves = 5010u64 + STAYS_MS + 1u64
+    assert p.turn(false, 960.0, 1000.0, leaves) && p.there && p.at(leaves) == (1000.0, 500.0)
+    let (state, _) = p.shows(leaves + 50u64)
+    assert state == .Home
+    assert p.turn(false, 900.0, 990.0, leaves + HOME_MS) && !p.there && p.at(leaves + HOME_MS) == (900.0, 990.0)
+}
+
+test "it turns around when there is more to do" {
+    let p = dictation.state.Pointer {}
+    p.go(400.0, 300.0, .Press, "Play", DESK, 960.0, 1000.0, 1000u64)
+    let _ = p.turn(false, 960.0, 1000.0, 2000u64)
+    let _ = p.turn(false, 960.0, 1000.0, 2001u64 + STAYS_MS)
+    let _ = p.turn(false, 960.0, 1000.0, 2100u64 + STAYS_MS)
+    let half = p.at(2100u64 + STAYS_MS)
+    p.go(500.0, 500.0, .Press, "Next", DESK, 960.0, 1000.0, 2100u64 + STAYS_MS)
+    assert p.at(2100u64 + STAYS_MS) == half && p.at(3500u64 + STAYS_MS) == (500.0, 500.0)
 }
 
 test "it never takes longer than a third of a second to get anywhere" {
