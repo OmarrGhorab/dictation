@@ -183,7 +183,7 @@ test "in a game, one word is a move" {
 
 test "a plain order needs nobody to say whom it was meant for" {
     let wrong: Vec<str> = []
-    for (said, at_once) in [("Minimize everything.", true), ("Show my windows again.", true), ("Make this window full screen.", true), ("open my downloads", true), ("zoom in a bit", true), ("Play 2048.", true), ("play chess", true), ("العب شطرنج", true),
+    for (said, at_once) in [("Minimize everything.", true), ("Show my windows again.", true), ("Make this window full screen.", true), ("open my downloads", true), ("zoom in a bit", true), ("Play 2048.", true), ("play chess", true), ("العب شطرنج", true), ("العب شطراجا", true),
         ("let’s play chess", false), ("show me pictures of red pandas", false),
         ("close this window", false), ("a bit more", false), ("I am looking for a cheap hotel in Dubai.", false), ("take a note, buy milk", false), ("delete that word", false), ("so what did you do yesterday", false), ("we should minimize everything we spend", false)] {
         let s = control.state.with_chatgpt(true)

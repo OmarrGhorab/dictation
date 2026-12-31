@@ -61,12 +61,11 @@ def start(**more):
     (data / 'settings.json').write_text(json.dumps(dict(welcomed=True, autostart=False, language='en', languages=['en']) | more))
     return subprocess.Popen([app], env=os.environ | {'APPDATA': str(home), 'DICTATION_SOUND': wav})
 model = gzip.decompress(urllib.request.urlopen('https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models/en-ru-uk.tzf.gz').read())
-for name, more in (('always listening', dict(control=True, to_control=True)), ('dictation only', dict(control=False, to_control=False))):
-    p = start(**more); time.sleep(8); measure(p, name + ', window open')
-    for h, t, c, vis, ww, hh in windows(p.pid):
-        if vis and hh > 500 and ww < 1900: user.ShowWindow(h, 6)
-    time.sleep(2); measure(p, name + ', window minimized')
-    for h, t, c, vis, ww, hh in windows(p.pid):
-        if vis and hh > 500 and ww < 1900: user.PostMessageW(h, 0x0010, 0, 0)
-    time.sleep(2); print('still there' if p.poll() is None else 'gone')
-    if p.poll() is None: measure(p, name + ', window closed'); p.kill()
+p = start(control=True, to_control=True); time.sleep(8)
+def main(): return [h for h, t, c, vis, ww, hh in windows(p.pid) if vis and t == 'Dictation']
+print('main window', main(), 'in front', user.GetForegroundWindow()); measure(p, 'window in front', 9)
+n = subprocess.Popen(['notepad']); time.sleep(4); print('in front', user.GetForegroundWindow()); measure(p, 'another window in front', 9)
+for h in main(): user.PostMessageW(h, 0x0010, 0, 0)
+time.sleep(3); print('still there' if p.poll() is None else 'gone', main())
+if p.poll() is None: measure(p, 'window closed', 9); p.kill()
+n.kill()

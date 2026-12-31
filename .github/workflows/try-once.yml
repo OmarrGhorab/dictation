@@ -27,6 +27,7 @@ jobs:
         run: |
           mkdir -p dist
           python scripts/try-once-times.py
+          if [ "$TRY_ARABIC" = cost ]; then python scripts/try-once-count.py; fi
           blood build dictation.main --target windows-x64 -o dist/dictation.exe
           pip install -q imageio-ffmpeg piper-tts numpy
           choco install brave -y --no-progress | tail -5 || true
@@ -42,6 +43,7 @@ jobs:
           name: seen${{ matrix.arabic }}
           path: seen
           retention-days: 1
+# again
 # again
 # again
 # again

@@ -338,6 +338,13 @@ test "a page of a search that is still on its way is waited for" {
         if look == "nothing" { look = s.does() }
         assert "$search ${look.starts_with("Look")} ${look.contains("https")}" == "$search true true"
         s.finish(.Done)
+        // The page may be white for some seconds more.
+        s.ms += 1500u64
+        s.see("Google Search - Brave\nGoogle Search - Brave\nedit\tAddress and search bar\tgoogle.com/search\t")
+        look = s.does()
+        if look == "nothing" { look = s.does() }
+        assert "$search ${look.starts_with("Look")} ${look.contains("https")}" == "$search true true"
+        s.finish(.Done)
         s.see("red pandas - Google Search - Brave\nred pandas - Google Search - Brave\nedit\tAddress and search bar\tgoogle.com/search\t\nlink\tRed panda - Wikipedia https://en.wikipedia.org › wiki\t\t")
         assert s.does() == "Press 2 Red panda - Wikipedia https://en.wikipedia.org › wiki"
     }

@@ -322,6 +322,8 @@ pub fn State.see(mut s: control.state.State, text: str) {
             if e.come_true(s.sight) { e.calmly = false; s.errand = .Some(move e); return }
             // It was looked for the moment it appeared, and there may be two of it for a moment.
             if !e.calmly && e.downs == 0u64 && s.sight.any(e.hope()) { e.calmly = true; e.hopes = true; e.phase = .Looking; s.errand = .Some(move e); return }
+            // A search was asked for a moment ago, and its list isn't there yet.
+            if e.at < e.steps.len() && s.lists_at != 0u64 && s.ms - s.lists_at < control.state.LIST_MS && !s.sight.listed() { if e.steps[e.at] is .Then { line } { if control.mind.result_of(line) is .Some(_) { e.hopes = true; e.phase = .Looking; s.errand = .Some(move e); return } } }
             e.calmly = false
             if e.downs < control.state.DOWNS && e.at < e.steps.len() && s.sight.pages_below() { if e.steps[e.at] is .Then { line } { if control.mind.result_of(line) is .Some(_) {
                 // An answer or a map fills the window, and the pages stand below it.
