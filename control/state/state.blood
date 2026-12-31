@@ -350,6 +350,7 @@ pub fn State.ask(mut s: control.state.State, words: str) {
 /// something is for what they may have been.
 fn State.as_meant(s: control.state.State, said: str) -> str {
     let text = if s.noting is .Some(_) { said.clone() } else { control.words.friendly(said) }
+    if s.noting is .None && !s.asking() && !s.surely_known(text) { let bare = control.words.thought_over(text); if bare != text && s.surely_known(bare) { text = bare } }
     // "Open YouTube man", but "play Spider-Man".
     let less = control.words.plain(text)
     if less.starts_with("open ") && less.ends_with(" man") { less = less[0u64..less.len() - 4u64].clone(); if s.book.exact(less) is .Some(_) { return less } }

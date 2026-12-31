@@ -372,3 +372,11 @@ test "a stop with nothing to stop waits for the rest of the sentence" {
     t.listen("Stop.", .Steady)
     assert t.errand is .None
 }
+
+test "a request begins with what somebody says while they think" {
+    let s = control.state.thinking()
+    s.see(control.mind.NOTE)
+    for (said, meant) in [("Yeah, close this window.", "close this window."), ("can we go to github", "go to github"), ("Would you mind closing this window?", "close this window?"), ("show me what's in my documents", "open my documents"), ("خلاص اقفل الشباك", "اقفل الشباك"), ("yeah right", "yeah right"), ("maybe later", "maybe later"), ("yeah he said so", "yeah he said so")] {
+        assert "$said: ${s.as_meant(said)}" == "$said: $meant"
+    }
+}

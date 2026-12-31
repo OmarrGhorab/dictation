@@ -240,6 +240,28 @@ const BYE: [str; 16] = [" bro", ", bro", " dude", ", dude", ", man", " buddy", "
 /// What comes after these is somebody's own text.
 const OWN_TEXT: [str; 18] = ["type", "write", "say", "tell", "send", "reply", "note", "take a note", "dictate", "insert", "message", "search", "google", "look up", "اكتب", "ابعت", "قول", "دور"]
 
+/// How people begin while they still think, or say the same more politely, and what is left of it.
+const THINKING: [(str, str); 43] = [
+    ("yeah, ", ""), ("yeah ", ""), ("yep ", ""), ("yes, ", ""), ("uh, ", ""), ("uh ", ""), ("um, ", ""), ("um ", ""), ("ok so ", ""), ("okay so ", ""), ("and now ", ""), ("then ", ""), ("could you maybe ", ""), ("can you maybe ", ""), ("maybe ", ""), ("can we ", ""), ("could we ", ""),
+    ("would you mind closing ", "close "), ("would you mind opening ", "open "), ("would you mind turning ", "turn "), ("would you mind muting ", "mute "), ("would you mind pausing ", "pause "), ("would you mind playing ", "play "), ("do you mind closing ", "close "), ("do you mind opening ", "open "),
+    ("show me what's in my ", "open my "), ("show me what is in my ", "open my "), ("show me what's in the ", "open the "), ("let me see what's in my ", "open my "), ("what's in my ", "open my "),
+    ("خلاص ", ""), ("معلش ", ""), ("بعد كده ", ""), ("وبعدين ", ""), ("بعدين ", ""), ("ايوه ", ""), ("أيوه ", ""), ("أيوة ", ""), ("ياريت ", ""), ("يا ريت ", ""), ("دلوقتي ", ""), ("بص ", ""), ("كده ", ""),
+]
+
+/// The request in such a sentence. Not for an answer to a question, because "yeah" is all of that.
+pub fn thought_over(text: str) -> str {
+    let low = text.lower()
+    if low.len() != text.len() || text.contains("’") && low.replace("’", "'").len() == low.len() { return text.clone() }
+    for (start, is) in control.words.THINKING {
+        let at = if low.starts_with(start) { start.len() } else if low.replace("’", "'").starts_with(start) { start.len() + 2u64 } else { continue }
+        // One word behind it says too little: "maybe later", "yeah right".
+        let rest = text[at..text.len()].trim().clone()
+        if is.is_empty() && control.words.plain(rest).split(" ").len() < 2u64 && !control.words.is_arabic(rest) { return text.clone() }
+        return if rest.is_empty() { text.clone() } else { "$is$rest" }
+    }
+    text.clone()
+}
+
 pub fn friendly(text: str) -> str {
     let s = text.trim().clone()
     if s.lower().len() != s.len() { return s }
@@ -443,8 +465,8 @@ fn typed(raw: str) -> str {
 }
 
 /// Words that begin a request of their own. "Upload a photo" only sounds like "play a photo", and "load more" like "louder".
-const OWN: [str; 45] = [
-    "take",
+const OWN: [str; 47] = [
+    "take", "maybe", "later",
     "roll", "draw", "upload", "load", "pick", "write", "read", "rename", "rotate", "crop", "attach", "book", "call", "start", "join", "leave", "share", "like", "check", "sort", "filter", "apply", "expand", "collapse",
     "hide", "add", "move", "find", "answer", "invite", "cancel", "track", "fill", "rate", "reply", "download", "install", "translate", "explain", "summarize", "tell", "remind", "flip", "sing",
 ]

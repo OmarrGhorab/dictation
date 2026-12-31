@@ -1,7 +1,8 @@
 /// What is asked of a video that plays on YouTube, which has a key for each of these: "go back 10 seconds", "turn on subtitles".
 namespace control.mind
 
-const PLAYER: [(str, str); 80] = [
+const PLAYER: [(str, str); 83] = [
+    ("mute it", "m"), ("unmute it", "m"), ("mute this", "m"), 
     ("رجع الفيديو للاول", "0"), ("عيد الفيديو", "0"), ("عيد الفيديو من الاول", "0"), 
     ("رجع السرعه عادي", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("رجع السرعه زي ما كانت", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"), ("السرعه العاديه", "shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+comma shift+dot shift+dot shift+dot"),
     ("play the video from the start", "0"), ("play the video from the beginning", "0"), ("start the video from the beginning", "0"), ("start the video from the start", "0"), ("start the video over", "0"), ("play it from the beginning", "0"), ("play it from the start", "0"), ("play this from the beginning", "0"), ("go back to the start of the video", "0"),
@@ -50,7 +51,7 @@ fn paced(said: str) -> Option<str> {
     .None
 }
 
-const MUTES: [str; 5] = ["mute the video", "mute this video", "mute youtube", "mute the music", "اكتم الفيديو"]
+const MUTES: [str; 7] = ["mute it", "mute this", "mute the video", "mute this video", "mute youtube", "mute the music", "اكتم الفيديو"]
 
 /// The keys for such a request while a video's page is in front, or none. Keys written into a field would only be letters there.
 fn player(said: str, s: control.mind.Sight) -> Option<control.mind.Thought> {
