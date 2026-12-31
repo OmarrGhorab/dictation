@@ -69,13 +69,21 @@ const SHOWN_MS: u64 = 2500u64
 pub fn State.hears(mut s: control.state.State, settled: str, open: str) { s.heard_so = settled.trim().clone(); s.hears_so = open.trim().clone() }
 
 /// Somebody was done speaking `ago` milliseconds ago.
-pub fn State.spoke(mut s: control.state.State, ago: u64) { s.spoke_at = .Some(if ago < s.ms { s.ms - ago } else { 0u64 }) }
+pub fn State.spoke(mut s: control.state.State, ago: u64) {
+    let end = s.ms - std.num.min(ago, s.ms)
+    if s.dispatched_at is .Some(first) {
+        s.relative_ms = .Some(first.to_i64() - end.to_i64())
+        s.react_ms = .Some(first - std.num.min(first, end))
+        s.spoke_at = .None
+    } else { s.spoke_at = .Some(end) }
+}
 
 /// The computer is handed something to do. Looking isn't doing.
 fn State.reacts(mut s: control.state.State, job: control.platform.Job) {
     if job == .Look || job == .Picture || job == .At || job == .Learn { return }
     s.spot = .None
-    if s.talking && s.spoke_at is .None { s.react_ms = .Some(0u64) } else if s.spoke_at is .Some(at) { s.react_ms = .Some(s.ms - at); s.spoke_at = .None }
+    if s.talking && s.dispatched_at is .None { s.dispatched_at = .Some(s.ms) }
+    if s.spoke_at is .Some(at) { s.relative_ms = .Some((s.ms - at).to_i64()); s.react_ms = .Some(s.ms - at); s.spoke_at = .None }
 }
 
 /// The person wants it to wait, or to go on.

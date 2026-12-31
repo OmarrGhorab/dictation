@@ -1,4 +1,4 @@
-/// Where voice control's own pointer is, and what it shows. It only follows what is done, so nothing ever waits for it.
+/// Where voice control's own pointer is, and what it shows. The worker can time a press to its arrival.
 namespace dictation.state
 
 /// How long the ring of a press takes, one round of the dots, and how long the pointer stays when nothing is left to do.
@@ -20,7 +20,7 @@ pub struct Pointer {
     to_y: f32 = 0.0
     /// When it set out, and how long it is on its way.
     since: u64 = 0u64
-    way: u64 = 0u64
+    pub way: u64 = 0u64
     hand: control.platform.Hand = .Window
     pub words: str = ""
     /// There is no room for the label on the right of it, or below it.
@@ -41,8 +41,7 @@ pub fn Pointer.go(mut p: dictation.state.Pointer, x: f32, y: f32, hand: control.
     p.to_y = y
     let far = std.f32.sqrt((x - from_x) * (x - from_x) + (y - from_y) * (y - from_y))
     p.since = ms
-    // Far takes a little longer than near, but never so long that the work gets ahead of it.
-    p.way = if far < 1.0 { 0u64 } else { 150u64 + std.num.min(far * 0.12, 170.0).to_u64() }
+    p.way = if far < 2.0 { 0u64 } else { 180u64 + std.num.min(far * 0.15, 150.0).to_u64() }
     p.hand = hand
     p.words = dictation.words.beginning(words, dictation.state.LABEL)
     p.left = x + 300.0 > area.x + area.w && x - 300.0 > area.x
@@ -52,13 +51,12 @@ pub fn Pointer.go(mut p: dictation.state.Pointer, x: f32, y: f32, hand: control.
     p.there = true
 }
 
-/// Where it is now. It sets out fast and arrives softly.
+/// Where it is now. It accelerates and slows down at both ends.
 pub fn Pointer.at(p: dictation.state.Pointer, ms: u64) -> (f32, f32) {
     let gone = ms - std.num.min(p.since, ms)
     if gone >= p.way { return (p.to_x, p.to_y) }
     let left = 1.0 - gone.to_f32() / p.way.to_f32()
-    // Back it goes softly at both ends, so that it is seen to melt in.
-    let part = if p.home { 1.0 - left * left * (3.0 - 2.0 * left) } else { 1.0 - left * left * left }
+    let part = 1.0 - left * left * (3.0 - 2.0 * left)
     (p.from_x + (p.to_x - p.from_x) * part, p.from_y + (p.to_y - p.from_y) * part)
 }
 

@@ -1,5 +1,4 @@
-/// Who is on the other side of a game. This program plays against computers and never against other people, so what a page is counts
-/// more than what anybody says about it.
+/// Recognize the board for display timing. The opponent does not decide whether a game can begin.
 namespace control.mind
 
 @derive(Eq, Show)
@@ -62,14 +61,6 @@ pub fn Sight.rival(s: control.mind.Sight) -> control.mind.Rival {
     for t in s.things { let name = t.name.trim().lower(); if name.len() < 60u64 { for one in control.mind.PEOPLE { if name.contains(one) { return .Person } } } }
     if resigns && ratings > 1u64 && !engine { return .Person }
     .Unknown
-}
-
-/// Where the computer can be played instead: its name, what to open, and whether that is one of the pages that were tried.
-pub fn Sight.bots(s: control.mind.Sight, game: str) -> (str, str, bool) {
-    let (host, _) = control.mind.site_and_path(s.address())
-    if game == "chess" && (control.mind.at_site(host, "chess.com") || s.title.lower().contains("chess.com")) { return ("a bot on chess.com", "https://www.chess.com/play/computer", false) }
-    for (is, address, name) in control.mind.TABLES { if is == game { return (name.clone(), address.clone(), true) } }
-    ("", "", false)
 }
 
 const NOT_PLAYS: [str; 14] = ["how ", "what ", "who ", "why ", "when ", "where ", "which ", "should ", "is ", "video", "youtube", "song", "music", "ازاي"]

@@ -51,6 +51,7 @@ uint32_t see_grip(const wchar_t *name, const wchar_t *what); // `what` as with C
 
 // hands.c: the mouse. 0 is the left button, 1 the right and 2 the middle one.
 bool hands_move(POINT at);
+bool hands_glide(POINT at);
 bool hands_turn(int dx, int dy);      // moves it on from where it is, for games that turn with it
 bool hands_button(int which, bool down);
 bool hands_wheel(int notches);        // up is above zero

@@ -4,6 +4,14 @@ Works a Windows computer from words: "find red pandas on Wikipedia", "put the ch
 
 As it comes, everything happens on the computer: the words, the pictures of the screen and the language model never leave it. Whoever wants can let a model in their ChatGPT account do the thinking instead: see below.
 
+## Trying a multi-step voice command on Windows
+
+Press Right Ctrl for a single command or Alt + Shift + V for hands-free control with the default shortcuts. Say “Open YouTube and search for Minecraft and play the second video and make it fullscreen.” A stable query followed by a selection verb can open the results while you are still talking. The selection waits for the final words and matching results. Fullscreen waits for a visible player with a pause control.
+
+**Search YouTube while I speak** is on by default. Open Voice control, click the model name, and scroll to **What leaves this PC** to turn it off. A submitted query can reach YouTube even if you change your mind later. Dictation and other free-form text never use this route. Press Esc to cancel pending work.
+
+The early route currently recognizes specific English YouTube commands. Trigger words also prepare local steps while you speak. Only matching drafts are reused. A changed screen or changed instructions can force a new plan. In hands-free mode a cloud planner can receive a stable, recognized trigger after it has been identified as a command. Your selected provider can apply its own restrictions.
+
 ## From words to a click
 
 1. **A command it knows** (`words/`) is carried out at once, often while the person still talks: open, search, scroll, tabs, back, media, volume, typing.
@@ -14,8 +22,8 @@ As it comes, everything happens on the computer: the words, the pictures of the 
 
 The window in front can also be one of Windows' own: the Start menu, the search, the quick settings, the notifications or the overview of all windows (`is_panel` in `platform/native/windows.c`). They count only while they are open. Keys that open one, such as `win+s`, wait until it is there, because what is written next would go to the window before it.
 
-5. **A game** (`mind/play.blood`): the model gets a picture of the window, writes moves, and gets the next picture, until it is over or they say stop. No model answers in time for a jump, so it also writes rules, such as `when something in 170 480 70 45 then key space`. This computer follows them at every new picture of the screen by itself, also while the model thinks (`native/game.c`). It doesn't play against other people online for them.
-   Chess, tic tac toe, four in a row and 2048 need no model once one has said which it is (`chess`, `three`, `four`, `2048`): this computer reads the board from the live picture and plays to the end. Nobody has to know the look of the pieces before, because at the start of a game it is known where everything stands. Against other people on the internet it doesn't play, and when it can't tell, it asks. "Play chess" with no game in front opens a page where only the computer is on the other side (`TABLES` in `mind/play.blood`), and plays there. The page may take its time, and the board is scrolled to and looked for again. When a picture was read wrongly, the board on the screen counts, and a move that didn't show is made once more, by dragging if a click doesn't do it.
+5. **A game** (`mind/play.blood`): the model gets a picture of the window, writes moves, and gets the next picture, until it is over or they say stop. No model answers in time for a jump, so it also writes rules, such as `when something in 170 480 70 45 then key space`. This computer follows them at every new picture of the screen by itself, also while the model thinks (`native/game.c`).
+   Chess, tic tac toe, four in a row and 2048 need no model once one has said which it is (`chess`, `three`, `four`, `2048`): this computer reads the board from the live picture and plays to the end. Nobody has to know the look of the pieces before, because at the start of a game it is known where everything stands. It plays on the current board without checking the opponent for permission. Use only where assistance is allowed. "Play chess" with no game in front opens a page where only the computer is on the other side (`TABLES` in `mind/play.blood`), and plays there. The page may take its time, and the board is scrolled to and looked for again. When a picture was read wrongly, the board on the screen counts, and a move that didn't show is made once more, by dragging if a click doesn't do it.
    Who the game is against is decided in code (`mind/rival.blood`) from the page's address and what it says, and not from what the person or a model says about it. On a site where people meet, all but its pages with bots counts as a person: nothing is pressed there for a game, and the computer is offered instead. It is looked at again before a board game begins, and after every answer that clicked something on a page.
    Only where it is known that the other side is the computer it takes its time: it thinks for between 0.4 and about 4 seconds, depending on the move, and the mouse travels to the piece. "As fast as you can" leaves that out. Elsewhere it plays without either.
 
@@ -49,7 +57,7 @@ The person can choose words of their own and write down what is to be done when 
 - When it says that it's done, it has to look at the screen once more. When it says that it can't, or gets stuck, it is told to try another way, at most four times, and sees a picture of the screen for it.
 - It ends after an hour or 300 questions to the model.
 - **One yes is for one thing.** After something was sent, bought or deleted, what was left of that answer is dropped and the next such thing asks again. Without a yes it leaves that out and does the rest.
-- It doesn't play against other people online. The question whether a game is against the computer is the same as without autopilot, and a yes to something else doesn't count for it.
+- Autopilot follows the same game controls. Stopping cancels pending game actions.
 - Nothing is learned from it for the next time.
 
 Without a key, trigger words that are the whole sentence need nobody to say whom they were meant for. With more after them the model is asked first. Words that mean something already, such as "stop" or "scroll down", can't be chosen.

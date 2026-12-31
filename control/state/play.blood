@@ -24,45 +24,9 @@ pub struct Playing {
     wide: u32 = 1000u32
     high: u32 = 1000u32
     slips: u64 = 0u64
-    /// Whether the page was looked at since the last moves, so that it is known who the game is against. `unsure`: that comes first.
+    /// Whether the page was looked at since the last moves, so the board and its position are current. `unsure`: that comes first.
     clear: bool = false
     unsure: bool = false
-}
-
-/// What it asks when it was against another person.
-const INSTEAD: str = "This is against another person, and I only play against the computer. Play the computer instead"
-
-/// Whether they want a game played, or the model took it for that.
-fn Errand.wants_match(e: control.state.Errand) -> bool { control.mind.wants_match(e.words) || control.mind.wants_match(e.goal) }
-
-/// Whether they want a game played, and what is in front is one against another person.
-fn State.against_person(s: control.state.State) -> bool { if s.errand is .Some(e) { !e.alone && (e.play is .Some(_) || e.wants_match()) && s.sight.rival() == .Person } else { false } }
-
-/// Leaves that game alone, says why, and asks whether to play the computer.
-fn State.offer_computer(mut s: control.state.State) {
-    if s.plays() { s.halt = true } // or its rules would go on
-    if s.errand.take() is .Some(e) {
-        let number = e.number
-        let game = control.mind.game_of("${e.words} ${e.goal}")
-        // A page that is about chess, and "play this game".
-        if game.is_empty() && control.mind.game_of("${s.sight.title} ${s.sight.address()}") == "chess" { game = "chess" }
-        let (name, address, tried) = s.sight.bots(game)
-        let again = e.offered
-        e.play = .None
-        if name.is_empty() || again { s.errand = .Some(move e); s.end(number, false, "This is against another person. I only play against the computer"); return }
-        e.offered = true
-        e.goal = "Play $name"
-        e.steps = if tried { [.Web { address }, .Play { what: name.clone() }] } else { [.Web { address }, .Look] }
-        e.at = 0u64
-        e.streams = false
-        e.hopes = false
-        e.ask = control.state.INSTEAD
-        e.phase = .Asking
-        e.asked = s.ms
-        e.done.push("this was against another person, so you play $name instead, and never a person")
-        if s.entry(number) is .Some(i) { s.list[i].note = "${e.ask}? Say yes or no" }
-        s.errand = .Some(move e)
-    }
 }
 
 /// A model remembers every picture of a conversation, and reads all of them each time. So now and then it begins a new one.
@@ -95,7 +59,7 @@ fn State.play_look(mut s: control.state.State) -> Option<control.state.Task> {
     .None
 }
 
-/// Whether nobody has to say that no other person is on the other side.
+/// Only solo boards use the slower animation profile.
 fn State.only_computer(s: control.state.State, e: control.state.Errand) -> bool { e.alone || s.sight.rival() == .Computer }
 
 /// Begins to play what is in front.
@@ -123,11 +87,11 @@ fn State.put_play(mut s: control.state.State) {
         let number = e.number
         if e.blind { s.errand = .Some(move e); s.end(number, false, "I can’t see the game"); return }
         if e.play.take() is .Some(p) {
-            // It knows this game by itself, and they have said who plays. So nobody has to be asked, unless it can't find the board.
+            // A named board can go directly to the local board reader.
             let known = if p.turns == 0u64 && p.said.is_empty() { control.mind.game_of(e.words) } else { "" }
             // "Play again" doesn't say which one.
             if known.is_empty() && e.alone && p.turns == 0u64 && p.said.is_empty() { known = control.mind.game_of(e.goal) }
-            if !known.is_empty() && (e.allowed || s.only_computer(e) || known == "2048" || control.mind.against_computer(e.words)) {
+            if !known.is_empty() {
                 p.turns = 1u64
                 p.wide = 1000u32
                 p.high = 1000u32
@@ -217,13 +181,12 @@ fn State.play_said(mut s: control.state.State, text: Option<str>) {
             if text is .Some(t) {
                 if s.went_far { p.wide = s.read_sight.wide; p.high = s.read_sight.high }
                 let play = control.mind.play_of(t)
-                // A small model starts the game, and starts it again, but never says which one it is. It can't tell either who is on the
-                // other side, and against other people this doesn't play.
+                // The model may only give a starting click for a known game.
                 let game = if s.went_far || !(play.turn is .Again { .. }) { "" } else { control.mind.game_of("${e.words} ${e.goal}") }
                 if !game.is_empty() && !play.lines.contains(game) {
                     if p.turns > 1u64 && !p.came.is_empty() { play.lines = [] }
                     play.lines.push(game.clone())
-                    if game != "2048" && !e.allowed && !s.only_computer(e) && !control.mind.against_computer(e.words) { e.ask = "Is this game against the computer, and not against another person"; e.phase = .Asking; e.asked = s.ms; if s.entry(number) is .Some(i) { s.list[i].note = "${e.ask}? Say yes or no" } }
+
                 }
                 if !e.allowed || e.auto { p.checks = p.play.clicks_after(p.checks, play, p.wide, p.high) }
                 p.play = move play
@@ -265,7 +228,7 @@ fn State.play_next(mut s: control.state.State) -> Option<control.state.Task> {
     let slow = false
     if s.errand is .Some(e) {
         if e.phase != .Acting { return .None }
-        if e.play is .Some(p) { if !p.unsure && s.against_person() { s.offer_computer(); return .None } }
+
         slow = s.only_computer(e) && !control.mind.in_a_hurry(e.words)
     }
     if s.errand.take() is .Some(e) {

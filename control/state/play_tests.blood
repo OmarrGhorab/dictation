@@ -9,7 +9,7 @@ fn State.sees_game(mut s: control.state.State) -> str {
     if s.shows { s.shown(q, 1000u32, 500u32) } else { q }
 }
 
-/// Who the game is against is looked at before anything is done in it.
+/// Read the current board before starting play.
 const TABLE: str = "A game - Brave\nA game - Brave\nedit\tAddress and search bar\tgames.example/one\t\nbutton\tNew game\t\t"
 fn State.looks_at(mut s: control.state.State, screen: str) { assert s.does().starts_with("Look"); s.finish(.Done); assert s.look_at; s.see(screen) }
 
@@ -153,24 +153,16 @@ test "chess is played to its end by this computer" {
     assert control.mind.ending_of("The game is over: no move is left. The largest number is 512") == "No move is left. The largest number is 512" && control.mind.ending_of("I lost track").is_empty()
 }
 
-test "a small model needs no words for chess, and nobody else is played against" {
+test "a named chess board goes directly to the board reader with a small model" {
     let s = control.state.thinking()
     s.hear(.Mind { ready: true, eyes: true })
     s.ask("play this chess game for me")
     s.looks_at(control.state.TABLE)
     assert s.does() == "Picture 0"
     s.finish(.Done)
-    let _ = s.ask_eyes.take()
-    s.found(.Some(control.mind.as_reply("click 260 20\nlook 4000")))
-    assert s.does() == "nothing" && s.asking() && s.note().contains("against another person")
-    s.ask("yes")
-    assert s.does().starts_with("At")
-    s.came("New game")
-    assert s.does() == "Play 1 picture 1000 1000\nkeep\nclick 260 20"
-    s.came("")
-    // The click may have found a person to play against.
-    s.looks_at(control.state.TABLE)
-    assert s.does() == "Play 4000 picture 1000 1000\nchess"
+    assert !s.asking() && s.does() == "Play 0 picture 1000 1000\nchess"
+    s.stop("Stopped")
+    assert !s.busy() && s.halt
     assert control.mind.against_computer("play chess against the bot") && !control.mind.against_computer("play chess for me")
 }
 
@@ -285,33 +277,22 @@ test "a page tells who the game is against" {
     assert control.mind.sight("Game\nGame\nbutton\tResign\t\t\ntext\t2048\t\t").rival() == .Unknown
 }
 
-test "a game against another person is neither begun nor gone on with" {
-    // Whatever they say about it, and whether or not a model would have to be asked.
-    for said in ["play a new chess game", "play this chess game against the computer for me", "play this game for me", "العب الشطرنج ده"] {
+test "play on the current board never redirects to a different opponent" {
+    for said in ["play this chess game for me", "play this chess game against the computer for me", "play this game for me", "العب الشطرنج ده"] {
         let s = control.state.with_chatgpt(false)
         s.ask(said)
         s.looks_at(control.state.LIVE)
-        assert "$said ${s.does()}" == "$said nothing"
-        assert s.ask_mind.take() is .None && s.asking() && s.note().contains("against another person")
-        s.ask("yes")
-        assert s.does() == "Page 0 https://www.chess.com/play/computer"
+        assert s.does() == "Picture 0" && !s.asking()
         s.finish(.Done)
-        assert s.does() == "nothing" && s.goes_on()
-        let q = s.asks(control.state.BOTS)
-        assert !q.is_empty() && !s.asking()
-        // That yes was not one to everything.
-        assert if s.errand is .Some(e) { !e.allowed && e.offered } else { false }
+        if !control.mind.game_of(said).is_empty() { assert s.does().ends_with("\nchess") }
+        assert if s.errand is .Some(e) { !e.allowed } else { false }
+        s.stop("Stopped")
+        assert s.halt && !s.busy()
     }
-    let no = control.state.with_chatgpt(false)
-    no.ask("play a new chess game")
-    no.looks_at(control.state.LIVE)
-    no.ask("no")
-    assert !no.busy() && no.does() == "nothing"
-    // What people want to do themselves there is theirs.
     for said in ["scroll down", "open the settings", "how do I play chess better", "play the chess video"] { assert !control.mind.wants_match(said) }
 }
 
-test "a click that finds another person ends the game" {
+test "a click that navigates to an online board keeps the current game" {
     let s = control.state.gaming()
     s.plays_so("click 20 20\nchess\nlook")
     assert s.does().starts_with("At")
@@ -320,16 +301,16 @@ test "a click that finds another person ends the game" {
     s.halt = false
     s.came("")
     s.looks_at(control.state.LIVE)
-    assert s.does() == "nothing" && s.asking() && s.halt
+    assert s.does().ends_with("\nchess") && !s.asking() && !s.halt
 }
 
-test "it presses nothing for a game that only the model spoke of" {
+test "a normal requested press does not redirect to a bot page" {
     let s = control.state.with_chatgpt(false)
-    s.ask("take care of everything here")
+    s.ask("start a new chess match here for me")
     let q = s.asks(control.state.LIVE)
     assert !q.is_empty()
     s.plays_so("goal \"Play a new chess game\"\nclick \"New Game\" 3\nlook")
-    assert s.does() == "nothing" && s.asking() && s.note().contains("against another person")
+    assert s.does().starts_with("Press 3") && !s.asking()
 }
 
 test "it takes its time only where it is known to play the computer" {

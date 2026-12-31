@@ -291,6 +291,7 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .HandSave => s.save_hand()
         .HandClose => { s.hand = dictation.state.HandDraft {} }
         .ScrollBy { ix } => if ix < dictation.state.SCROLLS.len { s.settings.scroll_by = dictation.state.SCROLLS[ix]; s.use_hands(); s.setting() }
+        .EarlySearch => { s.settings.early_search = !s.settings.early_search; s.use_hands(); s.setting() }
         .MouseBy { ix } => if ix < dictation.state.MOVES.len { s.settings.mouse_by = dictation.state.MOVES[ix]; s.use_hands(); s.setting() }
 
         .NameTeach => s.job(.Focus { place: .Name })

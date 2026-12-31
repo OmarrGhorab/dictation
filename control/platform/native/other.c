@@ -58,6 +58,7 @@ void ctl_get_stop(void) {}
 uint64_t ctl_got(const uint8_t *folder, size_t len) { (void)folder, (void)len; return 0; }
 void ctl_halt(void) {}
 uint64_t ctl_apps(uint8_t *out, size_t cap) { (void)out, (void)cap; return 0; }
+void ctl_arrival(int32_t x, int32_t y, uint32_t ms) { (void)x; (void)y; (void)ms; }
 uint32_t ctl_person(uint32_t follow) { (void)follow; return 0x7fffffff; }
 void ctl_watch(uint32_t how) { (void)how; }
 uint64_t ctl_numbers(uint8_t *out, size_t cap) { (void)out, (void)cap; return 0; }

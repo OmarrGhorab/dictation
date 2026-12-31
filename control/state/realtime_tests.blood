@@ -1,0 +1,161 @@
+namespace control.state
+
+const MINE: str = "Open YouTube and search for Minecraft"
+const PLAY_TWO: str = "Open YouTube and search for Minecraft and play the second video"
+
+test "realtime search on two recorded partial timelines before the last word" {
+    for david in [false, true] {
+        let s = control.state.thinking()
+        s.overhear()
+        let end = s.ms + 3000u64
+        s.begin("Open YouTube and search for money")
+        s.ms += 160u64
+        s.begin("Open YouTube and search for Mindsor")
+        assert s.list.is_empty()
+        s.ms = end - (if david { 1552u64 } else { 1583u64 })
+        s.begin(control.state.MINE)
+        if david { s.ms = end - 1232u64; s.listen(control.state.MINE, .Steady) }
+        s.ms = end - (if david { 1043u64 } else { 1253u64 })
+        s.begin("${control.state.MINE} and")
+        assert s.list.is_empty()
+        s.ms = end - (if david { 884u64 } else { 946u64 })
+        s.begin("${control.state.MINE} and play")
+        let first = s.next(control.state.page()) ?? control.state.Task { number: 0u32, job: .None }
+        assert first.job == .Page && first.a == control.mind.results("youtube videos", "minecraft")
+        let _ = s.hand(first)
+        s.finish(.Done)
+        s.begin(control.state.PLAY_TWO)
+        s.listen(control.state.PLAY_TWO, .Steady)
+        assert s.list.len() == 1u64
+        s.ms = end + 230u64
+        s.spoke(230u64)
+        assert s.relative_ms == .Some(if david { -884i64 } else { -946i64 })
+        s.listen(control.state.PLAY_TWO, .Last)
+        let _ = s.take_up()
+        assert s.does() == "nothing"
+        assert s.does().starts_with("Look")
+        assert s.list.len() == 2u64
+        let e = s.errand ?? control.state.Errand { number: 0u32, words: "" }
+        assert e.steps[0u64] == .Then { line: "row 2" }
+    }
+}
+
+test "realtime query stays local until a second instruction and a stable query" {
+    let s = control.state.thinking()
+    s.talk()
+    s.begin("search youtube for rock")
+    s.ms += 300u64
+    s.begin("search youtube for rock and")
+    s.ms += 300u64
+    s.begin("search youtube for rock and roll")
+    assert s.list.is_empty()
+    s.ms += 300u64
+    s.begin("search youtube for rock and roll and play")
+    assert s.does().contains("rock+and+roll&sp=")
+    s.finish(.Done)
+    s.listen("search youtube for rock and roll and play the second video no the third and make it fullscreen", .Last)
+    let e = s.errand ?? control.state.Errand { number: 0u32, words: "" }
+    assert e.steps == [.Then { line: "row 3" }, .Keys { keys: "f" }, .Done]
+    let t = control.state.thinking()
+    t.overhear()
+    t.early_search = false
+    t.begin(control.state.MINE)
+    t.ms += 400u64
+    t.begin(control.state.PLAY_TWO)
+    assert t.list.is_empty()
+}
+
+test "realtime failed launch blocks dependent work before or after final speech" {
+    for early in [true, false] {
+        let s = control.state.thinking()
+        s.overhear()
+        s.begin("open notepad and")
+        s.ms += 300u64
+        s.begin("open notepad and write")
+        assert s.does().starts_with("App")
+        if early { s.finish(.NotFound) }
+        s.listen("open notepad and write a poem about the sea", .Last)
+        s.judge_said(control.state.says("computer"))
+        if !early { assert !s.take_up(); s.finish(.NotFound) }
+        let _ = s.take_up()
+        assert s.errand is .None && !s.busy() && s.waits.is_empty() && s.list.len() == 1u64
+    }
+}
+
+test "realtime decisions keep independent utterances and stop clears them" {
+    let s = control.state.thinking()
+    s.overhear()
+    s.listen("Pick the red one please", .Last)
+    s.ms += 1500u64
+    s.overhear()
+    s.listen("Pick the blue one please", .Last)
+    assert s.waits == "Pick the red one please" && s.pending.len() == 1u64
+    s.judge_said(control.state.says("person"))
+    let _ = s.take_up()
+    assert s.take_up() && s.waits == "Pick the blue one please" && s.meant is .None
+    s.stop("Stopped")
+    assert s.pending.is_empty() && s.waits.is_empty()
+}
+
+test "realtime local autopilot drafts against the current screen without acting" {
+    let s = control.state.thinking()
+    s.triggers = [control.mind.Trigger { say: "Take over", does: "Go through every order and sort it" }]
+    s.overhear()
+    s.untouched = true
+    s.see(control.state.FORM)
+    s.listen("take over", .Steady)
+    assert s.draft_auto && s.ask_mind is .Some(_) && s.errand is .None && s.list.is_empty()
+    s.listen("take over", .Last)
+    let _ = s.take_up()
+    assert s.on_autopilot()
+    let e = s.errand ?? control.state.Errand { number: 0u32, words: "" }
+    assert e.phase == .Thinking
+}
+
+test "realtime waits for matching results and playback before fullscreen" {
+    let s = control.state.thinking()
+    s.talk()
+    s.begin(control.state.MINE)
+    s.ms += 300u64
+    s.begin("${control.state.MINE} and play")
+    assert s.does().starts_with("Page")
+    s.finish(.Done)
+    s.listen("${control.state.PLAY_TWO} and make it fullscreen", .Last)
+    assert s.does() == "nothing"
+    let rows = "\nlink\tBuilding a house 3 minutes, 2 seconds\t\t\nbutton\tAction menu\t\t\nlink\tMining 5 minutes\t\t\nbutton\tAction menu\t\t"
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see("cats - YouTube\ncats - YouTube\nedit\tAddress and search bar\tyoutube.com/results?search_query=cats\t$rows")
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see("Minecraft - YouTube\nMinecraft - YouTube\nedit\tAddress and search bar\tyoutube.com/results?search_query=minecraft\t$rows")
+    assert s.does().starts_with("Press 4 Mining")
+    s.finish(.Done)
+    assert s.does().starts_with("Look")
+    s.finish(.Done)
+    s.see("Mining - YouTube\nMining - YouTube\nedit\tAddress and search bar\tyoutube.com/watch?v=example\t\nbutton\tPause (k)\t\t")
+    assert s.does() == "Keys 0 f"
+}
+
+test "realtime autopilot prepares known steps locally and discards a changed trigger" {
+    let s = control.state.with_triggers()
+    s.triggers.push(control.mind.Trigger { say: "work time", does: "select all and copy" })
+    s.overhear()
+    s.untouched = true
+    s.see(control.state.FORM)
+    s.begin("work time")
+    assert s.draft_steps is .Some(_) && !s.busy() && s.ask_mind is .None
+    s.listen("scroll down", .Last)
+    assert s.does().starts_with("Scroll") && !s.on_autopilot()
+}
+
+test "realtime a changing cloud trigger waits for final intent" {
+    let s = control.state.with_triggers()
+    s.overhear()
+    s.untouched = true
+    s.see(control.state.FORM)
+    s.begin("take over and begin with the oldest")
+    assert s.ask_mind is .None && !s.busy()
+    s.listen("take over and begin with the oldest", .Steady)
+    assert s.ask_mind is .None && !s.busy()
+}

@@ -898,18 +898,46 @@ static bool open_up(IUIAutomationElement *e) {
 // Something else lies where the thing to click was.
 static bool g_lost;
 
-// Clicks there, and puts the pointer back. Only when that spot really belongs to the window that was looked at.
-static bool click_spot(POINT at, HWND in_window) {
-    POINT back;
-    HWND under = GetAncestor(WindowFromPoint(at), GA_ROOT);
+// The overlay reports its actual travel time. Headless tools get a bounded wait for the first frame.
+static volatile LONG g_aim_x, g_aim_y, g_travel;
+void ctl_arrival(int32_t x, int32_t y, uint32_t ms) {
+    if (g_aim_x == x && g_aim_y == y) InterlockedCompareExchange(&g_travel, (LONG)min(ms, 450u), -1);
+}
+
+static bool show_press(POINT at) {
+    HWND front = GetForegroundWindow();
+    ULONGLONG started = GetTickCount64();
+    InterlockedExchange(&g_aim_x, at.x);
+    InterlockedExchange(&g_aim_y, at.y);
+    InterlockedExchange(&g_travel, -1);
+    desk_spot(at.x, at.y, CTL_SPOT_PRESS);
+    while (g_travel < 0 && GetTickCount64() - started < 80) {
+        if (!desk_rest(5)) return false;
+    }
+    LONG ms = InterlockedExchange(&g_travel, -2);
+    ULONGLONG end = GetTickCount64() + (ms > 0 ? (DWORD)ms : 0);
+    do {
+        if (!desk_rest(5) || front != GetForegroundWindow() || person_ago() <= GetTickCount64() - started) return false;
+    } while (GetTickCount64() < end);
+    return true;
+}
+
+static bool lies_at(const Seen *s, POINT at);
+
+// Validate again after the glide. Never restore an old mouse location over a user's own movement.
+static bool click_spot(POINT at, HWND in_window, const Seen *item) {
+    HWND front = GetForegroundWindow(), under = GetAncestor(WindowFromPoint(at), GA_ROOT);
     if (!under || GetWindowThreadProcessId(under, NULL) != GetWindowThreadProcessId(in_window, NULL)) return false;
-    GetCursorPos(&back);
-    SetCursorPos(at.x, at.y);
-    INPUT in[2] = { { .type = INPUT_MOUSE, .mi = { .dwFlags = MOUSEEVENTF_LEFTDOWN, .dwExtraInfo = DESK_OURS } }, { .type = INPUT_MOUSE, .mi = { .dwFlags = MOUSEEVENTF_LEFTUP, .dwExtraInfo = DESK_OURS } } };
-    bool ok = SendInput(2, in, sizeof *in) == 2;
-    desk_rest(40);
-    SetCursorPos(back.x, back.y);
-    return ok;
+    ULONGLONG began = GetTickCount64();
+    if (!hands_glide(at)) return false;
+    if (item && item->at && !item->in && !lies_at(item, at)) { g_lost = true; return false; }
+    POINT actual;
+    if (front != GetForegroundWindow() || under != GetAncestor(WindowFromPoint(at), GA_ROOT)
+        || !GetCursorPos(&actual) || actual.x != at.x || actual.y != at.y
+        || person_ago() <= GetTickCount64() - began || !desk_rest(0)) return false;
+    if (!hands_button(0, true)) return false;
+    bool ok = desk_rest(36);
+    return hands_button(0, false) && ok;
 }
 
 // Whether one of these is in the other, as text is in a link and a link in a page.
@@ -947,7 +975,7 @@ static bool click_at(const Seen *s) {
     if (s->at) IUIAutomationElement_get_CurrentBoundingRectangle(s->at, &r);
     POINT at = { (r.left + r.right) / 2, (r.top + r.bottom) / 2 };
     g_lost = r.right > r.left && s->at && !s->in && !lies_at(s, at);
-    return r.right > r.left && !g_lost && click_spot(at, s->in ? s->in : g_seen_in);
+    return r.right > r.left && !g_lost && click_spot(at, s->in ? s->in : g_seen_in, s);
 }
 
 // The thing with this number, if it's still the one that was seen.
@@ -1008,12 +1036,18 @@ uint32_t see_press(int32_t n, const wchar_t *name) {
     if (!s) return CTL_GONE;
     if (s->in) { // on the taskbar, which is always in front
         desk_spot((s->where.left + s->where.right) / 2, (s->where.top + s->where.bottom) / 2, CTL_SPOT_PRESS);
-        return click_at(s) || invoke(s->at) || toggle(s->at) ? CTL_OK : CTL_FAILED;
+        return click_at(s) ? CTL_OK : CTL_FAILED;
     }
     if (desk_protected(g_seen_in)) return CTL_PROTECTED;
     if (GetAncestor(g_seen_in, GA_ROOT) != GetForegroundWindow() && !on_desktop(g_seen_in) && !desk_front(g_seen_in)) return CTL_FAILED;
     RECT r = place_of(s);
-    desk_spot((r.left + r.right) / 2, (r.top + r.bottom) / 2, CTL_SPOT_PRESS);
+    POINT center = { (r.left + r.right) / 2, (r.top + r.bottom) / 2 };
+    if (s->at) {
+        if (!show_press(center)) return CTL_STOPPED;
+        if (still(n, name) != s) return CTL_GONE;
+        RECT now = place_of(s);
+        if (!PtInRect(&now, center)) return CTL_GONE;
+    } else desk_spot(center.x, center.y, CTL_SPOT_PRESS);
     bool ok = false;
     g_lost = false;
     if (!s->at) {
@@ -1206,7 +1240,7 @@ uint32_t see_touch(int32_t spot, const wchar_t *name) {
     Shot s;
     desk_program(w, app);
     if (desk_is_place(w) && picture_shot(w, &s)) { icons_learn(&s, app, at, name); picture_drop(&s); }
-    return click_spot(at, w) ? CTL_OK : CTL_FAILED;
+    return click_spot(at, w, NULL) ? CTL_OK : CTL_FAILED;
 }
 
 // Where one end of a grip is: something from the last look, or a spot in the last picture.

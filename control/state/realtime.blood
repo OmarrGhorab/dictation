@@ -1,0 +1,103 @@
+/// Reuse the stable part of a spoken request. Pending work only references real action numbers.
+namespace control.state
+
+struct Pending {
+    serial: u64
+    words: str
+    open: bool
+}
+
+fn State.start_early(mut s: control.state.State, goal: control.words.Goal) {
+    let before = s.last_number
+    s.take(goal.clone())
+    if s.talking && s.last_number != before {
+        s.early.push(goal.clone())
+        s.early_ids.push(s.last_number)
+    }
+}
+
+fn State.early_waits(s: control.state.State, ids: [u32]) -> bool {
+    for id in ids { if s.entry(id) is .Some(i) { if s.list[i].stage == .Waiting || s.list[i].stage == .Working { return true } } }
+    false
+}
+
+fn State.failed_early(s: control.state.State, ids: [u32]) -> bool {
+    for id in ids { if s.entry(id) is .Some(i) { if s.list[i].stage == .Failed { return true } } else { return true } }
+    false
+}
+
+fn State.completed(s: control.state.State, ids: [u32]) -> Vec<str> {
+    let done: Vec<str> = []
+    for id in ids { if s.entry(id) is .Some(i) { if s.list[i].stage == .Done { done.push(control.state.wish(s.list[i].goal)) } } }
+    done
+}
+
+/// Do not open an empty tab during a pause in "open YouTube and search for …".
+fn State.defers_home(s: control.state.State, text: str) -> bool {
+    let words = control.words.letters(text)
+    for first in ["open youtube", "go to youtube", "open google"] {
+        if s.early_search && words == first && first != "open google" { return true }
+        if control.words.after(words, first) is .Some(rest) {
+            if rest == "and" || rest == "then" || rest.starts_with("and search") || rest.starts_with("then search") || rest.starts_with("and then search") || rest.starts_with("and find") { return true }
+        }
+    }
+    false
+}
+
+/// A new revision can close one clause while the rest is still changing. Never submit a bare guess.
+fn State.preview_search(mut s: control.state.State, text: str) -> bool {
+    if !s.early_search || !s.early.is_empty() || s.noting is .Some(_) || s.follows || s.held() || s.flinching() { return false }
+    if control.mind.video_parts(text) is .Some((query, next)) {
+        if query != s.query { s.query = query; s.query_at = s.ms; return true }
+        if !next.is_empty() && s.ms - s.query_at >= 180u64 && (!s.busy() || s.only_looks()) {
+            s.peek = false
+            s.launched = query.clone()
+            s.start_early(.Search { site: .YouTube, words: query.clone(), tab: true })
+            if s.entry(s.last_number) is .Some(i) { s.list[i].videos_only = true }
+        }
+        return true
+    }
+    s.query = ""
+    false
+}
+
+/// Trigger instructions are expanded locally. A model answer stays a draft until the trigger, words and screen match.
+fn State.prepare_trigger(mut s: control.state.State, text: str, steady: bool) {
+    if s.busy() || !s.waits.is_empty() || s.held() || s.noting is .Some(_) || !s.early.is_empty() { return }
+    if s.triggered(text) is .Some((words, whole)) {
+        if s.sight_old() { s.peek = true; return }
+        if s.saw.is_empty() || !s.untouched || s.look_at || s.plays() { return }
+        // This route is local, even when a remote planner is configured.
+        if s.known(words) is .Some(plan) {
+            s.draft_steps = .Some((words.clone(), s.saw.clone(), plan))
+            return
+        }
+        // Never send changing speech to a cloud planner. Stable triggers must already be addressed to us.
+        if !steady || !s.thinks() || (s.asks_far() && s.open && (!whole || s.meant != .Some(true))) { return }
+        if s.draft_auto && s.guess == words { return }
+        s.draft_auto = true
+        s.put(words, [])
+        s.reading = false
+        s.guess = words
+        s.guessed = .None
+    }
+}
+
+/// Some browsers hide the address. If a URL is exposed, reject another host or a conflicting query.
+fn results_ready(screen: control.mind.Sight, query: str) -> bool {
+    let (host, path) = control.mind.site_and_path(screen.address())
+    if !host.is_empty() && !control.mind.at_site(host, "youtube.com") { return false }
+    if path.contains("search_query=") {
+        let want = control.mind.encoded(query).lower()
+        let found = path.split("search_query=")[1u64].split("&")[0u64].replace("%20", "+")
+        if found != want { return false }
+    }
+    let title = control.words.letters(screen.title)
+    title.contains("youtube") && " $title ".contains(" $query ")
+}
+
+fn player_ready(screen: control.mind.Sight) -> bool {
+    let (host, path) = control.mind.site_and_path(screen.address())
+    if !host.is_empty() && (!control.mind.at_site(host, "youtube.com") || !path.starts_with("/watch")) { return false }
+    screen.title.lower().contains("youtube") && (screen.any("Pause") || screen.any("إيقاف مؤقت"))
+}

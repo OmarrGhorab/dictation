@@ -185,7 +185,7 @@ fn lay_answers(mut g: dictation.Stage) -> bool needs { dictation.platform.System
 
 /// Shows on the screen what voice control is doing there: the pointer goes ahead to what is used next, with a frame around it.
 /// `news`: what it does isn't what it did a moment ago. True while there is something new to draw.
-fn lead_layer(mut g: dictation.Stage, news: bool) -> bool needs { dictation.platform.System } {
+fn lead_layer(mut g: dictation.Stage, news: bool) -> bool needs { dictation.platform.System, control.platform.Computer } {
     let ms = g.state.ms
     if g.state.live.area.w < 1.0 || (!g.layer.there(ms) && g.state.live.said.is_empty()) { g.state.live.area = dictation.monitor_at(g.state.bar_x, g.state.bar_y) }
     if news {
@@ -208,6 +208,7 @@ fn lead_layer(mut g: dictation.Stage, news: bool) -> bool needs { dictation.plat
         let at = dictation.in_points(control.mind.Place { x: touch.x, y: touch.y })
         g.state.live.area = dictation.monitor_at(at.x, at.y)
         g.state.pointer.go(at.x, at.y, touch.hand, touch.words, g.state.live.area, g.state.live.drop_x, g.state.live.drop_y, ms)
+        if touch.hand == .Press { control.platform.Computer.arrival(touch.x, touch.y, g.state.pointer.way.to_u32()) }
     }
     let busy = g.state.control.busy() && !g.state.control.asking()
     let moves = g.state.pointer.turn(busy, g.state.live.drop_x, g.state.live.drop_y, ms)

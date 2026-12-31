@@ -650,27 +650,28 @@ static void note_windows(Before *b) {
 }
 
 // Waits until a window that wasn't in front is. Windows leaves some behind the others, and those are brought to the front.
-// It may take a program long to show one, and then it's still a success.
-static void wait_for_window(HWND was, bool browser, DWORD ms, Before *b) {
+// Never release a dependent typing step on a timeout.
+static bool wait_for_window(HWND was, bool browser, DWORD ms, Before *b) {
     ULONGLONG begin = GetTickCount64();
     wchar_t name[256] = L"", now[256] = L"";
     GetWindowTextW(was, name, 256);
     while (GetTickCount64() - begin < ms) {
         HWND w = GetForegroundWindow();
         // The Explorer may open a folder as another tab of the window that is in front already.
-        if (w == was && !browser && is_place(w) && GetWindowTextW(w, now, 256) && wcscmp(name, now) && has_pages(w)) return;
+        if (w == was && !browser && is_place(w) && GetWindowTextW(w, now, 256) && wcscmp(name, now) && has_pages(w)) return true;
         // When the overview or the Start menu was in front, the window before it comes back first, and isn't what was opened.
         bool early = !is_place(was) && !browser && GetTickCount64() - begin < 700, old = false;
         for (int i = 0; early && i < b->count; i++) old = old || b->all[i] == w;
         if (old) w = NULL;
-        if (is_place(w) && (w != was || (browser && is_browser(w)))) return;
-        if (!rest(15)) return;
+        if (is_place(w) && (browser ? is_browser(w) : w != was)) return true;
+        if (!rest(15)) return false;
         if (GetTickCount64() - begin < 500) continue; // most come to the front by themselves
         b->fresh = b->browser = NULL;
         EnumWindows(note_window, (LPARAM)b);
         HWND behind = b->fresh ? b->fresh : browser && GetTickCount64() - begin > 1500 ? b->browser : NULL;
-        if (behind) { bring_front(behind); return; }
+        if (behind && (!browser || is_browser(behind)) && bring_front(behind)) return true;
     }
+    return false;
 }
 
 // ---- Files and folders ----
@@ -798,8 +799,7 @@ static uint32_t open_page(const wchar_t *address) {
     static Before before;
     note_windows(&before);
     if (!start(address)) return CTL_FAILED;
-    wait_for_window(GetForegroundWindow(), true, 6000, &before);
-    return CTL_OK;
+    return wait_for_window(GetForegroundWindow(), true, 6000, &before) ? CTL_OK : CTL_FAILED;
 }
 
 static BOOL CALLBACK any_browser(HWND w, LPARAM out) {
@@ -864,7 +864,18 @@ static uint32_t open_app(const Job *j) {
     } else if (can_start(j->b)) {
         if (!start(j->b)) return CTL_NOT_FOUND;
     } else if (!find_file(j->a, file) || !start(file)) return CTL_NOT_FOUND;
-    wait_for_window(was, false, 8000, &before);
+    if (!wait_for_window(was, false, 8000, &before)) return CTL_FAILED;
+    if (app) {
+        Search opened = { .app = app };
+        // A splash screen or another program may have taken focus first.
+        ULONGLONG since = GetTickCount64();
+        do {
+            window_of(GetForegroundWindow(), (LPARAM)&opened);
+            if (opened.found) return CTL_OK;
+            if (!rest(25)) return CTL_STOPPED;
+        } while (GetTickCount64() - since < 1800);
+        return CTL_FAILED;
+    }
     return CTL_OK;
 }
 
