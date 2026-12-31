@@ -11,7 +11,7 @@ $env:TRY_LLAMA = "$PSScriptRoot\try-once-llama.py"
 New-Item -Force "HKLM:\SOFTWARE\Policies\Microsoft\Edge" | Out-Null
 Set-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Edge" HideFirstRunExperience 1
 Start-Process calc; Start-Process notepad; Start-Process msedge "https://en.wikipedia.org/wiki/Main_Page"; Start-Sleep 8
-foreach ($at in "https://www.youtube.com/results?search_query=lofi", "https://www.youtube.com/results?search_query=amr+diab", "https://www.youtube.com/", "https://www.google.com/search?q=red+pandas") {
+foreach ($at in "https://www.youtube.com/results?search_query=lofi&sp=EgIQAQ%253D%253D", "https://www.youtube.com/results?search_query=amr+diab&sp=EgIQAQ%253D%253D") {
     Start-Process msedge $at; Start-Sleep 9
     Write-Host "== list of $at"; & $Exe --screen 2>&1 | Out-String -Stream | Where-Object { $_ } | ForEach-Object { Write-Host "   $_" }
 }
@@ -20,7 +20,7 @@ function Go([string[]]$say) {
     & $Exe @say 2>&1 | Out-String -Stream | Where-Object { $_ } | ForEach-Object { Write-Host "   $_" }
     Get-Content $log -Encoding utf8 | Where-Object { $_ } | ForEach-Object { Write-Host "      $_" }
 }
-$all = "work out seven times eight for me", "press escape", "now what is seven times eight", "press escape", "start a shopping note", "press ctrl a", "begin a new shopping note", "get me the red panda and its past"
+$all = "work out seven times eight with the calculator", "press escape", "now seven times eight with the calculator", "press escape", "start a shopping note", "press ctrl a", "begin a new shopping note", "get me the red panda and its past"
 $env:DICTATION_CHATGPT = "1"
 Write-Host "== ChatGPT alone"; Go $all
 $env:DICTATION_MIND = "$mind"
@@ -28,6 +28,6 @@ Write-Host "== ChatGPT and the model here"; Go $all
 Remove-Item env:DICTATION_CHATGPT
 Write-Host "== the model here alone"; Go $all
 $env:DICTATION_CHATGPT = "1"
-$plain = "open youtube and search for red pandas", "search red pandas on youtube and play the first video", "pause the video", "play some lofi on youtube", "go to youtube and play the second video", "open wikipedia", "go to the previous tab", "open notepad", "open notepad", "select all and copy", "open the calculator and notepad", "minimize this window", "turn off the sound"
+$plain = "open youtube and search for red pandas", "search red pandas on youtube and play the first video", "pause the video", "play some lofi on youtube", "go to youtube and play the second video", "open wikipedia", "go to the previous tab", "open notepad", "open notepad", "select all and copy", "open the calculator and notepad", "minimize this window", "what is seven times eight", "what is 15% of 80", "turn off the sound"
 Write-Host "== nothing to think about"; Go $plain
 exit 0
