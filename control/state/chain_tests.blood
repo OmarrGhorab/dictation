@@ -48,3 +48,21 @@ test "nothing that types, sends or deletes is begun before the sentence is over"
         }
     }
 }
+
+test "what is said right after a page was opened is about that page, also while it is still coming, and not much later" {
+    for (wait, busy) in [(300u64, true), (2000u64, false), (20000u64, false)] {
+        let s = control.state.for_goals()
+        s.ms = 1000u64
+        s.overhear()
+        s.listen("Open YouTube", .Steady)
+        s.listen("Open YouTube.", .Last)
+        assert s.does().starts_with("Page")
+        if !busy { s.finish(.Done); let _ = s.does() }
+        s.ms += wait
+        s.overhear()
+        s.listen("Search for Despacito.", .Last)
+        if busy { s.finish(.Done); let _ = s.does(); let _ = s.take_up() }
+        let does = s.does()
+        assert does.contains("youtube.com/results") == (wait < 10000u64)
+    }
+}

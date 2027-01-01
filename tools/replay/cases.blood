@@ -2462,4 +2462,42 @@ plan gone
 say get rid of the old zip it's ok to delete it
 want press Delete
 ends gone
+
+# with a pause for breath after each thing; running; open
+screen desk = Desktop | Explorer | 1
+  button Start
+  go page https://www.youtube.com/results* -> results
+  go page https://www.youtube.com/ -> home
+screen home = YouTube - Browser | Browser | 2
+  edit Search
+  link Home
+  go page https://www.youtube.com/results* -> results
+screen results = despacito - YouTube - Browser | Browser | 2
+  edit Search | despacito
+  link Luis Fonsi - Despacito ft. Daddy Yankee 4 minutes, 42 seconds
+  link Despacito (Lyrics) 3 minutes, 50 seconds
+  go press Luis Fonsi* -> watch
+  go page https://www.youtube.com/results* -> results
+screen watch = Luis Fonsi - Despacito ft. Daddy Yankee - YouTube - Browser | Browser | 2
+  button Pause keyboard shortcut k
+  link Despacito (Lyrics) 3 minutes, 50 seconds
+plan home
+  goal "Search"
+  search "youtube" "despacito"
+  done
+plan results
+  goal "Play the first one"
+  click "Luis Fonsi - Despacito ft. Daddy Yankee 4 minutes, 42 seconds"
+  done
+plan watch
+  goal "It plays"
+  done
+say open youtube
+want page https://www.youtube.com/
+say search for despacito
+want page https://www.youtube.com/results*
+say click the first result and play it
+want press Luis Fonsi*
+calls 1
+ends watch
 "#

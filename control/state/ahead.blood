@@ -71,7 +71,7 @@ fn State.begin_clause(mut s: control.state.State, said: str, stood: bool = false
     if was < s.chain.len() || sure.is_empty() || sure[0u64] != one || !(opens || sure.len() > 1u64) || !s.may_begin(one) { s.firm_seen = key; return s.clause }
     if s.open && !s.surely() {
         // Their own computer may know it at once. Otherwise somebody has to say first whom it is for.
-        if s.for_computer(one) { s.judged = control.words.plain(one); s.meant = .Some(true) } else if s.judged.is_empty() && s.worth(one) { s.judge(one) }
+        if s.for_computer(one) || s.carries(one) { s.judged = control.words.plain(one); s.meant = .Some(true) } else if s.judged.is_empty() && s.worth(one) { s.judge(one) }
         if !s.surely() { return s.clause }
     }
     s.add_link(one, false)

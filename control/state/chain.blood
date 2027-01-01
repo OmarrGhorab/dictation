@@ -175,10 +175,29 @@ fn State.follows_on(s: control.state.State, clause: str, before: control.mind.St
     steps
 }
 
+/// What the sentence before this one ended with, while that is still fresh: "Open YouTube." and then "Search for Despacito."
+fn State.goes_on_from(s: control.state.State) -> Option<control.mind.Step> {
+    if s.carried is .Some(one) { if one.leads is .Some(step) { if s.entry(one.number) is .Some(i) {
+        // Another request came after it.
+        if s.last_number != one.number { return .None }
+        if !(step is .Web { .. } | .Search { .. } | .Then { .. }) { return .None }
+        match s.list[i].stage { .Done => if s.ms - s.list[i].ended_at < control.state.ROW_MS { return .Some(step.clone()) }, .Failed => {}, _ => return .Some(step.clone()) }
+    } } }
+    .None
+}
+
+/// Whether these words make sense right after that sentence, and need no model then.
+fn State.carries(s: control.state.State, text: str) -> bool {
+    if !s.plans() || !s.chain.is_empty() || s.asking() || s.held() || s.flinched || !s.waits.is_empty() || !s.early.is_empty() || !s.begun.is_empty() || control.state.has_any(text, control.state.CORRECTS) { return false }
+    let before = s.goes_on_from() ?? return false
+    let parts = s.clauses(text)
+    !parts.is_empty() && s.opens(parts[0u64]) is .None && !s.follows_on(parts[0u64], before, parts.len() == 1u64).is_empty()
+}
+
 /// Begins one link as a request of its own.
 fn State.add_link(mut s: control.state.State, clause: str, last: bool) {
     let n = s.chain.len()
-    let before: Option<control.mind.Step> = if n > 0u64 { s.chain[n - 1u64].leads.clone() } else { .None }
+    let before: Option<control.mind.Step> = if n > 0u64 { s.chain[n - 1u64].leads.clone() } else { s.goes_on_from() }
     let opens = s.opens(clause)
     let steps: Vec<control.mind.Step> = if opens is .Some(step) { [step, .Done] } else if before is .Some(one) { s.follows_on(clause, one, last) } else { [] }
     s.forget_draft()
@@ -233,12 +252,13 @@ fn State.starts_chain(mut s: control.state.State, text: str) -> bool {
 
 /// Goes on with what was said after the links, now that all of it is known. False when that is no matter of links.
 fn State.next_link(mut s: control.state.State, text: str) -> bool {
-    if s.chain.is_empty() || s.chain_broke() { return false }
+    if (s.chain.is_empty() && s.goes_on_from() is .None) || s.chain_broke() { return false }
     let parts = s.clauses(text)
     if parts.is_empty() { return true }
     let last = parts.len() == 1u64
     let known = s.opens(parts[0u64]) is .Some(_)
-    if !known { if s.chain[s.chain.len() - 1u64].leads is .Some(before) { known = !s.follows_on(parts[0u64], before, last).is_empty() } }
+    let leads = if s.chain.is_empty() { s.goes_on_from() } else { s.chain[s.chain.len() - 1u64].leads.clone() }
+    if !known { if leads is .Some(before) { known = !s.follows_on(parts[0u64], before, last).is_empty() } }
     if !known { return false }
     s.add_link(parts[0u64].clone(), last)
     let left: Vec<str> = parts[1u64..parts.len()].to_vec()

@@ -137,6 +137,8 @@ pub struct State {
     clause: bool = false
     /// What was begun of this sentence so far, in that order (`chain.blood`).
     chain: Vec<control.state.Link> = []
+    /// The last of them from the sentence before this one. A pause for breath is often taken for its end.
+    carried: Option<control.state.Link> = .None
     stood: Vec<(str, u64)> = []
     due: str = ""
     /// The words that were looked through last for something to begin. They come again in every turn until there are others.
@@ -506,6 +508,7 @@ pub fn State.talk(mut s: control.state.State) {
     s.begun = ""
     s.begun_hand = ""
     s.clause = false
+    if !s.chain.is_empty() { s.carried = .Some(s.chain[s.chain.len() - 1u64].clone()) }
     s.chain = []
     s.stood = []
     s.due = ""
@@ -573,6 +576,14 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if last && s.early.is_empty() && s.about_reply(text) { s.drop(); return }
     if s.clause { if last { s.half = ""; s.goes_further(text); s.drop() } else { s.think_rest(text) }; return }
     if !last && s.begin_clause(said, true) { return }
+    if s.carries(text) {
+        if !last { return }
+        s.meant = .Some(true)
+        if s.errand is .Some(_) || s.busy() && !s.only_looks() { s.later = text } else { let _ = s.next_link(text) }
+        s.half = ""
+        s.drop()
+        return
+    }
     if s.by_hand(text, last) { if last { s.half = ""; s.drop() }; return }
     if last { s.keep_last(text) }
     if last && s.was_begun(text) { s.drop(); return }
