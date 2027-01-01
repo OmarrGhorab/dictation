@@ -68,11 +68,11 @@ test "the drop knows where its pointer is, and that it is back" {
     s.live.drop_y = 940.0
     s.ms = 5000u64
     assert !s.look(.Working).out
-    s.pointer.go(400.0, 300.0, .Press, "Play", dictation.state.Area { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0 }, 960.0, 940.0, 5000u64)
+    s.pointer.go(400.0, 300.0, .Press, 960.0, 940.0, 5000u64)
     assert !s.look(.Working).out
     s.ms = 6000u64
     let look = s.look(.Working)
-    assert look.out && look.out_x == -560.0 && look.out_y == -640.0
+    assert look.out
 }
 
 test "the frame lies around what is used, on the screen that it is on" {
@@ -81,13 +81,13 @@ test "the frame lies around what is used, on the screen that it is on" {
     let _ = s.shows_live(control.state.Live { mode: .Acting, target: .Some(control.state.Target { place: control.mind.Place { x: 2000i32, y: 100i32, w: 80i32, h: 30i32 }, name: "Play", deed: .Press }) })
     s.live.show_frame(dictation.state.Area { x: 2000.0, y: 100.0, w: 80.0, h: 30.0 }, false, 0.0, 0.0, s.ms)
     let l = s.layer(true)
-    assert l.framed && l.glows && l.frame == dictation.kit.Frame { x: 80.0, y: 100.0, w: 80.0, h: 30.0 }
+    assert l.framed && l.frame == dictation.kit.Frame { x: 80.0, y: 100.0, w: 80.0, h: 30.0 }
     // A point gets a frame that can be seen.
     s.live.show_frame(dictation.state.Area { x: 2000.0, y: 100.0 }, false, 0.0, 0.0, s.ms)
     assert s.layer(true).frame.w > 20.0
     // The person has the mouse now, so nothing is about to be used.
     let _ = s.shows_live(control.state.Live { mode: .Yours })
-    assert !s.layer(true).framed && s.layer(true).waits
+    assert !s.layer(true).framed
 }
 
 test "what is pointed out has its number, and a mark that is only its number doesn't say it twice" {

@@ -13,6 +13,8 @@ pub struct Said {
     /// Where it lies, and how large it is at least. It is only shown once it has a place.
     pub at: dictation.state.Area = dictation.state.Area { w: 0.0, h: 0.0 }
     pub laid: bool = false
+    /// It only just got its place. Its first picture shows it closed, so that it can be seen opening.
+    fresh: bool = false
     /// How large it was when it got its place, or what was kept free for it then. Beyond that it may need another one.
     for_w: f32 = 0.0
     for_h: f32 = 0.0
@@ -32,7 +34,7 @@ const SAID_BEGINS_W: f32 = 300.0
 const SAID_BEGINS_LINES: u64 = 2u64
 /// How many stay on the screen at once.
 const SAID_MOST: u64 = 3u64
-const SAID_GOES_MS: u64 = 320u64
+const SAID_GOES_MS: u64 = 480u64
 /// How long one stays once it is finished, and how much longer for each letter.
 const SAID_STAYS_MS: u64 = 22000u64
 const SAID_READ_MS: u64 = 90u64
@@ -173,6 +175,7 @@ pub fn State.mind_said(mut s: dictation.state.State, x: f32, y: f32) -> bool {
         if one.going != 0u64 && ms >= one.going + dictation.state.SAID_GOES_MS { changed = true; continue }
         if one.going == 0u64 && !one.writing && ms > one.until && !(shown && i + 1u64 == count) { one.going = ms; changed = true }
         let under = one.laid && dictation.state.Area { x, y, w: 0.0, h: 0.0 }.meets(one.at, 4.0)
+        if one.fresh { one.fresh = false; changed = true }
         if under != one.under { one.under = under; changed = true }
         left.push(move one)
     }
@@ -230,6 +233,7 @@ pub fn Live.lay_said(mut l: dictation.state.Live, i: u64, room: Vec<u8>, screen:
     }
     l.said[i].at.x = to_x
     l.said[i].at.y = to_y
+    if !l.said[i].laid { l.said[i].fresh = true }
     l.said[i].laid = true
 }
 
@@ -294,12 +298,18 @@ fn room_for(d: dictation.state.Drawn, area: dictation.state.Area, w: f32, h: f32
     best
 }
 
+/// Whether one is about to open.
+pub fn Live.opens(l: dictation.state.Live) -> bool {
+    for one in l.said { if one.fresh { return true } }
+    false
+}
+
 /// The answers for the layer, in points from its corner.
 fn Live.shown_said(l: dictation.state.Live) -> Vec<dictation.kit.AnswerNote> {
     let out: Vec<dictation.kit.AnswerNote> = []
     for one in l.said { if one.laid {
         let at = l.on_layer(one.at)
-        out.push(dictation.kit.AnswerNote { key: one.key, lines: one.lines.clone(), x: at.x, y: at.y, writing: one.writing, there: one.going == 0u64, under: one.under })
+        out.push(dictation.kit.AnswerNote { key: one.key, lines: one.lines.clone(), x: at.x, y: at.y, writing: one.writing, there: one.going == 0u64 && !one.fresh, under: one.under })
     } }
     out
 }

@@ -46,6 +46,19 @@ test "a short answer is written on the screen, and the bar doesn't repeat it" {
     assert s.is_on_screen("Your blitz rating is 1,791") && !s.is_on_screen("Opened Notepad") && !s.is_on_screen("")
 }
 
+test "an answer is closed in its first picture, so that it opens" {
+    let s = dictation.state.with_control()
+    s.ms = 1000u64
+    s.control.reply = dictation.state.said("One?", "Yes", 1u32, false)
+    let _ = s.follow_live()
+    s.live.lay_said(0u64, [], SCREEN, SCREEN, .None, 900.0, 500.0, [])
+    assert s.live.opens() && !s.layer(true).answers[0u64].there
+    assert s.mind_said(0.0, 0.0) && !s.live.opens() && s.layer(true).answers[0u64].there
+    // It only opens once, also when it moves.
+    s.live.lay_said(0u64, [], SCREEN, SCREEN, .None, 900.0, 500.0, [])
+    assert !s.live.opens()
+}
+
 test "answers go when they were there long enough, are closed, or are in the way" {
     let s = dictation.state.with_control()
     s.ms = 1000u64
@@ -62,11 +75,11 @@ test "answers go when they were there long enough, are closed, or are in the way
     assert s.mind_said(b.x + 5.0, b.y + 5.0) && s.layer(true).answers[1u64].under && !s.layer(true).answers[0u64].under
     s.live.make_way(a, s.ms)
     assert !s.layer(true).answers[0u64].there && s.layer(true).answers[1u64].there
-    s.ms += 400u64
+    s.ms += SAID_GOES_MS + 10u64
     assert s.mind_said(0.0, 0.0) && s.live.said.len() == 1u64
     s.ms += 60000u64
     assert s.mind_said(0.0, 0.0) && !s.layer(true).answers[0u64].there
-    s.ms += 400u64
+    s.ms += SAID_GOES_MS + 10u64
     assert s.mind_said(0.0, 0.0) && s.live.said.is_empty() && !s.has_layer()
     // The same answer to the same question, asked again, is there again. Closing takes all of them.
     s.control.reply = dictation.state.said("Two?", "No", 3u32, false)

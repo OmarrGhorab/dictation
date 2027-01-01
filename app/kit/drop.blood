@@ -1,5 +1,5 @@
 /// Voice control itself: a soft drop of blue gel with a pointer in it. It is a surface with light on it, worked out anew for
-/// every picture, so it can follow a voice, and a smaller drop can leave it with the pointer and come back.
+/// every picture, so it can follow a voice. The pointer in it leaves it to work on the screen, and comes back.
 namespace dictation.kit
 
 @derive(Copy, Eq, Show)
@@ -18,21 +18,15 @@ pub struct Look {
     pub beat: f32 = 0.0
     /// One slow round of the liquid, from 0 to 1. It only goes on while something moves.
     pub flow: f32 = 0.0
-    /// The pointer has left it, and where its tip is from the drop's middle.
+    /// The pointer has left it.
     pub out: bool = false
-    pub out_x: f32 = 0.0
-    pub out_y: f32 = 0.0
 }
 
 fn Mood.is(a: dictation.kit.Mood, b: dictation.kit.Mood) -> f32 { if a == b { 1.0 } else { 0.0 } }
 
-/// How large the drop is over the bar and at rest, and how large the one is that carries the pointer.
+/// How large the drop is over the bar and at rest.
 const DROP_R: f32 = 33.0
 const DROP_REST: f32 = 15.0
-pub const CARRIER_R: f32 = 17.5
-/// The middle of the carrying drop from the pointer's tip.
-const CARRIES_X: f32 = 8.0
-const CARRIES_Y: f32 = 9.5
 /// How round it is drawn: directions, and steps from the middle to the edge.
 const TURNS: u64 = 72u64
 const DEPTH: [f32; 8] = [0.0, 0.3, 0.52, 0.7, 0.83, 0.92, 0.975, 1.0]
@@ -44,10 +38,6 @@ struct Gel {
     r: f32 = 0.0
     /// How far the edge stands out in each direction, in parts of the drop.
     lobes: [f32; 73] = [0.0; 73]
-    /// The drop that leaves, and how large it is. 0: there is none.
-    px: f32 = 0.0
-    py: f32 = 0.0
-    pr: f32 = 0.0
     flow: f32 = 0.0
     voice: f32 = 0.0
     thinks: f32 = 0.0
@@ -60,7 +50,7 @@ struct Gel {
 fn between_f(x: f32, least: f32, most: f32) -> f32 { std.num.max(least, std.num.min(x, most)) }
 fn smooth(from: f32, to: f32, x: f32) -> f32 { let k = dictation.kit.between_f((x - from) / (to - from), 0.0, 1.0); k * k * (3.0 - 2.0 * k) }
 
-/// Works out the edge. `swing` is how much it still swings after a drop left or came back.
+/// Works out the edge. `swing` is how much it still swings after the pointer left or came back.
 fn Gel.shape(mut g: dictation.kit.Gel, swing: f32) {
     let t = g.flow
     let calm = 1.0 - g.thinks
@@ -77,39 +67,9 @@ fn Gel.shape(mut g: dictation.kit.Gel, swing: f32) {
     g.lobes[dictation.kit.TURNS] = g.lobes[0u64]
 }
 
-/// How far the edge stands out in the direction of a place.
-fn Gel.lobe(g: dictation.kit.Gel, x: f32, y: f32) -> f32 {
-    let a = std.f32.atan2(y, x) / motion.TAU
-    let at = (if a < 0.0 { a + 1.0 } else { a }) * dictation.kit.TURNS.to_f32()
-    let i = std.num.min(at.to_u64(), dictation.kit.TURNS - 1u64)
-    let part = at - i.to_f32()
-    g.lobes[i] * (1.0 - part) + g.lobes[i + 1u64] * part
-}
-
-/// How far a place is outside of the liquid. Two drops that are close flow into each other.
-fn Gel.away(g: dictation.kit.Gel, x: f32, y: f32, z: f32) -> f32 {
-    let flat = x * x + y * y
-    let l = std.num.max(std.f32.sqrt(flat + z * z), 0.001)
-    let ball = l - g.r * (1.0 + (if flat > 0.0001 { g.lobe(x, y) * flat / (l * l) } else { 0.0 }))
-    if g.pr <= 0.0 { return ball }
-    let (dx, dy) = (x - g.px, y - g.py)
-    let drop = std.f32.sqrt(dx * dx + dy * dy + z * z) - g.pr
-    let k = g.r * 0.62
-    let near = std.num.max(k - std.f32.abs(ball - drop), 0.0) / k
-    std.num.min(ball, drop) - near * near * k * 0.25
-}
-
 /// The liquid's color at a place on it that faces (`nx`, `ny`, `nz`).
 fn Gel.color(g: dictation.kit.Gel, x: f32, y: f32, nx: f32, ny: f32, nz: f32) -> ui.Color {
-    // A drop that left has its own light, and what is between the two has a bit of both.
-    let part: f32 = 0.0
-    if g.pr > 0.0 {
-        let own = std.f32.sqrt(x * x + y * y) - g.r
-        let (dx, dy) = (x - g.px, y - g.py)
-        part = dictation.kit.smooth(-0.35 * g.r, 0.6 * g.r, own - (std.f32.sqrt(dx * dx + dy * dy) - g.pr))
-    }
-    let qx = x / g.r * (1.0 - part) + (if part > 0.0 { (x - g.px) / g.pr * part } else { 0.0 })
-    let qy = -(y / g.r * (1.0 - part) + (if part > 0.0 { (y - g.py) / g.pr * part } else { 0.0 }))
+    let (qx, qy) = (x / g.r, -y / g.r)
     let t = g.flow
     let h = qy * 0.5 + 0.5
     let low = dictation.kit.smooth(0.0, 0.62, h)
@@ -147,25 +107,6 @@ fn Gel.color(g: dictation.kit.Gel, x: f32, y: f32, nx: f32, ny: f32, nz: f32) ->
 @derive(Copy)
 struct Corner { x: f32 = 0.0, y: f32 = 0.0, ink: ui.Color = ui.Color.clear() }
 
-/// The surface over a place, looked for from above. Only needed while two drops flow into each other.
-fn Gel.over(g: dictation.kit.Gel, x: f32, y: f32) -> dictation.kit.Corner {
-    let (z, best, at): (f32, f32, f32) = (g.r * 1.25, 10000.0, 0.0)
-    for _ in 0..28u64 {
-        let d = g.away(x, y, z)
-        if d < best { best = d; at = z }
-        if d < 0.08 || z < 0.0 { break }
-        z = z - std.num.max(d * 0.85, 0.08)
-    }
-    at = std.num.max(at, 0.0)
-    let e: f32 = 0.4
-    let here = g.away(x, y, at)
-    let nx = g.away(x + e, y, at) - here
-    let ny = g.away(x, y + e, at) - here
-    let nz = std.num.max(g.away(x, y, at + e) - here, 0.0)
-    let l = std.num.max(std.f32.sqrt(nx * nx + ny * ny + nz * nz), 0.0001)
-    dictation.kit.Corner { x, y, ink: g.color(x, y, nx / l, ny / l, nz / l) }
-}
-
 /// The surface in direction `i`, `part` of the way from the middle to the edge.
 fn Gel.on_ball(g: dictation.kit.Gel, i: u64, part: f32) -> dictation.kit.Corner {
     let a = i.to_f32() / dictation.kit.TURNS.to_f32() * motion.TAU
@@ -183,21 +124,6 @@ fn Gel.on_ball(g: dictation.kit.Gel, i: u64, part: f32) -> dictation.kit.Corner 
     let n = std.num.max(std.f32.sqrt(nx * nx + ny * ny + nz * nz), 0.0001)
     let (x, y) = (g.r * l * s * ca, g.r * l * s * sa)
     dictation.kit.Corner { x, y, ink: g.color(x, y, nx / n, ny / n, std.num.max(nz / n, 0.0)) }
-}
-
-/// How far the edge is from (`cx`, `cy`) in direction `i`, but no farther than `most`.
-fn Gel.reach(g: dictation.kit.Gel, cx: f32, cy: f32, i: u64, least: f32, most: f32) -> f32 {
-    let a = i.to_f32() / dictation.kit.TURNS.to_f32() * motion.TAU
-    let (ca, sa) = (std.f32.cos(a), std.f32.sin(a))
-    let at = least
-    let step = std.num.max(g.r * 0.05, 0.5)
-    while at < most && g.away(cx + ca * at, cy + sa * at, 0.0) < 0.0 { at = at + step }
-    let (from, to) = (std.num.max(at - step, 0.0), at)
-    for _ in 0..7u64 {
-        let mid = (from + to) / 2.0
-        if g.away(cx + ca * mid, cy + sa * mid, 0.0) < 0.0 { from = mid } else { to = mid }
-    }
-    from
 }
 
 /// Where the liquid lies in the picture, and how large the picture is.
@@ -218,8 +144,8 @@ fn band(mut out: Vec<ui.engine.TriInst>, at: dictation.kit.Spot, inner: Vec<dict
     }
 }
 
-/// The light around one of the drops, up to `most` away.
-fn Gel.halo(g: dictation.kit.Gel, mut out: Vec<ui.engine.TriInst>, at: dictation.kit.Spot, edge: [f32; 72], r: f32, cx: f32, cy: f32) {
+/// The light around it.
+fn Gel.halo(g: dictation.kit.Gel, mut out: Vec<ui.engine.TriInst>, at: dictation.kit.Spot) {
     let strong = 0.42 * (1.0 + 0.6 * g.voice + 0.5 * g.joy) * (1.0 - 0.75 * g.pale)
     let blue = ui.Color.from_rgb(0x336bffu32, 1.0)
     let before: Vec<dictation.kit.Corner> = []
@@ -231,8 +157,9 @@ fn Gel.halo(g: dictation.kit.Gel, mut out: Vec<ui.engine.TriInst>, at: dictation
         for i in 0..dictation.kit.TURNS {
             let a = i.to_f32() / dictation.kit.TURNS.to_f32() * motion.TAU
             // It is rounder than the drop the farther it is from it.
-            let from = edge[i] + (r - edge[i]) * std.num.min(far, 1.0) + r * far - 0.5
-            round.push(dictation.kit.Corner { x: cx + std.f32.cos(a) * from, y: cy + std.f32.sin(a) * from, ink })
+            let edge = g.r * (1.0 + g.lobes[i])
+            let from = edge + (g.r - edge) * std.num.min(far, 1.0) + g.r * far - 0.5
+            round.push(dictation.kit.Corner { x: std.f32.cos(a) * from, y: std.f32.sin(a) * from, ink })
         }
         if n > 0u64 { dictation.kit.band(mut out, at, before, round, g.seen) }
         before = move round
@@ -243,39 +170,22 @@ fn Gel.halo(g: dictation.kit.Gel, mut out: Vec<ui.engine.TriInst>, at: dictation
 fn Gel.draw(g: dictation.kit.Gel, at: dictation.kit.Spot) -> Vec<ui.engine.TriInst> {
     let out: Vec<ui.engine.TriInst> = Vec.with_capacity<ui.engine.TriInst>(4096u64)
     if g.r < 1.0 || g.seen <= 0.003 { return move out }
-    let two = g.pr > 0.0
-    let far = std.f32.sqrt(g.px * g.px + g.py * g.py)
-    let edge: [f32; 72] = [0.0; 72]
-    let other: [f32; 72] = [0.0; 72]
+    g.halo(mut out, at)
+    let before: Vec<dictation.kit.Corner> = []
+    for d in 0..dictation.kit.DEPTH.len {
+        let round: Vec<dictation.kit.Corner> = []
+        for i in 0..dictation.kit.TURNS { round.push(g.on_ball(i, dictation.kit.DEPTH[d])) }
+        if d > 0u64 { dictation.kit.band(mut out, at, before, round, g.seen) }
+        before = move round
+    }
+    // Its edge ends softly within a pixel.
+    let ends: Vec<dictation.kit.Corner> = []
     for i in 0..dictation.kit.TURNS {
-        edge[i] = if two { g.reach(0.0, 0.0, i, g.r * 0.5, std.num.max(far, g.r * 1.7)) } else { g.r * (1.0 + g.lobes[i]) }
-        if two { other[i] = g.reach(g.px, g.py, i, g.pr * 0.5, std.num.max(far, g.pr * 1.7)) }
+        let a = i.to_f32() / dictation.kit.TURNS.to_f32() * motion.TAU
+        let one = before[i]
+        ends.push(dictation.kit.Corner { x: one.x + 0.9 * std.f32.cos(a), y: one.y + 0.9 * std.f32.sin(a), ink: one.ink.with_alpha(0.0) })
     }
-    g.halo(mut out, at, edge, g.r, 0.0, 0.0)
-    if two { g.halo(mut out, at, other, g.pr, g.px, g.py) }
-    for n in 0..(if two { 2u64 } else { 1u64 }) {
-        let (cx, cy): (f32, f32) = if n == 0u64 { (0.0, 0.0) } else { (g.px, g.py) }
-        let before: Vec<dictation.kit.Corner> = []
-        for d in 0..dictation.kit.DEPTH.len {
-            let round: Vec<dictation.kit.Corner> = []
-            for i in 0..dictation.kit.TURNS {
-                if !two { round.push(g.on_ball(i, dictation.kit.DEPTH[d])); continue }
-                let a = i.to_f32() / dictation.kit.TURNS.to_f32() * motion.TAU
-                let from = (if n == 0u64 { edge[i] } else { other[i] }) * dictation.kit.DEPTH[d]
-                round.push(g.over(cx + std.f32.cos(a) * from, cy + std.f32.sin(a) * from))
-            }
-            if d > 0u64 { dictation.kit.band(mut out, at, before, round, g.seen) }
-            before = move round
-        }
-        // Its edge ends softly within a pixel.
-        let ends: Vec<dictation.kit.Corner> = []
-        for i in 0..dictation.kit.TURNS {
-            let a = i.to_f32() / dictation.kit.TURNS.to_f32() * motion.TAU
-            let one = before[i]
-            ends.push(dictation.kit.Corner { x: one.x + 0.9 * std.f32.cos(a), y: one.y + 0.9 * std.f32.sin(a), ink: one.ink.with_alpha(0.0) })
-        }
-        dictation.kit.band(mut out, at, before, ends, g.seen)
-    }
+    dictation.kit.band(mut out, at, before, ends, g.seen)
     out
 }
 
@@ -333,7 +243,7 @@ pub fn drop<Msg>(mut v: ui.View<Msg>, look: dictation.kit.Look, levels: [f32; 14
     let asks = v.spring("drop-asks", look.mood.is(.Asking), dictation.kit.MOOD)
     let pale = v.spring("drop-pale", look.mood.is(.Resting), dictation.kit.MOOD)
     let sorry = v.spring("drop-sorry", look.mood.is(.Sorry), dictation.kit.SHAKE)
-    // The pull of a drop that leaves, and its return, let it swing.
+    // The pointer that leaves, and its return, let it swing.
     let left = v.spring("drop-left", if look.out { 1.0 } else { 0.0 }, dictation.kit.SWING)
     let still = v.spring("drop-still", if look.out { 1.0 } else { 0.0 }, dictation.kit.SHAPE)
     let cheer = v.spring("drop-cheer", look.mood.is(.Happy), dictation.kit.SWING)
@@ -344,14 +254,6 @@ pub fn drop<Msg>(mut v: ui.View<Msg>, look: dictation.kit.Look, levels: [f32; 14
     let mid = x + 5.0 * std.f32.sin(sorry * motion.TAU * 2.0) * (1.0 - sorry)
     let size = r * (1.0 + 0.05 * voice + 0.035 * look.breath + 0.03 * asks * beats - 0.05 * still) * (0.7 + 0.3 * seen)
     let g = dictation.kit.Gel { r: size, flow: look.flow * motion.TAU, voice: voice + 0.35 * look.breath + 0.4 * asks * beats, thinks, joy, pale, seen }
-    // Where the liquid of the drop that left is. Far away it is on its own, and is drawn with what it does there.
-    let (ox, oy) = (look.out_x + dictation.kit.CARRIES_X, look.out_y + dictation.kit.CARRIES_Y)
-    let far = std.f32.sqrt(ox * ox + oy * oy)
-    if look.out && far < size + dictation.kit.CARRIER_R * 3.4 {
-        g.px = ox
-        g.py = oy
-        g.pr = dictation.kit.CARRIER_R * dictation.kit.between_f(0.45 + far / (size * 1.6), 0.45, 1.0)
-    }
     g.shape((left - still) + (cheer - joy))
     v.stack("drop", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         v.stack("gel", ui.Box { w: .Fill, h: .Fill }) { mut v => v.tris(g.draw(dictation.kit.Spot { x: mid, y })) }
@@ -359,15 +261,5 @@ pub fn drop<Msg>(mut v: ui.View<Msg>, look: dictation.kit.Look, levels: [f32; 14
         let home = std.num.max(1.0 - 3.0 * still, 0.0) * (1.0 - joy) * seen
         dictation.kit.pale_arrow(mut v, "home", mid - 8.2 * k + 3.5 * k * lean_x, y - 10.6 * k + 3.0 * k * lean_y, k, home)
         dictation.kit.pale_tick(mut v, mid, y, 0.92 * size / dictation.kit.DROP_R, joy * seen)
-        if g.pr > 0.0 { dictation.kit.pale_arrow(mut v, "away", mid + look.out_x, y + look.out_y, 0.78, std.num.min(still * 4.0, 1.0) * seen) }
     }
-}
-
-/// The small drop that carries the pointer, with the pointer's tip at (`x`, `y`). `pressed` is how far it is pushed down.
-/// Figma: Drop
-pub fn carrier<Msg>(mut v: ui.View<Msg>, x: f32, y: f32, flow: f32, pressed: f32, seen: f32) {
-    let g = dictation.kit.Gel { r: dictation.kit.CARRIER_R * (1.0 - 0.14 * pressed), flow: flow * motion.TAU, voice: 0.3 * pressed, seen }
-    g.shape(0.5 * pressed)
-    v.stack("gel", ui.Box { w: .Fill, h: .Fill }) { mut v => v.tris(g.draw(dictation.kit.Spot { x: x + dictation.kit.CARRIES_X, y: y + dictation.kit.CARRIES_Y })) }
-    dictation.kit.pale_arrow(mut v, "arrow", x, y, 0.78 * (1.0 - 0.1 * pressed), seen)
 }
