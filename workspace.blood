@@ -1,4 +1,4 @@
-/// `app` is the dictation app, which draws with `app/kit`. `control` is the part of it that works the computer by voice. `harness` lets an agent work a browser and a folder. `tools/*` are the repo's own checks.
+/// `app` is the dictation app, which draws with `app/kit`. `control` is the part of it that works the computer by voice. `harness` lets an agent work a browser, a folder and programs. `tools/*` are the repo's own checks.
 Workspace {
     members: ["app", "app/kit", "control", "harness", "tools/*"]
     toolchain: "0.0.27"
