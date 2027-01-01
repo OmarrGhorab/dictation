@@ -15,7 +15,7 @@ It is an MCP server with two tools:
 
 **What is only drawn.** A chart, a map, a game or a drawing program has no names. There the agent looks at one picture to learn what it is, and the script does the rest: `view()` and `app.view()` give it the pixels, with `find` for everything of one colour, and it clicks, drags, draws and looks again by itself, several times a second and without asking the agent. For what is quicker than that, `app.play` takes moves and rules that are followed sixty times a second. It is the language that voice control plays games with.
 
-**You can watch.** Voice control's black pointer glides to each button and field before it is used, in programs and in the browser, and its pill with the blue flower says what is done. Your own mouse stays free, except while something is dragged or drawn in a program. Stop on the pill ends the script, and the agent is told to ask you. With `--hidden` the browser works without a window and nothing waits for the pointer, which is quickest.
+**You can watch.** Voice control's black pointer glides to each button and field before it is used, in programs and in the browser, and its pill with the blue flower says what is done. Your own mouse stays free for everything that has a name. Only where a program has to be clicked at a place, dragged or drawn in does your mouse go there too, as in voice control. Stop on the pill ends the script, and the agent is told to ask you. With `--hidden` the browser works without a window and nothing waits for the pointer, which is quickest.
 
 ## Use
 
