@@ -198,7 +198,7 @@ fn lay_answers(mut g: dictation.Stage) -> bool needs { dictation.platform.System
     for one in g.state.live.now.marks { let a = dictation.in_points(one.place); keep.push(dictation.state.Area { x: a.x - 6.0, y: a.y - 38.0, w: std.num.max(a.w + 12.0, 300.0), h: a.h + 44.0 }) }
     if g.state.list_place() is .Some(a) { keep.push(a) }
     g.state.live.lay_said(i, room.parts, screen, area, about, x, y, move keep)
-    if !g.state.control.busy() || !g.layer.there(ms) { g.state.live.area = dictation.monitor_at(near_x, near_y) }
+    if !g.state.control.active() || !g.layer.there(ms) { g.state.live.area = dictation.monitor_at(near_x, near_y) }
     true
 }
 
@@ -229,6 +229,7 @@ fn lead_layer(mut g: dictation.Stage, news: bool) -> bool needs { dictation.plat
         g.state.pointer.go(at.x, at.y, touch.hand, g.state.live.drop_x, g.state.live.drop_y, ms)
         if touch.hand == .Press { control.platform.Computer.arrival(touch.x, touch.y, g.state.pointer.way.to_u32()) }
     }
+    // The agent has a pointer of its own.
     let busy = g.state.control.busy() && !g.state.control.asking()
     let moves = g.state.pointer.turn(busy, g.state.live.drop_x, g.state.live.drop_y, ms)
     // Its window is there from the first word on, because opening one takes a moment.
@@ -460,7 +461,7 @@ fn pause(g: dictation.Stage) -> u64 {
     if s.pointer.there { return s.pointer.pause(s.ms) }
     if s.live.opens() { return 8u64 }
     if s.live.tells() { return 12u64 }
-    if s.control.busy() || s.face_works() || g.seeks { return 15u64 }
+    if s.control.active() || s.face_works() || g.seeks { return 15u64 }
     if s.face_moves() { return 30u64 }
     if !s.live.said.is_empty() { return 50u64 }
     if g.looks { return 25u64 }
@@ -482,6 +483,8 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
     r.set_fonts(dictation.kit.fonts(work.assets))
     let g = dictation.Stage {}
     dictation.work.wake(mut work, mut g.state)
+    let hands = dictation.work.Hands {}
+    defer dictation.work.Hands.end(move hands)
     g.state.open = !quiet || g.state.step != .Done
     let measured = 0u64
     let behind = false
@@ -501,6 +504,7 @@ fn run(quiet: bool) -> u8 needs { ui.WindowHost, std.sys.Host, dictation.platfor
         work.run(mut g.state)
         if work.listen(mut g.state) { changed = true }
         if work.control(mut g.state) { changed = true }
+        if hands.turn(mut g.state, work.data) { changed = true }
         let news = g.state.follow_live()
         if news { changed = true }
         if dictation.lay_answers(mut g) { changed = true }

@@ -17,7 +17,7 @@ It is an MCP server with two tools:
 
 **You can watch.** Voice control's black pointer glides to each button and field before it is used, in programs and in the browser, and its pill with the blue flower says what is done. Your own mouse stays free for everything that has a name. Only where a program has to be clicked at a place, dragged or drawn in does your mouse go there too, as in voice control. Stop on the pill ends the script, and the agent is told to ask you. With `--hidden` the browser works without a window and nothing waits for the pointer, which is quickest.
 
-**Spoken, while it works.** `tools/aloud` says which steps are in words that are still being said, with the understanding of voice control: “go to YouTube” is done while the person goes on, “actually, no, the second one” takes the place of what was opened, and what takes thinking is kept for the agent while the next steps already run. `bench/talk` puts ears, steps and hands together to try that. The app itself doesn't hand its spoken requests to the harness yet.
+**Spoken, while it works.** In the Windows app, “Agent, go to YouTube and search for lofi” works the harness while the person goes on talking. See [the agent](../control/README.md#the-agent). `tools/aloud` says which steps are in words that are still being said, with the same understanding, and `bench/talk` puts ears, steps and hands together without the app, to try and measure that.
 
 ## Use
 
@@ -37,6 +37,8 @@ claude mcp add hands -- "$PWD/dist/harness/harness" --folder ~/Documents/work --
 | `--hidden` | Works without showing it: no window of the browser, no pointer and no pill |
 | `--fresh` | An empty browser profile that is deleted at the end |
 | `--limit SECONDS` | How long one script may take, 180 when not given |
+| `--stop FILE` | The script ends once this file is there. For a program that has a Stop of its own. |
+| `--no-bar` | Shows the pointer without the pill. For a program that says itself what is done. |
 
 It uses the Chrome, Edge or Chromium on the computer with a profile of its own, in `%LOCALAPPDATA%\DictationHarness` or `~/.dictation-harness` (`HARNESS_HOME`). `HARNESS_CHROME` names another browser, `HARNESS_CHROME_ARGS` gives it more options. To sign in to a site for the agent, do it in its browser window.
 

@@ -21,6 +21,8 @@ WizardStyle=modern
 
 [Files]
 Source: "{#Program}"; DestDir: "{app}"; DestName: "Dictation.exe"; Flags: ignoreversion
+; What does the steps when somebody calls the agent, and the pointer it shows.
+Source: "dist\agent\*.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\runtime\*"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "app\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubdirs skipifsourcedoesntexist
 

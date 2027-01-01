@@ -51,6 +51,8 @@ pub struct Chrome {
     watched: bool = false
     /// Steps don't wait until the page is calm. The script waits for what it needs itself.
     hurry: bool = false
+    /// How long a step waits for what it is about, when that isn't there yet.
+    patience: u64 = PATIENCE
 }
 
 pub struct Download { guid: str, name: str, done: bool, failed: bool }

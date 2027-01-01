@@ -1,0 +1,539 @@
+/// The agent: hands of its own (`harness/`), with a browser that isn't the person's, so they go on with theirs meanwhile. "Agent, open
+/// YouTube and …" goes there, and so does what is said right after. Easy steps are done while the sentence is still being said
+/// (`spoken.blood`). What takes thinking goes to ChatGPT or Claude, which write scripts for the hands. Nothing here starts a program:
+/// whoever carries this passes `out` on and brings back what the hands say (`app/work/agent.blood`).
+namespace control.state
+
+/// How sure some words are: they may still change, they stand still, somebody paused after them, or the sentence is over.
+@derive(Copy, Eq, Show)
+pub enum Pace { Changing, Still, Pause, Last }
+
+/// `Reads` and `Works` take a model. The first only wants to know something, so the next step doesn't wait for the answer. `Runs`: a
+/// script that the model wrote for one of them.
+@derive(Copy, Eq, Show)
+enum Kind { Step, Reads, Works, Runs }
+
+/// One thing for the hands.
+struct Chore { id: u32, words: str, script: str, kind: control.state.Kind, goals: Vec<(str, str)> = [], entry: u32 = 0u32 }
+
+/// Something that a model is at. `page`: what the browser showed when its turn came. `did`: each script of it and what that gave.
+struct Question { id: u32, words: str, entry: u32, page: str, before: Vec<str>, reads: bool = false, asked: bool = false, did: Vec<str> = [], news: str = "" }
+
+/// What was handed over already of the sentence that is being said, by its place in it.
+struct Begun { key: str = "", id: u32 = 0u32 }
+
+/// One step in what is being said (`State.spoken`).
+struct Bid { words: str, step: Option<control.mind.Step> = .None, instead: bool, opens: bool, grows: bool, hangs: bool, joins: bool }
+
+/// A line of the list that the person sees.
+struct Row { id: u32, words: str, stand: control.state.Stand = .Next }
+
+/// A question for the model. `anew`: all of it, when `text` goes on with the last one.
+pub struct AgentAsk { pub text: str, pub anew: str = "", pub deep: bool = false }
+
+pub struct Agent {
+    /// Its program lies beside the app. `programs`: it can work in programs of the computer, too.
+    pub there: bool = false
+    pub programs: bool = false
+    /// It should run, and it said what it can do.
+    pub wanted: bool = false
+    up: bool = false
+    tools: str = ""
+    /// Lines for its program, and that the script it is at should end.
+    pub out: Vec<str> = []
+    pub halts: bool = false
+    /// What to ask the model next, and that its answer isn't wanted any more.
+    pub ask: Option<control.state.AgentAsk> = .None
+    pub calls_off: bool = false
+    /// When somebody had something to do with it last. And whether what is said now goes to it: maybe, and surely.
+    used_at: Option<u64> = .None
+    hears: bool = false
+    mine: bool = false
+    /// It was called by its name in the sentence that is being said.
+    named: bool = false
+    seen: str = ""
+    talk: control.state.Talk = control.state.Talk {}
+    begun: Vec<control.state.Begun> = []
+    queue: Vec<control.state.Chore> = []
+    /// What its program is at, and the number of the call that hasn't come back.
+    now: Option<control.state.Chore> = .None
+    call: u32 = 0u32
+    last: u32 = 1u32
+    /// The first one is with the model. `blocked`: the one that the next steps wait for.
+    questions: Vec<control.state.Question> = []
+    blocked: u32 = 0u32
+    rows: Vec<control.state.Row> = []
+    ended_at: u64 = 0u64
+    /// What was done so far, for the model.
+    past: Vec<str> = []
+}
+
+/// What is said within this time after the last step is still for it, without its name.
+const AGENT_ON_MS: u64 = 20000u64
+/// The same list goes on when the next step comes within this time.
+const SAME_LIST_MS: u64 = 6000u64
+/// So many lines of the list are seen at once.
+const ROWS: u64 = 8u64
+/// So many scripts a model may try for one thing.
+const AGENT_TRIES: u64 = 12u64
+/// So many steps are told to the model.
+const AGENT_PAST: u64 = 20u64
+
+/// What it is called. The speech model writes Arabic the way it sounds.
+const AGENT_NAMES: [str; 11] = ["agent", "agents", "ايجنت", "الايجنت", "ايجينت", "الايجينت", "اجنت", "الاجنت", "اجينت", "الاجينت", "ايجانت"]
+const CALLS: [str; 36] = [
+    "hey", "hi", "hello", "ok", "okay", "yo", "so", "um", "uh", "now", "please", "and", "then", "tell", "ask", "let", "have", "the", "my", "can", "you", "could", "i", "want", "need", "would", "like",
+    "يا", "قول", "لل", "خلي", "طيب", "و", "عايز", "من", "اسال",
+]
+
+/// What comes after its name: "Hey agent, open YouTube", "tell the agent to open YouTube". Nothing when it isn't called.
+pub fn agent_called(said: str) -> Option<str> {
+    let all: Vec<str> = []
+    for one in said.trim().split(" ") { if !one.is_empty() { all.push(one.clone()) } }
+    for i in 0u64..std.num.min(all.len(), 7u64) {
+        let word = control.words.letters(all[i])
+        if control.mind.among(word, control.state.AGENT_NAMES) {
+            let from = i + 1u64
+            while from < all.len() && control.mind.among(control.words.letters(all[from]), ["to", "please", "", "can", "could", "you", "ان"]) { from += 1u64 }
+            return .Some(std.text.join(all[from..all.len()].to_vec(), " "))
+        }
+        if !word.is_empty() && !control.mind.among(word, control.state.CALLS) { return .None }
+    }
+    .None
+}
+
+/// The same for a sentence that began with its name a moment ago, and now that more of it was said, its name is heard as another word:
+/// "Egents searched GitHub".
+fn name_lost(said: str) -> (str, bool) {
+    let all = said.trim().clone()
+    let first = all.split(" ")[0u64].clone()
+    let rest = control.state.as_asked(all[first.len()..all.len()].trim().clone())
+    if !control.state.begins_something(control.state.warmed(all)) && control.state.begins_something(rest) { (rest, true) } else { (all, false) }
+}
+
+/// Whether it does something, or waits for a model.
+pub fn State.agent_works(s: control.state.State) -> bool { !s.agent.queue.is_empty() || s.agent.now is .Some(_) || !s.agent.questions.is_empty() }
+
+/// Whether anything at all is going on that Esc should stop: what voice control does itself, and what the agent does.
+pub fn State.active(s: control.state.State) -> bool { s.busy() || s.agent_works() }
+
+/// Somebody begins to speak.
+fn State.agent_listens(mut s: control.state.State) {
+    s.agent.hears = s.agent_works() || (if s.agent.used_at is .Some(at) { s.ms - at < control.state.AGENT_ON_MS } else { false })
+    s.agent.mine = false
+    s.agent.named = false
+    s.agent.seen = ""
+    s.agent.begun = []
+    if !s.agent.hears { s.agent.talk.half = ""; s.agent.talk.asked = ""; s.agent.talk.no = false }
+}
+
+/// The person paused, though they may go on.
+pub fn State.rests(mut s: control.state.State, said: str) { if s.talking { let _ = s.for_agent(said, .Pause) } }
+
+/// Takes in what was said, when it is for the agent. Otherwise voice control does it itself. While nobody can tell yet, it is kept from
+/// both.
+fn State.for_agent(mut s: control.state.State, said: str, pace: control.state.Pace) -> bool {
+    let (words, named) = if control.state.agent_called(said) is .Some(rest) { (rest, true) } else if s.agent.named { control.state.name_lost(said) } else { (said.trim().clone(), false) }
+    if !named && !s.agent.mine && !s.agent.hears { return false }
+    if s.asking() || s.noting is .Some(_) || s.plays() { return false }
+    let last = pace == .Last
+    let begins = control.state.begins_something(control.state.warmed(words))
+    // "Agents are everywhere now", said to somebody else.
+    let called = named && (!s.open || begins || control.words.undone(words) || control.words.halts(words) || s.agent.hears || (words.is_empty() && control.words.letters(said) != "agents"))
+    if called { s.agent.named = true }
+    if !s.agent.there {
+        if last && called { s.add(.Refused { words: words.clone() }, .Failed, "The agent isn’t part of this copy of the app"); s.drop(); return true }
+        return named && !last
+    }
+    if words.is_empty() {
+        if last { if called { s.agent.used_at = .Some(s.ms); s.agent.wanted = true }; s.drop() }
+        return true
+    }
+    if control.words.halts(words) {
+        if pace == .Changing { return true }
+        if s.active() { s.stop("Stopped") } else if !last { return true } else { s.drop() }
+        return true
+    }
+    if pace == .Changing && s.agent.seen == words { return true }
+    s.agent.seen = words.clone()
+    let all = s.spoken(words, s.agent.talk)
+    let bids = control.state.bids(all, s.asks_far())
+    if !called && !s.agent.mine {
+        // "Louder" and "open Notepad" are about the person's own computer.
+        let (own, known, joins) = (!bids.is_empty(), false, false)
+        for one in bids { if one.step is .Some(step) { if !control.state.is_own(step) { own = false; known = true } } else { own = false }; if one.joins { joins = true } }
+        if own { return false }
+        if named || (s.open && !known && !begins && !joins) { return !last }
+    }
+    if called || !s.open { s.agent.wanted = true }
+    s.considers(bids, pace)
+    for one in s.agent.begun { if !one.key.is_empty() { s.agent.mine = true; s.agent.wanted = true } }
+    if !last { return true }
+    s.agent.talk.keep(all)
+    // Nothing goes on from a question that nobody can answer.
+    if !s.asks_far() { s.agent.talk.asked = "" }
+    s.agent.used_at = .Some(s.ms)
+    s.agent.mine = false
+    s.agent.begun = []
+    s.half = ""
+    s.drop()
+    true
+}
+
+/// What only concerns the computer itself, and not the agent's browser.
+fn is_own(step: control.mind.Step) -> bool { match step { .Act { .. } | .Open { .. } => true, _ => false } }
+
+/// `thinks`: a model can be asked. "Find me a room in Rome" wants the room then, and not a page of Google's.
+fn bids(all: [control.state.Spoken], thinks: bool) -> Vec<control.state.Bid> {
+    let out: Vec<control.state.Bid> = []
+    for one in all {
+        let bid = control.state.Bid { words: one.words.clone(), instead: one.instead, opens: one.opens, grows: one.grows, hangs: one.hangs, joins: one.joins }
+        let finds = thinks && one.steps.len() == 1u64 && control.mind.past(control.mind.asked_plainly(one.words), ["find", "look for", "دور", "دورلي", "لاقي"]) is .Some(_) && (if one.steps[0u64] is .Search { site, .. } { site == "google" } else { false })
+        if one.steps.is_empty() || finds { bid.grows = false; out.push(move bid); continue }
+        for step in one.steps { out.push(control.state.Bid { words: one.words.clone(), step: .Some(step.clone()), instead: one.instead, opens: one.opens, grows: one.grows, hangs: one.hangs, joins: one.joins }) }
+    }
+    out
+}
+
+fn js(text: str) -> str { std.json.encode(text) }
+
+const GO_BACK: str = "await back()"
+
+/// The line of a script that does a step. Nothing when it takes a model to know how.
+fn Agent.script(a: control.state.Agent, one: control.state.Bid) -> Option<str> {
+    let step = one.step.clone()?
+    match step {
+        .Web { address } => .Some("await open(${control.state.js(address)})")
+        .Search { site, words } => .Some("await search(${control.state.js(site)}, ${control.state.js(words)}, ${control.state.js(control.mind.results(site, words))})")
+        // "No, the second one" goes back to the list first, unless that was said as well.
+        .Then { line } => if line.starts_with(control.mind.RESULT) { .Some("await pick(${control.state.js(line[control.mind.RESULT.len()..line.len()].trim().clone())}, ${one.instead && !a.went_back()})") } else { .None }
+        .Scroll { n } => .Some("await scroll(${if n == 1i32 { 600i32 } else if n == -1i32 { -600i32 } else if n > 0i32 { 1000000i32 } else { -1000000i32 }})")
+        .Keys { keys } => if keys == "alt+left" { .Some(control.state.GO_BACK) } else { .None }
+        .Open { name } => if a.programs { .Some("await app.open(${control.state.js(name)})") } else { .None }
+        _ => .None
+    }
+}
+
+/// Whether the last step that was handed over goes back a page.
+fn Agent.went_back(a: control.state.Agent) -> bool { if a.queue.is_empty() { if a.now is .Some(c) { c.script.contains(control.state.GO_BACK) } else { false } } else { a.queue[a.queue.len() - 1u64].script.contains(control.state.GO_BACK) } }
+
+/// Hands over what is beyond doubt of a sentence, in its order. Names of sites and places in a list are at once. What is looked for may
+/// go on until somebody pauses, and so may "go back". What goes on from words that hung in the air is only certain at the end.
+fn State.considers(mut s: control.state.State, bids: [control.state.Bid], pace: control.state.Pace) {
+    let last = pace == .Last
+    while s.agent.begun.len() < bids.len { s.agent.begun.push(control.state.Begun {}) }
+    if last { s.takes_back(bids) }
+    for i in 0u64..bids.len {
+        let one = bids[i]
+        let whole = last || i + 1u64 < bids.len
+        let was = s.agent.begun[i].key.clone()
+        if control.words.halts(one.words) {
+            if pace != .Changing && was.is_empty() { s.agent.begun[i].key = "stop"; s.drop_chores() }
+            continue
+        }
+        let script = s.agent.script(one) ?? ""
+        if script.is_empty() {
+            if last && was.is_empty() && !one.hangs && control.words.letters(one.words).len() > 3u64 { s.asks_agent(one, i) }
+            continue
+        }
+        let key = control.state.key_of(one)
+        if was == key || (!was.is_empty() && !whole && pace != .Pause) { continue }
+        // "Up" alone is also what "and, uh" sounds like for a moment.
+        let brief = one.step is .Some(.Scroll { .. }) && !control.words.letters(one.words).contains(" ")
+        let sure = whole || (if script == control.state.GO_BACK || brief { false } else if one.grows { pace == .Pause } else if one.opens { true } else if one.step is .Some(.Then { .. }) { true } else { pace != .Changing })
+        if !sure || (one.joins && !last && i + 1u64 == bids.len) { continue }
+        for k in 0u64..i { if s.agent.begun[k].key.is_empty() && !bids[k].hangs && (s.agent.script(bids[k]) ?? "").is_empty() && !control.words.halts(bids[k].words) { s.asks_agent(bids[k], k) } }
+        if s.agent.begun[i].id != 0u32 { let id = s.agent.begun[i].id; let _ = s.agent.drops(id) }
+        let words = if i > 0u64 && bids[i - 1u64].words == one.words { if one.step is .Some(step) { control.state.in_words(step, control.mind.Sight {}) } else { one.words.clone() } } else { one.words.clone() }
+        s.agent.begun[i] = control.state.Begun { key, id: s.gives(words, "await hurry()\nconst r = $script\nreturn (r ? r + \" | \" : \"\") + await url()", .Step) }
+    }
+}
+
+/// What a step is told from another by. How a search is written doesn't count.
+fn key_of(one: control.state.Bid) -> str {
+    match one.step.clone() ?? return "" {
+        .Search { site, words } => "search $site ${control.words.letters(words)}"
+        step => "$step"
+    }
+}
+
+/// The sentence is over, and some of it was heard wrong at first. Everything from there on is done anew, and what hasn't begun of it
+/// is left.
+fn State.takes_back(mut s: control.state.State, bids: [control.state.Bid]) {
+    for i in 0u64..s.agent.begun.len() {
+        let was = s.agent.begun[i].key.clone()
+        if was.is_empty() || was == "asks" || was == "stop" { continue }
+        if i < bids.len { if control.state.key_of(bids[i]) == was { continue } }
+        for k in i..s.agent.begun.len() { let id = s.agent.begun[k].id; let _ = s.agent.drops(id); s.agent.begun[k] = control.state.Begun {} }
+        return
+    }
+}
+
+/// Takes something back that hasn't begun. False when it has.
+fn Agent.drops(mut a: control.state.Agent, id: u32) -> bool {
+    if id == 0u32 { return false }
+    for i in 0..a.queue.len() {
+        if a.queue[i].id != id || a.queue[i].kind == .Runs { continue }
+        let _ = try a.queue.remove(i)
+        a.rows.retain { r => r.id != id }
+        return true
+    }
+    false
+}
+
+/// "Stop, …" in front of something else to do.
+fn State.drop_chores(mut s: control.state.State) { for c in s.agent.queue.clone() { let _ = s.agent.drops(c.id) } }
+
+/// Begins that only want to know or to have something written. The next steps needn't wait for that.
+const TELLS: [str; 34] = [
+    "tell me", "what", "whats", "which", "who", "whos", "when", "where", "why", "how", "is it", "is this", "are they", "does it", "write me", "write down", "write a short", "write a note", "take a note", "make a note", "note", "summarize", "summarise", "sum up", "explain", "describe",
+    "قولي", "قوللي", "ايه", "ليه", "امتي", "فين", "لخص", "اشرح",
+]
+
+fn State.asks_agent(mut s: control.state.State, one: control.state.Bid, i: u64) {
+    s.agent.begun[i] = control.state.Begun { key: "asks" }
+    // The rest of what was asked last, after a breath. While nobody has looked at it, it is the same question.
+    if one.joins && s.agent.longer(one.words) { return }
+    let kind: control.state.Kind = if control.mind.past(control.mind.asked_plainly(one.words), control.state.TELLS) is .Some(_) { .Reads } else { .Works }
+    s.agent.begun[i].id = s.gives(one.words, "let t = \"\"\ntry { t = await text() } catch {}\nreturn await url() + \"\\n\" + t.slice(0, 6500)", kind)
+}
+
+fn Agent.longer(mut a: control.state.Agent, words: str) -> bool {
+    let id = 0u32
+    for c in mut a.queue { if c.kind == .Reads || c.kind == .Works { id = c.id } }
+    for c in mut a.queue { if c.id == id && id != 0u32 { c.words = words.clone() } }
+    if id == 0u32 { for q in mut a.questions { if !q.asked { q.words = words.clone(); id = q.id } } }
+    if id == 0u32 { return false }
+    for r in mut a.rows { if r.id == id { r.words = words.clone() } }
+    true
+}
+
+fn State.gives(mut s: control.state.State, words: str, script: str, kind: control.state.Kind) -> u32 {
+    if !s.agent_works() && s.ms - std.num.min(s.agent.ended_at, s.ms) > control.state.SAME_LIST_MS { s.agent.rows = [] }
+    s.agent.last += 1u32
+    let id = s.agent.last
+    s.agent.queue.push(control.state.Chore { id, words: words.clone(), script: script.clone(), kind })
+    s.agent.rows.push(control.state.Row { id, words: control.state.as_line(words) })
+    id
+}
+
+/// Words as a line of a list: a capital at the start, and no stop at the end.
+fn as_line(words: str) -> str {
+    let t = words.trim().clone()
+    while t.ends_with(".") || t.ends_with(",") || t.ends_with("?") && t.len() > 1u64 { t = t[0u64..t.len() - 1u64].trim().clone() }
+    if t.is_empty() || t.byte(0u64) >= 128u8 { t } else { "${t[0u64..1u64].upper()}${t[1u64..t.len()]}" }
+}
+
+fn Agent.stands(mut a: control.state.Agent, id: u32, stand: control.state.Stand) { for r in mut a.rows { if r.id == id { r.stand = stand } } }
+
+// ---- What its program says ----
+
+const HELLO: str = "{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"Dictation\",\"version\":\"1\"}}}"
+
+/// Its program runs now.
+pub fn State.agent_began(mut s: control.state.State) { s.agent.up = false; s.agent.call = 0u32; s.agent.halts = false; s.agent.out = [control.state.HELLO.clone()] }
+
+/// Its program is gone. What it was asked for can't be done any more.
+pub fn State.agent_gone(mut s: control.state.State, why: str) {
+    s.agent.up = false
+    s.agent.call = 0u32
+    s.agent.out = []
+    s.agent.wanted = false
+    if s.agent_works() { s.fail_agent(why) }
+}
+
+fn State.fail_agent(mut s: control.state.State, why: str) {
+    let open: Vec<u32> = []
+    if s.agent.now is .Some(c) { open.push(c.entry) }
+    for q in s.agent.questions { open.push(q.entry) }
+    if open.is_empty() { s.add(.Refused { words: if s.agent.queue.is_empty() { "" } else { s.agent.queue[0u64].words.clone() } }, .Failed, why) }
+    for number in open { s.ends_entry(number, false, why) }
+    s.clear_agent()
+}
+
+/// Nothing of what it was asked for is wanted any more.
+fn State.stop_agent(mut s: control.state.State) {
+    if s.agent.call != 0u32 { s.agent.halts = true }
+    s.clear_agent()
+    s.agent.used_at = .None
+    s.agent.hears = false
+    s.agent.mine = false
+}
+
+fn State.clear_agent(mut s: control.state.State) {
+    if !s.agent.questions.is_empty() { s.agent.ask = .None; s.agent.calls_off = true }
+    for r in mut s.agent.rows { if r.stand != .Done { r.stand = .Failed } }
+    s.agent.queue = []
+    s.agent.questions = []
+    s.agent.now = .None
+    s.agent.blocked = 0u32
+    s.agent.ended_at = s.ms
+}
+
+/// Takes in one line from its program.
+pub fn State.agent_says(mut s: control.state.State, line: str) {
+    let j = std.json.Value.parse(line) ?? return
+    let id = if control.cloud.inside(j, ["id"]) is .Some(n) { n.as_u64() ?? return } else { return }
+    if id == 0u64 {
+        s.agent.tools = control.cloud.word(j, ["result", "instructions"])
+        s.agent.out.push("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}")
+        s.agent.out.push("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}")
+        return
+    }
+    if id == 1u64 {
+        if control.cloud.inside(j, ["result", "tools"]) is .Some(list) { for i in 0u64..list.len() { if (try list.at(i)) is .Ok(one) { if control.cloud.word(one, ["name"]) == "run" { s.agent.tools = "${s.agent.tools}\n\n${control.cloud.word(one, ["description"])}" } } } }
+        s.agent.up = true
+        return
+    }
+    if id != s.agent.call.to_u64() { return }
+    s.agent.call = 0u32
+    let chore = s.agent.now.take() ?? return // it was stopped
+    let text = control.cloud.word(j, ["error", "message"])
+    let failed = !text.is_empty()
+    if control.cloud.inside(j, ["result", "isError"]) is .Some(b) { if b.as_bool() == .Some(true) { failed = true } }
+    if control.cloud.inside(j, ["result", "content"]) is .Some(list) { for i in 0u64..list.len() { if (try list.at(i)) is .Ok(one) { text = "$text${control.cloud.word(one, ["text"])}" } } }
+    s.comes_back(move chore, text, failed)
+}
+
+/// What a script gave, out of what the program says about it.
+fn given(text: str) -> str { if (try text.find("\nResult: ")) is .Ok(at) { text[at + 9u64..text.len()].clone() } else { text.clone() } }
+
+fn State.comes_back(mut s: control.state.State, move c: control.state.Chore, text: str, failed: bool) {
+    s.agent.ended_at = s.ms
+    s.agent.used_at = .Some(s.ms)
+    match c.kind {
+        .Step => {
+            let gave = control.state.given(text)
+            if failed {
+                let why = text.split("\n")[0u64].clone()
+                s.agent.remembers("${c.words}: that went wrong")
+                // Somebody who can look at the page may find another way, and what comes next builds on it.
+                if s.asks_far() { s.agent.blocked = c.id; s.agent.questions.push(control.state.Question { id: c.id, words: c.words.clone(), entry: c.entry, page: "I tried the usual way for that by myself, and it didn't work:\n$text", before: s.agent.past.clone() }); return }
+                s.agent.stands(c.id, .Failed)
+                s.ends_entry(c.entry, false, control.mind.cut_to(why, 120u64))
+                return
+            }
+            s.agent.stands(c.id, .Done)
+            let at = gave.rfind(" | ") ?? 0u64
+            let name = if at > 0u64 { gave[0u64..at].trim().clone() } else { "" }
+            s.agent.remembers("${c.words}: done${if name.is_empty() { "" } else { ", “$name”" }}")
+            s.ends_entry(c.entry, true, if name.is_empty() { "Done" } else { "Opened “${control.state.short(name)}”" })
+        }
+        .Reads | .Works => s.agent.questions.push(control.state.Question { id: c.id, words: c.words.clone(), entry: c.entry, page: control.state.given(text), before: s.agent.past.clone(), reads: c.kind == .Reads })
+        .Runs => if !s.agent.questions.is_empty() {
+            let q = s.agent.questions[0u64].clone()
+            q.did.push("${control.mind.cut_to(c.script, 700u64)}\ngave: ${control.mind.cut_to(text, 900u64)}")
+            q.news = text.clone()
+            q.asked = false
+            s.agent.questions[0u64] = q
+        }
+    }
+}
+
+fn Agent.remembers(mut a: control.state.Agent, what: str) { a.past.push("- $what"); if a.past.len() > control.state.AGENT_PAST { let _ = try a.past.remove(0u64) } }
+
+fn State.ends_entry(mut s: control.state.State, number: u32, well: bool, note: str) {
+    if s.entry(number) is .Some(i) {
+        if s.list[i].stage != .Working { return }
+        s.list[i].stage = if well { .Done } else { .Failed }
+        s.list[i].note = note.clone()
+        s.list[i].ended_at = s.ms
+        s.list[i].ms = s.ms - (s.list[i].started_at ?? s.ms)
+    }
+}
+
+// ---- What comes next ----
+
+/// Moves it on: asks the model what there is to ask, and hands the program its next script. True when there is something new to see.
+pub fn State.agent_turn(mut s: control.state.State) -> bool {
+    let asked = s.asks_model()
+    if !s.agent.up || s.agent.call != 0u32 || s.agent.now is .Some(_) || s.agent.queue.is_empty() { return asked }
+    let at = 0u64
+    if s.agent.blocked != 0u32 { while at < s.agent.queue.len() && s.agent.queue[at].kind != .Runs { at += 1u64 }; if at == s.agent.queue.len() { return asked } }
+    let c = s.agent.queue[at].clone()
+    let _ = try s.agent.queue.remove(at)
+    if c.kind != .Runs {
+        s.add(.Wish { words: control.state.as_line(c.words) }, .Working, "")
+        c.entry = s.last_number
+        if s.entry(c.entry) is .Some(i) { s.list[i].started_at = .Some(s.ms) }
+        s.agent.stands(c.id, .Now)
+    }
+    if c.kind == .Works { s.agent.blocked = c.id }
+    s.agent.last += 1u32
+    s.agent.call = s.agent.last
+    let goals: Vec<str> = []
+    for one in c.goals { let (goal, proof) = one; goals.push("{\"goal\":${control.state.js(goal)},\"proof\":${control.state.js(proof)}}") }
+    // A new question has goals of its own, or none.
+    let list = if goals.is_empty() && c.kind == .Runs { "" } else { ",\"goals\":[${std.text.join(goals, ",")}]" }
+    s.agent.out.push("{\"jsonrpc\":\"2.0\",\"id\":${s.agent.call},\"method\":\"tools/call\",\"params\":{\"name\":\"run\",\"arguments\":{\"script\":${control.state.js(c.script)}$list}}}")
+    s.agent.now = .Some(move c)
+    true
+}
+
+/// Asks the model about the first question, when that has something new.
+fn State.asks_model(mut s: control.state.State) -> bool {
+    if s.agent.questions.is_empty() || s.agent.questions[0u64].asked { return false }
+    if s.far && (s.cloud.stage == .Starting || s.cloud.stage == .Off) { return false } // in a moment
+    let q = s.agent.questions[0u64].clone()
+    if !s.asks_far() { s.ends_question(false, if s.far { s.far_trouble() } else { "That part needs ChatGPT or Claude" }); return true }
+    let first = control.mind.asked_agent(s.agent.tools, q.words, q.before, q.page)
+    s.agent.questions[0u64].asked = true
+    s.agent.ask = .Some(if q.did.is_empty() { control.state.AgentAsk { text: first, deep: !q.reads } } else {
+        control.state.AgentAsk { text: control.mind.told_agent(q.news), anew: "$first\n\nYou did this for it already:\n${control.mind.lines(q.did)}\n\n${control.mind.told_agent(q.news)}", deep: true }
+    })
+    true
+}
+
+/// The model answered, or it couldn't.
+pub fn State.agent_thought(mut s: control.state.State, text: Option<str>) {
+    if s.agent.questions.is_empty() || !s.agent.questions[0u64].asked { return }
+    let q = s.agent.questions[0u64].clone()
+    s.agent.used_at = .Some(s.ms)
+    let Some(all) = text.clone() else { s.ends_question(false, s.far_trouble()); return }
+    let turn = control.mind.agent_turn(all)
+    if turn.script.is_empty() {
+        if !turn.says.is_empty() { s.answer(q.entry, q.words, turn.says, .Card) }
+        s.agent.remembers("${q.words}: ${if turn.says.is_empty() { "done" } else { "you said “${control.mind.cut_to(turn.says, 400u64)}”" }}")
+        s.ends_question(true, "Done")
+        return
+    }
+    if q.did.len() >= control.state.AGENT_TRIES { s.ends_question(false, "That took too many tries, so I stopped"); return }
+    let run = control.state.Chore { id: q.id, words: q.words.clone(), script: turn.script.clone(), goals: turn.goals.clone(), kind: .Runs, entry: q.entry }
+    // Steps that wait for a model let it go first.
+    if s.agent.blocked != 0u32 { let _ = try s.agent.queue.insert(0u64, move run) } else { s.agent.queue.push(move run) }
+}
+
+fn State.ends_question(mut s: control.state.State, well: bool, note: str) {
+    let q = s.agent.questions[0u64].clone()
+    let _ = try s.agent.questions.remove(0u64)
+    if s.agent.blocked == q.id { s.agent.blocked = 0u32 }
+    s.agent.stands(q.id, if well { .Done } else { .Failed })
+    s.agent.ended_at = s.ms
+    s.ends_entry(q.entry, well, note)
+}
+
+// ---- What the person sees ----
+
+/// Its steps, the last ones when there are many.
+fn Agent.bits(a: control.state.Agent) -> Vec<control.state.Bit> {
+    let from = 0u64
+    // What is over goes first.
+    while a.rows.len() - from > control.state.ROWS && (a.rows[from].stand == .Done || a.rows[from].stand == .Failed) { from += 1u64 }
+    let out: Vec<control.state.Bit> = []
+    for i in from..a.rows.len() { if out.len() == control.state.ROWS { break }; out.push(control.state.Bit { words: a.rows[i].words.clone(), stand: a.rows[i].stand }) }
+    out
+}
+
+/// Puts what it does into what is shown, unless voice control does something itself.
+fn State.shows_agent(s: control.state.State, mut l: control.state.Live) {
+    if s.agent.rows.is_empty() || s.busy() || s.asking() { return }
+    let works = s.agent_works()
+    if !works && s.ms - std.num.min(s.agent.ended_at, s.ms) >= control.state.SHOWN_MS { return }
+    let all = s.agent.bits()
+    if s.agent.rows.len() >= control.state.LISTED { l.todo = all.clone() }
+    if !works { return }
+    l.steps = move all
+    for r in s.agent.rows { if r.stand == .Now { l.doing = r.words.clone() } }
+    if l.mode != .Hearing { l.mode = if s.agent.now is .Some(_) || (s.agent.questions.is_empty() && s.agent.up) { .Acting } else { .Thinking } }
+    l.leaves = !s.agent.questions.is_empty() && s.agent.questions[0u64].asked
+}

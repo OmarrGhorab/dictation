@@ -69,6 +69,8 @@ pub fn wake(mut w: dictation.work.Work, mut s: dictation.state.State) needs { di
     s.step = if s.settings.welcomed { .Done } else { .Welcome }
     dictation.platform.System.mic_choose(std.bytes.of_str(s.settings.microphone))
     s.controls = control.works()
+    s.control.agent.there = dictation.work.hands_program() is .Some(_)
+    s.control.agent.programs = s.os == .Windows
     if s.controls {
         s.control.book = control.words.book([])
         s.control.cloud.choice = s.settings.chatgpt_model.clone()
@@ -341,7 +343,11 @@ pub fn Work.listen(mut w: dictation.work.Work, mut s: dictation.state.State) -> 
         }
         match event {
             .Text { ago, all } => { if s.commanding { s.control.spoke(ago) }; s.ears.all = all; s.heard(dictation.platform.words(2u32)) }
-            .Rest { at } => s.asks_ahead(at, "${dictation.platform.words(0u32)} ${dictation.platform.words(1u32)}")
+            .Rest { at } => {
+                let words = "${dictation.platform.words(0u32)} ${dictation.platform.words(1u32)}"
+                s.paused_after(words)
+                s.asks_ahead(at, words)
+            }
             .Steady => {
                 let words = "${dictation.platform.words(0u32)} ${dictation.platform.words(1u32)}"
                 if s.commanding { match s.control.whole(words.trim()) { .Yes => dictation.platform.System.whole(1u32), .No => dictation.platform.System.whole(2u32), .Unknown => () } }

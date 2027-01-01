@@ -85,6 +85,32 @@ priv const HAND: str = r#"// What a script can use. It runs in an empty page tha
     hurry: (on = true) => act('hurry', { on: !!on }), say: (...v) => { act('say', { text: v.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') }) },
     number: s => { const m = /-?\d[\d,]*(\.\d+)?/.exec(String(s)); return m ? +m[0].replaceAll(',', '') : NaN },
   }
+  /// A list only counts when it belongs to the page that is meant. On YouTube a short film isn't what "video" means.
+  const soon = async (ask, ms) => { for (const end = Date.now() + ms; ;) { const v = await ask(); if (v) return v; if (Date.now() > end) return; await new Promise(ok => setTimeout(ok, 15)) } }
+  const listed = ms => soon(async () => { const all = (await api.results()).filter(x => !x.href.includes('/shorts/') && !/youtube\.com\/(?!watch)/.test(x.href)); return all.length > 1 && all }, ms)
+  const path = u => u.split(/[?#]/)[0]
+  const left = (from, to, aim) => to !== from && (path(to) !== path(from) || path(to) === path(aim))
+  /// Opens one of a list by its place, or the one with the most views or stars. `instead`: of what was opened last.
+  api.pick = async (which, instead) => {
+    if (instead) { await api.back(); await api.wait(150) }
+    for (let tries = 0; ; tries++) {
+      const at = await api.url(), all = await listed(8000); if (!all) { if (tries < 1 && at.includes('search')) { await api.open(at); continue } throw Error('there is no list here') }
+      const one = which === 'most' ? all.reduce((a, b) => b.much > a.much ? b : a) : all[+which - 1] ?? all.at(-1)
+      try { await api.press(one.ref) } catch (e) { if (tries < 4) continue; throw e }
+      if (await soon(async () => left(at, await api.url(), one.href), 1500) || tries > 2) { keep.last = one.name.split('/').at(-1).trim().slice(0, 60); return one.name }
+    }
+  }
+  /// Looks for something on a site whose search is at this address, and in the page's own field where that is quicker. YouTube sometimes
+  /// never finishes what was looked for in its own field, and then the address helps.
+  api.search = async (site, words, address) => {
+    // "A demo of it": what was opened last.
+    if (/ (it|this|that)$/i.test(words) && keep.last) { const all = words.replace(/ \w+$/, ' ' + keep.last); address = address.replace(/([?&/](?:q|search_query|search|k)=)[^&]*/, (_, a) => a + encodeURIComponent(all)); words = all }
+    if (site === 'youtube' && (await api.url()).includes('youtube.com')) {
+      const was = await api.url()
+      if (await api.fill('Search', words, { ms: 1200 }).then(() => true, () => false)) { await api.key('Enter'); if (await soon(async () => await api.url() !== was, 800) && !await api.has('offline') && await listed(2500)) return }
+    }
+    await api.open(address)
+  }
   const cell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s }
   const parse = s => { const rows = [[]]; let c = '', q = false; s = s.replace(/^\ufeff/, ''); for (let i = 0; i < s.length; i++) { const x = s[i]; if (q) { if (x === '"') { if (s[i + 1] === '"') { c += x; i++ } else q = false } else c += x } else if (x === '"') q = true; else if (x === ',') { rows.at(-1).push(c); c = '' } else if (x === '\n') { rows.at(-1).push(c.replace(/\r$/, '')); c = ''; rows.push([]) } else c += x } if (c || rows.at(-1).length) rows.at(-1).push(c); else rows.pop(); return rows }
   for (const [k, v] of Object.entries(api)) Object.defineProperty(globalThis, k, { value: typeof v === 'object' ? Object.freeze(v) : v, configurable: false, writable: false })

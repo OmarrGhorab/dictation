@@ -25,10 +25,10 @@ const understand = (kind, words) => new Promise(ok => { answers.push(ok); mind.s
 
 // ---- Hands: one step after the other
 const h = await hands([...(o.show ? [] : ['--hidden']), '--folder', join(out, 'folder'), '--limit', '60', '--site', '*'])
-const STEPS = readFileSync(here('steps.js'), 'utf8'), q = JSON.stringify
+const q = JSON.stringify
 const script = s => {
   switch (s.how) {
-    case 'open': return `await go(${q(s.a)})`
+    case 'open': return `await open(${q(s.a)})`
     case 'search': return `await search(${q(s.b)}, ${q(s.c)}, ${q(s.a)})`
     case 'then': return /^result /.test(s.a) ? `await pick(${q(s.a.slice(7))}, ${s.marks.includes('i') && !/back/.test(newest?.script ?? '')})` : undefined
     case 'scroll': return `await scroll(${{ 1: 600, '-1': -600, 2: 1e6, '-2': -1e6 }[s.a] ?? 600})`
@@ -40,7 +40,7 @@ const work = async () => {
   if (working) return
   while (working = queue.shift()) {
     const j = working, began = now(); tell('begins', { id: j.id })
-    const r = await h.run(`${STEPS}\n${j.looks ? j.script : `const r = ${j.script}; return (r ? r + ' | ' : '') + await url()`}`)
+    const r = await h.run(`await hurry()\n${j.looks ? j.script : `const r = ${j.script}; return (r ? r + ' | ' : '') + await url()`}`)
     tell(r.failed ? 'failed' : 'done', { id: j.id, ms: now() - began, text: r.text.slice(0, 300) }); j.then?.(r)
   }
   for (const ok of resting.splice(0)) ok()

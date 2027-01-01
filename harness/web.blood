@@ -32,12 +32,17 @@ pub fn Chrome.ready_hand(mut c: Chrome) needs { Machine } fails { Stop } {
         c.hand_target = ""
         c.asked = []
     }
-    let until = std.sys.Clock.now() + 10 * SECOND
-    // In a browser that is shown, this page stays out of sight. Chrome can't make such a page in its first moment.
+    let began = std.sys.Clock.now()
+    let until = began + 10 * SECOND
+    let opened = false
+    // In a browser that is shown, this page stays out of sight. Chrome can't make such a page in its first moment, and with a profile that was used
+    // before not until there is a window.
     let target = loop {
         match try c.call("", "Target.createTarget", "{\"url\":\"about:blank\",\"background\":true,\"hidden\":${c.watched}}") {
             .Ok(v) => break text_at(v, "targetId")
-            .Err(why) => { if !c.watched || why.gone || std.sys.Clock.now() > until { fail why }; let _ = c.hear(std.sys.Clock.now() + SECOND / 20)? }
+            .Err(why) => { if !c.watched || why.gone || std.sys.Clock.now() > until { fail why }
+                if !opened && c.tabs.is_empty() && std.sys.Clock.now() > began + SECOND / 5 { opened = true; c.call("", "Target.createTarget", "{\"url\":\"about:blank\"}")? }
+                let _ = c.hear(std.sys.Clock.now() + SECOND / 20)? }
         }
     }
     // Chrome says nothing of a page that is out of sight, so it is asked for.
@@ -98,11 +103,11 @@ pub fn Chrome.page(mut c: Chrome, expression: str) -> std.json.Value needs { Mac
 
 /// Asks until the answer holds no reason to wait.
 pub fn Chrome.ask_page(mut c: Chrome, expression: str) -> std.json.Value needs { Machine } fails { Stop } {
-    let until = std.sys.Clock.now() + PATIENCE
+    let until = std.sys.Clock.now() + c.patience
     loop {
         let v = c.page(expression)?
         // An empty list may be on its way. It is believed after a while.
-        if flag_at(v, "empty") && std.sys.Clock.now() + PATIENCE < until + 3 * SECOND / 2 { let _ = c.hear(std.sys.Clock.now() + SECOND / 20)?; continue }
+        if flag_at(v, "empty") && std.sys.Clock.now() + c.patience < until + 3 * SECOND / 2 { let _ = c.hear(std.sys.Clock.now() + SECOND / 20)?; continue }
         let why = text_at(v, "error")
         if why.is_empty() { return v }
         if !flag_at(v, "wait") || std.sys.Clock.now() > until { fail stop(why) }

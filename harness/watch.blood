@@ -8,6 +8,10 @@ pub struct Watch {
     priv arrow: control.state.Pointer = control.state.Pointer {}
     /// When it was sent somewhere last, in milliseconds.
     priv asked_at: u64 = 0
+    /// Only the pointer, without the pill: whoever started the engine says itself what is done.
+    bare: bool = false
+    /// A file that means Stop once it is there. While a script runs, nothing that comes over stdin is read.
+    stop: str = ""
 }
 
 pub const STOPPED: str = "The person pressed Stop. Do nothing more, and ask them how to go on."
@@ -39,6 +43,7 @@ pub fn Watch.start(mut w: Watch) -> bool needs { Machine } {
     let cmd = std.sys.command(native(program))
     cmd.args.push(std.sys.Env.var("HARNESS_ASSETS") ?? "${here}assets")
     if std.sys.Env.var("HARNESS_FILMED") is .Some(_) { cmd.args.push("--filmed") }
+    if w.bare { cmd.args.push("--no-bar") }
     if (try std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true })) is .Ok(child) {
         w.keep(move child)
         return true
@@ -91,8 +96,9 @@ pub fn Watch.rest(mut w: Watch, took: str) needs { Machine } { w.tell(if took.is
 /// The person ended the script.
 pub fn Watch.halted(mut w: Watch) needs { Machine } { w.tell("ends\tStopped\t") }
 
-/// Whether the person pressed Stop since this was last asked and answered with yes.
+/// Whether the person pressed Stop since this was last asked and answered with yes, or whoever started the engine did it for them.
 pub fn Watch.stops(mut w: Watch) -> bool needs { Machine } {
+    if !w.stop.is_empty() { if std.sys.Fs.exists(w.stop) ?? false { let _ = try std.sys.Fs.remove(w.stop); return true } }
     let said = std.bytes.Bytes.new()
     let .Some(child) = std.mem.replace(mut w.child, .None) else { return false }
     let _ = try child.read_stdout_within(mut said, 0)

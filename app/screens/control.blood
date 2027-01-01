@@ -19,8 +19,8 @@ fn control(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dic
             if s.controls { dictation.screens.missing(mut v, s, t) }
             let steps = s.steps()
             // The request that is being done opens under the field, and closes when it is over.
-            dictation.kit.room(mut v, "live", if s.control.busy() { dictation.kit.live_request_h(steps.len()) + CARD_SPACE } else { 0.0 }) { mut v =>
-                if s.control.busy() {
+            dictation.kit.room(mut v, "live", if s.control.active() { dictation.kit.live_request_h(steps.len()) + CARD_SPACE } else { 0.0 }) { mut v =>
+                if s.control.active() {
                     dictation.kit.unfold(mut v, "is", 0.0, 0.0) { mut v =>
                         v.col("in", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { top: CARD_SPACE } }) { mut v =>
                             dictation.kit.live_request(mut v, "request", s.live.request, steps, if s.live.now.shows { "Looking at your screen" } else { "Working it out" }, s.so_far(), (s.ms % 1100u64).to_f32() / 1100.0, w - 2.0 * SHEET_PAD, .Bar { act: .Cancel })
@@ -33,8 +33,8 @@ fn control(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dic
                 dictation.kit.room_above(mut v, "over", rows) { mut v => dictation.screens.asked_for(mut v, s, t, w - 2.0 * SHEET_PAD) }
                 // The ideas have the sheet to themselves at first. Later they stay below as long as their pictures have room.
                 let left = 416.0 + dy - 2.0 * SHEET_PAD - (if s.controls { 64.0 + CARD_SPACE } else { 0.0 }) - dictation.screens.missing_h(s)
-                let first = rows == 0.0 && !s.control.busy()
-                if !first { left = left - rows - CARD_SPACE - (if s.control.busy() { dictation.kit.live_request_h(steps.len()) + CARD_SPACE } else { 0.0 }) }
+                let first = rows == 0.0 && !s.control.active()
+                if !first { left = left - rows - CARD_SPACE - (if s.control.active() { dictation.kit.live_request_h(steps.len()) + CARD_SPACE } else { 0.0 }) }
                 let lines = if first { 2u64 } else if left >= dictation.kit.PICTURED { 1u64 } else { 0u64 }
                 let tall = if first { std.num.max(std.num.min((left - CARD_SPACE) / 2.0, 320.0), 103.0) } else { std.num.min(left, 260.0) }
                 dictation.kit.room(mut v, "ideas", if lines == 0u64 { 0.0 } else { lines.to_f32() * (tall + CARD_SPACE) }) { mut v =>
@@ -46,7 +46,7 @@ fn control(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dic
 }
 
 /// What the field for a request says while it is empty.
-fn ask_hint(s: dictation.state.State) -> str { if s.control.busy() { "Change your mind any time" } else { "Type what you want done" } }
+fn ask_hint(s: dictation.state.State) -> str { if s.control.active() { "Change your mind any time" } else { "Type what you want done" } }
 
 /// How voice control is set up now. A press opens the panel where it can be changed.
 fn how(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, on: bool) {
@@ -116,7 +116,7 @@ fn reply(s: dictation.state.State) -> str {
     if s.commanding { return "Mhm…" }
     if s.live.now.mode == .Yours { return "After you." }
     if s.live.now.mode == .Elsewhere { return "I’ll wait for that window." }
-    if s.control.busy() { return "On it." }
+    if s.control.active() { return "On it." }
     if s.notice == .Did && s.about_request { return if s.gave_up() { "Hm, sorry." } else { "Done!" } }
     if s.notice == .DidNot && s.about_request { return "Hm, sorry." }
     if s.mind == .Fetching || s.mind == .Unpacking { return "Learning… ${s.mind_percent()}" }

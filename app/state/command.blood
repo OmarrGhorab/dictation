@@ -157,7 +157,7 @@ fn State.rest(mut s: dictation.state.State) {
     if !s.awake { return }
     s.awake = false
     if s.by_ear { s.stop() }
-    if s.control.busy() { s.control.stop(dictation.state.IS_OFF) }
+    if s.control.active() { s.control.stop(dictation.state.IS_OFF) }
     s.job(.Control)
     s.control.close_reply()
     s.say(dictation.state.IS_OFF)
@@ -248,6 +248,9 @@ pub fn State.heard_so_far(mut s: dictation.state.State, words: str) {
     if s.phase == .Held || s.phase == .HandsFree { s.control.listen(s.named(words), .Steady) }
 }
 
+/// They paused for a breath, and may go on.
+pub fn State.paused_after(mut s: dictation.state.State, words: str) { if s.commanding && (s.phase == .Held || s.phase == .HandsFree) { s.control.rests(s.named(words)) } }
+
 /// Whether the keys were let go but the last word of a command may not be over.
 pub fn State.last_word(s: dictation.state.State) -> bool { s.ending_at != 0u64 && s.phase == .Finishing }
 
@@ -272,7 +275,7 @@ fn State.got_mind(mut s: dictation.state.State, how: control.platform.Got) {
 
 /// Something may have come of what voice control was asked. True when there is something new to say.
 pub fn State.follow_control(mut s: dictation.state.State) -> bool {
-    if s.phase == .Resting { s.cancel_key(s.control.busy()) }
+    if s.phase == .Resting { s.cancel_key(s.control.active()) }
     if s.control.got.take() is .Some(how) { s.got_mind(how); return true }
     if s.control.news() is .Some((well, words)) {
         // What was going on ended because voice control was turned off, and that was said already.

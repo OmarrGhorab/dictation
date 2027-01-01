@@ -106,6 +106,7 @@ fn keep_clouds(mut s: control.state.State, folder: str) -> bool needs { control.
             .Whom => if s.who_far && s.ask_who is .None { s.judge_said(if text is .Some(t) { .Some(control.mind.as_reply(t)) } else { .None }) }
             .Dictation => s.mended = .Some(text.clone() ?? "")
             .Hearing => s.wrote_down = .Some(text.clone())
+            .Agent => s.agent_thought(text.clone())
             .Picture => if s.eyes_far && s.ask_eyes is .None { let size = control.platform.Computer.picture_size(); s.found(if text is .Some(t) { .Some(control.mind.as_place(t, size / 65536u32, size % 65536u32)) } else { .None }) }
         }
     }
@@ -140,6 +141,8 @@ fn ask_models(mut s: control.state.State, folder: str) needs { control.platform.
             s.cloud.ask(.Picture, control.mind.asked_where(body, size / 65536u32, size % 65536u32), false, s.went_badly(), true)
         } else { control.platform.Computer.point(std.bytes.of_str(body)) }
     }
+    if s.agent.calls_off { s.agent.calls_off = false; s.cloud.call_off(.Agent) }
+    if s.agent.ask.take() is .Some(ask) { s.cloud.ask_agent(ask.text, ask.anew, ask.deep) }
     for line in s.cloud.take_out() { control.platform.Computer.cloud_say(0u32, std.bytes.of_str(line)) }
     for line in s.other.take_out() { control.platform.Computer.cloud_say(0u32, std.bytes.of_str(line)) }
     control.act(mut s.cloud, folder)
@@ -178,6 +181,7 @@ pub fn turn(mut s: control.state.State, folder: str) -> bool needs { control.pla
             changed = true
         } else if !s.goes_on() { break }
     }
+    if s.agent_turn() { changed = true }
     s.keep_answer()
     s.read_ahead()
     let watch = s.watch()

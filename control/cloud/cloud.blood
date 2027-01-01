@@ -37,12 +37,12 @@ pub enum Trouble { None, Limit, SignIn, Model, Away, Other }
 pub struct Model { pub id: str, pub name: str, pub effort: str = "low", pub sees: bool = true, pub hears: bool = false, pub quick: bool = true, pub fast: str = "", pub slow: bool = false }
 
 /// The questions have lines of their own, as with the model on this computer: a request, whom some words were meant for,
-/// where something is in a picture, dictated words to put right, and what is said in a recording. What comes on the last two is text
-/// and never something to do.
+/// where something is in a picture, dictated words to put right, what is said in a recording, and work for the agent's own hands
+/// (`state/agent.blood`). What comes on the two before the last is text and never something to do.
 @derive(Copy, Eq, Show)
-pub enum Line { Request, Whom, Picture, Dictation, Hearing }
+pub enum Line { Request, Whom, Picture, Dictation, Hearing, Agent }
 
-pub const LINES: [control.cloud.Line; 5] = [.Request, .Whom, .Picture, .Dictation, .Hearing]
+pub const LINES: [control.cloud.Line; 6] = [.Request, .Whom, .Picture, .Dictation, .Hearing, .Agent]
 
 /// What was asked under a number.
 @derive(Eq, Show)
@@ -52,6 +52,8 @@ enum Asked { Hello, Account, Models, SignIn, Thread { line: control.cloud.Line }
 struct Talk {
     number: u32 = 0u32
     text: str = ""
+    /// All of it, when it goes on with what was asked last but that thread is gone.
+    anew: str = ""
     picture: bool = false
     /// Files with what was said, which go along.
     sounds: Vec<str> = []
@@ -148,7 +150,7 @@ pub struct Cloud {
     login: str = ""
     last: u32 = 0u32
     asked: Vec<(u32, control.cloud.Asked)> = []
-    talks: Vec<control.cloud.Talk> = [control.cloud.Talk {}, control.cloud.Talk {}, control.cloud.Talk {}, control.cloud.Talk {}, control.cloud.Talk {}]
+    talks: Vec<control.cloud.Talk> = [control.cloud.Talk {}, control.cloud.Talk {}, control.cloud.Talk {}, control.cloud.Talk {}, control.cloud.Talk {}, control.cloud.Talk {}]
     /// How often in a row nothing came of a recording, and until when none is sent because of that.
     misheard: u32 = 0u32
     deaf_until: u64 = 0u64
@@ -156,6 +158,7 @@ pub struct Cloud {
 
 /// How long an answer may take, how long Codex may try again after something went wrong, and how long a thread is kept for a question.
 const LIMIT_MS: u64 = 60000u64
+const AGENT_MS: u64 = 240000u64
 const RETRY_MS: u64 = 5000u64
 const SPARE_MS: u64 = 120000u64
 /// How many threads wait for a question while somebody talks. What was heard early may have to be asked again.
@@ -182,7 +185,12 @@ const SLEEP_MS: u64 = 1800000u64
 /// Claude Code is a program for every talk and is there again in no time, so it ends sooner.
 const NAP_MS: u64 = 300000u64
 
-fn Line.at(l: control.cloud.Line) -> u64 { match l { .Request => 0u64, .Whom => 1u64, .Picture => 2u64, .Dictation => 3u64, .Hearing => 4u64 } }
+fn Line.at(l: control.cloud.Line) -> u64 { match l { .Request => 0u64, .Whom => 1u64, .Picture => 2u64, .Dictation => 3u64, .Hearing => 4u64, .Agent => 5u64 } }
+
+/// How long an answer may take. A script for many steps takes longer to write than the next thing to press.
+fn Line.limit(l: control.cloud.Line) -> u64 { if l == .Agent { control.cloud.AGENT_MS } else { control.cloud.LIMIT_MS } }
+/// How long the other side may try again by itself after something went wrong.
+fn Line.retries(l: control.cloud.Line) -> u64 { if l == .Agent { control.cloud.LIMIT_MS } else { control.cloud.RETRY_MS } }
 
 fn quote(s: str) -> str { std.json.encode(s) }
 
@@ -525,6 +533,12 @@ pub fn Cloud.ask(mut c: control.cloud.Cloud, line: control.cloud.Line, text: str
     c.begin(line)
 }
 
+/// Asks what the agent should do next. `anew`: the same with everything from before, when `text` only goes on with that.
+pub fn Cloud.ask_agent(mut c: control.cloud.Cloud, text: str, anew: str, deep: bool) {
+    c.talks[control.cloud.Line.Agent.at()].anew = anew.clone()
+    c.ask(.Agent, text, !anew.is_empty(), deep, false)
+}
+
 /// Finds a thread for the question that waits.
 fn Cloud.begin(mut c: control.cloud.Cloud, line: control.cloud.Line) {
     let i = line.at()
@@ -535,6 +549,7 @@ fn Cloud.begin(mut c: control.cloud.Cloud, line: control.cloud.Line) {
         return
     }
     c.drop_kept(line)
+    if !c.talks[i].anew.is_empty() { c.talks[i].text = c.talks[i].anew.clone(); c.talks[i].anew = "" }
     if c.talks[i].spare.is_empty() { if c.talks[i].starting == 0u64 { c.begin_thread(line) }; return }
     // The newest one, because a connection doesn't last for ever.
     if (try c.talks[i].spare.pop()) is .Ok(one) { let (thread, _) = one; c.begin_turn(line, thread) }
@@ -701,7 +716,7 @@ fn Cloud.finish(mut c: control.cloud.Cloud, line: control.cloud.Line, move text:
     if line == .Request { c.start = .None }
     if text is .Some(_) { c.trouble = .None }
     // The next step of a request goes on in the same thread.
-    if text is .Some(_) && line == .Request { c.drop_kept(line); c.talks[i].kept = c.talks[i].thread.clone(); c.talks[i].rests = false; c.talks[i].thread = ""; c.talks[i].turn = "" }
+    if text is .Some(_) && (line == .Request || line == .Agent) { c.drop_kept(line); c.talks[i].kept = c.talks[i].thread.clone(); c.talks[i].rests = false; c.talks[i].thread = ""; c.talks[i].turn = "" }
     c.answers.push((line, move text))
     c.leave(line)
 }
@@ -741,7 +756,7 @@ pub fn Cloud.tick(mut c: control.cloud.Cloud, ms: u64) {
     c.ask_twice()
     for line in control.cloud.LINES {
         let i = line.at()
-        if !c.talks[i].busy || c.ms - c.talks[i].since < control.cloud.LIMIT_MS { continue }
+        if !c.talks[i].busy || c.ms - c.talks[i].since < line.limit() { continue }
         let (thread, turn) = (c.talks[i].thread.clone(), c.talks[i].turn.clone())
         if !turn.is_empty() { c.interrupt(thread, turn) }
         c.fail(line, .Away)
@@ -842,7 +857,7 @@ fn Cloud.news(mut c: control.cloud.Cloud, method: str, p: std.json.Value) {
         // It tries again by itself, up to half a minute long. Nobody waits that long for a click.
         "error" => if c.line_of(control.cloud.word(p, ["threadId"])) is .Some(line) {
             let i = line.at()
-            if c.ms - c.talks[i].since < control.cloud.RETRY_MS || c.one_is_left(control.cloud.word(p, ["threadId"])) { return }
+            if c.ms - c.talks[i].since < line.retries() || c.one_is_left(control.cloud.word(p, ["threadId"])) { return }
             let (thread, turn) = (c.talks[i].thread.clone(), c.talks[i].turn.clone())
             if !turn.is_empty() { c.interrupt(thread, turn) }
             c.fail(line, control.cloud.trouble_of(control.cloud.inside(p, ["error"]) ?? std.json.Value.Null))

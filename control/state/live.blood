@@ -139,6 +139,7 @@ pub fn State.live(s: control.state.State) -> control.state.Live {
         l.leaves = (e.phase == .Thinking && s.went_far) || (e.phase == .Pointing && s.eyes_far)
         l.shows = l.leaves && (s.shows || e.phase == .Pointing)
     }
+    s.shows_agent(mut l)
     l
 }
 

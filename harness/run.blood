@@ -80,6 +80,8 @@ pub fn Engine.run(mut e: Engine, script: str) -> Reply needs { Machine } {
     let .Some(c) = std.mem.replace(mut e.chrome, .None) else { return Reply { text: "No browser.", pictures: [], failed: true } }
     c.notes = []
     c.hurry = false
+    // A Stop from before this script was about the last one.
+    let _ = e.desk.watch.stops()
     let turn = Turn { steps: [], said: [], pictures: [], proving: false }
     let out = ""
     let failed = false
@@ -179,7 +181,11 @@ let back = std.json.Value.parse(text_at(got, "value")) ?? .Null
             c.ready_hand()?
             fail stop("The script took longer than ${e.limit} seconds and was ended. What was in `keep` is lost. Split the work into several runs.")
         }
-        if c.asked.is_empty() { let _ = c.hear(std.num.min(until, std.sys.Clock.now() + SECOND))?; continue }
+        if c.asked.is_empty() {
+            let _ = c.hear(std.num.min(until, std.sys.Clock.now() + SECOND / 4))?
+            if c.asked.is_empty() && e.desk.watch.stops() { let _ = c.tell(hand, "Runtime.terminateExecution", "{}")?; c.ready_hand()?; fail Stop { why: STOPPED, over: true } }
+            continue
+        }
         let asked = std.json.Value.parse(c.asked.remove(0) ?? "") ?? .Null
         let n = match asked.get_view("id") { .Some(x) => x.as_u64() ?? 0, .None => 0 }
         let before = turn.steps.len()
@@ -207,6 +213,8 @@ priv fn Engine.step(mut e: Engine, mut c: Chrome, mut turn: Turn, a: std.json.Va
     let path = text_at(a, "path")
     let o = match a.get_view("o") { .Some(x) => if x.is_object() { x.encode() } else { "{}" }, .None => "{}" }
     if e.desk.watch.stops() { fail Stop { why: STOPPED, over: true } }
+    let most = if a.get_view("o") is .Some(x) { number_at(x, "ms") } else { 0.0 }
+    c.patience = if most > 0.0 { std.num.min(most.to_u64() * (SECOND / 1000), PATIENCE) } else { PATIENCE }
     let looks = false
     for l in LOOKS { if l == op { looks = true } }
     if turn.proving && !looks { fail stop("A proof only looks. It can't use $op.") }

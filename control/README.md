@@ -91,6 +91,20 @@ With a ChatGPT or Claude account, goals are understood without anything to choos
 
 The list is in `Live.todo`, for the interface. What was said stays in memory and isn't written to the log.
 
+## The agent
+
+“Agent, go to YouTube and search for lofi, open the first video, and tell me what it is about” goes to a browser of its own instead of the window in front. Its hands are the [harness](../harness/README.md), a program that lies beside the app and is started with the first such request (`app/work/agent.blood`). Who it is and what it does next is in `state/agent.blood`.
+
+- **Called by its name:** “Agent, …”, “hey agent”, “tell the agent to …”, also in Arabic (“يا ايجنت”). What is said within 20 seconds of its last step goes on with it, without the name. “Open Notepad” and “louder” are about the person's own computer and go there.
+- **Steps begin while they are being said** (`state/spoken.blood`): opening a site as soon as its name was heard, a search or a text after a breath, “go back” at the end of the sentence. “No, the second one” takes the place of the last step. What the final words say differently is done again.
+- **What takes thinking goes to ChatGPT or Claude** (`mind/agent.blood`) with the text of the page as it was at that moment. The next steps go on meanwhile, unless the question itself does something on the page. The model answers with words for the person or with a script, and gets to see what came of it, twelve times at most. Without an account the plain steps still work, and the rest says that it needs one.
+- **What the person sees** is voice control's own: the pill with the step, the list at the lower right, the answer as a card. The black pointer is drawn by `harness-pointer`.
+- **“Stop”, Esc and the button end all of it,** in the middle of a script, too.
+- **What it may do:** open any site, work in a folder of its own, `Documents\Dictation`, and in programs except those that the harness leaves out. It can't send, buy or delete for good. What voice control asks a yes for, the agent leaves to the person.
+- **Only in the Windows app,** because voice control works only there.
+
+To try it without a PC, `DICTATION_HARNESS` names another program for the steps and `DICTATION_CODEX` one that answers in the place of Codex.
+
 ## Which window a request is about
 
 The one in front when the person began to speak, and then the one that its own steps led to (`state/where.blood`). `ctl_front` gives every window a number, because two of them can have the same title.

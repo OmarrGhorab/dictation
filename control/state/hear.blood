@@ -21,6 +21,7 @@ pub enum Whole { Unknown, Yes, No }
 pub fn State.whole(s: control.state.State, said: str) -> control.state.Whole {
     let text = s.without_ums(said)
     if text.trim().is_empty() { return .Unknown }
+    if s.agent.mine || control.state.agent_called(text) is .Some(_) { return if control.words.undone(text) { .No } else { .Unknown } }
     if s.asking() { return if control.mind.agrees(text, s.asks_about()) is .Some(_) { .Yes } else { .Unknown } }
     if s.busy() && (control.words.halts(text) || control.words.holds(text)) { return .Yes }
     if s.held() && control.words.goes_on(text) { return .Yes }
@@ -164,6 +165,7 @@ const BEGIN_MS: u64 = 240u64
 /// search there opens its own page.
 pub fn State.begin(mut s: control.state.State, words: str) {
     if !s.talking { return }
+    if s.for_agent(words, .Changing) { return }
     if !s.due.is_empty() { let (now, due) = (control.words.plain(words), control.words.plain(s.due)); if !now.ends_with(due) && !due.ends_with(now) { s.due = "" } }
     // The screen is read as soon as it sounds like a request. That stays on this computer.
     if s.plans() && s.open && s.errand is .None && !s.looked_early && control.state.asks_something(words) { s.looked_early = true; if s.sight_old() && !s.look_at { s.peek = true } }

@@ -448,7 +448,7 @@ pub fn State.bar(s: dictation.state.State) -> Option<dictation.kit.BarState> {
             // Something new was just said, so the old answer doesn't come back for a blink.
             if !s.live.heard.is_empty() && s.ms < s.live.holds { return .Some(.Working) }
             if s.live.answer is .Some(_) { return .Some(.Answer) }
-            if s.control.busy() { return .Some(.Working) }
+            if s.control.active() { return .Some(.Working) }
             if s.notice != .Resting { return .Some(s.notice) }
             // It doesn't grow small only to grow again at once.
             if s.ms < s.live.holds { return .Some(.Working) }

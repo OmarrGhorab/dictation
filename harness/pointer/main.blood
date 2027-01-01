@@ -55,12 +55,12 @@ fn listen(told: std.sync.Channel<str>) needs { std.sys.Stdio } {
 }
 
 /// `filmed`: recordings of the screen show it too. Otherwise only people see it, and it is never in the pictures the agent looks at.
-fn show(told: std.sync.Channel<str>, assets: str, filmed: bool) -> u8 needs { ui.WindowHost, std.sys.Host, pointer.User32 } {
+fn show(told: std.sync.Channel<str>, assets: str, filmed: bool, bar_too: bool) -> u8 needs { ui.WindowHost, std.sys.Host, pointer.User32 } {
     let r = ui.app.Runner.open<pointer.Win, pointer.Msg>()
     defer r.close()
     r.set_quit_policy(.Explicit)
     r.set_fonts(dictation.kit.fonts(assets))
-    let g = pointer.Stage {}
+    let g = pointer.Stage { bare: !bar_too }
     g.stand_on(pointer.screen_of(0i32, 0i32) ?? pointer.Screen { w: 1280.0, h: 800.0, foot: 760.0 })
     let (bar, layer) = (0u64, 0u64)
     while r.next(mut g, pointer.shell, pointer.draw, pointer.on) {
@@ -107,13 +107,13 @@ fn show(told: std.sync.Channel<str>, assets: str, filmed: bool) -> u8 needs { ui
 pub fn main() -> u8 {
     provide { ui.WindowHost, std.sys.Host, std.tasks.PoolTasks, pointer.User32 } {
         let assets = "app/assets"
-        let filmed = false
-        for a in std.os.args() { if a == "--filmed" { filmed = true } else { assets = a.clone() } }
+        let (filmed, bar_too) = (false, true)
+        for a in std.os.args() { if a == "--filmed" { filmed = true } else if a == "--no-bar" { bar_too = false } else { assets = a.clone() } }
         let told: std.sync.Channel<str> = std.sync.Channel.new(0u64)
         defer std.sync.Channel.release(move told)
         scope {
             let ears = fork { pointer.listen(told) }
-            let code = pointer.show(told, assets, filmed)
+            let code = pointer.show(told, assets, filmed, bar_too)
             ears.join_ok()
             code
         }

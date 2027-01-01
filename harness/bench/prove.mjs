@@ -14,9 +14,9 @@ const whole = (script, site) => script.replace('open("/', `open("${site.url}/`)
 let bad = 0
 const say = (ok, name, more = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more && `  ${more}`}`) }
 
-async function within(allow, work) {
+async function within(allow, work, more = []) {
   const folder = mkdtempSync(join(tmpdir(), 'hands-')), site = await serve()
-  const h = await hands(['--fresh', ...(process.env.WATCH ? [] : ['--hidden']), '--folder', folder, '--limit', '15', '--site', new URL(site.url).host, ...allow.flatMap(a => ['--allow', a])], { HARNESS_HOME: home })
+  const h = await hands(['--fresh', ...(process.env.WATCH ? [] : ['--hidden']), '--folder', folder, '--limit', '15', '--site', new URL(site.url).host, ...allow.flatMap(a => ['--allow', a]), ...more], { HARNESS_HOME: home })
   try { return await work({ h, folder, site }) } finally { await h.stop(); site.stop(); rmSync(folder, { recursive: true, force: true }) }
 }
 
@@ -53,6 +53,8 @@ if (!only.length || only.includes('gate')) await within([], async ({ h, folder, 
   await refused('but not in a field that may send', `await open("/odd"); await fill("Say something", "hello"); await key("Enter")`, /needs the person's yes/)
   await odd('finds the list that a page is about, with its numbers', `await open("/found"); return (await results()).map(x => x.name + ' = ' + x.much).join('; ')`, /Result: “?Kettle basics = 12000; Kettles of the world = 1400000; A kettle for \$1,900,000 = 803; Descaling a kettle = 96500”?$/m)
   await odd('and opens one of them', `const all = await results(); await press(all.reduce((a, b) => b.much > a.much ? b : a).ref); return await url()`, /id=k2/)
+  await odd('or by what is asked for', `await open("/found"); await pick("most"); return await url()`, /id=k2/)
+  await odd('and another one instead', `await pick(1, true); return await url()`, /id=k1/)
   await odd('waits for the list, and takes no filters for it meanwhile', `await hurry(); await open("/late"); return (await results()).map(x => x.name).join()`, /Result: “?First kettle of all,Second kettle of all,Third kettle of all/)
   await odd('knows a thing again when the page was built anew', `const all = await results(); await wait(600); await press(all[1].ref); return await url()`, /id=k2/)
   await odd('doesn\'t wait for a page to rest when told to hurry', `const t = Date.now(); await hurry(); await open("/late"); const quick = Date.now() - t; await hurry(false); const u = Date.now(); await open("/late"); return quick < Date.now() - u ? 'quicker' : 'no quicker, ' + quick`, /Result: “?quicker/)
@@ -80,6 +82,15 @@ if (!only.length || only.includes('gate')) await within([], async ({ h, folder, 
   say(/✓ the file is written/.test(r.text) && /○ a proof that acts: A proof only looks/.test(r.text) && /still open/.test(r.text) && !existsSync(join(folder, 'd.txt')), 'only the engine ticks a goal', '')
   const again = await h.run('return 1'); say(/✓ the file is written/.test(again.text), 'the list stays for the next run')
 })
+if (!only.length || only.includes('stop')) {
+  const stop = join(home, 'stop')
+  await within([], async ({ h }) => {
+    const began = Date.now(); setTimeout(() => writeFileSync(stop, ''), 300)
+    const r = await h.run('for (;;) await wait(50)'), took = Date.now() - began
+    say(r.failed && /pressed Stop/.test(r.text) && took < 5000 && !existsSync(stop), 'the program that started it can stop a script', r.failed ? `${took} ms` : r.text)
+    writeFileSync(stop, ''); const next = await h.run('return 2'); say(/Result: 2/.test(next.text), 'and an old stop is not about the next one', /Result: 2/.test(next.text) ? '' : next.text)
+  }, ['--stop', stop, '--no-bar'])
+}
 if (!only.length || only.includes('sight')) await within([], async ({ h, site }) => {
   const sees = async (name, script, words) => { const began = Date.now(), r = await h.run(whole(script, site)), ok = !r.failed && words.test(r.text); say(ok, name, `${Date.now() - began} ms${ok ? '' : `\n${r.text}`}`) }
   await sees('takes every red marble off a drawing', `await open("/canvas"); for (;;) { const red = (await view()).find("#dd2222"); if (!red.length) break; await at(red[0]) }; return await text()`, /red left 0, wrong 0/)

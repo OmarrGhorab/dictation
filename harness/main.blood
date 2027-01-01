@@ -6,6 +6,7 @@ const ABOUT: str = "Hands on a web browser of its own, on a folder the person le
 const RUN: str = r#"Runs a JavaScript script (an async function body) of many steps. `return` what you want to know. Steps wait by themselves until the page is ready. Always `await`.
 PAGE: open(url or "/path"), press(name), fill(name, text), choose(name, option), tick(name, on), key("Enter", times), back(), reload(), scroll(px), at(x, y)
 READ: table() -> [{column: text}], text(heading?) -> string, has(words) -> bool, list({kind, in}) -> [{name, kind, value, ref, in, href}], results() -> [{name, about, much, ref, href}] the list a page is about, such as what a search found, with the views or stars beside each in `much`, url(), see() -> outline
+SHORT: pick(3 or "most") opens one of results(), by its place or the one with the most views or stars
 SIGHT, for what is only drawn: picture() shows it to you, its pixels are the places. view() gives it to the script without showing it to you: const v = await view(); v.find('#dd2222', {near: 32, in: [x, y, w, h], least: 12}) -> [{x, y, left, top, w, h, size}] largest first, v.at(x, y) -> '#rrggbb', v.count(color), v.differs(other) -> 0..1. A place is x, y or [x, y] or what find gave:
 at(place, {double, right}), drag(from, to), draw([[x, y], ..]), hover(place or name), hold(place or name, ms), wheel(place, px). Look with picture() once to learn the colours and sizes, then let the script see for itself, as often as it likes
 PROGRAMS of Windows: app.open("Notepad"), app.press(name, {double, right}), app.fill(name, text), app.type(text), app.keys("ctrl+s", times), app.menu("File", "Save as"), app.scroll(percent, negative is up), app.file("report.xlsx") opens a file of the folder; app.see(), app.text(), app.has(words), app.list({kind}) -> [{ref, kind, name, value, how, off}], app.windows(), app.wait(words or function, ms); app.picture(), app.view(), app.at, app.drag, app.draw, app.hover, app.hold, app.wheel as above, in pixels of the window's own picture
@@ -26,7 +27,7 @@ const LOOK_TAKES: str = r#"{"type":"object","properties":{"url":{"type":"string"
 @derive(std.Json)
 struct RunArgs { script: str, goals: Option<Vec<Goal>> = .None }
 
-const HELP: str = "harness --folder DIR --site HOST [--site HOST ..] [--app NAME ..] [--allow send|buy|delete ..] [--hidden] [--fresh] [--limit SECONDS]\n\nAn MCP server that gives an agent a browser of its own, one folder and programs of Windows.\n  --folder  the only folder it may read and write\n  --site    a site it may open, with its subdomains; * for every site\n  --app     a program it may work in, such as Notepad, or NAME=COMMAND for one that isn't in the start menu;\n            * for all but terminals, browsers and programs with secrets\n  --allow   what it may do without asking: send, buy, delete\n  --hidden  work in a browser without a window, and without showing the cursor. This is quicker\n  --fresh   start with an empty browser profile and delete it at the end\n  --limit   how long one script may take, 180 when not given\n"
+const HELP: str = "harness --folder DIR --site HOST [--site HOST ..] [--app NAME ..] [--allow send|buy|delete ..] [--hidden] [--fresh] [--limit SECONDS] [--stop FILE] [--no-bar]\n\nAn MCP server that gives an agent a browser of its own, one folder and programs of Windows.\n  --folder  the only folder it may read and write\n  --site    a site it may open, with its subdomains; * for every site\n  --app     a program it may work in, such as Notepad, or NAME=COMMAND for one that isn't in the start menu;\n            * for all but terminals, browsers and programs with secrets\n  --allow   what it may do without asking: send, buy, delete\n  --hidden  work in a browser without a window, and without showing the cursor. This is quicker\n  --fresh   start with an empty browser profile and delete it at the end\n  --limit   how long one script may take, 180 when not given\n  --stop    a file that ends the script that runs as soon as it is there. It is deleted then\n  --no-bar  show only the pointer, because the program that starts this says itself what is done\n"
 
 priv fn home() -> str needs { Machine } {
     if std.sys.Env.var("HARNESS_HOME") is .Some(h) { return h }
@@ -42,6 +43,8 @@ pub fn engine_of(args: Vec<str>, home: str, temp: str) -> Engine needs { Machine
     let folder = ""
     let shown = true
     let fresh = false
+    let bare = false
+    let stop_file = ""
     let limit: u64 = 180
     let i: u64 = 0
     while i < args.len() {
@@ -49,6 +52,7 @@ pub fn engine_of(args: Vec<str>, home: str, temp: str) -> Engine needs { Machine
         i = i + 1
         if a == "--hidden" { shown = false; continue }
         if a == "--fresh" { fresh = true; continue }
+        if a == "--no-bar" { bare = true; continue }
         if i >= args.len() { fail stop("$a needs something after it, or isn't known.") }
         let v = args[i].clone()
         i = i + 1
@@ -59,7 +63,7 @@ pub fn engine_of(args: Vec<str>, home: str, temp: str) -> Engine needs { Machine
         } else if a == "--allow" {
             if v != "send" && v != "buy" && v != "delete" { fail stop("--allow takes send, buy or delete, not $v.") }
             allow.push(v)
-        } else if a == "--limit" { limit = std.num.parse_u64(v) ?? fail stop("--limit takes a number of seconds.") } else { fail stop("$a isn't known.") }
+        } else if a == "--stop" { stop_file = v } else if a == "--limit" { limit = std.num.parse_u64(v) ?? fail stop("--limit takes a number of seconds.") } else { fail stop("$a isn't known.") }
     }
     // Without a screen there is nothing to watch.
     if std.os.target() is .Linux && std.sys.Env.var("DISPLAY") is .None && std.sys.Env.var("WAYLAND_DISPLAY") is .None { shown = false }
@@ -69,6 +73,7 @@ pub fn engine_of(args: Vec<str>, home: str, temp: str) -> Engine needs { Machine
         gate: Gate { sites, allow, apps },
         files: Files { folder: real, named: folder, trash: "$home/trash" },
         home: home.clone(), limit, shown, fresh, chrome: .None, goals: [], met: [], temp: temp.clone(),
+        desk: Desk { watch: Watch { bare, stop: stop_file } },
     }
 }
 

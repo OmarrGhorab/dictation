@@ -11,5 +11,9 @@ Package {
         Dep { name: "mcp", source: .Blood, caps: [] }
         Dep { name: "mcp.stdio", source: .Blood, caps: [.Stdio] }
     ]
-    ffi: .Some { value: Ffi { symbols: ["GetWindowThreadProcessId"], windows: Link { libs: ["user32"] } } }
+    ffi: .Some { value: Ffi {
+        symbols: ["GetWindowThreadProcessId"]
+        // Without the option, Windows opens a console for it when a program without one starts it, as the app does. Pipes work the same.
+        windows: Link { libs: ["user32"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
+    } }
 }

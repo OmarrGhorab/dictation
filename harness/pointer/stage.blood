@@ -36,6 +36,8 @@ pub struct Stage {
     flow: u64 = 0u64
     pub bar: dictation.kit.Visit = dictation.kit.Visit {}
     pub layer: dictation.kit.Visit = dictation.kit.Visit {}
+    /// Only the pointer, because whoever started the engine has a bar of its own.
+    pub bare: bool = false
     /// The person pressed Stop, and the engine hasn't heard it yet.
     pub stops: bool = false
 }
@@ -113,7 +115,7 @@ pub fn Stage.turn(mut g: pointer.Stage, ms: u64) -> bool {
     let moves = g.arrow.turn(g.on && g.state == .Working && !g.thinks, g.drop_x, g.drop_y, ms)
     let shows = g.on || g.arrow.there
     if shows { g.flow = (g.flow + passed) % pointer.FLOW_MS }
-    let bar = g.bar.turn(shows, ms)
+    let bar = g.bar.turn(shows && !g.bare, ms)
     let layer = g.layer.turn(shows, ms)
     shows || moves || bar || layer
 }

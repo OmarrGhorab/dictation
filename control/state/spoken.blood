@@ -14,29 +14,35 @@ pub struct Spoken { pub words: str, pub steps: Vec<control.mind.Step> = [], pub 
 /// `place`: the site that was opened or searched last, where the next search belongs.
 pub struct Talk { pub before: Option<control.mind.Step> = .None, pub place: Option<control.mind.Step> = .None, pub half: str = "", pub asked: str = "", pub no: bool = false }
 
-const TAKES_BACK: [str; 18] = ["no wait", "oh no", "no no", "nope", "no", "wait no", "wait a second", "wait", "actually no", "actually", "sorry", "i mean", "i meant", "not that one", "not that", "لا", "قصدي", "استني"]
+const TAKES_BACK: [str; 20] = ["no wait", "know wait", "oh no", "no no", "nope", "no", "know", "wait no", "wait a second", "wait", "actually no", "actually", "sorry", "i mean", "i meant", "not that one", "not that", "لا", "قصدي", "استني"]
 /// What people say before they say something.
 const WARMS_UP: [str; 27] = ["now", "next", "meanwhile", "yeah", "yes", "yep", "great", "cool", "nice", "perfect", "good", "right", "well", "like", "you know", "hmm", "hm", "ah", "oh", "um", "uh", "er", "also", "okay", "so", "and", "then"]
 const MEANWHILE: [str; 7] = ["while you do that", "while you are at it", "while youre at it", "in the meantime", "after that", "when you are done", "when youre done"]
 /// What people say while they look for the word.
 const THINKS: [str; 15] = ["whats it called", "what s it called", "what is it called", "what was it", "what was it called", "let me think", "let me see", "hold on", "how do you say", "how do you call it", "one second", "give me a second", "i dont know", "aye", "i"]
 
+/// Begins that nobody takes for a thing, as in "and a look at it".
+const NO_NOUNS: [str; 10] = ["write me", "write down", "tell me", "give me", "find me", "open", "go to", "go back", "click", "scroll"]
+
 /// Everything to do in what was said so far, in that order.
 pub fn State.spoken(s: control.state.State, said: str, t: control.state.Talk) -> Vec<control.state.Spoken> {
     let text = said.trim().clone()
+    // "And uh, write me a note" is heard as "and a write me a note".
+    for start in control.state.NO_NOUNS { for small in ["a", "I", "uh", "um"] { text = text.replace(" and $small $start ", " and $start ") } }
     let joins = false
     let bare = control.state.warmed(text)
     if bare.is_empty() || control.mind.among(control.words.letters(bare), control.state.THINKS) { return [] }
     if !t.half.is_empty() && !control.state.begins_something(bare) && !control.mind.among(control.words.letters(bare).split(" ")[0u64], control.state.TAKES_BACK) { text = "${t.half} $bare"; joins = true }
     let out: Vec<control.state.Spoken> = []
     let (lead, place) = (t.before.clone(), t.place.clone())
-    let parts = s.clauses(text)
+    let parts = s.told_apart(s.clauses(text))
     let no = t.no
     for i in 0u64..parts.len() {
         let words = control.state.warmed(parts[i])
         if words.is_empty() { continue }
         // "Um, open" is often heard as "I'm open".
         for start in ["i'm ", "I'm ", "I am "] { if words.starts_with(start) { let rest = words[start.len()..words.len()].clone(); if control.state.begins_something(rest) { words = rest } } }
+        words = control.state.as_asked(words)
         let instead = no
         no = false
         while control.mind.past(control.mind.asked_plainly(words), control.state.TAKES_BACK) is .Some(rest) { words = control.state.warmed(rest); instead = true }
@@ -64,6 +70,30 @@ pub fn State.spoken(s: control.state.State, said: str, t: control.state.Talk) ->
     out
 }
 
+/// "Search GitHub" is often heard as "searched GitHub".
+fn as_asked(words: str) -> str {
+    let bare = control.words.letters(words)
+    for start in ["searched", "opened", "clicked", "scrolled"] { if bare.starts_with("$start ") { return "${words[0u64..start.len() - 2u64]}${words[start.len()..words.len()]}" } }
+    words.clone()
+}
+
+/// What is to be told or written for somebody, as opposed to words that are to be typed as they are.
+const FOR_THEM: [str; 8] = ["tell me", "write me", "write us", "write a note", "write a short note", "give me", "show me", "explain"]
+
+/// "Tell me what it is about and open GitHub" is two things, though "write bread and open the door" is one.
+fn State.told_apart(s: control.state.State, parts: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for part in parts {
+        if control.mind.past(control.mind.asked_plainly(part), control.state.FOR_THEM) is .None { out.push(part.clone()); continue }
+        let bits = part.split(" and ")
+        let n = 1u64
+        while n < bits.len() && !(s.opens(bits[n]) is .Some(_) || s.place_alone(bits[n]) is .Some(_)) { n += 1u64 }
+        out.push(std.text.join(bits[0u64..n].to_vec(), " and "))
+        if n < bits.len() { for one in s.told_apart(s.clauses(std.text.join(bits[n..bits.len()].to_vec(), " and "))) { out.push(one.clone()) } }
+    }
+    out
+}
+
 /// The sentence is over, and the next one goes on from it.
 pub fn Talk.keep(mut t: control.state.Talk, all: [control.state.Spoken]) {
     if all.len == 0u64 { return }
@@ -84,10 +114,22 @@ fn warmed(words: str) -> str {
         }
         let first = out.split(" ")[0u64].clone()
         let bare = control.words.letters(first)
-        if !(bare.is_empty() || control.mind.among(bare, control.state.WARMS_UP)) || first.is_empty() { return out }
+        if !(bare.is_empty() || control.mind.among(bare, control.state.WARMS_UP)) || first.is_empty() { return control.state.unstuttered(out) }
         out = out[first.len()..out.len()].trim().clone()
     }
     out
+}
+
+/// "And uh, write me a note" is heard as "An a, write me a note" at the start of a sentence, too.
+fn unstuttered(words: str) -> str {
+    let all = words.split(" ")
+    for n in 1u64..std.num.min(all.len(), 4u64) {
+        if !control.mind.among(control.words.letters(all[n - 1u64]), ["a", "an", "i", "in", "and", "uh", "um", "er", "art", "the"]) { break }
+        let rest = std.text.join(all[n..all.len()].to_vec(), " ")
+        let bare = control.words.letters(rest)
+        for start in control.state.NO_NOUNS { if bare.starts_with("$start ") { return rest } }
+    }
+    words.clone()
 }
 
 /// What makes one of a list the most of it, by the number that stands beside it.

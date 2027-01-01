@@ -59,7 +59,7 @@ fn State.finish(mut s: dictation.state.State) {
     s.ear = false
     s.phase = .Finishing
     if s.commanding { s.ending_at = std.num.max(s.ms, 1u64) } else { s.job(.Finish) }
-    s.cancel_key(s.control.busy())
+    s.cancel_key(s.control.active())
 }
 
 /// The key to cancel is only taken from other apps while there is something to cancel.
@@ -71,7 +71,7 @@ fn State.cancel_key(mut s: dictation.state.State, on: bool) {
 
 /// Ends the talk, or what voice control is doing.
 fn State.cancel(mut s: dictation.state.State) {
-    if s.phase == .Resting && s.control.busy() { s.control.stop("Stopped") } else { s.stop() }
+    if s.phase == .Resting && s.control.active() { s.control.stop("Stopped") } else { s.stop() }
     s.live.holds = 0u64
     s.live.heard = ""
 }
@@ -99,7 +99,7 @@ fn State.stop(mut s: dictation.state.State) {
     s.unsettled = ""
     s.ending_at = 0u64
     s.job(.Cancel)
-    s.cancel_key(s.control.busy())
+    s.cancel_key(s.control.active())
 }
 
 /// Something happened outside the app's windows.
