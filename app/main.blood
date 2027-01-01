@@ -58,8 +58,6 @@ struct Stage {
     write_window: u64 = 0u64
     bar: dictation.Visit = dictation.Visit {}
     layer: dictation.Visit = dictation.Visit {}
-    /// When the layer was drawn last.
-    layer_at: u64 = 0u64
     /// A new answer waits for its place, and the pictures for a model leave out our words.
     seeks: bool = false
     words_over: bool = false
@@ -234,11 +232,11 @@ fn lead_layer(mut g: dictation.Stage, news: bool) -> bool needs { dictation.plat
             let (x, y) = (at.x + at.w / 2.0, at.y + at.h / 2.0)
             g.state.live.area = dictation.monitor_at(x, y)
             let end = dictation.in_points(control.mind.Place { x: to.to_x, y: to.to_y })
-            // Nobody is sure of it yet, so the pointer only waits there and thinks.
+            // Nobody is sure of it yet, so the pointer only waits there.
             let leans = to.deed == .Lean
             if !leans { g.state.live.make_way(at, ms) }
             if !leans { g.state.live.show_frame(at, to.deed == .Drag, end.x, end.y, ms) }
-            g.state.pointer.go(x, y, .Window, if leans { "" } else { to.name }, g.state.live.area, g.state.live.drop_x, g.state.live.drop_y, ms)
+            g.state.pointer.go(x, y, .Window, g.state.live.drop_x, g.state.live.drop_y, ms)
         }
         let places: Vec<dictation.state.Area> = []
         for one in g.state.live.now.marks { places.push(dictation.in_points(one.place)) }
@@ -247,22 +245,16 @@ fn lead_layer(mut g: dictation.Stage, news: bool) -> bool needs { dictation.plat
     if g.state.control.touch.take() is .Some(touch) {
         let at = dictation.in_points(control.mind.Place { x: touch.x, y: touch.y })
         g.state.live.area = dictation.monitor_at(at.x, at.y)
-        g.state.pointer.go(at.x, at.y, touch.hand, touch.words, g.state.live.area, g.state.live.drop_x, g.state.live.drop_y, ms)
+        g.state.pointer.go(at.x, at.y, touch.hand, g.state.live.drop_x, g.state.live.drop_y, ms)
         if touch.hand == .Press { control.platform.Computer.arrival(touch.x, touch.y, g.state.pointer.way.to_u32()) }
     }
     let busy = g.state.control.busy() && !g.state.control.asking()
     let moves = g.state.pointer.turn(busy, g.state.live.drop_x, g.state.live.drop_y, ms)
     // Its window is there from the first word on, because opening one takes a moment.
     let turns = g.layer.turn(g.state.has_layer() || g.state.control.talking, ms)
-    // The glow is slow, so half as many pictures are enough for it.
-    // In a game it stands still, so that every bit of the graphics card is for the game. Without a graphics card it always does,
-    // because drawing it would take the processor away from the page that is waited for.
-    let glows = g.graphics && g.state.control.busy() && !g.state.control.plays() && ms >= g.layer_at + dictation.GLOW_PAUSE
-    if glows || moves || turns { g.layer_at = ms }
-    glows || moves || turns || news
+    moves || turns || news
 }
 
-const GLOW_PAUSE: u64 = 30u64
 const FACE_PAUSE: u64 = 60u64
 
 /// The main window is drawn this often at most while the person is in another one, in milliseconds.
@@ -348,7 +340,7 @@ fn dress_bar(mut g: dictation.Stage, mut r: ui.app.Runner<dictation.Win, dictati
     true
 }
 
-/// Keeps the bar in front of the glow, whose window opens after it.
+/// Keeps the bar in front of the layer, whose window opens after it.
 fn raise_bar(mut g: dictation.Stage, mut r: ui.app.Runner<dictation.Win, dictation.state.Msg>) needs { ui.WindowHost } {
     let handle = if g.layer.there(g.state.ms) { r.window_handle(.Layer) } else { 0u64 }
     if handle == g.under_bar { return }
@@ -485,6 +477,8 @@ fn pause(g: dictation.Stage) -> u64 {
     if s.writes && !s.writes_seen { return 15u64 }
     if s.menu || s.writes || s.phase == .Held || s.phase == .HandsFree || s.measuring || s.step == .Keys { return 40u64 }
     if s.pointer.there { return s.pointer.pause(s.ms) }
+    if s.live.opens() { return 8u64 }
+    if s.live.tells() { return 12u64 }
     if s.control.busy() || s.face_works() || g.seeks { return 15u64 }
     if s.face_moves() { return 30u64 }
     if !s.live.said.is_empty() { return 50u64 }

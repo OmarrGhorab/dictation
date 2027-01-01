@@ -243,11 +243,10 @@ fn State.look(s: dictation.state.State, state: dictation.kit.BarState) -> dictat
     }
     let (x, y): (f32, f32) = if s.live.watches && (mood == .Calm || mood == .Asking || state == .Answer) { dictation.state.toward(s.live.mouse_x - s.bar_x, s.live.mouse_y - s.bar_y) } else { (0.0, 0.0) }
     let breath = if mood == .Calm { dictation.state.breath(s.ms) } else { 0.0 }
-    // Where its pointer is, as long as that is close. Farther away it is on its own.
+    // Its pointer has left it, unless that is right in its middle.
     let (px, py) = s.pointer.at(s.ms)
-    let (out_x, out_y) = (px - s.live.drop_x, py - s.live.drop_y)
-    let out = s.pointer.there && std.f32.abs(out_x) + std.f32.abs(out_y) > 3.0
-    dictation.kit.Look { mood, x, y, breath, beat, flow: s.live.round(), out, out_x, out_y }
+    let out = s.pointer.there && std.f32.abs(px - s.live.drop_x) + std.f32.abs(py - s.live.drop_y) > 3.0
+    dictation.kit.Look { mood, x, y, breath, beat, flow: s.live.round(), out }
 }
 
 /// Which way to look to see something this far away. What is near needs only a small turn.
@@ -260,8 +259,8 @@ fn toward(dx: f32, dy: f32) -> (f32, f32) {
 
 /// How long a frame stays at least, so that it can be seen when the work is faster than the eye.
 const FRAMED_MS: u64 = 420u64
-/// One slow round of the glow.
-const GLOW_MS: u64 = 5200u64
+/// One round of the dots along a drag.
+const DOTS_MS: u64 = 5200u64
 
 /// A place in points, from the corner of the screen it works on.
 fn Live.on_layer(l: dictation.state.Live, at: dictation.state.Area) -> dictation.kit.Frame { dictation.kit.Frame { x: at.x - l.area.x, y: at.y - l.area.y, w: at.w, h: at.h } }
@@ -308,14 +307,11 @@ pub fn State.has_layer(s: dictation.state.State) -> bool { s.pointer.there || s.
 
 /// What lies over the screen now. `there` is false in its first moment and its last.
 pub fn State.layer(s: dictation.state.State, there: bool) -> dictation.kit.Layer {
-    let (state, turn) = s.pointer.shows(s.ms)
     let (x, y) = s.pointer.at(s.ms)
     let mode = s.live.now.mode
     dictation.kit.Layer {
         there
-        glows: s.control.busy()
-        waits: mode == .Asking || mode == .Yours || mode == .Elsewhere
-        beat: if s.control.plays() { 0.0 } else { (s.ms % dictation.state.GLOW_MS).to_f32() / dictation.state.GLOW_MS.to_f32() }
+        beat: if s.control.plays() { 0.0 } else { (s.ms % dictation.state.DOTS_MS).to_f32() / dictation.state.DOTS_MS.to_f32() }
         frame: s.live.frame
         framed: mode != .Yours && mode != .Elsewhere && s.live.framed_at != 0u64 && (s.live.now.target is .Some(_) || s.ms < s.live.framed_at + dictation.state.FRAMED_MS)
         drags: s.live.drags
@@ -323,15 +319,10 @@ pub fn State.layer(s: dictation.state.State, there: bool) -> dictation.kit.Layer
         to_y: s.live.to_y
         notes: s.live.notes.clone()
         answers: s.live.shown_said()
-        points: s.pointer.there
+        points: s.pointer.is_out(s.ms)
         x: x - s.live.area.x
         y: y - s.live.area.y
-        state
-        words: s.pointer.words.clone()
-        left: s.pointer.left
-        above: s.pointer.above
-        turn
-        flow: s.live.round()
+        press: s.pointer.press(s.ms)
     }
 }
 

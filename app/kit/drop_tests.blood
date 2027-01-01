@@ -7,13 +7,13 @@ fn widest(tris: Vec<ui.engine.TriInst>) -> f32 {
     most
 }
 
-test "the drop keeps its size while it hears, thinks and swings, and its light stays close" {
+test "the drop keeps its size while it hears, thinks and swings" {
     for n in 0..40u64 {
         let g = dictation.kit.Gel { r: 33.0, flow: n.to_f32() / 40.0 * motion.TAU, voice: 1.0, thinks: 1.0 }
         g.shape(1.0)
         for lobe in g.lobes { assert lobe > -0.25 && lobe < 0.35 }
         assert g.lobes[0u64] == g.lobes[TURNS]
-        assert dictation.kit.widest(g.draw(dictation.kit.Spot { x: 0.0, y: 0.0 })) < 90.0
+        assert dictation.kit.widest(g.draw(dictation.kit.Spot { x: 0.0, y: 0.0 })) < 50.0
     }
 }
 
@@ -23,15 +23,6 @@ test "one round of the liquid ends where it began" {
     a.shape(0.0)
     b.shape(0.0)
     for i in 0..TURNS { assert std.f32.abs(a.lobes[i] - b.lobes[i]) < 0.001 }
-}
-
-test "a drop that leaves is one with the large one first, and on its own later" {
-    let close = dictation.kit.Gel { r: 33.0, px: 45.0, pr: 17.0 }
-    close.shape(0.0)
-    let far = dictation.kit.Gel { r: 33.0, px: 90.0, pr: 17.0 }
-    far.shape(0.0)
-    assert close.away(35.0, 0.0, 0.0) < 0.0
-    assert far.away(55.0, 0.0, 0.0) > 5.0 && far.away(90.0, 0.0, 0.0) < 0.0
 }
 
 test "nothing is drawn of a drop that isn't there" {
