@@ -1,0 +1,557 @@
+/// The programs of Windows: what is in the window in front, by name, and hands for it. The eyes and hands are those of voice
+/// control (`control/platform`). This only works there; `Desk.wake` says so on other systems.
+namespace harness
+
+pub struct Desk {
+    on: bool = false
+    asked: u32 = 0
+    /// The program the script works in, and its window.
+    app: str = ""
+    window: u64 = 0
+    /// Something was done since the last look.
+    stirred: bool = false
+    /// What the agent saw last. Its #numbers mean these.
+    shown: Vec<control.mind.Thing> = []
+    /// The window that the last picture shows.
+    pictured: u64 = 0
+    /// The last step was for a program and not for the browser.
+    last: bool = false
+    /// When the script has to be over.
+    until: u64 = 0
+}
+
+/// How long the person's mouse has to rest before the agent goes on.
+const RESTED: u32 = 1500
+/// A window with no more things than this is a question, and not a place to work in.
+const FEW: u64 = 12
+
+/// Which of several things is meant.
+pub struct Want { nth: i64 = 0, near: str = "", kind: str = "" }
+
+pub enum Pick { One(u64), Not(str), Many(str) }
+
+priv fn same_words(name: str) -> str { " ${control.words.letters(name)} " }
+
+/// Programs that `--app *` leaves out, because they can do anything, hold secrets, or are where the person gives the agent its leave.
+const APART: [str; 30] = ["terminal", "powershell", "command processor", "command prompt", "console", "bash", "wsl", "ssh", "putty", "registry editor", "task scheduler", "windows security", "explorer", "chrome", "edge", "firefox", "brave", "opera", "browser", "visual studio", "credential", "password", "passwords", "1password", "bitwarden", "keepass", "keepassxc", "claude", "codex", "dictation"]
+
+/// Whether the agent may work in this program.
+pub fn Gate.works(g: Gate, app: str) -> bool {
+    let name = same_words(app)
+    if name.trim().is_empty() { return false }
+    for (one, _) in g.apps { if one != "*" && name.contains(same_words(one)) { return true } }
+    for (one, _) in g.apps { if one == "*" {
+        for apart in APART { if name.contains(" $apart ") { return false } }
+        return true
+    } }
+    false
+}
+
+priv fn Gate.programs(g: Gate) -> str {
+    let names: Vec<str> = []
+    for (one, _) in g.apps { names.push(one.clone()) }
+    if names.is_empty() { "none" } else { std.text.join(names, ", ") }
+}
+
+priv fn not_allowed(g: Gate, app: str) -> Stop { stop("“$app” isn't a program the person allowed. Allowed: ${g.programs()}. They add one by starting the engine with --app.") }
+
+/// How well a name fits, 0 when it doesn't.
+priv fn fits(name: str, what: str) -> u64 {
+    if name.trim().lower() == what.trim().lower() { return 4 }
+    let (a, b) = (same_words(name), same_words(what))
+    if b.trim().is_empty() { return 0 }
+    if a == b { return 3 }
+    if a.starts_with(b) { return 2 }
+    if a.contains(b) { 1 } else { 0 }
+}
+
+priv fn writes(t: control.mind.Thing) -> bool { t.kind == "edit" || t.kind == "combobox" }
+
+priv fn apart(a: i32, b: i32) -> i32 { if a > b { a - b } else { b - a } }
+
+/// How far one thing is from the other in the same row, or nothing when it stands in another.
+priv fn beside(a: control.mind.Place, b: control.mind.Place) -> Option<i32> {
+    let (top, end) = (std.num.max(a.y, b.y), std.num.min(a.y + a.h, b.y + b.h))
+    if end - top < std.num.min(a.h, b.h) / 2 { return .None }
+    .Some(std.num.max(0i32, std.num.max(a.x - b.x - b.w, b.x - a.x - a.w)))
+}
+
+/// The thing that is meant. `shown` is what a #number was read from, `field` is for writing.
+pub fn pick(s: control.mind.Sight, shown: Vec<control.mind.Thing>, what: str, w: Want, field: bool) -> Pick {
+    if what.starts_with("#") {
+        let n = std.num.parse_i64(what[1..what.len()]) ?? 0
+        for was in shown {
+            if n <= 0 || was.number.to_i64() != n { continue }
+            let best: Option<u64> = .None
+            let far: i32 = 0
+            for i in 0..s.things.len() {
+                let t = s.things[i]
+                if t.number == 0i32 || t.kind != was.kind || t.name != was.name { continue }
+                let d = apart(t.place.x, was.place.x) + apart(t.place.y, was.place.y)
+                if best is .None || d < far { best = .Some(i); far = d }
+            }
+            if best is .Some(i) { return .One(i) }
+            return .Not("$what was “${was.name}”, and that isn't there any more.")
+        }
+        return .Not("There is no $what in what you saw last. Look again.")
+    }
+    let hits: Vec<u64> = []
+    let best: u64 = 1
+    for i in 0..s.things.len() {
+        let t = s.things[i]
+        if t.number == 0i32 || (field && !writes(t)) || (!w.kind.is_empty() && t.kind != w.kind) { continue }
+        let n = fits(t.name, what)
+        if n > best { best = n; hits.clear() }
+        if n == best { hits.push(i) }
+    }
+    // A field without a name of its own stands behind the words that say what it is for.
+    if field && hits.is_empty() {
+        for i in 0..s.things.len() {
+            if s.things[i].number != 0i32 || fits(s.things[i].name, what) < 2 { continue }
+            for j in i + 1..std.num.min(i + 4, s.things.len()) { if writes(s.things[j]) && s.things[j].name.is_empty() { hits.push(j); break } }
+        }
+    }
+    if hits.is_empty() {
+        for t in s.things { if t.number == 0i32 && fits(t.name, what) > 2 { return .Not("“$what” is only text there, and nothing that can be ${if field { "filled" } else { "pressed" }}.") } }
+        return .Not("There is no “$what”.")
+    }
+    if !w.near.is_empty() {
+        let close: Vec<u64> = []
+        let least: i32 = 1000000
+        for i in hits {
+            let d: i32 = 1000000
+            for k in 0..s.things.len() {
+                if k == i || fits(s.things[k].name, w.near) == 0 && fits(s.things[k].value, w.near) == 0 { continue }
+                if s.things[k].number == 0i32 { if k < i { d = std.num.min(d, 1000i32 * (i - k).to_i32()) } } else if beside(s.things[i].place, s.things[k].place) is .Some(x) { d = std.num.min(d, x) }
+            }
+            if d < least { least = d; close.clear() }
+            if d == least && d < 1000000i32 { close.push(i) }
+        }
+        if close.is_empty() { return .Not("There is no “$what” in the row of “${w.near}”.") }
+        hits = close
+    }
+    if w.nth != 0 {
+        let at = if w.nth > 0 { w.nth - 1 } else { hits.len().to_i64() + w.nth }
+        if at < 0 || at >= hits.len().to_i64() { return .Not("There are only ${hits.len()} of “$what”.") }
+        return .One(hits[at.to_u64()])
+    }
+    if hits.len() == 1 { return .One(hits[0]) }
+    let names: Vec<str> = []
+    for i in hits { if names.len() < 6 { names.push("#${s.things[i].number} ${s.things[i].kind} “${s.things[i].name}”") } }
+    .Many("${hits.len()} things are called “$what”. Say which one with {in: \"words in its row\"}, {kind: \"button\"} or {nth: 1}: ${std.text.join(names, "; ")}")
+}
+
+/// The window in a few lines.
+pub fn outline(s: control.mind.Sight, most: u64) -> str {
+    let out = ""
+    for t in s.things {
+        if out.len() > most { out.push("\n… and more. Scroll, or ask for it with app.list()."); break }
+        if t.number == 0i32 { out.push("\n${t.name}"); continue }
+        out.push("\n#${t.number} ${t.kind} “${t.name}”${if t.value.is_empty() { "" } else { " = “${short(t.value, 200)}”" }}${if t.how.is_empty() { "" } else { " (${t.how})" }}")
+    }
+    if s.nameless > 0 { out.push("\n${s.nameless} things here have no name. Use app.picture() to see them and app.at(x, y) to press them.") }
+    if !s.chosen.is_empty() { out.push("\nSelected: “${short(s.chosen, 400)}”") }
+    out.trim().clone()
+}
+
+/// What the words of a small window ask about, when it is one that asks.
+priv fn question(s: control.mind.Sight) -> str {
+    let things: u64 = 0
+    let words = s.title.clone()
+    for t in s.things { if t.number == 0i32 { words.push(" ${t.name}") } else { things = things + 1 } }
+    if things > FEW { "" } else { words }
+}
+
+/// What saying yes to this window does.
+priv fn asks(s: control.mind.Sight) -> str {
+    let words = question(s)
+    let low = words.lower()
+    for one in ["overwrite", "replace", "permanently", "will be lost", "already exists"] { if low.contains(one) { return "delete" } }
+    risk(words, false)
+}
+
+/// What pressing this leads to that can't be taken back.
+pub fn app_risk(s: control.mind.Sight, name: str, kind: str) -> str {
+    for k in ["checkbox", "option", "tab", "slider", "edit", "combobox", "tree item", "row"] { if k == kind { return "" } }
+    let words = same_words(name)
+    if words.starts_with(" dont save ") || words.starts_with(" don t save ") { return "delete" }
+    let bad = risk(name, false)
+    if !bad.is_empty() { return bad }
+    if agrees(name) || words == " replace " { asks(s) } else { "" }
+}
+
+/// What these keys may do that can't be taken back, or why they are never pressed.
+pub fn key_risk(s: control.mind.Sight, keys: str) -> str fails { Stop } {
+    let parts = keys.split("+")
+    let last = parts[parts.len() - 1].clone()
+    for p in parts { if p == "win" || p == "windows" || p == "meta" { fail stop("The Windows key isn't used. Open programs with app.open(name).") } }
+    let here: Option<str> = .None
+    for t in s.things { if t.how == "cursor here" { here = .Some(t.name.clone()) } }
+    if last == "enter" || last == "return" || last == "space" {
+        if last != "space" {
+            if keys.contains("ctrl") || keys.contains("alt") { return "send" }
+            if here is .Some(name) {
+                let low = name.lower()
+                for one in ["message", "reply", "comment", "chat"] { if low.contains(one) { return "send" } }
+            }
+        } else if here is .Some(_) { return "" }
+        if question(s).is_empty() { return "" }
+        for t in s.things { if t.kind == "button" { let bad = app_risk(s, t.name, t.kind); if !bad.is_empty() { return bad } } }
+        return ""
+    }
+    if here is .None && (last == "delete" || last == "del" || keys == "ctrl+d") { return "delete" }
+    if keys == "alt+s" || keys == "alt+d" { for t in s.things { let bad = app_risk(s, t.name, t.kind); if !bad.is_empty() { return bad } } }
+    ""
+}
+
+/// `Control+ArrowDown` as Windows' hands call it.
+pub fn plain_keys(keys: str) -> str {
+    let out = keys.trim().lower().replace(" ", "")
+    for (a, b) in [("control", "ctrl"), ("arrow", ""), ("escape", "esc"), ("return", "enter"), ("meta", "win"), ("cmd", "win")] { out = out.replace(a, b) }
+    out
+}
+
+priv fn why_not(a: control.platform.Answer, app: str) -> str {
+    match a {
+        .NotFound => "There is no program or file with that name."
+        .NoWindow => "No window of “$app” is open."
+        .NotThere => "“$app” can't do that."
+        .Protected => "“$app” runs as administrator, and Windows lets nobody else press anything there."
+        .Gone => "It isn't there any more, or something lies over it. Look again."
+        .Stopped => "It was stopped."
+        .Unsupported => "That works on Windows only."
+        _ => "Windows didn't let it happen in “$app”."
+    }
+}
+
+pub fn Desk.wake(mut d: Desk) needs { Machine } fails { Stop } {
+    d.last = true
+    if d.on { return }
+    if control.platform.Computer.works() == 0 { fail stop("Programs can be worked on Windows only so far. Here there are the browser and the folder.") }
+    if control.platform.Computer.start() != 0 { fail stop("The hands for programs can't start.") }
+    d.on = true
+    let _ = control.platform.Computer.person(1)
+    // The list of installed programs comes after a moment.
+    let until = std.sys.Clock.now() + 5 * SECOND
+    while std.sys.Clock.now() < until {
+        match control.platform.next_event() { .Some(.Apps) => return, .Some(_) => {}, .None => std.time.sleep(std.time.millis(5)) }
+    }
+}
+
+pub fn Desk.sleep(mut d: Desk) needs { Machine } {
+    if !d.on { return }
+    d.on = false
+    let _ = control.platform.Computer.person(0)
+    control.platform.Computer.quit()
+}
+
+/// Lets go of everything that is still held, and ends the rules of a game.
+pub fn Desk.rest(d: Desk) needs { Machine } { if d.on { control.platform.Computer.halt() } }
+
+priv fn Desk.ask(mut d: Desk, job: control.platform.Job, n: i32, a: str, b: str) -> (control.platform.Answer, str) needs { Machine } fails { Stop } {
+    d.asked = d.asked + 1
+    let number = d.asked
+    control.platform.Computer.work(number, job.number(), n, std.bytes.of_str(a), std.bytes.of_str(b))
+    loop {
+        match control.platform.next_event() {
+            .Some(.Finished { number: which, answer, app, .. }) => if which == number { return (answer, app) }
+            .Some(_) => {}
+            .None => {
+                if std.sys.Clock.now() > d.until { control.platform.Computer.halt(); fail stop("The time for this script is over.") }
+                std.time.sleep(std.time.millis(1))
+            }
+        }
+    }
+}
+
+/// The same for something that has to work.
+priv fn Desk.must(mut d: Desk, job: control.platform.Job, n: i32, a: str, b: str) -> str needs { Machine } fails { Stop } {
+    let (answer, text) = d.ask(job, n, a, b)?
+    if answer != .Done && answer != .Same { fail stop(why_not(answer, d.app)) }
+    text
+}
+
+/// The person's mouse goes first.
+priv fn Desk.after_person(d: Desk) needs { Machine } fails { Stop } {
+    while control.platform.Computer.person(1) < RESTED {
+        if std.sys.Clock.now() > d.until { fail stop("The person is using the mouse. Go on when they are done.") }
+        std.time.sleep(std.time.millis(50))
+    }
+}
+
+/// Makes sure that the program the script works in is in front. Nothing may ever go to another window.
+priv fn Desk.ready(mut d: Desk, g: Gate) needs { Machine } fails { Stop } {
+    d.wake()?
+    if d.app.is_empty() { fail stop("No program is open yet. Begin with app.open(name). Allowed: ${g.programs()}.") }
+    let now = control.platform.front()
+    if now.window == d.window && now.window != 0 { return }
+    if now.app == d.app { d.window = now.window; return }
+    for w in control.platform.windows() {
+        if w.app != d.app { continue }
+        d.must(.Raise, 0, "${w.window}", "")?
+        let then = control.platform.front()
+        if then.app != d.app { fail stop("“${then.app}” stays in front of “${d.app}”.") }
+        d.window = then.window
+        d.stirred = true
+        return
+    }
+    let was = std.mem.take(mut d.app)
+    fail stop("“$was” isn't open any more. “${now.app}” is in front.")
+}
+
+/// Something was done. What it brought to the front is where the script goes on, when that is allowed.
+priv fn Desk.after(mut d: Desk, g: Gate) needs { Machine } {
+    d.stirred = true
+    let now = control.platform.front()
+    if now.window != 0 && g.works(now.app) { d.app = now.app; d.window = now.window }
+}
+
+pub fn Desk.see(mut d: Desk, g: Gate) -> control.mind.Sight needs { Machine } fails { Stop } {
+    d.ready(g)?
+    d.must(.Look, if d.stirred { 3 } else { 0 }, "", "")?
+    d.stirred = false
+    // A step may have brought another window while nobody looked.
+    let now = control.platform.front()
+    if now.window != d.window { d.after(g); d.ready(g)?; d.must(.Look, 0, "", "")?; d.stirred = false }
+    let s = control.mind.sight(control.platform.sight())
+    s.things.retain() { t => t.kind != "taskbar" }
+    s
+}
+
+priv fn Desk.find(mut d: Desk, g: Gate, what: str, w: Want, field: bool) -> (control.mind.Sight, control.mind.Thing) needs { Machine } fails { Stop } {
+    let until = std.sys.Clock.now() + PATIENCE
+    loop {
+        let s = d.see(g)?
+        let why = match pick(s, d.shown, what, w, field) {
+            .One(i) => {
+                let t = s.things[i].clone()
+                if t.how != "greyed out" { return (move s, t) }
+                "“${t.name}” is greyed out."
+            }
+            .Many(why) => fail stop(why)
+            .Not(why) => why
+        }
+        if std.sys.Clock.now() > until {
+            let names: Vec<str> = []
+            for t in s.things { if t.number > 0i32 && !t.name.is_empty() && names.len() < 15 && (!field || writes(t)) { names.push("“${short(t.name, 40)}”") } }
+            fail stop("$why “${s.title}” has: ${std.text.join(names, ", ")}")
+        }
+        std.time.sleep(std.time.millis(100))
+    }
+}
+
+pub fn Desk.open(mut d: Desk, g: Gate, name: str) needs { Machine } fails { Stop } {
+    d.wake()?
+    d.after_person()?
+    let what = same_words(name)
+    let run = ""
+    let may = g.works(name)
+    for (one, how) in g.apps { if same_words(one).contains(what) { may = true; if !how.is_empty() { run = how.clone() } } }
+    if what.trim().is_empty() || !may { fail not_allowed(g, name) }
+    for w in control.platform.windows() {
+        if !same_words(w.app).contains(what) || !g.works(w.app) { continue }
+        d.app = w.app.clone()
+        d.must(.Raise, 0, "${w.window}", "")?
+        d.window = w.window
+        d.stirred = true
+        return
+    }
+    let (answer, _) = d.ask(.App, 0, name, run)?
+    if answer != .Done { fail stop("“$name” couldn't be opened. ${why_not(answer, name)}") }
+    d.arrived(g, name)?
+}
+
+/// Takes the window that came for what was opened.
+priv fn Desk.arrived(mut d: Desk, g: Gate, name: str) needs { Machine } fails { Stop } {
+    let until = std.sys.Clock.now() + 4 * SECOND
+    loop {
+        let now = control.platform.front()
+        if now.window != 0 && g.works(now.app) { d.app = now.app; d.window = now.window; d.stirred = true; return }
+        if std.sys.Clock.now() > until { fail stop("“$name” was opened, but “${now.app}” is in front, which isn't allowed. Allowed: ${g.programs()}.") }
+        std.time.sleep(std.time.millis(50))
+    }
+}
+
+/// Kinds of files that only show something when they are opened.
+const SHOWN: [str; 20] = [".txt", ".csv", ".md", ".log", ".json", ".xml", ".pdf", ".docx", ".xlsx", ".pptx", ".rtf", ".odt", ".ods", ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp", ".tiff"]
+
+/// Opens a file of the folder in the program that the person uses for it.
+pub fn Desk.open_file(mut d: Desk, g: Gate, path: str) needs { Machine } fails { Stop } {
+    d.wake()?
+    d.after_person()?
+    let low = path.lower()
+    let fine = false
+    for one in SHOWN { if low.ends_with(one) { fine = true } }
+    if !fine { fail stop("Files of this kind aren't opened in a program: $path") }
+    if g.apps.is_empty() { fail not_allowed(g, "The program for $path") }
+    if path.len() > 250 { fail stop("The path of $path is too long for Windows.") }
+    let (answer, _) = d.ask(.App, 0, "", path)?
+    if answer != .Done { fail stop("$path couldn't be opened. ${why_not(answer, path)}") }
+    d.arrived(g, path)?
+}
+
+pub fn Desk.press(mut d: Desk, g: Gate, what: str, w: Want) needs { Machine } fails { Stop } {
+    for turn in 0..3u64 {
+        let (s, t) = d.find(g, what, w, false)?
+        g.pass(t.name, app_risk(s, t.name, t.kind))?
+        d.after_person()?
+        let (answer, _) = d.ask(.Press, t.number, t.name, "")?
+        // It moved or was drawn again in between.
+        if answer == .Gone && turn < 2 { d.stirred = true; continue }
+        if answer != .Done { fail stop("“${t.name}” couldn't be pressed. ${why_not(answer, d.app)}") }
+        d.after(g)
+        return
+    }
+}
+
+/// Parts that Windows' hands take at once.
+pub fn portions(text: str, most: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    let from: u64 = 0
+    while from < text.len() {
+        let end = if from + most >= text.len() { text.len() } else { text.floor_char_boundary(from + most) }
+        out.push(text[from..end].clone())
+        from = end
+    }
+    out
+}
+
+pub fn Desk.fill(mut d: Desk, g: Gate, what: str, text: str, w: Want) needs { Machine } fails { Stop } {
+    let (_, t) = d.find(g, what, w, true)?
+    d.after_person()?
+    let parts = portions(text, 1500)
+    d.must(.Fill, t.number, if parts.is_empty() { "" } else { parts[0] }, "")?
+    if text.is_empty() { d.must(.Keys, 1, "delete", "")? }
+    for i in 1..parts.len() { d.must(.Type, 0, parts[i], "")? }
+    d.after(g)
+    let s = d.see(g)?
+    for now in s.things {
+        if now.kind != t.kind || now.name != t.name || now.place != t.place { continue }
+        if !now.value.is_empty() && now.value == t.value && same_words(now.value) != same_words(short(text, 60)) && !same_words(text).starts_with(same_words(now.value).trim_end()) { fail stop("“${t.name}” didn't take “${short(text, 60)}”. It shows “${now.value}”.") }
+    }
+}
+
+/// Writes where the text cursor is. Line breaks are written and never sent.
+pub fn Desk.write(mut d: Desk, g: Gate, text: str) needs { Machine } fails { Stop } {
+    d.ready(g)?
+    d.after_person()?
+    for part in portions(text, 1500) { d.must(.Type, 0, part, "")? }
+    d.after(g)
+}
+
+pub fn Desk.keys(mut d: Desk, g: Gate, keys: str, times: u64) needs { Machine } fails { Stop } {
+    let plain = plain_keys(keys)
+    let s = d.see(g)?
+    g.pass("$keys in “${d.app}”", key_risk(s, plain)?)?
+    d.after_person()?
+    d.must(.Keys, std.num.max(1, std.num.min(times, 200)).to_i32(), plain, "")?
+    d.after(g)
+}
+
+pub fn Desk.scroll(mut d: Desk, g: Gate, down: bool, percent: u64) needs { Machine } fails { Stop } {
+    d.ready(g)?
+    d.after_person()?
+    d.must(.Scroll, if down { 1 } else { -1 }, "${std.num.max(1, std.num.min(percent, 1000))}", "")?
+    d.after(g)
+}
+
+/// A picture of the window, as base64 of a JPEG, and its size in pixels.
+pub fn Desk.picture(mut d: Desk, g: Gate) -> (str, u64, u64) needs { Machine } fails { Stop } {
+    d.ready(g)?
+    d.must(.Picture, 0, "", "")?
+    let size = control.platform.Computer.picture_size()
+    d.pictured = d.window
+    let bytes = control.platform.picture()
+    if bytes.is_empty() { fail stop("Windows gave no picture of “${d.app}”.") }
+    (std.enc.base64_str(bytes, .Standard), (size >> 16).to_u64(), (size & 65535).to_u64())
+}
+
+/// A place in the last picture, as the computer counts it.
+pub fn spot_of(x: f64, y: f64, wide: u64, high: u64) -> Option<i32> {
+    if wide == 0 || high == 0 || x < 0.0 || y < 0.0 || x >= wide.to_f64() || y >= high.to_f64() { return .None }
+    .Some((x * 1000.0 / wide.to_f64()).to_i32() * 1024 + (y * 1000.0 / high.to_f64()).to_i32())
+}
+
+priv fn Desk.spot(mut d: Desk, g: Gate, x: f64, y: f64) -> i32 needs { Machine } fails { Stop } {
+    d.ready(g)?
+    if d.pictured == 0 { let _ = d.picture(g)? }
+    if d.pictured != d.window { fail stop("Another window is in front than in the last picture. Take a new one with app.view() or app.picture() first.") }
+    let size = control.platform.Computer.picture_size()
+    let (wide, high) = ((size >> 16).to_u64(), (size & 65535).to_u64())
+    spot_of(x, y, wide, high) ?? fail stop("$x, $y is outside of the picture, which is $wide by $high.")
+}
+
+/// Checks what lies at a place before it is pressed.
+priv fn Desk.safe_at(mut d: Desk, g: Gate, s: control.mind.Sight, spot: i32) needs { Machine } fails { Stop } {
+    let name = d.must(.At, spot, "", "")?
+    if !name.is_empty() { g.pass(name, app_risk(s, name, ""))? }
+}
+
+/// Anything a hand does with the mouse: `how` is click, double, right, middle, hover, hold, drag or wheel. Each end is a name or a
+/// place in the last picture.
+pub fn Desk.hand(mut d: Desk, g: Gate, how: str, from: std.json.Value, to: std.json.Value, much: i64, w: Want) needs { Machine } fails { Stop } {
+    let grip: control.mind.Grip = match how { "double" => .Double, "right" => .Right, "middle" => .Middle, "hover" => .Hover, "hold" => .Hold, "drag" => .Drag, "wheel" => .Wheel, "click" => .Press, _ => fail stop("A hand can't $how.") }
+    let does = how != "hover" && how != "wheel"
+    let what = text_at(from, "what")
+    if how == "click" && !what.is_empty() { return d.press(g, what, w)? }
+    let first: i32 = 0
+    let name = ""
+    if !what.is_empty() {
+        let (s, t) = d.find(g, what, w, false)?
+        if does { g.pass(t.name, app_risk(s, t.name, t.kind))? }
+        first = t.number
+        name = t.name.clone()
+    } else {
+        let spot = d.spot(g, number_at(from, "x"), number_at(from, "y"))?
+        if does { let s = d.see(g)?; d.safe_at(g, s, spot)? }
+        first = -1 - spot
+    }
+    let second: i32 = 0
+    if how == "drag" {
+        let end = text_at(to, "what")
+        if !end.is_empty() { let (_, t) = d.find(g, end, Want {}, false)?; second = t.number } else { second = -1 - d.spot(g, number_at(to, "x"), number_at(to, "y"))? }
+    }
+    d.after_person()?
+    if how == "click" { d.must(.Touch, -1 - first, "", "")? } else { d.must(.Grip, 0, name, control.mind.grip_job(grip, first, second, much.to_i32()))? }
+    d.after(g)
+}
+
+/// The places that lines for a game press by themselves, as x and y.
+pub fn pressed_by(line: str) -> Vec<(f64, f64)> {
+    let out: Vec<(f64, f64)> = []
+    let words = line.replace(",", " ").split(" ").filter() { w => !w.is_empty() }
+    for i in 0..words.len() {
+        let press = false
+        for one in ["click", "double", "hold", "right", "middle", "drag"] { if words[i] == one { press = true } }
+        if !press || i + 2 >= words.len() { continue }
+        let (x, y) = (std.num.parse_f64(words[i + 1]) ?? -1.0, std.num.parse_f64(words[i + 2]) ?? -1.0)
+        if x >= 0.0 && y >= 0.0 { out.push((x, y)) }
+    }
+    out
+}
+
+/// Moves and rules for what has to be quick. The computer follows them sixty times a second (`control/mind/play.blood`).
+pub fn Desk.play(mut d: Desk, g: Gate, moves: str, ms: i64) -> str needs { Machine } fails { Stop } {
+    let s = d.see(g)?
+    if d.pictured != d.window { let _ = d.picture(g)? }
+    let low = moves.lower()
+    if low.contains("click it") || low.contains("hold it") {
+        // Where that will be isn't known before.
+        for t in s.things { g.pass(t.name, if t.kind == "button" || t.kind == "link" { risk(t.name, false) } else { "" })? }
+    }
+    let seen: Vec<i32> = []
+    for line in low.split("\n") {
+        for (x, y) in pressed_by(line) {
+            let spot = d.spot(g, x, y)?
+            if !seen.contains(spot) { seen.push(spot); d.safe_at(g, s, spot)? }
+        }
+        let words = line.split(" ")
+        for i in 0..words.len() {
+            if (words[i] == "key" || words[i] == "down") && i + 1 < words.len() && (std.num.parse_f64(words[i + 1]) ?? -1.0) < 0.0 { g.pass("${words[i + 1]} in “${d.app}”", key_risk(s, plain_keys(words[i + 1]))?)? }
+        }
+    }
+    d.after_person()?
+    let report = d.must(.Play, std.num.max(0, std.num.min(ms, 10000)).to_i32(), moves, "")?
+    d.after(g)
+    report
+}

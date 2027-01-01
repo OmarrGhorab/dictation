@@ -100,6 +100,7 @@ priv const PAGE: str = r#"// Runs inside every page, in a world of its own that 
   const changed = el => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })) }
   const set = (el, v) => Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, v)
   /// Gets a field ready to be written in, or sets it at once where typing would depend on the language of the browser.
+  H.scrolled = () => ({ x: scrollX, y: scrollY })
   H.field = (what, text, o = {}) => {
     const got = pick(what, { kind: 'field', ...o }); if (!got.el) return got
     const el = got.el; text = String(text)

@@ -151,6 +151,72 @@ pub fn Chrome.press_at(mut c: Chrome, x: f64, y: f64) needs { Machine } fails { 
     c.settle()?
 }
 
+priv fn Chrome.mouse(mut c: Chrome, kind: str, x: f64, y: f64, more: str) needs { Machine } fails { Stop } {
+    let _ = c.here("Input.dispatchMouseEvent", "{\"type\":\"$kind\",\"x\":$x,\"y\":$y$more}")?
+}
+
+/// Where one end of a movement is: the middle of something with a name, or a place in the picture.
+priv fn Chrome.end_at(mut c: Chrome, v: std.json.Value, options: str, guarded: bool) -> (f64, f64) needs { Machine } fails { Stop } {
+    let what = text_at(v, "what")
+    let (x, y) = (number_at(v, "x"), number_at(v, "y"))
+    if what.is_empty() {
+        if guarded { let under = c.page("under($x, $y)")?; c.gate.pass(text_at(under, "name"), risk_of(under))? }
+        return (x, y)
+    }
+    let found = c.ask_page("aim(${quoted(what)}, $options)")?
+    if guarded { c.gate.pass(text_at(found, "name"), risk_of(found))? }
+    (number_at(found, "x"), number_at(found, "y"))
+}
+
+/// Anything a hand does with the mouse: `how` is click, double, right, middle, hover, hold, drag or wheel.
+pub fn Chrome.hand_at(mut c: Chrome, how: str, from: std.json.Value, to: std.json.Value, much: f64, options: str) needs { Machine } fails { Stop } {
+    let (x, y) = c.end_at(from, options, how != "hover" && how != "wheel")?
+    let button = if how == "right" || how == "middle" { how.clone() } else { "left" }
+    let held: u64 = if how == "right" { 2 } else if how == "middle" { 4 } else { 1 }
+    let down = ",\"button\":\"$button\",\"buttons\":$held,\"clickCount\":1"
+    let up = ",\"button\":\"$button\",\"clickCount\":1"
+    c.mouse("mouseMoved", x, y, "")?
+    if how == "wheel" { c.mouse("mouseWheel", x, y, ",\"deltaX\":0,\"deltaY\":$much")? } else if how == "drag" {
+        let (tx, ty) = c.end_at(to, "{}", false)?
+        c.mouse("mousePressed", x, y, down)?
+        for i in 1..13u64 { let part = i.to_f64() / 12.0; c.mouse("mouseMoved", x + (tx - x) * part, y + (ty - y) * part, down)? }
+        c.mouse("mouseReleased", tx, ty, up)?
+    } else if how != "hover" {
+        c.mouse("mousePressed", x, y, down)?
+        if how == "hold" { let until = std.sys.Clock.now() + (std.num.min(much, 10000.0) * 1000000.0).to_u64(); while c.hear(until)? {} }
+        c.mouse("mouseReleased", x, y, up)?
+        if how == "double" { c.mouse("mousePressed", x, y, down.replace("Count\":1", "Count\":2"))?; c.mouse("mouseReleased", x, y, up.replace("Count\":1", "Count\":2"))? }
+    }
+    c.settle()?
+}
+
+/// One line along these points, without letting go.
+pub fn Chrome.draw(mut c: Chrome, points: std.json.Value) needs { Machine } fails { Stop } {
+    let all: Vec<std.json.Value> = []
+    if points is .List { items } { for i in 0..items.len() { all.push(items[i].clone()) } }
+    if all.len() < 2 { fail stop("A line has at least two points: draw([[10, 10], [200, 80]]).") }
+    let (x, y) = c.end_at(all[0], "{}", true)?
+    let down = ",\"button\":\"left\",\"buttons\":1"
+    c.mouse("mouseMoved", x, y, "")?
+    c.mouse("mousePressed", x, y, "$down,\"clickCount\":1")?
+    for p in all { c.mouse("mouseMoved", number_at(p, "x"), number_at(p, "y"), down)? }
+    let end = all[all.len() - 1].clone()
+    c.mouse("mouseReleased", number_at(end, "x"), number_at(end, "y"), ",\"button\":\"left\",\"clickCount\":1")?
+    c.settle()?
+}
+
+/// The page as pixels, or only a part of it, for a script to read. What moves is not waited for.
+pub fn Chrome.view(mut c: Chrome, part: std.json.Value) -> (str, f64, f64) needs { Machine } fails { Stop } {
+    c.arrive()?
+    let (x, y, w, h) = (number_at(part, "x"), number_at(part, "y"), number_at(part, "w"), number_at(part, "h"))
+    let clip = if w > 0.0 && h > 0.0 {
+        let at = c.page("scrolled()")?
+        ",\"clip\":{\"x\":${x + number_at(at, "x")},\"y\":${y + number_at(at, "y")},\"width\":$w,\"height\":$h,\"scale\":1}"
+    } else { "" }
+    let data = text_at(c.here("Page.captureScreenshot", "{\"format\":\"jpeg\",\"quality\":92,\"optimizeForSpeed\":true$clip}")?, "data")
+    (data, if clip.is_empty() { 0.0 } else { x }, if clip.is_empty() { 0.0 } else { y })
+}
+
 pub fn Chrome.open_page(mut c: Chrome, url: str) needs { Machine } fails { Stop } {
     let full = if url.starts_with("/") {
         let origin = text_at(c.page("url()")?, "origin")

@@ -62,3 +62,12 @@ uint8_t *ctl_picture_small(size_t *size) {
     free(file);
     return out;
 }
+
+uint64_t ctl_picture_copy(uint8_t *out, size_t cap) {
+    size_t size = 0;
+    uint8_t *file = ctl_picture_small(&size);
+    if (file && size <= cap) memcpy(out, file, size);
+    bool there = file;
+    free(file);
+    return there ? size : 0;
+}

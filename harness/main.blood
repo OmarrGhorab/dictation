@@ -34,6 +34,7 @@ priv fn home() -> str needs { Machine } {
 pub fn engine_of(args: Vec<str>, home: str, temp: str) -> Engine needs { Machine } fails { Stop } {
     let sites: Vec<str> = []
     let allow: Vec<str> = []
+    let apps: Vec<(str, str)> = []
     let folder = ""
     let shown = false
     let fresh = false
@@ -47,7 +48,11 @@ pub fn engine_of(args: Vec<str>, home: str, temp: str) -> Engine needs { Machine
         if i >= args.len() { fail stop("$a needs something after it, or isn't known.") }
         let v = args[i].clone()
         i = i + 1
-        if a == "--site" { sites.push(if host_of(v) is .Some(h) { h.clone() } else { std.text.ascii_lower_str(v) }) } else if a == "--folder" { folder = v } else if a == "--allow" {
+        if a == "--site" { sites.push(if host_of(v) is .Some(h) { h.clone() } else { std.text.ascii_lower_str(v) }) } else if a == "--folder" { folder = v } else if a == "--app" {
+            let cut = v.find("=") ?? v.len()
+            if v[0..cut].trim().is_empty() { fail stop("--app takes the name of a program, such as Notepad.") }
+            apps.push((v[0..cut].trim().clone(), if cut < v.len() { v[cut + 1..v.len()].trim().clone() } else { "" }))
+        } else if a == "--allow" {
             if v != "send" && v != "buy" && v != "delete" { fail stop("--allow takes send, buy or delete, not $v.") }
             allow.push(v)
         } else if a == "--limit" { limit = std.num.parse_u64(v) ?? fail stop("--limit takes a number of seconds.") } else { fail stop("$a isn't known.") }
@@ -55,7 +60,7 @@ pub fn engine_of(args: Vec<str>, home: str, temp: str) -> Engine needs { Machine
     let real = if folder.is_empty() { "" } else { try { slashes(std.sys.Fs.resolve(folder)?) } catch { _ => fail stop("The folder $folder isn't there.") } }
     if !real.is_empty() && !(std.sys.Fs.exists(real) ?? false) { fail stop("The folder $folder isn't there.") }
     Engine {
-        gate: Gate { sites, allow },
+        gate: Gate { sites, allow, apps },
         files: Files { folder: real, named: folder, trash: "$home/trash" },
         home: home.clone(), limit, shown, fresh, chrome: .None, goals: [], met: [], temp: temp.clone(),
     }
@@ -63,7 +68,7 @@ pub fn engine_of(args: Vec<str>, home: str, temp: str) -> Engine needs { Machine
 
 priv fn result_of(move r: Reply) -> mcp.Tool.Result {
     let content: Vec<mcp.Content> = [.Text(r.text)]
-    for p in move r.pictures { content.push(.Image { data_base64: p, mime_type: "image/png" }) }
+    for p in move r.pictures { let kind = if p.starts_with("/9j/") { "image/jpeg" } else { "image/png" }; content.push(.Image { data_base64: p, mime_type: kind }) }
     mcp.Tool.Result { content, status: if r.failed { .Error } else { .Ok } }
 }
 
@@ -71,6 +76,8 @@ priv fn result_of(move r: Reply) -> mcp.Tool.Result {
 priv fn Engine.serve(mut e: Engine, call: mcp.Tool.Call) -> mcp.Tool.Result needs { Machine } {
     if call.name == "look" {
         let a = std.json.Value.parse(call.arguments_raw) ?? .Null
+        let app = text_at(a, "app")
+        if !app.is_empty() { return result_of(e.look_app(app, flag_at(a, "picture"))) }
         return result_of(e.look(text_at(a, "url"), match a.get_view("part") { .Some(x) => x.as_u64() ?? 0, .None => 0 }, flag_at(a, "picture")))
     }
     if call.name != "run" { return mcp.Tool.Result.error("There is no tool ${call.name}.") }

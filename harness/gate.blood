@@ -7,6 +7,8 @@ pub struct Gate {
     sites: Vec<str>
     /// Of `send`, `buy` and `delete`.
     allow: Vec<str>
+    /// Programs it may work in, and how to start one that isn't in the start menu. `*` is all but those in `APART`.
+    apps: Vec<(str, str)> = []
 }
 
 pub fn Gate.allows(g: Gate, what: str) -> bool { g.allow.contains(what) }

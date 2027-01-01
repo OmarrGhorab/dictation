@@ -1,10 +1,11 @@
-/// `harness`: hands for an agent. It works a browser of its own and a folder from scripts of many steps,
+/// `harness`: hands for an agent. It works a browser of its own, a folder and the programs of Windows from scripts of many steps,
 /// checks every step in code, and talks to the agent over MCP. See README.md.
 Package {
     name: "harness"
     version: "0.1.0"
     entry: "harness.main"
     deps: [
+        Dep { name: "control", allow_ffi: true }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "tls", source: .Blood, caps: [.Fs] }
         Dep { name: "mcp", source: .Blood, caps: [] }

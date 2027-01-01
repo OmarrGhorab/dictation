@@ -15,6 +15,7 @@ pub struct Engine {
     shown: bool
     fresh: bool
     chrome: Option<Chrome>
+    desk: Desk = Desk {}
     goals: Vec<Goal>
     /// Which goals were proven the last time.
     met: Vec<bool>
@@ -53,7 +54,9 @@ priv fn Engine.begin(e: Engine, profile: str, brief: bool) -> Chrome needs { Mac
     c
 }
 
-pub fn Engine.end(move e: Engine) needs { Machine } {
+pub fn Engine.end(move e0: Engine) needs { Machine } {
+    let e = move e0
+    e.desk.sleep()
     let Engine { chrome, temp, .. } = move e
     if move chrome is .Some(c) { c.close() }
     let _ = try std.sys.Fs.remove_tree(temp)
@@ -100,7 +103,11 @@ pub fn Engine.run(mut e: Engine, script: str) -> Reply needs { Machine } {
     for line in turn.said { out.push("\nSaid: ${short(line, 4_000)}") }
     if !gone { e.prove(mut c, mut out) }
     for n in c.notes { out.push("\nNote: $n") }
-    if failed && !gone {
+    e.desk.rest()
+    if failed && e.desk.last && !e.desk.app.is_empty() {
+        e.desk.until = std.sys.Clock.now() + 10 * SECOND
+        out.push(e.window_now(4_000) catch { why => "\nThe window can't be read: ${why.why}" })
+    } else if failed && !gone {
         let seen = c.page("look(true, 0, 4000)") catch { why => { out.push("\nThe page can't be read: ${why.why}"); .Null } }
         if flag_at(seen, "same") { out.push("\nThe page ${text_at(seen, "url")} is as you last saw it.") }
         if !seen.is_null() && !text_at(seen, "text").is_empty() { out.push("\nThe page now, “${text_at(seen, "title")}” ${text_at(seen, "url")}:\n${text_at(seen, "text")}") }
@@ -133,11 +140,19 @@ priv fn Engine.prove(mut e: Engine, mut c: Chrome, mut out: str) needs { Machine
     if open > 0 { out.push("\n$open still open. Go on until every goal is ticked, or say plainly what stops you.") }
 }
 
+/// The window the script works in, in words. Its #numbers hold from then on.
+priv fn Engine.window_now(mut e: Engine, most: u64) -> str needs { Machine } fails { Stop } {
+    let s = e.desk.see(e.gate)?
+    e.desk.shown = s.things.clone()
+    "\nThe window now, “${s.title}” of ${e.desk.app}:\n${outline(s, most)}"
+}
+
 /// Runs one script to its end, doing what it asks for.
 priv fn Engine.play(mut e: Engine, mut c: Chrome, mut turn: Turn, script: str) -> std.json.Value needs { Machine } fails { Stop } {
     c.asked = []
     let hand = c.hand.clone()
     let until = std.sys.Clock.now() + e.limit * SECOND
+    e.desk.until = until
     let id = c.tell(hand, "Runtime.evaluate", "{\"expression\":${quoted("__run(${quoted(script)})")},\"awaitPromise\":true,\"returnByValue\":true}")?
     loop {
         if c.answer(id) is .Some(v) {
@@ -167,7 +182,7 @@ let back = std.json.Value.parse(text_at(got, "value")) ?? .Null
     }
 }
 
-const LOOKS: [str; 12] = ["open", "url", "text", "table", "list", "has", "see", "list_files", "read", "hash", "exists", "say"]
+const LOOKS: [str; 20] = ["app_open", "app_see", "app_list", "app_has", "app_text", "app_view", "app_windows", "view", "open", "url", "text", "table", "list", "has", "see", "list_files", "read", "hash", "exists", "say"]
 
 /// Does one step and gives back its result as JSON.
 priv fn Engine.step(mut e: Engine, mut c: Chrome, mut turn: Turn, a: std.json.Value) -> str needs { Machine } fails { Stop } {
@@ -178,12 +193,14 @@ priv fn Engine.step(mut e: Engine, mut c: Chrome, mut turn: Turn, a: std.json.Va
     let looks = false
     for l in LOOKS { if l == op { looks = true } }
     if turn.proving && !looks { fail stop("A proof only looks. It can't use $op.") }
-    if !looks || op == "open" {
-        let name = if !what.is_empty() { what.clone() } else if !path.is_empty() { path.clone() } else if op == "open" { text_at(a, "url") } else { text_at(a, "keys") }
+    if !looks || op == "open" || op == "app_open" {
+        let name = if op.starts_with("app_") && !what.is_empty() { "“$what” in “${e.desk.app}”" } else if !what.is_empty() { what.clone() } else if !path.is_empty() { path.clone() } else if op == "open" { text_at(a, "url") } else { text_at(a, "keys") }
         let line = "$op ${short(name, 80)}"
         e.note(line)
         if !turn.proving { turn.steps.push(line) }
     }
+    if op.starts_with("app_") { return e.app_step(mut turn, op, a, what)? }
+    e.desk.last = false
     if op == "open" { c.open_page(text_at(a, "url"))?; return "null" }
     if op == "press" { c.press(what, o)?; return "null" }
     if op == "fill" { c.fill(what, text_at(a, "text"), o)?; return "null" }
@@ -200,6 +217,15 @@ priv fn Engine.step(mut e: Engine, mut c: Chrome, mut turn: Turn, a: std.json.Va
         let y = match a.get_view("y") { .Some(v) => v.as_f64() ?? 0.0, .None => 0.0 }
         c.press_at(x, y)?
         return "null"
+    }
+    if op == "hand" {
+        c.hand_at(text_at(a, "how"), a.get("from") ?? .Null, a.get("to") ?? .Null, number_at(a, "much"), o)?
+        return "null"
+    }
+    if op == "draw" { c.draw(a.get("points") ?? .Null)?; return "null" }
+    if op == "view" {
+        let (data, x, y) = c.view(a.get("box") ?? .Null)?
+        return "{\"data\":\"$data\",\"x\":$x,\"y\":$y}"
     }
     if op == "back" { c.page("back()")?; c.settle()?; return "null" }
     if op == "reload" { c.page("reload()")?; c.settle()?; return "null" }
@@ -232,9 +258,84 @@ priv fn Engine.step(mut e: Engine, mut c: Chrome, mut turn: Turn, a: std.json.Va
     fail stop("There is no step “$op”.")
 }
 
+priv fn want_of(a: std.json.Value) -> Want {
+    let o = a.get("o") ?? .Null
+    Want { nth: match o.get_view("nth") { .Some(x) => x.as_i64() ?? 0, .None => 0 }, near: text_at(o, "in"), kind: text_at(o, "kind") }
+}
+
+/// One step in a program.
+priv fn Engine.app_step(mut e: Engine, mut turn: Turn, op: str, a: std.json.Value, what: str) -> str needs { Machine } fails { Stop } {
+    let g = e.gate.clone()
+    e.desk.wake()?
+    if op == "app_open" { e.desk.open(g, what)?; return "null" }
+    if op == "app_file" { e.desk.open_file(g, native(e.files.place(text_at(a, "path"))?))?; return "null" }
+    if op == "app_press" { e.desk.press(g, what, want_of(a))?; return "null" }
+    if op == "app_fill" { e.desk.fill(g, what, text_at(a, "text"), want_of(a))?; return "null" }
+    if op == "app_type" { e.desk.write(g, text_at(a, "text"))?; return "null" }
+    if op == "app_keys" { e.desk.keys(g, text_at(a, "keys"), match a.get_view("times") { .Some(x) => x.as_u64() ?? 1, .None => 1 })?; return "null" }
+    if op == "app_scroll" { let by = number_at(a, "by"); e.desk.scroll(g, by >= 0.0, (if by < 0.0 { 0.0 - by } else { by }).to_u64())?; return "null" }
+    if op == "app_hand" { e.desk.hand(g, text_at(a, "how"), a.get("from") ?? .Null, a.get("to") ?? .Null, number_at(a, "much").to_i64(), want_of(a))?; return "null" }
+    if op == "app_play" { return quoted(e.desk.play(g, text_at(a, "moves"), number_at(a, "ms").to_i64())?) }
+    if op == "app_windows" {
+        let all: Vec<str> = []
+        for w in control.platform.windows() { all.push("{\"app\":${quoted(w.app)},\"title\":${quoted(w.title)},\"allowed\":${g.works(w.app)}}") }
+        return "[${std.text.join(all, ",")}]"
+    }
+    if op == "app_view" || op == "app_picture" {
+        let (data, wide, high) = e.desk.picture(g)?
+        if op == "app_view" { return "{\"data\":\"$data\",\"x\":0,\"y\":0}" }
+        if turn.pictures.len() >= 4 { fail stop("One script may take four pictures.") }
+        turn.pictures.push(data)
+        return "{\"w\":$wide,\"h\":$high}"
+    }
+    let s = e.desk.see(g)?
+    if op == "app_has" {
+        let low = text_at(a, "text").trim().lower()
+        if s.title.lower().contains(low) { return "true" }
+        for t in s.things { if t.name.lower().contains(low) || t.value.lower().contains(low) { return "true" } }
+        return "false"
+    }
+    if op == "app_text" {
+        let lines: Vec<str> = [s.title.clone()]
+        for t in s.things { lines.push(if t.value.is_empty() { t.name.clone() } else { "${t.name}: ${t.value}" }) }
+        return quoted(std.text.join(lines, "\n"))
+    }
+    e.desk.shown = s.things.clone()
+    if op == "app_see" { return quoted("“${s.title}” of ${e.desk.app}\n${outline(s, 12_000)}") }
+    if op == "app_list" {
+        let w = want_of(a)
+        let all: Vec<str> = []
+        for t in s.things {
+            if t.number == 0i32 || (!w.kind.is_empty() && t.kind != w.kind) { continue }
+            all.push("{\"ref\":\"#${t.number}\",\"kind\":${quoted(t.kind)},\"name\":${quoted(t.name)},\"value\":${quoted(t.value)},\"how\":${quoted(t.how)},\"off\":${t.how == "greyed out"}}")
+        }
+        return "[${std.text.join(all, ",")}]"
+    }
+    fail stop("There is no step “$op”.")
+}
+
+/// Shows a program without running a script.
+pub fn Engine.look_app(mut e: Engine, app: str, picture: bool) -> Reply needs { Machine } {
+    try {
+        e.desk.until = std.sys.Clock.now() + 30 * SECOND
+        e.desk.wake()?
+        let g = e.gate.clone()
+        if same_words(app) != same_words(e.desk.app) { e.desk.open(g, app)? }
+        let text = e.window_now(8_000)?.trim().clone()
+        let pictures: Vec<str> = []
+        if picture {
+            let (data, wide, high) = e.desk.picture(g)?
+            text.push("\nThe picture is $wide by $high. Use its pixels with app.at(x, y).")
+            pictures.push(data)
+        }
+        Reply { text, pictures, failed: false }
+    } catch { why => Reply { text: why.why, pictures: [], failed: true } }
+}
+
 /// Shows a page without running a script.
 pub fn Engine.look(mut e: Engine, url: str, part: u64, picture: bool) -> Reply needs { Machine } {
     try {
+        e.desk.last = false
         e.wake()?
         let .Some(c) = std.mem.replace(mut e.chrome, .None) else { fail stop("No browser.") }
         let got = try {

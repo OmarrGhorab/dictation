@@ -1,8 +1,8 @@
 /// A Chrome of the engine's own, worked through the DevTools protocol over one WebSocket.
 namespace harness
 
-/// Everything a part of the engine that talks to Chrome needs from the machine.
-pub layer Machine = { std.sys.Host, tls.Disabled, http.LiteralLookup }
+/// Everything the engine needs from the machine.
+pub layer Machine = { std.sys.Host, tls.Disabled, http.LiteralLookup, control.platform.Computer }
 
 /// Why something couldn't be done, in words for the agent. `wait` means it may still become possible in a moment.
 pub struct Stop { why: str, wait: bool = false, gone: bool = false }
@@ -80,7 +80,7 @@ priv fn found_chrome() -> str needs { Machine } fails { Stop } {
 /// Starts Chrome and waits until it can be worked.
 pub fn Chrome.start(profile: str, brief: bool, shown: bool, downloads: str, gate: Gate) -> Chrome needs { Machine } fails { Stop } {
     let cmd = std.sys.command(found_chrome()?)
-    for arg in ["--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-sync", "--disable-features=Translate,DialMediaRouteProvider", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--window-size=1280,900"] { cmd.args.push(arg.clone()) }
+    for arg in ["--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-sync", "--disable-features=Translate,DialMediaRouteProvider", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--window-size=1280,900", "--force-device-scale-factor=1"] { cmd.args.push(arg.clone()) }
     cmd.args.push("--user-data-dir=$profile")
     if !shown { cmd.args.push("--headless=new") }
     if std.sys.Env.var("HARNESS_CHROME_ARGS") is .Some(more) { for arg in more.split(" ") { if !arg.is_empty() { cmd.args.push(arg.clone()) } } }
