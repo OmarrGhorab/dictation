@@ -1,4 +1,4 @@
-import ctypes, os, subprocess, sys, threading, time, pathlib
+import ctypes, os, traceback, subprocess, sys, threading, time, pathlib
 import imageio_ffmpeg
 user, gdi = ctypes.windll.user32, ctypes.windll.gdi32
 user.SetProcessDPIAware()
@@ -11,12 +11,17 @@ def press_stop():
     time.sleep(4)
     user.FindWindowW.restype = ctypes.c_void_p
     w = user.FindWindowW(None, 'Agent bar'); r = R(); user.GetWindowRect(ctypes.c_void_p(w), ctypes.byref(r))
-    y = (r.t + r.b) // 2 - 6; dc = user.GetDC(None); x = r.r - 1
-    while x > r.l and gdi.GetPixel(dc, x, y) != 0xFFFFFF: x -= 1
-    # the page behind is white too, so look for the button inside of the dark pill
-    dark = [i for i in range(r.l, r.r) if (lambda c: (c & 255) < 70 and (c >> 8 & 255) < 70 and (c >> 16) < 90)(gdi.GetPixel(dc, i, y))]
-    x = dark[-1] - 14 if dark else 0
-    print('stop at', x, y, 'bar', r.l, r.t, r.r, r.b, 'style', hex(user.GetWindowLongW(ctypes.c_void_p(w), -20) & 0xffffffff), flush=True)
+    from PIL import ImageGrab
+    shot = ImageGrab.grab(bbox=(r.l, r.t, r.r, r.b)); shot.save(out / 'bar.png')
+    print('bar', r.l, r.t, r.r, r.b, flush=True)
+    # The stop button is the white dot at the right end of the dark pill.
+    best = (0, 0)
+    for v in range(0, shot.height, 2):
+        dark = [u for u in range(shot.width) if max(shot.getpixel((u, v))[:3]) < 60]
+        if len(dark) > 60: best = max(best, (dark[-1], v))
+    rows = [v for v in range(shot.height) if sum(max(shot.getpixel((u, v))[:3]) < 60 for u in range(shot.width)) > 60]
+    x, y = r.l + best[0] - 14, r.t + (rows[0] + rows[-1]) // 2 if rows else 0
+    print('stop at', x, y, 'style', hex(user.GetWindowLongW(ctypes.c_void_p(w), -20) & 0xffffffff), flush=True)
     user.SetCursorPos(x, y); time.sleep(.3)
     print('style', hex(user.GetWindowLongW(ctypes.c_void_p(w), -20) & 0xffffffff), flush=True)
     user.mouse_event(2, 0, 0, 0, 0); time.sleep(.05); user.mouse_event(4, 0, 0, 0, 0)

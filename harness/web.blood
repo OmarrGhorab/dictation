@@ -19,7 +19,7 @@ pub fn Chrome.lead(mut c: Chrome, mut w: Watch, where_: str, hand: control.platf
     if !c.watched || !w.on() { return }
     let at = c.page(where_)?
     if !flag_at(at, "there") { return }
-    let ms = w.go(number_at(at, "x").to_i32(), number_at(at, "y").to_i32(), hand, c.child.pid())
+    let ms = w.go(number_at(at, "x").to_i32(), number_at(at, "y").to_i32(), hand, c.program())
     let until = std.sys.Clock.now() + ms * 1_000_000
     while c.hear(until)? {}
 }

@@ -11,4 +11,5 @@ Package {
         Dep { name: "mcp", source: .Blood, caps: [] }
         Dep { name: "mcp.stdio", source: .Blood, caps: [.Stdio] }
     ]
+    ffi: .Some { value: Ffi { symbols: ["GetWindowThreadProcessId"], windows: Link { libs: ["user32"] } } }
 }

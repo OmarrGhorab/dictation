@@ -216,7 +216,7 @@ priv fn Engine.step(mut e: Engine, mut c: Chrome, mut turn: Turn, a: std.json.Va
     }
     if op.starts_with("app_") { return e.app_step(mut turn, op, a, what)? }
     // The window of the browser comes back to the front after work in a program.
-    if c.watched && e.desk.last && !e.desk.app.is_empty() { c.in_front()? }
+    if c.watched && e.desk.last && !e.desk.app.is_empty() { c.in_front()?; e.desk.show(c.program()) }
     e.desk.last = false
     let lead = match op {
         "press" | "tick" | "download" => "spot(${quoted(what)}, $o)"

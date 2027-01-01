@@ -1,8 +1,12 @@
 /// A Chrome of the engine's own, worked through the DevTools protocol over one WebSocket.
 namespace harness
 
+/// Which program a window of Windows belongs to. There is no counterpart elsewhere, because only Windows refuses to bring a browser to the front itself.
+@target(os: "windows")
+pub extern service Windows { fn owner(window: u64, mut program: u32) -> u32 = "GetWindowThreadProcessId" }
+
 /// Everything the engine needs from the machine.
-pub layer Machine = { std.sys.Host, tls.Disabled, http.LiteralLookup, control.platform.Computer }
+pub layer Machine = { std.sys.Host, tls.Disabled, http.LiteralLookup, control.platform.Computer, Windows }
 
 /// Why something couldn't be done, in words for the agent. `wait` means it may still become possible in a moment.
 /// `over`: the person ended it, so the script may not go on either.
@@ -83,7 +87,7 @@ priv fn found_chrome() -> str needs { Machine } fails { Stop } {
 /// Starts Chrome and waits until it can be worked.
 pub fn Chrome.start(profile: str, brief: bool, shown: bool, downloads: str, gate: Gate) -> Chrome needs { Machine } fails { Stop } {
     let cmd = std.sys.command(found_chrome()?)
-    for arg in ["--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-sync", "--disable-features=Translate,DialMediaRouteProvider", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--window-size=1280,900", "--force-device-scale-factor=1", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"] { cmd.args.push(arg.clone()) }
+    for arg in ["--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-sync", "--disable-features=Translate,DialMediaRouteProvider,CalculateNativeWinOcclusion", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--window-size=1280,900", "--force-device-scale-factor=1", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"] { cmd.args.push(arg.clone()) }
     cmd.args.push("--user-data-dir=$profile")
     if !shown { cmd.args.push("--headless=new") }
     if std.sys.Env.var("HARNESS_CHROME_ARGS") is .Some(more) { for arg in more.split(" ") { if !arg.is_empty() { cmd.args.push(arg.clone()) } } }
@@ -111,6 +115,9 @@ pub fn Chrome.start(profile: str, brief: bool, shown: bool, downloads: str, gate
     } catch { why => { c.close(); fail why } }
     c
 }
+
+/// The number of its process, by which Windows knows whose a window is.
+pub fn Chrome.program(c: Chrome) -> u32 { c.child.pid() }
 
 pub fn Chrome.close(move c: Chrome) needs { Machine } {
     let _ = try c.call("", "Browser.close", "{}")

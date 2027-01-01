@@ -324,6 +324,18 @@ priv fn Desk.ready(mut d: Desk, g: Gate) needs { Machine } fails { Stop } {
     fail stop("“$was” isn't open any more. “${now.app}” is in front.")
 }
 
+/// Brings the window of this process to the front, for people who watch. Work goes on without it, so nothing fails, and a person at the mouse is left alone.
+pub fn Desk.show(mut d: Desk, program: u32) needs { Machine } {
+    if !d.on || control.platform.Computer.person(1) < RESTED { return }
+    if std.os.target() is .Windows {
+        for w in control.platform.windows() {
+            let owner = 0u32
+            let _ = Windows.owner(w.window, mut owner)
+            if owner == program { if control.platform.front().window != w.window { let _ = try d.ask(.Raise, 0, "${w.window}", "") }; return }
+        }
+    }
+}
+
 /// Something was done. What it brought to the front is where the script goes on, when that is allowed.
 priv fn Desk.after(mut d: Desk, g: Gate) needs { Machine } {
     d.stirred = true

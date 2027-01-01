@@ -19,7 +19,7 @@ jobs:
           mkdir -p dist/harness/assets seen && cp -r app/assets/fonts dist/harness/assets/
           blood build harness.main -o dist/harness/harness.exe
           blood build pointer.main -o dist/harness/harness-pointer.exe
-          pip install -q imageio-ffmpeg
+          pip install -q imageio-ffmpeg pillow
       - shell: pwsh
         timeout-minutes: 6
         run: |
