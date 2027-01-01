@@ -57,6 +57,7 @@ jobs:
         run: |
           blood build harness.main -o "dist/harness${{ runner.os == 'Windows' && '.exe' || '' }}"
           node harness/bench/prove.mjs
+          node harness/bench/desk.mjs # programs, on Windows only
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: harness-${{ matrix.name }}
