@@ -70,7 +70,7 @@ test "without voice control its keys do nothing" {
 
 test "the switch decides what the keys to talk and the bar are for" {
     let s = dictation.state.with_control()
-    dictation.state.send(mut s, .SwitchTo { control: true })
+    s.switch_to(true)
     assert dictation.state.asked(mut s, .SaveSettings)
     dictation.state.press(mut s, .Hold)
     assert s.commanding
@@ -78,7 +78,7 @@ test "the switch decides what the keys to talk and the bar are for" {
     dictation.state.send(mut s, .Bar { act: .Start })
     assert s.commanding && s.phase == .HandsFree
     s.stop()
-    dictation.state.send(mut s, .SwitchTo { control: false })
+    s.switch_to(false)
     dictation.state.press(mut s, .Hold)
     assert !s.commanding
 }
@@ -104,11 +104,12 @@ test "switching while talking takes the words along" {
 test "switching to voice control for the first time turns it on and shows its page" {
     let s = dictation.state.ready()
     s.controls = true
-    dictation.state.send(mut s, .SwitchTo { control: true })
+    dictation.state.send(mut s, .Awake)
+    s.switch_to(true)
     assert s.settings.control && s.for_control()
     assert s.page == .Control && s.open
-    // Turned off on its page, the keys are for dictation again.
-    dictation.state.send(mut s, .Control)
+    // Without it the keys are for dictation again.
+    s.switch_control()
     assert !s.for_control()
 }
 
@@ -210,7 +211,7 @@ test "turning voice control on for the first time sets it up" {
     dictation.state.press(mut s, .Awake)
     assert s.settings.control && s.is_on() && s.page == .Control && s.open
     // Not using it at all gives its keys back to other apps.
-    dictation.state.send(mut s, .Control)
+    s.switch_control()
     assert !s.is_on() && !s.in_use(.Command) && dictation.state.asked(mut s, .Shortcuts)
 }
 
@@ -252,7 +253,7 @@ test "with one press to talk there is always a shortcut that dictates" {
     dictation.state.send(mut s, .Talk { press: true })
     assert !s.in_use(.HandsFree) && s.label(.Hold) == "Dictation on or off"
     s.jobs = []
-    dictation.state.send(mut s, .SwitchTo { control: true })
+    s.switch_to(true)
     assert s.in_use(.HandsFree) && s.label(.HandsFree) == "Dictation on or off" && s.label(.Hold) == "Start and stop" && s.jobs.contains(.Shortcuts)
     // Its keys begin with the keys to talk, which went down first.
     dictation.state.press(mut s, .Hold)

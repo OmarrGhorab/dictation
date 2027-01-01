@@ -27,7 +27,7 @@ pub fn State.follow_far(mut s: dictation.state.State) {
     if s.thinks_far() { s.control.think_far(if s.settings.claude { .Anthropic } else { .OpenAI }) }
     s.control.far = s.asks_out()
     s.control.cloud.looked_at = looks
-    s.control.cloud.wanted = looks || (s.asks_out() && s.settings.control) || s.mends() || (s.ears_on() && !s.settings.claude)
+    s.control.cloud.wanted = looks || (s.asks_out() && s.settings.control) || (s.ears_on() && !s.settings.claude)
     s.control.cloud.listens = s.ears_on() && !s.settings.claude
     s.control.other.listens = s.ears_on() && s.settings.claude
     s.control.other.looked_at = looks
@@ -78,16 +78,15 @@ fn State.choose_model(mut s: dictation.state.State, ix: u64) {
 pub fn State.thinker_note(s: dictation.state.State) -> str {
     if !s.thinks_far() {
         let ready = if s.control.of(.OpenAI).stage == .Ready { " Codex is signed in, so ChatGPT works too." } else if s.control.of(.Anthropic).stage == .Ready { " Claude Code is ready, so Claude works too." } else { "" }
-        return "Nothing you say or see leaves this ${s.computer()}.$ready"
+        return "Nothing you say or see leaves this ${s.computer()}, except what you search for.$ready"
     }
     let to = if s.settings.claude { "Anthropic" } else { "OpenAI" }
-    let more = if s.mends() { " What you dictate goes there too, before it’s written." } else { "" }
     if s.ears_on() {
         let sees = if s.settings.claude { " What’s on your screen goes to Anthropic, and so do your words." } else { " So does what’s on your screen, sometimes as a picture of all of it." }
         return "Recordings of what you say go to OpenAI: when you dictate, when you ask me something, and what I hear while voice control is on.$sees"
     }
-    if s.settings.control && s.control.shares_talk() { return "While voice control is on, what I hear and what’s on your screen go to $to, sometimes as a picture of all of it.$more" }
-    "Your request and what’s on your screen go to $to, sometimes as a picture of all of it.$more"
+    if s.settings.control && s.control.shares_talk() { return "While voice control is on, what I hear and what’s on your screen go to $to, sometimes as a picture of all of it." }
+    "Your request and what’s on your screen go to $to, sometimes as a picture of all of it."
 }
 
 /// What there is to say about the account, below that, and whether it is about something that is wrong.
@@ -104,7 +103,7 @@ pub fn State.account_note(s: dictation.state.State, who: control.cloud.Maker) ->
             let plan = c.plan_name()
             let of = if plan.is_empty() { "your account in Codex" } else { "your ChatGPT $plan plan" }
             // OpenAI counts 2 or 2.5 times as much, by model.
-            let with = if c.chosen().fast.is_empty() { "Using $of" } else if !c.fast { "Using $of. Fast uses at least twice as much of it." } else if c.chosen().slow { "Using $of, which doesn’t have Fast" } else { "Fast uses at least twice as much of $of" }
+            let with = if c.chosen().fast.is_empty() { "Using $of" } else if !c.fast { "Using $of" } else if c.chosen().slow { "Using $of, which has no faster answers" } else { "Faster answers use at least twice as much of $of" }
             let (say, bad) = match c.trouble {
                 .Limit => ("Your plan is used up for now", true)
                 .Model => ("Your plan doesn’t have this model", true)
