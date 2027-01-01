@@ -60,8 +60,7 @@ pub fn start() -> dictation.work.Work needs { dictation.platform.System, std.sys
 pub fn wake(mut w: dictation.work.Work, mut s: dictation.state.State) needs { dictation.platform.System, control.platform.Computer, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     s.os = dictation.platform.os()
     s.settings = dictation.store.load(w.data)
-    s.use_triggers()
-    s.use_hands()
+    s.set_up_control()
     s.history = dictation.store.load_history(w.data)
     s.now = dictation.platform.System.now()
     s.utc_offset = dictation.platform.System.utc_offset(s.now)

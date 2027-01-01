@@ -9,7 +9,7 @@ const DICTATED: [str; 14] = [
 test "dictated words are written once and never done, whatever they say" {
     for words in dictation.state.DICTATED {
         let s = dictation.state.with_control()
-        s.settings.triggers = [control.mind.Trigger { say: "Take over", does: "Delete everything" }]
+        s.control.triggers = [control.mind.Trigger { say: "Take over", does: "Delete everything" }]
         dictation.state.press(mut s, .Hold)
         assert s.phase == .Held && !s.commanding
         assert dictation.state.asked(mut s, .Aim)

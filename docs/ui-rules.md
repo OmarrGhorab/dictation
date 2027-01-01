@@ -41,6 +41,7 @@ People put the bar anywhere on any screen, lying or standing. `app/state/place.b
 
 For voice control the bar is a soft blue flower, which the code calls the drop, with a dark pill under it (`app/kit/drop.blood`, `assistant.blood`). Everything it shows comes from `app/state/live.blood`, which only reads what `control/` does, so the work never waits for the interface.
 
+- **Options:** the page shows two things, on or off and who thinks. The panel behind that holds who thinks and how, the shortcut, and what is sent to others. Everything else works by itself. Add no option there: choose what is best, and let the app do that.
 - **The drop** is worked out anew for every picture, as triangles, so its six petals can follow a voice. The dark pointer in it stays when the black one works on the screen. It has no light around it. `look` decides its mood. Give a new state a mood instead of an icon. It only moves while something happens, apart from a breath now and then, so that it costs nothing at rest.
 - **The pointer** is a small black arrow with a white edge (`working_pointer`). It comes out of the drop, gives way with each press, and goes back when nothing is left to do. It has no label: the pill says what is done.
 - **The pill** says one thing: what is heard, what is done now, what it asks, or what came of it. A second line is only for what the person has to know (`tells`). Presses beside the drop go to what lies under the window.

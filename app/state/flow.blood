@@ -36,7 +36,7 @@ fn State.begin(mut s: dictation.state.State, phase: dictation.state.Phase, comma
     s.ending = false
     s.commanding = command
     s.own = !command && s.writes_here()
-    if !command { s.control.forget_draft(); s.drop_mend() }
+    if !command { s.control.forget_draft(); }
     if command {
         s.control.talk()
     } else if !s.own { s.job(.Aim) }
@@ -93,7 +93,7 @@ fn State.stop(mut s: dictation.state.State) {
     s.phase = .Resting
     s.ear = false
     s.by_ear = false
-    if s.commanding { s.commanding = false; s.control.drop(); s.control.forget_draft() } else { s.drop_mend(); s.job(.DropAim) }
+    if s.commanding { s.commanding = false; s.control.drop(); s.control.forget_draft() } else { s.job(.DropAim) }
     s.drop_ears()
     s.settled = ""
     s.unsettled = ""
@@ -192,7 +192,7 @@ fn State.turn(mut s: dictation.state.State) {
 
 /// The words are final. They get the person's names and snippets, then go where the cursor is.
 pub fn State.heard(mut s: dictation.state.State, words: str) {
-    if s.phase != .Finishing || s.typing || s.mend.waits is .Some(_) { return }
+    if s.phase != .Finishing || s.typing { return }
     if s.asks_ears(words) { return }
     s.heard_by = if s.ears_on() && s.step == .Done && !(s.commanding && s.sure_here(words)) { .Instead } else { .Here }
     s.take_words(words, "")
@@ -219,7 +219,6 @@ fn State.take_words(mut s: dictation.state.State, words: str, heard: str) {
     }
     if text.is_empty() {
         s.quiet = true
-        s.drop_mend()
         s.job(.DropAim)
         if s.step == .Done || s.step == .Ready { s.tell(.NothingHeard) }
         return
@@ -230,9 +229,7 @@ fn State.take_words(mut s: dictation.state.State, words: str, heard: str) {
         s.answer_ms = s.heard_ms
         return
     }
-    if !heard.is_empty() { s.drop_mend(); s.write(move text, if heard.trim() == words.trim() { "" } else { s.polish(heard) }); return }
-    if s.mend_last(words) { return }
-    s.drop_mend()
+    if !heard.is_empty() { s.write(move text, if heard.trim() == words.trim() { "" } else { s.polish(heard) }); return }
     s.write(move text, "")
 }
 
@@ -416,9 +413,7 @@ pub fn State.pulse(mut s: dictation.state.State, now: i64, ms: u64) -> bool {
     if s.paused != 0i64 && now >= s.paused { s.paused = 0i64; s.job(.KeysOff { off: false }) }
     if s.let_last_word_end() { changed = true }
     s.keep_ear()
-    s.warm_mend()
     s.warm_ears()
-    if s.follow_mend() { changed = true }
     if s.follow_ears() { changed = true }
     if s.notice != .Resting && ms >= s.notice_end { s.notice = .Resting; changed = true }
     if s.typing && ms - s.typing_since > dictation.state.TYPING_MS { s.typed(.BoxGone); changed = true }

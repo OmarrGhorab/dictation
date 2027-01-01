@@ -10,6 +10,12 @@ const LAST_WORD: f32 = 0.35
 /// The language model that understands free requests: what it is called, where it comes from, and what has to arrive.
 pub const MIND_BYTES: u64 = 3413361504u64
 
+/// How voice control works, which nobody has to choose: it understands goals, and a clear search on YouTube goes out while the rest is said.
+pub fn State.set_up_control(mut s: dictation.state.State) {
+    s.control.plan_goals = true
+    s.control.early_search = true
+}
+
 /// Whether voice control can be spoken to now.
 pub fn State.can_command(s: dictation.state.State) -> bool { s.controls && s.settings.control }
 
@@ -238,7 +244,7 @@ fn State.see_writing(mut s: dictation.state.State, focused: bool) {
 
 /// The words stand still while the person may go on. A clear command doesn't wait for the end.
 pub fn State.heard_so_far(mut s: dictation.state.State, words: str) {
-    if !s.commanding { s.mend_early(words); return }
+    if !s.commanding { return }
     if s.phase == .Held || s.phase == .HandsFree { s.control.listen(s.named(words), .Steady) }
 }
 
