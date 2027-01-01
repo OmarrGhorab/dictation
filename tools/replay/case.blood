@@ -23,6 +23,10 @@ pub struct Turn {
     pub ends: str = ""
     /// It has to ask back, or to answer, with these words.
     pub asks: str = ""
+    /// What the small model heard while ChatGPT writes down `say`, which comes a while after the last word.
+    pub ears: str = ""
+    /// What has to be done before the last word.
+    pub early: Vec<str> = []
     /// At most so many questions to a model.
     pub calls: Option<u64> = .None
 }
@@ -123,6 +127,8 @@ pub fn read(text: str) -> (Vec<replay.Case>, Vec<str>) {
                     "stops" => all[at].turns[i].deeds.push((std.num.parse_u64(after) ?? 0u64, .Stops))
                     "want" => all[at].turns[i].want = replay.listed(after)
                     "ends" => all[at].turns[i].ends = after
+                    "ears" => all[at].turns[i].ears = after
+                    "early" => all[at].turns[i].early = replay.listed(after)
                     "asks" => all[at].turns[i].asks = after
                     "calls" => all[at].turns[i].calls = .Some(std.num.parse_u64(after) ?? 0u64)
                     _ => wrong.push("${all[at].name}: $line")

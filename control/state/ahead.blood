@@ -33,8 +33,8 @@ fn State.firm(mut s: control.state.State, said: str) -> str {
 /// What starts something else to do, and what may be begun before the sentence is over.
 const NEXT: [str; 44] = ["open", "click", "press", "go", "scroll", "find", "search", "show", "play", "pause", "write", "type", "put", "set", "turn", "make", "tell", "read", "summarize", "explain", "translate", "compare", "sort", "filter", "add", "buy", "send", "reply", "copy", "paste", "save", "download", "delete", "remove", "close", "minimize", "maximize", "switch", "pick", "choose", "select", "check", "mute", "fill"]
 const BEGINS: [str; 17] = ["open", "click", "click on", "press", "go", "scroll", "find", "search", "show", "sort", "filter", "switch", "pick", "choose", "select", "turn on", "turn off"]
-const BEGINS_AR: [str; 16] = ["افتح", "افتحلي", "افتح لي", "ادخل", "خش", "روح", "دوس", "اضغط", "انزل", "اطلع", "دور", "هات", "وريني", "رتب", "اختار", "شغل"]
-const NEXT_AR: [str; 24] = ["افتح", "ادخل", "خش", "روح", "دوس", "اضغط", "انزل", "اطلع", "دور", "هات", "وريني", "رتب", "اختار", "شغل", "اكتب", "ابعت", "قولي", "اقرا", "لخص", "ترجم", "امسح", "احذف", "انسخ", "قفل"]
+const BEGINS_AR: [str; 17] = ["ابحث", "افتح", "افتحلي", "افتح لي", "ادخل", "خش", "روح", "دوس", "اضغط", "انزل", "اطلع", "دور", "هات", "وريني", "رتب", "اختار", "شغل"]
+const NEXT_AR: [str; 27] = ["ابحث", "شغله", "شغلها", "افتح", "ادخل", "خش", "روح", "دوس", "اضغط", "انزل", "اطلع", "دور", "هات", "وريني", "رتب", "اختار", "شغل", "اكتب", "ابعت", "قولي", "اقرا", "لخص", "ترجم", "امسح", "احذف", "انسخ", "قفل"]
 /// With one of these it isn't clear yet that it is to be done, or what comes next may belong to it.
 const OPEN_ENDED: [str; 22] = ["if", "when", "unless", "until", "after", "before", "while", "dont", "don", "not", "never", "how", "whether", "instead", "or", "لو", "لما", "بعد", "قبل", "مش", "ازاي", "او"]
 const CORRECTS: [str; 12] = ["no", "wait", "actually", "sorry", "instead", "rather", "mean", "لا", "استني", "استنى", "قصدي", "بدل"]
@@ -42,67 +42,40 @@ const CORRECTS: [str; 12] = ["no", "wait", "actually", "sorry", "instead", "rath
 fn has_any(text: str, some: [str]) -> bool { for word in control.words.letters(text).split(" ") { if control.mind.among(word, some) { return true } }; false }
 
 /// The first thing to do in these words, when another one has begun after it.
-fn first_clause(firm: str) -> Option<str> {
-    // Arabic writes its "and" together with the next word.
-    let text = " ${control.state.joined(firm)} ".replace(", and then ", " and ").replace(" and then ", " and ").replace(", then ", " and ").replace(" then ", " and ").replace(", and ", " and ")
-    if !firm.is_ascii() { for verb in control.state.NEXT_AR { text = text.replace(" و$verb ", " and $verb ") } }
-    let parts = text.trim().split(" and ")
-    if parts.len() < 2u64 { return .None }
-    let begins = control.mind.past("${control.words.letters(parts[1u64])} .", control.state.NEXT) is .Some(_) || control.mind.past("${control.words.letters(parts[1u64])} .", control.state.NEXT_AR) is .Some(_)
-    if begins && !parts[0u64].trim().is_empty() { .Some(parts[0u64].trim().clone()) } else { .None }
-}
+fn State.first_clause(s: control.state.State, text: str) -> Option<str> { let parts = s.clauses(text); if parts.len() > 1u64 { .Some(parts[0u64].clone()) } else { .None } }
 
 /// Whether this can be begun although the person goes on talking.
 fn State.may_begin(s: control.state.State, clause: str) -> bool {
     let said = control.mind.asked_plainly(clause)
     if said.split(" ").len() < 2u64 || control.state.has_any(said, control.state.OPEN_ENDED) || control.state.has_any(said, control.state.CORRECTS) || control.mind.says(said, control.mind.RISKY) { return false }
     if control.mind.past(said, control.state.BEGINS) is .None && control.mind.past(said, control.state.BEGINS_AR) is .None { return false }
-    // A search there opens its own page.
-    let read = s.book.read(clause, true)
-    if read.steps.len() == 1u64 { if read.steps[0u64].goal is .Page { name, .. } { if name == "YouTube" || name == "Google" { return false } } }
     !control.words.undone(said)
 }
 
-/// What was said after the part that was begun, without its "and". None when the sentence begins in another way by now.
-fn State.after_begun(s: control.state.State, text: str) -> Option<str> {
-    let rest = control.words.after(control.words.plain(text), s.begun)?
-    for link in ["and then", "and", "then", "وبعد كده", "وبعدين", "بعدين", "ثم"] { if rest == link { return .Some("") }; if control.words.after(rest, link) is .Some(more) { return .Some(more) } }
-    if rest.starts_with("و") && rest.len() > 6u64 { return .Some(rest["و".len()..rest.len()].trim().clone()) }
-    .Some(rest)
-}
-
-/// Begins the first thing to do of a sentence that goes on. True when nothing else has to be tried for these words.
-fn State.begin_clause(mut s: control.state.State, said: str) -> bool {
+/// Begins the next thing to do of a sentence that goes on. `stood`: the last words stand still, too. True when nothing else has to be
+/// tried for these words.
+fn State.begin_clause(mut s: control.state.State, said: str, stood: bool = false) -> bool {
     let firm = s.firm(said)
-    if !s.plans() || firm.is_empty() || s.asking() || s.noting is .Some(_) || s.held() || s.flinched || s.follows || !s.early.is_empty() || !s.waits.is_empty() || !s.pending.is_empty() { return s.clause }
+    if !s.plans() || (firm.is_empty() && !stood) || s.asking() || s.noting is .Some(_) || s.held() || s.flinched || s.follows || !s.early.is_empty() || !s.waits.is_empty() || !s.pending.is_empty() || !s.begun.is_empty() { return s.clause }
     if s.errand is .Some(_) || (s.busy() && !s.only_looks()) || s.plays() { return s.clause }
-    if firm == s.firm_seen { return s.clause }
-    let from = if s.clause { s.after_begun(firm) ?? return true } else { firm.clone() }
-    let part = control.state.first_clause(from)
-    if part is .None { s.firm_seen = firm; return s.clause }
-    let one = part ?? ""
-    if !s.may_begin(one) { s.firm_seen = firm; return s.clause }
+    let key = "$firm|${if stood { "" } else { said }}"
+    if key == s.firm_seen { return s.clause }
+    if s.chain_broke() { return s.clause }
+    let (n, rest) = s.held_against(said)
+    if n < s.chain.len() || rest.is_empty() { s.firm_seen = key; return s.clause }
+    let one = rest[0u64].clone()
+    // What has a name of its own needs only the next word after it. Anything else has to be followed by another thing to do.
+    let (was, sure) = s.held_against(if stood { said } else { firm })
+    let ends = control.words.letters(said)
+    let opens = s.opens(one) is .Some(_) && (stood || rest.len() > 1u64 || ends.ends_with(" and") || ends.ends_with(" then"))
+    if was < s.chain.len() || sure.is_empty() || sure[0u64] != one || !(opens || sure.len() > 1u64) || !s.may_begin(one) { s.firm_seen = key; return s.clause }
     if s.open && !s.surely() {
         // Their own computer may know it at once. Otherwise somebody has to say first whom it is for.
         if s.for_computer(one) { s.judged = control.words.plain(one); s.meant = .Some(true) } else if s.judged.is_empty() && s.worth(one) { s.judge(one) }
         if !s.surely() { return s.clause }
     }
-    let before = if s.clause { "${s.begun} and " } else { "" }
-    s.forget_draft()
-    s.due = ""
-    s.wish(one, [])
-    let read = s.book.read(one, true)
-    if s.errand.take() is .Some(e) {
-        if e.phase == .Looking && read.steps.len() == 1u64 && read.steps[0u64].exact { if read.steps[0u64].goal is .App { name, .. } | .Page { name, .. } { e.goal = "Open $name"; e.steps = [.Open { name: name.clone() }, .Done]; e.phase = .Acting; e.contextual = false } }
-        e.clause = true
-        s.errand = .Some(move e)
-    }
-    // The sentence as it was said, because that is what the final words are held against.
-    let plain = control.words.plain(said)
-    s.begun = "$before${control.words.plain(one)}"
-    if control.words.after(plain, s.begun) is .None && !before.is_empty() {
-        for link in [" and then ", " then "] { let other = "${before[0u64..before.len() - 5u64]}$link${control.words.plain(one)}"; if control.words.after(plain, other) is .Some(_) { s.begun = other } }
-    }
+    s.add_link(one, false)
+    if s.errand.take() is .Some(e) { e.clause = true; s.errand = .Some(move e) }
     s.clause = true
     true
 }
@@ -110,7 +83,7 @@ fn State.begin_clause(mut s: control.state.State, said: str) -> bool {
 /// Whether the next step can be done although the person is still talking. The rest waits for the end of the sentence.
 fn State.too_soon(s: control.state.State, e: control.state.Errand) -> bool {
     if !e.clause || !s.talking || e.phase != .Acting || e.at >= e.steps.len() { return false }
-    if s.after_begun(s.preview) is .Some(rest) { if control.state.has_any(rest, control.state.CORRECTS) { return true } } else { return true }
+    if s.after_chain(s.preview) is .Some(rest) { if control.state.has_any(rest, control.state.CORRECTS) { return true } } else { return true }
     match e.steps[e.at] {
         .Open { .. } | .Web { .. } | .Search { .. } | .Scroll { .. } | .Then { .. } | .Look | .See | .Done => false
         .Press { n } => if s.sight.thing(n) is .Some(t) { control.mind.takes_text(t.kind) || control.mind.touchy(t.name) || ((t.kind == "button" || t.kind == "menu item") && !" ${control.words.plain(e.words)} ".contains(" ${control.words.plain(t.name)} ")) } else { true }
@@ -121,32 +94,40 @@ fn State.too_soon(s: control.state.State, e: control.state.Errand) -> bool {
 
 /// The words after the part that was begun stand still. Asks about them once that part is done, so that the answer is there sooner.
 fn State.think_rest(mut s: control.state.State, text: str) {
-    let rest = s.after_begun(text) ?? return
+    let rest = s.after_chain(text) ?? return
     if s.errand is .Some(_) || rest.is_empty() { return }
     if s.sight_old() { s.peek = true }
     s.due = rest.clone()
     s.think_ahead(rest)
 }
 
-/// The sentence is over, and its first part was begun before.
+/// The sentence is over, and some of it was begun before. The words may come from a better ear than those that it was begun from.
 fn State.goes_further(mut s: control.state.State, text: str) {
-    let after = s.after_begun(text)
+    let (same, parts) = s.held_against(text)
     s.clause = false
-    s.begun = ""
+    let rest = std.text.join(parts, " and ")
     let running = s.errand is .Some(_)
-    let turns = if after is .Some(rest) { control.state.has_any(rest, control.state.CORRECTS) } else { true }
-    if running && turns { let _ = s.redirect(text); return }
-    let rest = after ?? ""
-    if !running {
-        let last = s.entry(s.last_number)
-        let well = if last is .Some(i) { s.list[i].stage == .Done } else { false }
-        if well && !turns { s.later = rest } else { s.request(text, if last is .Some(i) { if well { [s.list[i].did.clone()] } else { [] } } else { [] }) }
+    if control.state.has_any(rest, control.state.CORRECTS) {
+        if running { let _ = s.redirect(text) } else { s.request(text, s.chain_did()) }
         return
     }
+    if same < s.chain.len() {
+        // Heard wrong from there on. What was begun from it is let go, and the right thing is done after what was heard well.
+        if s.errand is .Some(e) { s.end(e.number, false, "I heard that wrong at first"); s.halt = true }
+        while s.chain.len() > same { let _ = try s.chain.pop() }
+        if same == 0u64 { s.request(text, []) } else { s.later = rest }
+        return
+    }
+    // What was begun came to nothing, so a model sees what there is and does all of it.
+    if s.chain_broke() { s.request(text, s.chain_did()); return }
+    if !running { s.later = rest; return }
+    let leads: Option<control.mind.Step> = s.chain[s.chain.len() - 1u64].leads.clone()
+    let easy = rest.is_empty() || !s.needs_context(rest) || s.opens(parts[0u64]) is .Some(_)
+    if !easy { if leads is .Some(before) { easy = !s.follows_on(parts[0u64], before, parts.len() == 1u64).is_empty() } }
     if s.errand.take() is .Some(e) {
         e.clause = false
         // What needs no model comes right after it.
-        if rest.is_empty() || !s.needs_context(rest) { s.later = rest; s.errand = .Some(move e); return }
+        if easy { s.later = rest; s.errand = .Some(move e); return }
         e.words = text.clone()
         e.contextual = true
         if s.entry(e.number) is .Some(i) { s.list[i].goal = .Wish { words: text.clone() } }
@@ -184,7 +165,7 @@ fn State.for_computer(s: control.state.State, text: str) -> bool {
     if words.len() < 2u64 || words.len() > 16u64 { return false }
     if control.mind.past(said, control.state.ONLY_HERE) is .Some(_) { return true }
     // "Open Notepad", also when something else to do follows.
-    let first = control.state.first_clause(text) ?? text
+    let first = s.first_clause(text) ?? text
     let read = s.book.read(first, true)
     if read.steps.len() == 1u64 && read.steps[0u64].exact && !read.steps[0u64].doubt { if read.steps[0u64].goal is .App { .. } | .Page { .. } { return true } }
     let english = control.mind.past(said, control.state.BEGINS) is .Some(_) || control.mind.past(said, ["close", "read", "summarize", "check", "refresh", "play", "sort"]) is .Some(_)

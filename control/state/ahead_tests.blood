@@ -4,14 +4,14 @@ test "a part of a sentence is whole once the next thing to do has begun" {
     for (said, first) in [
         ("go to my list and then open", "go to my list"), ("sort by date and open", "sort by date"), ("open settings, then click", "open settings"),
         ("افتح الطلبات وافتح", "افتح الطلبات"),
-    ] { let part = control.state.first_clause(said) ?? ""; assert part == first }
-    for said in ["find bread and butter", "go to terms and conditions", "open the list", "open the list and", "find drag and drop"] { assert control.state.first_clause(said) is .None }
+    ] { let part = control.state.for_goals().first_clause(said) ?? ""; assert part == first }
+    for said in ["find bread and butter", "go to terms and conditions", "open the list", "open the list and", "find drag and drop"] { assert control.state.for_goals().first_clause(said) is .None }
 }
 
 test "only what can be taken back is begun before the sentence is over" {
     let s = control.state.for_goals()
     for said in ["go to my list", "sort by date", "show me the newest one", "find the blue one", "ادخل على الطلبات"] { assert s.may_begin(said) }
-    for said in ["send it", "delete the first one", "buy the lamp", "open it if it is new", "dont open that", "type hello", "write a poem", "search how to open", "open the", "open", "close the document", "open google", "click pay"] { assert !s.may_begin(said) }
+    for said in ["send it", "delete the first one", "buy the lamp", "open it if it is new", "dont open that", "type hello", "write a poem", "search how to open", "open the", "open", "close the document", "click pay"] { assert !s.may_begin(said) }
 }
 
 test "words are firm once they stood and others came after them" {

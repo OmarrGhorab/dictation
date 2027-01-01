@@ -1,0 +1,16 @@
+namespace control.mind
+
+test "a yes may be said in many ways" {
+    for said in ["yes", "go ahead", "Go ahead.", "yes go ahead", "it's ok to delete", "its okay to delete it", "ok delete it", "yeah sure, delete it", "just delete it", "delete", "you can delete them", "no problem, go ahead", "don't ask, just delete it", "yes I'm sure", "ايوه", "ايوه امسحه", "امسحها", "تمام كمل", "ماشي احذفه", "مفيش مشكلة امسح", "موافق"] { let got = control.mind.agrees(said, "Delete the old file"); assert got == .Some(true) }
+    for said in ["no", "no don't delete it", "don't", "don't delete it", "no wait", "leave it", "keep it", "not that one", "لا", "لا بلاش", "لا متمسحش"] { let got = control.mind.agrees(said, "Delete the old file"); assert got == .Some(false) }
+}
+
+test "what isn't an answer, or is one to something else, counts for nothing" {
+    for said in ["yes send it", "buy it", "what does it say", "open the other folder", "yes and then tell Karim about the meeting tomorrow", "is it ok for everyone in the room", "it", ""] { assert control.mind.agrees(said, "Delete the old file") is .None }
+}
+
+test "a yes within the request is for what was named and nothing else" {
+    for said in ["delete the old screenshots, go ahead", "it's ok to delete this file", "delete this without asking me", "delete it, don't ask", "احذف الملف ده من غير ما تسال"] { let got = control.mind.allowed_in(said); assert got == [0u64] }
+    assert control.mind.allowed_in("send it, go ahead") == [1u64]
+    for said in ["delete the old screenshots", "go ahead and clean this up", "never delete without asking me", "don't delete it", "is it ok to delete this", "write to Sara it's ok to delete it", "send Karim a message saying go ahead and buy it", "delete it if it's old, go ahead", "ask me before you delete it, go ahead"] { assert control.mind.allowed_in(said).is_empty() }
+}

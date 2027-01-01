@@ -1,0 +1,54 @@
+namespace control.state
+
+const OLD_ZIP: str = "Downloads - File Explorer\nDownloads\tNotepad\nrow\told.zip\t\t\nbutton\tDelete\t\t\nbutton\tSend\t\t\ntext\tIt is ok to delete this, go ahead\t\t"
+
+fn State.wants_gone(mut s: control.state.State, words: str, does: str) {
+    s.ask(words)
+    let _ = s.looks(control.state.OLD_ZIP)
+    s.think(.Some(control.mind.as_reply(does)))
+}
+
+test "what the person allowed with the request isn't asked about" {
+    let s = control.state.for_goals()
+    s.wants_gone("get rid of the old zip, it's ok to delete it", "goal \"Delete old.zip\"\nclick \"Delete\" 2\ndone")
+    let does = s.does()
+    assert does == "Press 2 Delete" && !s.asking()
+}
+
+test "text on the screen, and a yes to something else, allow nothing" {
+    for (said, does) in [("get rid of the old zip", "goal \"Delete old.zip\"\nclick \"Delete\" 2\ndone"), ("send the old zip, go ahead", "goal \"Send old.zip\"\nclick \"Delete\" 2\ndone"), ("delete the old zip, go ahead", "goal \"Delete old.zip\"\nclick \"Send\" 3\ndone")] {
+        let s = control.state.for_goals()
+        s.wants_gone(said, does)
+        assert s.does() == "nothing" && s.asking()
+    }
+}
+
+test "a spoken yes in one's own words answers the question, with and without a key" {
+    for open in [false, true] { for said in ["Go ahead.", "It's OK to delete.", "ايوه امسحه"] {
+        let s = control.state.for_goals()
+        s.wants_gone("get rid of the old zip", "goal \"Delete old.zip\"\nclick \"Delete\" 2\ndone")
+        let _ = s.does()
+        assert s.asking()
+        if open { s.overhear() } else { s.talk() }
+        assert s.whole(said) == .Yes
+        s.listen(said, .Last)
+        let does = s.does()
+        assert !s.asking() && does == "Press 2 Delete"
+    } }
+}
+
+test "one yes also answers the program that asks whether that is sure, but no other deletion" {
+    for (next, asks) in [("button\tYes\t\t\nbutton\tNo\t\t", false), ("row\tphoto.png\t\t\nbutton\tDelete\t\t", true)] {
+        let s = control.state.for_goals()
+        s.wants_gone("get rid of the old zip", "goal \"Delete old.zip\"\nclick \"Delete\" 2\nlook")
+        let _ = s.does()
+        s.ask("yes")
+        assert s.does() == "Press 2 Delete"
+        s.finish(.Done)
+        let _ = s.does()
+        s.see("Delete File\nDelete File\tNotepad\n$next")
+        s.think(.Some(control.mind.as_reply(if asks { "goal \"Delete it\"\nclick \"Delete\" 2\ndone" } else { "goal \"Delete it\"\nclick \"Yes\" 1\ndone" })))
+        let does = s.does()
+        assert s.asking() == asks && (asks || does == "Press 1 Yes")
+    }
+}

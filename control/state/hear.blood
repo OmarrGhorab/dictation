@@ -21,7 +21,7 @@ pub enum Whole { Unknown, Yes, No }
 pub fn State.whole(s: control.state.State, said: str) -> control.state.Whole {
     let text = s.without_ums(said)
     if text.trim().is_empty() { return .Unknown }
-    if s.asking() { return if control.mind.yes(text) is .Some(_) { .Yes } else { .Unknown } }
+    if s.asking() { return if control.mind.agrees(text, s.asks_about()) is .Some(_) { .Yes } else { .Unknown } }
     if s.busy() && (control.words.halts(text) || control.words.holds(text)) { return .Yes }
     if s.held() && control.words.goes_on(text) { return .Yes }
     if s.about_numbers(text) { return .Yes }
@@ -29,6 +29,14 @@ pub fn State.whole(s: control.state.State, said: str) -> control.state.Whole {
     if s.triggered(text) is .Some((_, whole)) { return if whole { .Yes } else { .Unknown } }
     if s.hands(text) is .Some(h) { return if h.off || h.more { .Unknown } else { .Yes } }
     if control.words.undone(text) { return .No }
+    if s.clause {
+        // The rest of it counts, when what was begun before is beyond doubt.
+        for one in s.chain { if s.opens(one.words) is .None { return .Unknown } }
+        let rest = s.after_chain(text) ?? return .Unknown
+        if rest.is_empty() || rest == text { return .Unknown }
+        let read = s.book.read(rest, true)
+        return if s.opens(rest) is .Some(_) || (s.certain(read, rest) && read.steps.len() == 1u64 && read.steps[0u64].goal is .Act { .. }) { .Yes } else { .Unknown }
+    }
     let read = s.book.read(text, true)
     if s.certain(read, text) {
         // A search or a text to type may always go on.
@@ -169,13 +177,13 @@ pub fn State.begin(mut s: control.state.State, words: str) {
             return
         }
         s.trigger_preview = ""
-        if s.preview_search(text) { return }
+        if !s.plans() && s.preview_search(text) { return }
     }
     if !s.trigger_preview.is_empty() {
         if !s.sight_old() && s.draft_steps is .None && s.guess.is_empty() { s.prepare_trigger(text, false) }
         return
     }
-    if s.begin_clause(words) || (s.busy() && !s.only_looks()) || s.held() { return }
+    if s.begin_clause(words) || s.plans() || (s.busy() && !s.only_looks()) || s.held() { return }
     let first: Option<control.words.Goal> = if s.first_seen == words { s.first.clone() } else { .None }
     if s.first_seen != words { s.first_seen = words.clone(); if control.words.first_part(words) is .Some(part) {
         let read = s.book.read(part, true)

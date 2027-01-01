@@ -1,0 +1,247 @@
+/// Several things to do in one breath: "open YouTube search for Despacito click the first result and play it". Each one is a link of a
+/// chain. It is begun once it has been said, while the next one is still being said, and the chain remembers what was begun from which
+/// words. When all words are final, often from a better ear than the one that began, it is held against them: what was the same stays
+/// done, and from the first link that was heard wrong it is done again.
+namespace control.state
+
+/// Something that was begun while they spoke on. `leads`: its last step, when it was known without a model, for what only makes sense after it.
+struct Link { words: str, number: u32, leads: Option<control.mind.Step> = .None }
+
+/// Not the start of something else to do after one of these: "how to open the …", "a song that they play the …".
+const BOUND: [str; 62] = ["to", "the", "a", "an", "my", "your", "his", "her", "our", "their", "this", "that", "these", "those", "how", "i", "you", "we", "they", "he", "she", "who", "can", "could", "will", "would", "should", "must", "may", "might", "do", "does", "did", "dont", "not", "never", "or", "for", "of", "on", "in", "by", "with", "at", "from", "named", "called", "if", "when", "where", "what", "which", "double", "right", "left", "no", "please", "just", "then", "and", "word", "words"]
+const BOUND_AR: [str; 21] = ["ان", "اني", "انك", "انه", "عشان", "علشان", "ازاي", "ممكن", "عايز", "عايزك", "عاوز", "لو", "ما", "مش", "كلمه", "اسم", "عن", "علي", "و", "في", "من"]
+const WHICH_ONE: [str; 18] = ["the", "it", "on", "first", "second", "third", "last", "next", "previous", "my", "this", "that", "them", "number", "any", "one", "all", "me"]
+const NTH: [str; 11] = ["first", "second", "third", "fourth", "last", "top", "next", "it", "one", "1st", "2nd"]
+const NTH_AR: [str; 15] = ["اول", "الاول", "الاولي", "تاني", "التاني", "الثاني", "ثاني", "تالت", "التالت", "اخر", "الاخير", "ده", "دي", "النتيجه", "الفيديو"]
+/// What comes after these may be any words, and some of them may sound like something to do.
+const ANY_WORDS: [str; 11] = ["search", "find", "look", "google", "play", "watch", "دور", "ابحث", "شغل", "شغلي", "هات"]
+/// After these nothing is taken apart any more, because all of it may belong to the text.
+const TEXTS: [str; 21] = ["write", "type", "say", "tell", "send", "reply", "message", "email", "text", "ask", "note", "remind", "translate", "dictate", "answer", "اكتب", "ابعت", "قول", "قولي", "رد", "ترجم"]
+const POLITELY: [str; 24] = ["please", "can", "could", "would", "you", "i", "want", "to", "need", "now", "just", "ok", "okay", "hey", "so", "first", "and", "then", "ممكن", "عايزك", "عايز", "عاوز", "لو", "سمحت"]
+/// Small words that say nothing about what is to be done, and that one ear hears and another doesn't.
+const SMALL: [str; 17] = ["the", "a", "an", "my", "please", "on", "to", "for", "up", "now", "just", "can", "you", "and", "then", "me", "at"]
+
+fn begins_something(part: str) -> bool {
+    let said = "${control.words.letters(part)} ."
+    control.mind.past(said, control.state.NEXT) is .Some(_) || control.mind.past(said, control.state.NEXT_AR) is .Some(_)
+}
+
+fn ends_part(word: str) -> bool { for mark in [",", ".", ";", "!", "?", "،", "؟"] { if word.ends_with(mark) { return true } }; false }
+
+/// The first word of what is asked for, without "can you please".
+fn verb_of(words: [str]) -> str {
+    for one in words { if !one.is_empty() && !control.mind.among(one, control.state.POLITELY) { return one.clone() } }
+    ""
+}
+
+/// Whether the word at `i` begins something else to do although no "and" stands before it.
+fn State.turns_to(s: control.state.State, bare: [str], i: u64, marked: bool, verb: str) -> bool {
+    let (word, next) = (bare[i].clone(), bare[i + 1u64].clone())
+    let after = if i + 2u64 < bare.len { bare[i + 2u64] } else { "" }
+    if control.mind.among(word, control.state.NEXT_AR) {
+        if marked { return true }
+        if control.mind.among(bare[i - 1u64], control.state.BOUND_AR) { return false }
+        if word == "دور" || word == "ابحث" { return next == "علي" || next == "عن" }
+        if control.mind.among(word, ["دوس", "اضغط", "انزل", "اطلع", "ادخل", "خش", "روح"]) { return control.mind.among(next, ["علي", "تحت", "فوق", "لتحت", "لفوق"]) || control.mind.among(next, control.state.NTH_AR) }
+        return control.mind.among(next, control.state.NTH_AR) || (word == "افتح" && !control.mind.among(verb, control.state.ANY_WORDS) && s.opens("افتح $next") is .Some(_))
+    }
+    if !control.mind.among(word, control.state.NEXT) { return false }
+    if marked { return true }
+    if control.mind.among(bare[i - 1u64], control.state.BOUND) { return false }
+    if word == "scroll" { return control.mind.among(next, ["down", "up", "to"]) }
+    let placed = control.mind.among(next, control.state.NTH) || (next == "the" && (control.mind.among(after, control.state.NTH) || control.mind.among(after, ["result", "video", "song"])))
+    // "Search for people who play the piano"
+    if control.mind.among(verb, control.state.ANY_WORDS) { return placed && control.mind.among(word, ["click", "press", "open", "play", "choose", "pick", "select", "pause"]) || (control.mind.among(word, ["click", "press"]) && next == "on") }
+    match word {
+        "search" => control.mind.among(next, ["for", "on", "in", "youtube", "google", "wikipedia", "amazon"])
+        "go" => control.mind.among(next, ["to", "back"])
+        "switch" => next == "to"
+        "turn" => control.mind.among(next, ["on", "off", "it", "the"])
+        "write" | "type" => true
+        "open" => placed || control.mind.among(next, control.state.WHICH_ONE) || s.opens("open $next") is .Some(_) || (!after.is_empty() && s.opens("open $next $after") is .Some(_))
+        _ => placed || control.mind.among(next, control.state.WHICH_ONE)
+    }
+}
+
+/// The same words with an "and" where something else to do begins without one. Words to write or send stay as they are.
+fn State.linked(s: control.state.State, text: str) -> str {
+    let words: Vec<str> = []
+    let bare: Vec<str> = []
+    for one in text.trim().split(" ") { if !one.is_empty() { words.push(one.clone()); bare.push(control.words.letters(one)) } }
+    let out = ""
+    let from = 0u64
+    let verb = control.state.verb_of(bare[..])
+    for i in 0u64..words.len() {
+        if i > 0u64 {
+            if control.mind.among(bare[i - 1u64], ["and", "then"]) || (bare[i].starts_with("و") && control.mind.among(bare[i]["و".len()..bare[i].len()], control.state.NEXT_AR)) { from = i; verb = control.state.verb_of(bare[from..bare.len()]) }
+            else if i + 1u64 < words.len() && !control.mind.among(verb, control.state.TEXTS) && !verb.is_empty() && (control.mind.among(verb, control.state.NEXT) || control.mind.among(verb, control.state.NEXT_AR) || control.mind.among(verb, control.state.ANY_WORDS)) && s.turns_to(bare[..], i, control.state.ends_part(words[i - 1u64]), verb) {
+                out.push(" and")
+                from = i
+                verb = control.state.verb_of(bare[from..bare.len()])
+            }
+            out.push(" ")
+        }
+        out.push(words[i])
+    }
+    out
+}
+
+/// What is to be done, one after the other. An "and" that isn't followed by something to do belongs to the words before it.
+fn State.clauses(s: control.state.State, text: str) -> Vec<str> {
+    // Arabic writes its "and" together with the next word.
+    let flat = " ${control.state.joined(s.linked(text))} ".replace(", and then ", " and ").replace(" and then ", " and ").replace(", then ", " and ").replace(" then ", " and ").replace(", and ", " and ")
+    if !text.is_ascii() { for verb in control.state.NEXT_AR { flat = flat.replace(" و$verb ", " and $verb ") } }
+    let out: Vec<str> = []
+    for raw in flat.split(" and ") {
+        let part = raw.trim().clone()
+        while control.state.ends_part(part) { let less = part; for mark in [",", ".", ";", "!", "?", "،", "؟"] { if less.ends_with(mark) { less = less[0u64..less.len() - mark.len()].trim().clone(); break } }; part = less }
+        if part.is_empty() { continue }
+        let n = out.len()
+        if n == 0u64 { out.push(part); continue }
+        let bare: Vec<str> = control.words.letters(out[n - 1u64]).split(" ")
+        if !control.state.begins_something(part) || control.mind.among(control.state.verb_of(bare[..]), control.state.TEXTS) { out[n - 1u64] = "${out[n - 1u64]} and $part" } else { out.push(part) }
+    }
+    out
+}
+
+/// The program, page or folder that these words open, when nothing about it is in doubt.
+fn State.opens(s: control.state.State, clause: str) -> Option<control.mind.Step> {
+    let read = s.book.read(clause, true)
+    if read.steps.len() == 1u64 && read.steps[0u64].exact && !read.steps[0u64].doubt && read.lost.is_empty() {
+        match read.steps[0u64].goal {
+            .App { name, .. } => return .Some(.Open { name: name.clone() })
+            .Page { url, .. } => return .Some(.Web { address: url.clone() })
+            _ => {}
+        }
+    }
+    if control.mind.direct(clause) is .Some(t) { if t.steps.len() == 2u64 { if t.steps[0u64] is .Open { name } { if (control.mind.known(name) ?? "").starts_with("shell:") { return .Some(t.steps[0u64].clone()) } } } }
+    .None
+}
+
+/// Words without what two ears hear differently though the same was said: small words, an "s" at the end, and where a word ends.
+fn core(text: str) -> str {
+    let out = ""
+    for one in control.words.letters(text).split(" ") {
+        if control.mind.among(one, control.state.SMALL) { continue }
+        out.push(if one.len() > 3u64 && one.ends_with("s") { one[0u64..one.len() - 1u64].clone() } else { one.clone() })
+    }
+    out
+}
+
+fn State.same_thing(s: control.state.State, one: str, other: str) -> bool {
+    if control.state.core(one) == control.state.core(other) { return true }
+    if s.opens(one) is .Some(a) { if s.opens(other) is .Some(b) { return a == b } }
+    false
+}
+
+/// How many links these words still begin with, and what is said after those.
+fn State.held_against(s: control.state.State, text: str) -> (u64, Vec<str>) {
+    let parts = s.clauses(text)
+    let n = 0u64
+    while n < s.chain.len() && n < parts.len() {
+        if !s.same_thing(s.chain[n].words, parts[n]) {
+            // Two things that weren't told apart: "open YouTube find …".
+            let rest = control.words.after(control.words.letters(parts[n]), control.words.letters(s.chain[n].words)) ?? ""
+            if rest.is_empty() || !control.state.begins_something(rest) { break }
+            let more: Vec<str> = parts[0u64..n].to_vec()
+            more.push(s.chain[n].words.clone())
+            more.push(rest)
+            for k in n + 1u64..parts.len() { more.push(parts[k].clone()) }
+            parts = more
+        }
+        n += 1u64
+    }
+    (n, parts[n..parts.len()].to_vec())
+}
+
+/// What was said after all that was begun. None when the sentence begins in another way by now.
+fn State.after_chain(s: control.state.State, text: str) -> Option<str> {
+    let (n, rest) = s.held_against(text)
+    if n < s.chain.len() { .None } else { .Some(std.text.join(rest, " and ")) }
+}
+
+/// The steps for something that only makes sense after what came before it: "search for Despacito" on the page that was just opened,
+/// "click the first result" after a search. Empty when that takes a model.
+fn State.follows_on(s: control.state.State, clause: str, before: control.mind.Step, last: bool) -> Vec<control.mind.Step> {
+    // What was chosen from a list of videos plays by itself.
+    if before is .Then { line } { if line.starts_with(control.mind.ROW) { if control.mind.among(control.mind.asked_plainly(clause), ["play it", "play that", "play", "play the video", "play the song", "watch it", "start it", "شغله", "شغلها", "شغل"]) { return [.Done] } } }
+    let steps = s.easy(clause, true, .Some(before.clone()), last)
+    if steps.is_empty() { return steps }
+    // "Write a thank you note" asks for one, and only a model can write it. "Type hello" says the letters.
+    for step in steps { if step is .Write { .. } | .Fill { .. } | .Insert { .. } { if !control.mind.asked_plainly(clause).starts_with("type ") { return [] } } }
+    // Only what follows from the step before it. A name on a page that is still to come is found better with the page at hand.
+    if steps[0u64] is .Then { line } { if line.starts_with("click ") { return [] } }
+    steps.push(.Done)
+    steps
+}
+
+/// Begins one link as a request of its own.
+fn State.add_link(mut s: control.state.State, clause: str, last: bool) {
+    let n = s.chain.len()
+    let before: Option<control.mind.Step> = if n > 0u64 { s.chain[n - 1u64].leads.clone() } else { .None }
+    let opens = s.opens(clause)
+    let steps: Vec<control.mind.Step> = if opens is .Some(step) { [step, .Done] } else if before is .Some(one) { s.follows_on(clause, one, last) } else { [] }
+    s.forget_draft()
+    s.due = ""
+    s.wish(clause.clone(), [])
+    let leads: Option<control.mind.Step> = .None
+    if s.errand.take() is .Some(e) {
+        if !steps.is_empty() {
+            let told = control.state.in_words(steps[0u64], s.sight)
+            e.goal = if told.is_empty() { clause.clone() } else { told }
+            e.steps = steps.clone()
+            e.at = 0u64
+            e.looks = 1u64
+            e.phase = .Acting
+            e.contextual = false
+            if before is .Some(one) { if one is .Search { site, words } { if site.starts_with("youtube") && steps[0u64] is .Then { .. } { e.video_query = control.words.letters(words) } } }
+        }
+        if e.phase == .Acting && e.steps.len() > 1u64 { leads = .Some(e.steps[e.steps.len() - 2u64].clone()) } else if e.phase == .Acting { leads = before }
+        s.errand = .Some(move e)
+    }
+    s.chain.push(control.state.Link { words: clause.clone(), number: s.last_number, leads })
+}
+
+/// Whether the last link came to nothing, so that what comes after it has to be thought about.
+fn State.chain_broke(s: control.state.State) -> bool {
+    if s.chain.is_empty() { return false }
+    if s.entry(s.chain[s.chain.len() - 1u64].number) is .Some(i) { s.list[i].stage == .Failed } else { true }
+}
+
+/// What the links did, for a model that has to go on from there.
+fn State.chain_did(s: control.state.State) -> Vec<str> {
+    let out: Vec<str> = []
+    for one in s.chain { if s.entry(one.number) is .Some(i) { if s.list[i].stage == .Done { out.push(if s.list[i].did.is_empty() { one.words.clone() } else { s.list[i].did.clone() }) } } }
+    out
+}
+
+/// Several things whose first one opens something by its name, when none of them was begun yet: written down, or understood only by the
+/// better ear. They are done one after the other. False when that is for a model as a whole.
+fn State.starts_chain(mut s: control.state.State, text: str) -> bool {
+    if !s.plans() || s.clause || s.errand is .Some(_) || s.busy() && !s.only_looks() || s.follows || s.noting is .Some(_) || s.triggered(text) is .Some(_) || !s.early.is_empty() || !s.begun.is_empty() { return false }
+    let parts = s.clauses(text)
+    if parts.len() < 2u64 || s.opens(parts[0u64]) is .None || !s.may_begin(parts[0u64]) || control.state.has_any(text, control.state.CORRECTS) { return false }
+    // Worth it only when the next thing needs no model either. Otherwise the model plans all of it at once.
+    let first = s.opens(parts[0u64]) ?? return false
+    if s.opens(parts[1u64]) is .None && s.follows_on(parts[1u64], first, parts.len() == 2u64).is_empty() { return false }
+    s.chain = []
+    s.add_link(parts[0u64].clone(), false)
+    let left: Vec<str> = parts[1u64..parts.len()].to_vec()
+    s.later = std.text.join(left, " and ")
+    true
+}
+
+/// Goes on with what was said after the links, now that all of it is known. False when that is no matter of links.
+fn State.next_link(mut s: control.state.State, text: str) -> bool {
+    if s.chain.is_empty() || s.chain_broke() { return false }
+    let parts = s.clauses(text)
+    if parts.is_empty() { return true }
+    let last = parts.len() == 1u64
+    let known = s.opens(parts[0u64]) is .Some(_)
+    if !known { if s.chain[s.chain.len() - 1u64].leads is .Some(before) { known = !s.follows_on(parts[0u64], before, last).is_empty() } }
+    if !known { return false }
+    s.add_link(parts[0u64].clone(), last)
+    let left: Vec<str> = parts[1u64..parts.len()].to_vec()
+    s.later = std.text.join(left, " and ")
+    true
+}
