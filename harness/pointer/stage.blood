@@ -82,7 +82,8 @@ pub fn Stage.told(mut g: pointer.Stage, move what: pointer.Told, seen: bool) {
         }
         .Ends { words, took } => {
             g.on = true
-            g.state = .Did
+            // How long it took is only said of what is done.
+            g.state = if took.is_empty() { .DidNot } else { .Did }
             g.ends = dictation.kit.Does { title: words, took }
             g.does = dictation.kit.Does {}
             g.until = g.ms + pointer.ENDED_MS

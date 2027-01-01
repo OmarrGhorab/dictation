@@ -83,6 +83,7 @@ pub fn Engine.run(mut e: Engine, script: str) -> Reply needs { Machine } {
     let out = ""
     let failed = false
     let gone = false
+    let halted = false
     if !script.trim().is_empty() {
         match try e.play(mut c, mut turn, script) {
             .Ok(v) => {
@@ -97,7 +98,7 @@ pub fn Engine.run(mut e: Engine, script: str) -> Reply needs { Machine } {
                     out.push("Stopped${if line > 0 { " in line $line, `${text_at(v, "words")}`" } else { "" }}: $wrong")
                 }
             }
-            .Err(why) => { failed = true; gone = why.gone; out.push("Stopped: ${why.why}") }
+            .Err(why) => { failed = true; gone = why.gone; halted = why.over; out.push("Stopped: ${why.why}") }
         }
         if failed && !turn.steps.is_empty() {
             let from = if turn.steps.len() > 8 { turn.steps.len() - 8 } else { 0 }
@@ -121,7 +122,7 @@ pub fn Engine.run(mut e: Engine, script: str) -> Reply needs { Machine } {
     let all = !e.met.is_empty()
     for m in e.met { if !m { all = false } }
     let tenths = (std.sys.Clock.now() - e.since) / (SECOND / 10)
-    e.desk.watch.rest(if all { "${tenths / 10}.${tenths % 10} s" } else { "" })
+    if halted { e.desk.watch.halted() } else { e.desk.watch.rest(if all { "${tenths / 10}.${tenths % 10} s" } else { "" }) }
     e.note("run ${(std.sys.Clock.now() - began) / 1_000_000} ms, ${turn.steps.len()} steps, ${if failed { "stopped" } else { "done" }}")
     Reply { text: out.trim(), pictures: std.mem.take(mut turn.pictures), failed }
 }

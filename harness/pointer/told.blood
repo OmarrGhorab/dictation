@@ -12,12 +12,12 @@ pub enum Told {
     Say { words: str }
     /// `thinks`: a script is over, and the agent thinks about the next one.
     Thinks
-    /// `ends`: all of it is done, and how long it took.
+    /// `ends`: nothing more is done. How long it took is empty when it was stopped.
     Ends { words: str, took: str }
 }
 
 pub fn read(line: str) -> Option<Told> {
-    let parts = line.trim_end().split("\t")
+    let parts = line.replace("\r", "").split("\t")
     match parts[0] {
         "go" => {
             if parts.len() < 5u64 { return .None }

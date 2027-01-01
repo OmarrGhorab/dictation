@@ -17,6 +17,7 @@ test "it understands every line of the engine and nothing else" {
     assert pointer.read("along\t3\t4") == .Some(.Along { x: 3i32, y: 4i32 })
     assert pointer.read("say\tPress “حفظ”") == .Some(.Say { words: "Press “حفظ”" })
     assert pointer.read("thinks") == .Some(.Thinks)
+    assert pointer.read("ends\tStopped\t") == .Some(.Ends { words: "Stopped", took: "" })
     assert pointer.read("ends\tDone\t4.2 s") == .Some(.Ends { words: "Done", took: "4.2 s" })
     for line in ["", "go", "go\tpress\tx\t2\t0", "say", "ends\tDone", "along\t1", "else"] { assert pointer.read(line) is .None }
 }
@@ -33,6 +34,8 @@ test "nothing is there until something is done, and it all goes again after the 
     assert over.points && over.x == 600.0 && over.y == 400.0
     g.told(.Ends { words: "Done", took: "1 s" }, true)
     assert g.bar_info().state == .Did
+    g.told(.Ends { words: "Stopped", took: "" }, true)
+    assert g.bar_info().state == .DidNot && g.bar_info().ends.title == "Stopped"
     for i in 0u64..500u64 { let _ = g.turn(2000u64 + i * 16u64) }
     assert !g.bar.there(g.ms) && !g.layer.there(g.ms) && !g.arrow.there
 }
@@ -72,21 +75,22 @@ test "pixels become points on a screen with larger letters, also beside the main
     assert s.points(-1060i32, 750i32) == (-1560.0, 500.0)
 }
 
-test "both windows can be drawn in every state" {
+/// Draws one of the two windows as it is now.
+fn drawn(win: pointer.Win, g: pointer.Stage, w: f32, h: f32) -> ui.Scene<pointer.Msg> {
+    let scene = ui.Scene.open<pointer.Msg>(1024, w, h)
+    let shell = ui.Window.headless(.Dark)
+    let _ = scene.step_with(g, mut shell, ui.OutlineText {}) { g, mut v => pointer.draw(win, g, mut v) }
+    move scene
+}
+
+test "both windows can be drawn in every state, and the pill stays inside of its own" {
     let g = stage()
-    for what in [pointer.Told.Say { words: "Write “a long text that goes on for a while, so that it has to end in dots somewhere before the end of the pill”" }, .Thinks, .Ends { words: "Done", took: "12.3 s" }] {
+    for what in [pointer.Told.Say { words: "Write “a long text that goes on for a while, so that it has to end in dots somewhere before the end of the pill”" }, .Thinks, .Ends { words: "Done", took: "12.3 s" }, .Ends { words: "Stopped", took: "" }] {
         g.told(what.clone(), true)
         g.told(goes(600i32, 400i32), true)
         let _ = g.turn(g.ms + 300u64)
-        for win in [pointer.Win.Bar, .Layer] {
-            let (w, h) = if win == .Bar { (pointer.BAR_W, pointer.BAR_H) } else { (1920.0f32, 1079.0f32) }
-            let scene = ui.Scene.open<pointer.Msg>(1024, w, h)
-            let shell = ui.Window.headless(.Dark)
-            let _ = scene.step_with(g, mut shell, ui.OutlineText {}) { g, mut v => pointer.draw(win, g, mut v) }
-            if win == .Bar {
-                let .Some(r) = scene.rect_of(ui.key("bar-window").child("at").child("bar")) else { assert false; return }
-                assert r.x >= 24.0 && r.y >= 0.0 && r.x + r.w <= w - 24.0 && r.y + r.h <= h - 24.0
-            }
-        }
+        let _ = drawn(.Layer, g, 1920.0, 1079.0)
+        let r = drawn(.Bar, g, pointer.BAR_W, pointer.BAR_H).rect_of(ui.key("bar-window").child("at").child("bar")) ?? ui.Rect.new(0.0, 0.0, 9999.0, 9999.0)
+        assert r.x >= 24.0 && r.y >= 0.0 && r.x + r.w <= pointer.BAR_W - 24.0 && r.y + r.h <= pointer.BAR_H - 24.0
     }
 }

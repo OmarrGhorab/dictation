@@ -88,6 +88,9 @@ pub fn Watch.say(mut w: Watch, words: str) needs { Machine } { if !words.is_empt
 /// A script is over. `took`: how long all of it took when nothing is left to do, and empty while the agent goes on.
 pub fn Watch.rest(mut w: Watch, took: str) needs { Machine } { w.tell(if took.is_empty() { "thinks" } else { "ends\tDone\t$took" }) }
 
+/// The person ended the script.
+pub fn Watch.halted(mut w: Watch) needs { Machine } { w.tell("ends\tStopped\t") }
+
 /// Whether the person pressed Stop since this was last asked and answered with yes.
 pub fn Watch.stops(mut w: Watch) -> bool needs { Machine } {
     let said = std.bytes.Bytes.new()
