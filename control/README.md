@@ -8,7 +8,7 @@ As it comes, everything happens on the computer: the words, the pictures of the 
 
 Press Right Ctrl for a single command or Alt + Shift + V for hands-free control with the default shortcuts. Say “Open YouTube and search for Minecraft and play the second video and make it fullscreen.” A stable query followed by a selection verb can open the results while you are still talking. The selection waits for the final words and matching results. Fullscreen waits for a visible player with a pause control.
 
-**Search YouTube while I speak** is on by default. Open Voice control, click the model name, and then **More options** to turn it off. A submitted query can reach YouTube even if you change your mind later. Dictation and other free-form text never use this route. Press Esc to cancel pending work.
+A submitted query can reach YouTube even if you change your mind later. Dictation and other free-form text never use this route. Press Esc to cancel pending work.
 
 The early route currently recognizes specific English YouTube commands. Trigger words also prepare local steps while you speak. Only matching drafts are reused. A changed screen or changed instructions can force a new plan. In hands-free mode a cloud planner can receive a stable, recognized trigger after it has been identified as a command. Your selected provider can apply its own restrictions.
 
@@ -57,7 +57,7 @@ Before anything is sent, bought or deleted, it asks, and waits for a yes. That i
 
 ## Trigger words and autopilot
 
-The person can choose words of their own and write down what is to be done when they say them (`State.triggers`, `mind/autopilot.blood`, `state/autopilot.blood`). "Take over" then stands for that text, and "take over, and begin with the oldest one" adds to it. It is an ordinary request that doesn't give up early:
+Words can stand for a longer text that says what is to be done (`State.triggers`, `mind/autopilot.blood`, `state/autopilot.blood`). The app has no place to write them since January 2027, so there it is only used by the tests. "Take over" then stands for that text, and "take over, and begin with the oldest one" adds to it. It is an ordinary request that doesn't give up early:
 
 - The model is told to decide for itself, to go on until the screen shows that all is finished, and never to ask what comes next.
 - When it says that it's done, it has to look at the screen once more. When it says that it can't, or gets stuck, it is told to try another way, at most four times, and sees a picture of the screen for it.
@@ -88,15 +88,6 @@ The one in front when the person began to speak, and then the one that its own s
 - **Another tab** in the same window, before anything was done: the model is shown the new page and told so.
 - **What they say there** is a new request, unless it begins with "no".
 - The control that has the cursor isn't kept, only the window. What is written for the person goes back to their text box all the same, because the app keeps that (`State.aims`).
-
-## Dictated words that were misheard
-
-"Fix what I misheard when you dictate", under **More options**, is off until the person chooses it (`app/state/mend.blood`, `mind/mend.blood`). The words, the app's name and the person's own names then go to ChatGPT or Claude on a line of their own (`Line.Dictation`), and never through what reads steps.
-
-- **Asked early:** whenever the words stand still, and the answer only counts for exactly the final words. After the last word they wait a second for it, and are then written as they were heard. A late answer is dropped.
-- **Refused:** anything but the agreed JSON, and a text that changes a number, a negation, a link, a quotation, one of their names or more than a third of the words.
-- **Never sent:** the text of a snippet, because it's put in afterwards.
-- **The way back:** the list on the Home page keeps what was heard, and "Copy it as I first heard it" brings that back.
 
 ## Why it is quick
 

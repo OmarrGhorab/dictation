@@ -108,8 +108,8 @@ test "switching to voice control for the first time turns it on and shows its pa
     s.switch_to(true)
     assert s.settings.control && s.for_control()
     assert s.page == .Control && s.open
-    // Turned off on its page, the keys are for dictation again.
-    dictation.state.send(mut s, .Control)
+    // Without it the keys are for dictation again.
+    s.switch_control()
     assert !s.for_control()
 }
 
@@ -211,7 +211,7 @@ test "turning voice control on for the first time sets it up" {
     dictation.state.press(mut s, .Awake)
     assert s.settings.control && s.is_on() && s.page == .Control && s.open
     // Not using it at all gives its keys back to other apps.
-    dictation.state.send(mut s, .Control)
+    s.switch_control()
     assert !s.is_on() && !s.in_use(.Command) && dictation.state.asked(mut s, .Shortcuts)
 }
 

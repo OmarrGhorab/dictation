@@ -27,7 +27,7 @@ pub fn State.follow_far(mut s: dictation.state.State) {
     if s.thinks_far() { s.control.think_far(if s.settings.claude { .Anthropic } else { .OpenAI }) }
     s.control.far = s.asks_out()
     s.control.cloud.looked_at = looks
-    s.control.cloud.wanted = looks || (s.asks_out() && s.settings.control) || s.mends() || (s.ears_on() && !s.settings.claude)
+    s.control.cloud.wanted = looks || (s.asks_out() && s.settings.control) || (s.ears_on() && !s.settings.claude)
     s.control.cloud.listens = s.ears_on() && !s.settings.claude
     s.control.other.listens = s.ears_on() && s.settings.claude
     s.control.other.looked_at = looks
@@ -81,13 +81,12 @@ pub fn State.thinker_note(s: dictation.state.State) -> str {
         return "Nothing you say or see leaves this ${s.computer()}, except what you search for.$ready"
     }
     let to = if s.settings.claude { "Anthropic" } else { "OpenAI" }
-    let more = if s.mends() { " What you dictate goes there too, before it’s written." } else { "" }
     if s.ears_on() {
         let sees = if s.settings.claude { " What’s on your screen goes to Anthropic, and so do your words." } else { " So does what’s on your screen, sometimes as a picture of all of it." }
         return "Recordings of what you say go to OpenAI: when you dictate, when you ask me something, and what I hear while voice control is on.$sees"
     }
-    if s.settings.control && s.control.shares_talk() { return "While voice control is on, what I hear and what’s on your screen go to $to, sometimes as a picture of all of it.$more" }
-    "Your request and what’s on your screen go to $to, sometimes as a picture of all of it.$more"
+    if s.settings.control && s.control.shares_talk() { return "While voice control is on, what I hear and what’s on your screen go to $to, sometimes as a picture of all of it." }
+    "Your request and what’s on your screen go to $to, sometimes as a picture of all of it."
 }
 
 /// What there is to say about the account, below that, and whether it is about something that is wrong.

@@ -20,8 +20,6 @@ fn State.go(mut s: dictation.state.State, page: dictation.state.Page) {
     s.page = page
     s.all_languages = false
     s.how_it_works = false
-    s.show_triggers(false)
-    s.show_hands(false)
     s.fix = dictation.state.Fix {}
     s.draft = dictation.state.Draft {}
     s.search = ""
@@ -225,7 +223,7 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .FixDone => s.fix_done()
         .FixClose => { s.fix = dictation.state.Fix {} }
 
-        .Control => if s.settings.control { s.how_it_works = false; s.switch_control() } else { s.wake() }
+        .Control => s.wake()
         .Awake => { s.menu = false; if s.is_on() { s.rest() } else { s.wake() } }
         .GetMind => s.get_mind()
         .StopMind => { s.mind = .Idle; s.job(.StopFetchMind) }
@@ -252,47 +250,10 @@ pub fn on(mut s: dictation.state.State, move msg: dictation.state.Msg, mut _c: u
         .Written => s.send_writing()
         .AskThis { ix } => if ix < dictation.state.IDEAS.len && s.can_command() { s.command(dictation.state.IDEAS[ix].ask) }
         .AskAgain { ix } => if ix < s.control.list.len() && s.can_command() { let words = dictation.state.again_words(s.control.list[ix].goal); s.command(words) }
-        .HowItWorks { on } => { s.how_it_works = on; s.more_options = false; s.choosing_model = false; s.asks_plan = false; if on { s.show_triggers(false); s.show_hands(false) } }
-        .MoreOptions => { s.more_options = !s.more_options; s.choosing_model = false }
+        .HowItWorks { on } => { s.how_it_works = on; s.choosing_model = false; s.asks_plan = false }
         .WhoListens => s.show_ears()
-        .Triggers { on } => s.show_triggers(on)
-        .TriggerNew => { s.pilot = dictation.state.Draft { open: true }; s.job(.Focus { place: .TriggerSay }) }
-        .TriggerStart { ix } => if ix < dictation.state.PILOTS.len {
-            let one = dictation.state.PILOTS[ix]
-            s.pilot = dictation.state.Draft { open: true, say: one.words.clone(), lines: one.ask.split("\n") }
-        }
-        .TriggerEdit { ix } => if ix < s.settings.triggers.len() {
-            let one = s.settings.triggers[ix].clone()
-            s.pilot = dictation.state.Draft { open: true, ix: .Some(ix), say: one.say, lines: one.does.split("\n") }
-        }
-        .TriggerRemove { ix } => if ix < s.settings.triggers.len() { s.settings.triggers = dictation.state.without(s.settings.triggers, ix); s.use_triggers(); s.setting() }
-        .TriggerSay { text } => { s.pilot.say = move text }
-        .TriggerLine { line, text } => if line < s.pilot.lines.len() { s.pilot.lines[line] = move text }
-        .TriggerBreak { line } => {
-            s.pilot.lines = dictation.state.with_line(s.pilot.lines, line)
-            s.job(.Focus { place: .TriggerLine { line: line + 1u64 } })
-        }
-        .TriggerSave => s.save_trigger()
-        .TriggerClose => { s.pilot = dictation.state.Draft {} }
-        .Hands { on } => s.show_hands(on)
-        .HandNew => { s.hand = dictation.state.HandDraft { open: true }; s.job(.Focus { place: .HandSay }) }
-        .HandEdit { id } => { s.hand = dictation.state.HandDraft { open: true, id: id.clone(), say: control.mind.own_of(id, s.settings.hands).say }; s.job(.Focus { place: .HandSay }) }
-        .HandEditOwn { ix } => if ix < s.settings.hands.len() {
-            let one = s.settings.hands[ix].clone()
-            s.hand = dictation.state.HandDraft { open: true, ix: .Some(ix), say: one.say, keys: control.state.on_keyboard(one.keys) }
-        }
-        .HandRemove { ix } => if ix < s.settings.hands.len() { s.settings.hands = dictation.state.without(s.settings.hands, ix); s.use_hands(); s.setting() }
-        .HandSwitch { id } => { let one = control.mind.own_of(id, s.settings.hands); one.off = !one.off; s.keep_hand(move one) }
-        .HandSay { text } => { s.hand.say = move text }
-        .HandKeys { text } => { s.hand.keys = move text }
-        .HandSave => s.save_hand()
-        .HandClose => { s.hand = dictation.state.HandDraft {} }
-        .ScrollBy { ix } => if ix < dictation.state.SCROLLS.len { s.settings.scroll_by = dictation.state.SCROLLS[ix]; s.use_hands(); s.setting() }
-        .Mend => { s.settings.mend = !s.settings.mend; if !s.settings.mend && s.phase == .Resting { s.drop_mend() }; s.setting() }
         .Ears => { if s.settings.claude { s.settings.claude_ears = !s.settings.claude_ears } else { s.settings.chatgpt_ears = !s.settings.chatgpt_ears }; s.follow_far(); s.setting() }
         .AsHeard { at } => s.as_heard(at)
-        .EarlySearch => { s.settings.early_search = !s.settings.early_search; s.use_hands(); s.setting() }
-        .MouseBy { ix } => if ix < dictation.state.MOVES.len { s.settings.mouse_by = dictation.state.MOVES[ix]; s.use_hands(); s.setting() }
 
         .NameTeach => s.job(.Focus { place: .Name })
         .NameDraft { text } => { s.name_draft = move text }

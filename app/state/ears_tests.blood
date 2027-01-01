@@ -1,5 +1,9 @@
 namespace dictation.state
 
+fn State.written(s: dictation.state.State) -> str { let out = ""; for job in s.jobs { if job is .Insert { text } { out.push("[$text]") } }; out }
+
+fn State.later(mut s: dictation.state.State, ms: u64) { let _ = s.pulse(s.now, s.ms + ms) }
+
 fn listener() -> control.cloud.Cloud {
     let c = control.cloud.Cloud {}
     c.stage = .Ready
@@ -34,6 +38,10 @@ test "what ChatGPT wrote down is written, in any language, and the way back is k
     s.control.wrote_down = dictation.state.said_in("ابعت الـ report النهارده.")
     s.later(20u64)
     assert s.written() == "[ابعت الـ report النهارده.]" && s.history.said[0u64].heard == "a foot tea her"
+    let back = dictation.state.with_ears(.Hold)
+    back.history.said = s.history.said.clone()
+    dictation.state.send(mut back, .AsHeard { at: s.history.said[0u64].at })
+    assert back.history.said[0u64].words == "a foot tea her" && back.jobs.contains(.Copy { text: "a foot tea her" })
     assert s.jobs.contains(.DropHeard { parts: [0u64] })
     // Nothing is written twice.
     s.control.wrote_down = dictation.state.said_in("Again.")
@@ -202,9 +210,7 @@ test "while ChatGPT listens there is no language to choose, and wrong words stay
     assert !s.any_language() && s.bar() == .Some(.LiveWords) && !s.bar_info(.Held).language.is_empty()
     let c = ui.Cmds.new<dictation.state.Msg>()
     dictation.state.on(mut s, .WhoListens, mut c)
-    assert s.open && s.page == .Control && s.how_it_works && s.more_options
-    dictation.state.on(mut s, .HowItWorks { on: false }, mut c)
-    assert !s.more_options
+    assert s.open && s.page == .Control && s.how_it_works
 }
 
 fn State.sent_ahead(s: dictation.state.State) -> u64 { let n = 0u64; for job in s.jobs { if job is .AskAhead { .. } { n += 1u64 } }; n }

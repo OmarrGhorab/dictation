@@ -60,8 +60,6 @@ fn State.show_ears(mut s: dictation.state.State) {
     s.show()
     s.go(.Control)
     s.how_it_works = true
-    // The switch for it is there.
-    s.more_options = true
 }
 
 /// Why it can't listen although the person wants that, or nothing.
@@ -218,4 +216,15 @@ fn State.drop_ears(mut s: dictation.state.State) {
     s.control.wrote_down = .None
     s.job(.DropHeard { parts: s.ears.parts.clone() })
     s.ears = dictation.state.Ears { next: s.ears.next }
+}
+
+/// The person wants the words as they were first heard. What was typed elsewhere can't be taken back, so they are copied.
+fn State.as_heard(mut s: dictation.state.State, at: i64) {
+    if s.said(at) is .Some(i) {
+        if s.history.said[i].heard.is_empty() { return }
+        s.history.said[i].words = std.mem.take(mut s.history.said[i].heard)
+        s.job(.Copy { text: s.history.said[i].words.clone() })
+        s.job(.SaveHistory)
+        s.fix = dictation.state.Fix {}
+    }
 }

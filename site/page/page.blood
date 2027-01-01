@@ -134,12 +134,12 @@ priv fn draw_facts(mut v: web.View<()>) {
             }
         }
         v.div { v =>
-            v.h3 { v => v.text("Trigger words of your own.") }
-            v.p { v => v.text("Write down a whole morning’s work, call it “start my day”, and that’s all you say from then on. I still ask before I send or buy.") }
+            v.h3 { v => v.text("Nothing to set up.") }
+            v.p { v => v.text("Turn me on and say what you want. I work out the steps, and I still ask before I send or buy.") }
         }
         v.div { v =>
             v.h3 { v => v.text("Mouse and keys by voice.") }
-            v.p { v => v.text("“Scroll down”, “right click”, “press Enter”: done the moment you say it. Change the words to your own if you like.") }
+            v.p { v => v.text("“Scroll down”, “right click”, “press Enter”: done the moment you say it.") }
         }
     }
 }
