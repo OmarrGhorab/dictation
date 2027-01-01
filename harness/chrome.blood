@@ -101,7 +101,8 @@ pub fn Chrome.start(profile: str, brief: bool, shown: bool, downloads: str, gate
     let _ = try { std.sys.Fs.make_dir_all(profile)? } catch { e => fail stop("The browser's folder can't be made: ${e.path}") }
     let _ = try std.sys.Fs.remove(port_file)
     let child = try { std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: true, reset_sigpipe: true })? } catch { e => fail stop("Chrome couldn't be started: ${e.path}") }
-    let until = std.sys.Clock.now() + 20 * SECOND
+    // The first start after the computer was switched on can take half a minute.
+    let until = std.sys.Clock.now() + 45 * SECOND
     let url = ""
     while url.is_empty() {
         let said = (std.sys.Fs.read_text(port_file) ?? "").lines()
@@ -111,7 +112,16 @@ pub fn Chrome.start(profile: str, brief: bool, shown: bool, downloads: str, gate
         }
     }
     let dial = http.WsDialConfig { allow_insecure: true, allow_private_ips: true, client: http.WsClientConfig { max_frame_bytes: 100_000_000, max_message_bytes: 100_000_000 } }
-    let conn = try { http.WsConn.connect(url, [], .None, dial)? } catch { e => { child.abort(); fail stop("Chrome can't be reached: $e") } }
+    // It names its address before it answers there.
+    let conn = loop {
+        match try http.WsConn.connect(url, [], .None, dial) {
+            .Ok(c) => break c
+            .Err(why) => {
+                if std.sys.Clock.now() > until || (child.try_wait() ?? .None).is_some() { child.abort(); fail stop("Chrome can't be reached: $why") }
+                std.sys.Clock.sleep(std.time.Duration { ns: 100_000_000 })
+            }
+        }
+    }
     let c = Chrome { conn, child, profile: profile.clone(), brief, answers: [], tabs: [], hand: "", hand_target: "", asked: [], notes: [], downloads: [], gate: gate.clone(), watched: shown }
     try {
         c.call("", "Browser.setDownloadBehavior", "{\"behavior\":\"allowAndName\",\"downloadPath\":${quoted(downloads)},\"eventsEnabled\":true}")?
