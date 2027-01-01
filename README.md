@@ -45,6 +45,7 @@ blood run dictation.main
 | `tools/assets/` | Makes the fonts, icons and scenes in `app/assets/` from the design |
 | `tools/replay/` | Plays written-down requests to voice control on made-up windows, and says what went wrong |
 | `tools/tryhearing/` | Measures how soon and how well commands are heard |
+| `tools/aloud/` | Says which steps are in words that are still being said, for the harness |
 
 On Ubuntu 24.04, `scripts/setup-linux.sh` installs the libraries. Then set `BLOOD_CC=clang-19`.
 

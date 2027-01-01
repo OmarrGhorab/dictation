@@ -844,6 +844,16 @@ const SEARCHED: [(str, str); 29] = [
     ("gmail", "https://mail.google.com/mail/u/0/#search/"), ("facebook", "https://www.facebook.com/search/top?q="), ("google drive", "https://drive.google.com/drive/search?q="),
 ]
 
+/// Whose search this page has, by the name that `results` takes: "github" on github.com. What people look for after they opened a site
+/// is meant to be looked for there. None for a page whose search isn't known.
+pub fn site_of(address: str) -> Option<str> {
+    let (host, _) = control.mind.site_and_path(address)
+    if host.is_empty() { return .None }
+    for (name, at) in [("youtube", "youtube.com"), ("github", "github.com"), ("wikipedia", "wikipedia.org"), ("amazon egypt", "amazon.eg"), ("amazon", "amazon.com"), ("reddit", "reddit.com")] { if control.mind.at_site(host, at) { return .Some(name.clone()) } }
+    for (name, start) in control.mind.SEARCHED { let (at, _) = control.mind.site_and_path(start); if host == at { return .Some(name.clone()) } }
+    .None
+}
+
 /// The page that has the results of a search.
 pub fn results(site: str, words: str) -> str {
     let q = control.mind.encoded(words)

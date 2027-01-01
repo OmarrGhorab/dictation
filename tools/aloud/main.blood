@@ -1,0 +1,61 @@
+/// Says which steps are in words that are still being said. One line comes in for each change of them, and as many go out as there are
+/// things to do, and then an empty one.
+///   so<tab>words     what was said so far in this sentence
+///   keep<tab>words   the sentence is over, and the next one goes on from it
+///   new              forgets what was said before
+/// Each thing to do: words, kind of the step, where it leads or what it is about, and i, o, g, h when it is instead of the last one, is
+/// beyond doubt at once, may go on, hangs in the air,
+/// and j when it goes on from words that did.
+namespace aloud
+
+fn told(step: control.mind.Step) -> (str, str) {
+    match step {
+        .Web { address } => ("open", address.clone())
+        .Search { site, words } => ("search", "${control.state.leads_to(step)}\t$site\t$words")
+        .Then { line } => ("then", line.clone())
+        .Scroll { n } => ("scroll", "$n")
+        .Keys { keys } => ("keys", keys.clone())
+        .Open { name } => ("program", name.clone())
+        .Write { text } => ("write", text.clone())
+        .Press { n } => ("press", "$n")
+        _ => ("other", "$step")
+    }
+}
+
+fn print(line: str) needs { std.sys.Stdio } { let _ = try std.sys.Stdio.write_out("$line\n") }
+
+fn plain(words: str) -> str { words.replace("\t", " ").replace("\n", " ") }
+
+pub fn main() -> u8 { provide { std.sys.Host } { aloud.go() } }
+
+fn go() -> u8 needs { std.sys.Stdio } {
+    let s = control.state.State {}
+    s.book = control.words.book([])
+    s.far = true
+    s.plan_goals = true
+    s.cloud.stage = .Ready
+    s.cloud.models = [control.cloud.Model { id: "m", name: "M", sees: true }]
+    s.cloud.model = "m"
+    let talk = control.state.Talk {}
+    let input = std.io.StdinLineReader.new(.{})
+    while (input.next_line() ?? .None) is .Some(raw) {
+        let line = raw.trim().clone()
+        let at = line.find("\t") ?? line.len()
+        let words = if at < line.len() { line[at + 1u64..line.len()].clone() } else { "" }
+        match line[0u64..at].clone() {
+            "new" => talk = control.state.Talk {}
+            kind => {
+                let all = s.spoken(words, talk)
+                for one in all {
+                    let marks = "${if one.instead { "i" } else { "" }}${if one.opens { "o" } else { "" }}${if one.grows { "g" } else { "" }}${if one.hangs { "h" } else { "" }}${if one.joins { "j" } else { "" }}"
+                    if control.words.halts(one.words) { aloud.print("${aloud.plain(one.words)}\tstop\t$marks"); continue }
+                    if one.steps.is_empty() { aloud.print("${aloud.plain(one.words)}\tasks\t$marks") }
+                    for step in one.steps { let (how, what) = aloud.told(step); aloud.print("${aloud.plain(one.words)}\t$how\t$marks\t${what.replace("\n", " ")}") }
+                }
+                if kind == "keep" { talk.keep(all) }
+            }
+        }
+        aloud.print("")
+    }
+    0u8
+}

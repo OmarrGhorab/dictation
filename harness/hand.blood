@@ -52,7 +52,7 @@ priv const HAND: str = r#"// What a script can use. It runs in an empty page tha
     press: (what, o = {}) => act('press', { what, o }), fill: (what, text, o = {}) => act('fill', { what, text: String(text), o }),
     choose: (what, option, o = {}) => act('choose', { what, option: String(option), o }), tick: (what, on = true, o = {}) => act('tick', { what, on: !!on, o }),
     key: (keys, times = 1) => act('key', { keys, times }), at: (x, y, o) => { const p = spot(x, y, o); return p.o.double || p.o.right || p.at.what ? hand(p.o.double ? 'double' : p.o.right ? 'right' : 'click', p.at, p.o) : act('at', p.at) }, scroll: (by = 600) => act('scroll', { by }),
-    text: what => act('text', { what: what ?? '' }), table: which => act('table', { which: which ?? null }), list: (o = {}) => act('list', { o }), has: text => act('has', { text }),
+    text: what => act('text', { what: what ?? '' }), table: which => act('table', { which: which ?? null }), list: (o = {}) => act('list', { o }), results: () => act('results'), has: text => act('has', { text }),
     see: (part = 0) => act('see', { part }), picture: () => act('picture'),
     view: async o => look(await act('view', { box: box(o?.in) })), draw: points => act('draw', { points: points.map(p => spot(p).at) }),
     hover: (x, y, o) => { const p = spot(x, y, o); return hand('hover', p.at, p.o) }, hold: (what, ms = 800, o = {}) => hand('hold', spot(what).at, o, ms),
@@ -82,7 +82,7 @@ priv const HAND: str = r#"// What a script can use. It runs in an empty page tha
       writeCsv: (path, rows, head = Object.keys(rows[0] ?? {})) => act('write', { path, text: [head, ...rows.map(r => Array.isArray(r) ? r : head.map(h => r[h]))].map(r => r.map(cell).join(',')).join('\n') + '\n' }),
     },
     expect: (ok, why = 'a check') => { if (!ok) throw Object.assign(new Error(why), { name: 'Check failed' }) },
-    say: (...v) => { act('say', { text: v.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') }) },
+    hurry: (on = true) => act('hurry', { on: !!on }), say: (...v) => { act('say', { text: v.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') }) },
     number: s => { const m = /-?\d[\d,]*(\.\d+)?/.exec(String(s)); return m ? +m[0].replaceAll(',', '') : NaN },
   }
   const cell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s }

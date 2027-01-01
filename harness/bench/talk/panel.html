@@ -1,0 +1,29 @@
+<!doctype html><meta charset=utf-8><title>panel</title><style>
+@font-face{font-family:G;src:url(/font)} *{box-sizing:border-box;margin:0}
+body{font:16px/1.4 G,sans-serif;background:#0d1016;color:#e9edf5;height:100vh;padding:22px 26px;display:flex;flex-direction:column;overflow:hidden}
+#t{font-size:46px;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1}
+h2{font-size:13px;font-weight:500;color:#8a93a5;margin:20px 0 8px}
+#w{font-size:21px;line-height:1.35;min-height:148px;max-height:148px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+#w i{font-style:normal;color:#727c90}#w b{font-weight:500;color:#fff}
+#s{flex:1;overflow:hidden;display:flex;flex-direction:column;gap:7px}
+.s{display:flex;gap:12px;align-items:baseline;animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.s em{font-style:normal;width:16px;flex:none;color:#4d8dff}.s.ok em{color:#3ecf8e}.s.no em{color:#ff6b6b}
+.s span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.s small{color:#8a93a5;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.s.ag span{color:#b9a3ff}
+#n{white-space:pre-wrap;background:#171c26;border-radius:14px;padding:16px 18px;font-size:16px;line-height:1.45;display:none;animation:in .25s ease-out}
+</style><div id=t>0:00.00</div><h2>Heard by the app’s speech recognition</h2><div id=w><div><i></i><b></b></div></div><h2>Done by itself, while the person speaks</h2><div id=s></div><div id=n></div><script>
+const $=q=>document.querySelector(q),all={};let zero=0,said='',off=0
+setInterval(()=>{if(zero){const s=(Date.now()-zero)/1000;$('#t').textContent=Math.floor(s/60)+':'+(s%60).toFixed(2).padStart(5,'0')}},66)
+const row=(id,c,words)=>{const d=document.createElement('div');d.className='s '+c;d.innerHTML='<em>●</em><span></span><small></small>';d.children[1].textContent=words;$('#s').append(d);while($('#s').scrollHeight>$('#s').clientHeight&&$('#s').children.length>1)$('#s').firstChild.remove();return all[id]=d}
+const at=e=>((e.at-zero)/1000).toFixed(2)
+new EventSource('/events').onmessage=m=>{const e=JSON.parse(m.data),k=e.kind
+if(k=='clock')zero=e.at
+if(k=='dropped'&&all[e.id]){all[e.id].remove();delete all[e.id]}
+if(k=='heard'){$('#w i').textContent=said+' ';$('#w b').textContent=e.words}
+if(k=='last'&&e.words){said+=' '+e.words;$('#w i').textContent=said;$('#w b').textContent=''}
+if(k=='step'&&e.how!='reads'){const d=row(e.id,e.how=='agent'?'ag':'',e.words);d.at=e.at;d.lastChild.textContent='at '+at(e)}
+if(k=='begins'&&all[e.id])all[e.id].lastChild.textContent='at '+at(e)
+if((k=='done'||k=='failed')&&all[e.id]){const d=all[e.id];d.classList.add(k=='done'?'ok':'no');d.firstChild.textContent=k=='done'?'✓':'✕';d.lastChild.textContent+=' · '+(e.ms/1000).toFixed(2)+' s'}
+if(k=='asks'){const d=row('a'+e.words,'ag',e.words);d.lastChild.textContent='at '+at(e)+' · the agent thinks';d.asked=e.at}
+if(k=='note'){for(const i in all)if(i[0]=='a'&&!all[i].classList.contains('ok')){const d=all[i];d.classList.add('ok');d.firstChild.textContent='✓';d.lastChild.textContent='answered after '+((e.at-d.asked)/1000).toFixed(1)+' s'}$('#n').style.display='block';$('#n').textContent=e.text}
+}</script>

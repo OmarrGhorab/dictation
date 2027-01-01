@@ -1,0 +1,7 @@
+/// `aloud`: says which steps are in words that are still being said.
+Package {
+    name: "aloud"
+    version: "0.1.0"
+    entry: "aloud.main"
+    deps: [Dep { name: "control", allow_ffi: true }]
+}

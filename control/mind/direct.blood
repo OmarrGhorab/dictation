@@ -15,6 +15,9 @@ fn past(s: str, starts: [str]) -> Option<str> {
 
 fn site_named(name: str) -> str { if name == "youtube" { "YouTube" } else if name == "github" { "GitHub" } else if name.is_empty() || name.byte(0u64) >= 128u8 { name.clone() } else { "${name[0u64..1u64].upper()}${name[1u64..name.len()]}" } }
 
+/// Whether these words say themselves where to look: "shoes on Amazon".
+fn names_site(words: str) -> bool { for site in control.mind.SITES { if site.len() > 1u64 && (words.ends_with(" on $site") || words.ends_with(" in $site") || words.ends_with(" at $site")) { return true } }; false }
+
 fn search(site: str, words: str) -> Option<control.mind.Thought> {
     // "Find a lamp and put it in the basket on Amazon" is more than a search.
     if words.is_empty() || words.contains(" and ") || words.starts_with("and ") || control.mind.among(words, control.words.THAT) { return .None }

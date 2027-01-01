@@ -57,12 +57,14 @@ priv const PAGE: str = r#"// Runs inside every page, in a world of its own that 
   const ref = el => { let i = H.refs.indexOf(el); if (i < 0) i = H.refs.push(el) - 1; return '#' + (i + 1) }
   /// What a thing belongs to: its row, its list entry or its card.
   const around = el => el.closest('tr,li,article,fieldset,dialog,[role=row],[role=listitem],[role=article],.card') ?? el.parentElement
+  /// Pages that build themselves anew put a twin in the place of what was there. That is meant then, if there is only one.
+  const still = i => { const el = H.refs[i]; if (!el || el.isConnected) return el; const twins = [...document.querySelectorAll(el.tagName)].filter(x => x.textContent === el.textContent && ['href', 'aria-label', 'name', 'type', 'value'].every(a => x.getAttribute(a) === el.getAttribute(a))); if (twins.length === 1) return H.refs[i] = twins[0] }
   const say = el => `${ref(el)} ${kind(el)} “${name(el).slice(0, 80)}”`
 
   /// Finds the one thing that is meant. More than one that fits equally well is an error and never a guess.
   const pick = (what, o = {}) => {
     what = String(what)
-    if (/^#\d+$/.test(what)) { const el = H.refs[what.slice(1) - 1]; return el?.isConnected && box(el) ? { el } : { error: `${what} isn't on the page any more`, wait: true } }
+    if (/^#\d+$/.test(what)) { const el = still(what.slice(1) - 1); return el && box(el) ? { el } : { error: `${what} isn't on the page any more`, wait: !!el } }
     let all = controls(); const w = low(what)
     if (o.kind) all = all.filter(el => o.kind === 'field' ? ['field', 'textbox', 'searchbox', 'combobox', 'date', 'spinbutton', 'choice', 'file', 'slider'].includes(kind(el)) : kind(el) === o.kind)
     if (o.in) { const i = low(o.in); const near = all.filter(el => low(around(el)?.innerText).includes(i)); if (!near.length) return { error: `nothing to press beside “${o.in}”`, wait: true }; all = near }
@@ -158,6 +160,29 @@ priv const PAGE: str = r#"// Runs inside every page, in a world of its own that 
   H.scroll = by => { scrollBy({ top: by, behavior: 'instant' }) }
   H.url = () => ({ origin: location.origin, href: location.href })
   H.list = o => { let all = controls(); if (o?.in) all = all.filter(el => low(around(el)?.innerText).includes(low(o.in))); if (o?.kind) all = all.filter(el => kind(el) === o.kind); return { list: all.map(el => ({ ref: ref(el), kind: kind(el), name: name(el), value: value(el), off: off(el), in: clean(around(el)?.innerText).slice(0, 200), href: el.href || undefined })) } }
+
+  /// A number as people write it beside a video or a project: "1.2M views", "88.3k".
+  const amount = s => { let most = 0; for (const m of s.matchAll(/(?<![\w.,:$€£])(\d[\d,]*(?:\.\d+)?)\s?([kmb](?![\p{L}])|thousand|million|billion)?(\+?\s?(?:views|watching|stars?|stargazers|likes|downloads|votes|points|followers|subscribers))?/giu)) if (m[2] || m[3]) most = Math.max(most, +m[1].replaceAll(',', '') * ({ k: 1e3, t: 1e3, m: 1e6, b: 1e9 }[m[2]?.[0].toLowerCase()] ?? 1)); return most }
+  /// The list that a page is about, such as the results of a search: links that look alike and stand out most, each with what belongs to it.
+  H.results = () => {
+    const sorts = new Map(), links = [...walk(top())].filter(el => el.matches('a[href]') && !/^(javascript:|#|$)/.test(el.getAttribute('href')) && seen(el) && !el.closest('nav,header,footer,aside,[role=navigation],[role=banner],[role=contentinfo],[role=complementary]'))
+    for (const el of links) {
+      const words = clean(el.innerText) || (el.querySelector('img') ? '' : name(el)); if (words.length < 2) continue
+      const big = [el, ...el.querySelectorAll('*')].filter(x => [...x.childNodes].some(n => n.nodeType === 3 && clean(n.textContent))).map(x => getComputedStyle(x)).sort((a, b) => parseFloat(b.fontSize) - parseFloat(a.fontSize))[0]; if (!big) continue
+      const sort = [el, el.parentElement, el.parentElement?.parentElement].map(x => x ? x.tagName + [...x.classList].filter(c => !/\d{3}/.test(c)).slice(0, 2).sort().join('.') : '').join('<')
+      const s = sorts.get(sort) ?? { all: [], size: parseFloat(big.fontSize) * (+big.fontWeight >= 600 ? 1.15 : 1) * (el.closest('h1,h2,h3,h4') || el.querySelector('h1,h2,h3,h4') ? 1.3 : 1), words: 0 }
+      if (!s.all.some(x => x.href === el.href)) { s.all.push(el); s.words += words.length } sorts.set(sort, s)
+    }
+    /// What belongs to one of them: as much around it as holds none of the others.
+    const room = (s, el) => { let on = el; while (on.parentElement && on.parentElement !== document.body && !s.all.some(x => x !== el && on.parentElement.contains(x))) on = on.parentElement; return on }
+    // Lists at the side, such as filters, are narrow.
+    const weight = s => Math.min(Math.max(room(s, s.all[0]).getBoundingClientRect().width / innerWidth, .1), .5) * s.size ** 2 * Math.min(s.all.length, 6) * Math.min(s.words / s.all.length, 25)
+    const best = [...sorts.values()].filter(s => s.all.length > 1 && s.words / s.all.length > 4).sort((a, b) => weight(b) - weight(a))[0]
+    // While a page is still building, only its side may be there.
+    if (!best || performance.now() < 4000 && room(best, best.all[0]).getBoundingClientRect().width < innerWidth / 4) return { empty: true, list: [] }
+    return { list: best.all.map(el => { const on = room(best, el)
+      const about = clean([on.innerText, ...[...on.querySelectorAll('[aria-label]')].map(x => x.getAttribute('aria-label')).filter(x => /\d/.test(x))].join(' ')); const title = clean((el.querySelector('h1,h2,h3,h4,h5') ?? el).innerText) || name(el); return { ref: ref(el), name: title.slice(0, 200), about: about.slice(0, 300), much: amount(about.replace(title, '')), href: el.href } }) }
+  }
 
   /// The page in a few lines: words, headings and what can be pressed, in the order a person reads them.
   const outline = () => {

@@ -1,0 +1,109 @@
+/// What to do for words that are still being said, for hands that aren't voice control's own: the harness works the browser with these
+/// steps while the person goes on talking (`tools/aloud`). Nothing is done here.
+namespace control.state
+
+/// One thing to do. `steps`: how, when that takes no model. `instead`: in place of what was done before it ("no, the second one").
+/// `opens`: what it does is beyond doubt from the moment its name was said, whatever comes after it. `grows`: what it looks for or
+/// writes may go on. `hangs`: there is more to come before it means something ("search for, um, …").
+/// `joins`: it goes on from such words, and only the whole sentence says whether it does. What takes a model joins the same way: "tell
+/// me which language." "It is written in."
+pub struct Spoken { pub words: str, pub steps: Vec<control.mind.Step> = [], pub instead: bool = false, pub opens: bool = false, pub grows: bool = false, pub hangs: bool = false, pub joins: bool = false }
+
+/// What the next sentence goes on from: the last step, words that hang in the air, what a model was asked last, and a "no" that nothing
+/// followed yet.
+/// `place`: the site that was opened or searched last, where the next search belongs.
+pub struct Talk { pub before: Option<control.mind.Step> = .None, pub place: Option<control.mind.Step> = .None, pub half: str = "", pub asked: str = "", pub no: bool = false }
+
+const TAKES_BACK: [str; 18] = ["no wait", "oh no", "no no", "nope", "no", "wait no", "wait a second", "wait", "actually no", "actually", "sorry", "i mean", "i meant", "not that one", "not that", "لا", "قصدي", "استني"]
+/// What people say before they say something.
+const WARMS_UP: [str; 27] = ["now", "next", "meanwhile", "yeah", "yes", "yep", "great", "cool", "nice", "perfect", "good", "right", "well", "like", "you know", "hmm", "hm", "ah", "oh", "um", "uh", "er", "also", "okay", "so", "and", "then"]
+const MEANWHILE: [str; 7] = ["while you do that", "while you are at it", "while youre at it", "in the meantime", "after that", "when you are done", "when youre done"]
+/// What people say while they look for the word.
+const THINKS: [str; 15] = ["whats it called", "what s it called", "what is it called", "what was it", "what was it called", "let me think", "let me see", "hold on", "how do you say", "how do you call it", "one second", "give me a second", "i dont know", "aye", "i"]
+
+/// Everything to do in what was said so far, in that order.
+pub fn State.spoken(s: control.state.State, said: str, t: control.state.Talk) -> Vec<control.state.Spoken> {
+    let text = said.trim().clone()
+    let joins = false
+    let bare = control.state.warmed(text)
+    if bare.is_empty() || control.mind.among(control.words.letters(bare), control.state.THINKS) { return [] }
+    if !t.half.is_empty() && !control.state.begins_something(bare) && !control.mind.among(control.words.letters(bare).split(" ")[0u64], control.state.TAKES_BACK) { text = "${t.half} $bare"; joins = true }
+    let out: Vec<control.state.Spoken> = []
+    let (lead, place) = (t.before.clone(), t.place.clone())
+    let parts = s.clauses(text)
+    let no = t.no
+    for i in 0u64..parts.len() {
+        let words = control.state.warmed(parts[i])
+        if words.is_empty() { continue }
+        // "Um, open" is often heard as "I'm open".
+        for start in ["i'm ", "I'm ", "I am "] { if words.starts_with(start) { let rest = words[start.len()..words.len()].clone(); if control.state.begins_something(rest) { words = rest } } }
+        let instead = no
+        no = false
+        while control.mind.past(control.mind.asked_plainly(words), control.state.TAKES_BACK) is .Some(rest) { words = control.state.warmed(rest); instead = true }
+        if control.words.before(control.words.letters(words), "instead") is .Some(rest) { if !rest.is_empty() { words = rest; instead = true } }
+        let one = control.state.Spoken { words: words.clone(), instead, joins: joins && i == 0u64 }
+        if control.mind.among(control.words.letters(words), control.state.TAKES_BACK) { one.instead = true; one.hangs = true; out.push(one); continue }
+        let last = i + 1u64 == parts.len()
+        if last && control.words.undone(words) { one.hangs = true; out.push(one); continue }
+        let opens = s.opens(words)
+        // "Go back to YouTube" isn't one page back.
+        if opens is .None { if control.mind.past(control.mind.asked_plainly(words), ["go back to", "back to", "switch back to", "return to"]) is .Some(rest) { opens = s.opens("open $rest") } }
+        // "Go to GitHub. No, YouTube."
+        if opens is .None && instead { if lead is .Some(was) { if was is .Web { .. } | .Open { .. } { opens = s.opens("open $words") } } }
+        if opens is .Some(step) { one.steps = [step]; one.opens = true } else if s.place_alone(words) is .Some(step) { one.steps = [step] } else if lead is .Some(was) { one.steps = s.follows_on(words, was, last) } else { one.steps = s.easy(words, false, .None, last) }
+        if one.steps.is_empty() { if place is .Some(was) { one.steps = s.follows_on(words, was, last) } }
+        one.steps.retain { step => !(step is .Done) }
+        if one.steps.is_empty() && !control.state.begins_something(words) && !control.words.halts(words) {
+            if i == 0u64 && !t.asked.is_empty() { one.words = "${t.asked} $words"; one.joins = true }
+            if i > 0u64 && !out.is_empty() { let was = out[out.len() - 1u64].clone(); if was.steps.is_empty() && !was.hangs { was.words = "${was.words} $words"; out[out.len() - 1u64] = was; continue } }
+        }
+        for step in one.steps { if step is .Search { .. } | .Write { .. } | .Fill { .. } | .Insert { .. } { one.grows = true } }
+        if !one.steps.is_empty() { let step = one.steps[one.steps.len() - 1u64].clone(); if step is .Web { .. } | .Search { .. } { place = .Some(step.clone()) }; if !(step is .Scroll { .. } | .Keys { .. }) { lead = .Some(step) } }
+        out.push(one)
+    }
+    out
+}
+
+/// The sentence is over, and the next one goes on from it.
+pub fn Talk.keep(mut t: control.state.Talk, all: [control.state.Spoken]) {
+    if all.len == 0u64 { return }
+    let end = all[all.len - 1u64].clone()
+    t.no = end.hangs && end.instead
+    t.half = if end.hangs && !end.instead { end.words.clone() } else { "" }
+    t.asked = if end.steps.is_empty() && !end.hangs && !control.words.halts(end.words) { end.words.clone() } else { "" }
+    for one in all { for step in one.steps { if step is .Web { .. } | .Search { .. } { t.place = .Some(step.clone()) }; if !(step is .Scroll { .. } | .Keys { .. }) { t.before = .Some(step.clone()) } } }
+}
+
+fn warmed(words: str) -> str {
+    let out = words.trim().clone()
+    loop {
+        for start in control.state.MEANWHILE {
+            let n = start.split(" ").len()
+            let all = out.split(" ")
+            if all.len() > n && control.words.letters(std.text.join(all[0u64..n].to_vec(), " ")) == start { out = std.text.join(all[n..all.len()].to_vec(), " ").trim().clone() }
+        }
+        let first = out.split(" ")[0u64].clone()
+        let bare = control.words.letters(first)
+        if !(bare.is_empty() || control.mind.among(bare, control.state.WARMS_UP)) || first.is_empty() { return out }
+        out = out[first.len()..out.len()].trim().clone()
+    }
+    out
+}
+
+/// What makes one of a list the most of it, by the number that stands beside it.
+const MOST: [str; 8] = ["popular", "viewed", "watched", "starred", "liked", "downloaded", "famous", "used"]
+
+/// "The second one", and "open the third result" in any list.
+fn State.place_alone(s: control.state.State, words: str) -> Option<control.mind.Step> {
+    let said = control.mind.asked_plainly(words)
+    let what = control.mind.past(said, control.mind.PICKS) ?? said
+    for top in control.state.MOST { if control.words.after(what, "the most $top") is .Some(rest) { if control.mind.among(rest, ["", "one", "video", "result", "project", "repo", "repository", "model", "post", "article", "story", "song", "page"]) { return .Some(.Then { line: "${control.mind.RESULT}most" }) } } }
+    for name in ["story", "post", "project", "repo", "repository", "model", "article"] { if control.words.before(what, name) is .Some(rest) { what = "$rest one"; break } }
+    let place = control.mind.place_named(what) ?? control.mind.result_named(what)?
+    .Some(.Then { line: "${control.mind.RESULT}$place" })
+}
+
+/// The address of the page that a step opens, or nothing when it opens none.
+pub fn leads_to(step: control.mind.Step) -> str {
+    match step { .Web { address } => address.clone(), .Search { site, words } => control.mind.results(site, words), _ => "" }
+}

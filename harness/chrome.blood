@@ -49,6 +49,8 @@ pub struct Chrome {
     gate: Gate
     /// Somebody can watch: there is a window.
     watched: bool = false
+    /// Steps don't wait until the page is calm. The script waits for what it needs itself.
+    hurry: bool = false
 }
 
 pub struct Download { guid: str, name: str, done: bool, failed: bool }

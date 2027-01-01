@@ -197,6 +197,11 @@ fn State.easy(s: control.state.State, part: str, away: bool, before: Option<cont
         // "Open YouTube, play Umm Kulthum and make it full screen"
         if s.thinks() { if control.mind.on_youtube("${control.words.letters(part)} on youtube") is .Some(t) { let steps = t.steps.clone(); let _ = steps.pop() ?? .Done; return steps } }
     } } }
+    // The same on any page whose search is known, and once more after a search there: "open GitHub, look for … and then for …".
+    if before is .Some(one) {
+        let site: Option<str> = match one { .Web { address } => control.mind.site_of(address), .Search { site, .. } => if control.mind.among(site, ["google", "youtube videos", ""]) { .None } else { .Some(site.clone()) }, _ => .None }
+        if site is .Some(there) { if control.mind.past(control.mind.asked_plainly(part), ["search for", "look for", "look up", "find", "دور علي", "ابحث عن"]) is .Some(words) { if !control.mind.names_site(words) && !control.words.undone(words) { return [.Search { site: there, words }] } } }
+    }
     let easy = control.state.at_once(part, sight) ?? control.mind.Thought {}
     if easy.steps.is_empty() && s.thinks() { easy = control.mind.on_youtube(part) ?? control.mind.Thought {} }
     if easy.steps.is_empty() { easy = s.closes(part, sight) ?? control.mind.Thought {} }

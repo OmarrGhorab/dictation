@@ -115,6 +115,7 @@ const FETCHING: u64 = 4 * SECOND
 
 /// Waits until nothing moves any more: the page is calm, has what it fetched, and no other page is on its way.
 pub fn Chrome.settle(mut c: Chrome) needs { Machine } fails { Stop } {
+    if c.hurry { return }
     for _ in 0..8 {
         c.page("calm(60, 1500)")?
         let waited = false

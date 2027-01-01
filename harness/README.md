@@ -17,6 +17,8 @@ It is an MCP server with two tools:
 
 **You can watch.** Voice control's black pointer glides to each button and field before it is used, in programs and in the browser, and its pill with the blue flower says what is done. Your own mouse stays free for everything that has a name. Only where a program has to be clicked at a place, dragged or drawn in does your mouse go there too, as in voice control. Stop on the pill ends the script, and the agent is told to ask you. With `--hidden` the browser works without a window and nothing waits for the pointer, which is quickest.
 
+**Spoken, while it works.** `tools/aloud` says which steps are in words that are still being said, with the understanding of voice control: “go to YouTube” is done while the person goes on, “actually, no, the second one” takes the place of what was opened, and what takes thinking is kept for the agent while the next steps already run. `bench/talk` puts ears, steps and hands together to try that. The app itself doesn't hand its spoken requests to the harness yet.
+
 ## Use
 
 ```shell

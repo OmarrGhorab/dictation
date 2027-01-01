@@ -79,6 +79,7 @@ pub fn Engine.run(mut e: Engine, script: str) -> Reply needs { Machine } {
     try { e.wake()? } catch { why => return Reply { text: why.why, pictures: [], failed: true } }
     let .Some(c) = std.mem.replace(mut e.chrome, .None) else { return Reply { text: "No browser.", pictures: [], failed: true } }
     c.notes = []
+    c.hurry = false
     let turn = Turn { steps: [], said: [], pictures: [], proving: false }
     let out = ""
     let failed = false
@@ -197,7 +198,7 @@ let back = std.json.Value.parse(text_at(got, "value")) ?? .Null
     }
 }
 
-const LOOKS: [str; 20] = ["app_open", "app_see", "app_list", "app_has", "app_text", "app_view", "app_windows", "view", "open", "url", "text", "table", "list", "has", "see", "list_files", "read", "hash", "exists", "say"]
+const LOOKS: [str; 22] = ["app_open", "app_see", "app_list", "app_has", "app_text", "app_view", "app_windows", "view", "open", "url", "text", "table", "list", "results", "has", "see", "list_files", "read", "hash", "exists", "say", "hurry"]
 
 /// Does one step and gives back its result as JSON.
 priv fn Engine.step(mut e: Engine, mut c: Chrome, mut turn: Turn, a: std.json.Value) -> str needs { Machine } fails { Stop } {
@@ -261,6 +262,7 @@ priv fn Engine.step(mut e: Engine, mut c: Chrome, mut turn: Turn, a: std.json.Va
     if op == "text" { return quoted(text_at(c.ask_page("text(${quoted(what)})")?, "text")) }
     if op == "has" { return "${flag_at(c.page("has(${quoted(text_at(a, "text"))})")?, "ok")}" }
     if op == "table" { return (c.ask_page("table(${match a.get_view("which") { .Some(w) => w.encode(), .None => "null" }})")?.get("rows") ?? .Null).encode() }
+    if op == "results" { return (c.ask_page("results()")?.get("list") ?? .Null).encode() }
     if op == "list" { return (c.page("list($o)")?.get("list") ?? .Null).encode() }
     if op == "see" { return quoted(text_at(c.page("look(false, ${match a.get_view("part") { .Some(v) => v.as_u64() ?? 0, .None => 0 }}, 12000)")?, "text")) }
     if op == "picture" {
@@ -273,6 +275,7 @@ priv fn Engine.step(mut e: Engine, mut c: Chrome, mut turn: Turn, a: std.json.Va
         return quoted(e.files.take_in("${e.temp}/downloads/${d.guid}", d.name, text_at(a, "to"))?)
     }
     if op == "upload" { c.upload(what, native(e.files.place(path)?), o)?; return "null" }
+    if op == "hurry" { c.hurry = flag_at(a, "on"); return "null" }
     if op == "say" { turn.said.push(text_at(a, "text")); return "null" }
     if op == "list_files" { return e.files.list(path, flag_at(a, "deep"))? }
     if op == "read" { return quoted(e.files.read(path)?) }
