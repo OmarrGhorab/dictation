@@ -9,12 +9,13 @@ fn languages(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: d
     dictation.screens.at(mut v, "title", 232.0, 60.0) { mut v => dictation.screens.headline(mut v, s, "I speak", if s.any_language() { "any of them." } else { "$name." }, 72.0) }
     dictation.screens.at(mut v, "note", 236.0, 222.0) { mut v =>
         v.col("wide", ui.Box { w: ui.Sizing.Fixed { pt: 370.0 } }) { mut v =>
-            dictation.kit.paragraph(mut v, t, "text", dictation.screens.language_note(s, if s.ears_on() && !s.ears_lack().is_empty() { "ChatGPT can’t listen right now. ${s.ears_lack()}" } else if s.ears_on() { "ChatGPT writes down any language you speak. This one is for when it can’t." } else if s.thinks_far() && s.settings.control { "I hear you on this $pc, even with the internet off." } else { "Everything stays on this $pc, even with the internet off." }), .Lead, .SoftOn { room: .Pale })
+            dictation.kit.paragraph(mut v, t, "text", dictation.screens.language_note(s, if s.ears_on() && !s.ears_lack().is_empty() { "Until ChatGPT can listen, I write down $name on this $pc." } else if s.ears_on() { "ChatGPT writes down any language you speak. This one is for when it can’t." } else if s.thinks_far() && s.settings.control { "I hear you on this $pc, even with the internet off." } else { "Everything stays on this $pc, even with the internet off." }), .Lead, .SoftOn { room: .Pale })
         }
     }
     dictation.screens.at(mut v, "list", 704.0 + dx, 56.0) { mut v =>
         dictation.kit.sheet(mut v, t, "sheet", 440.0, 688.0 + dy, ui.Insets { left: 12.0, right: 12.0, top: 24.0, bottom: 16.0 }) { mut v =>
             v.scroll("rows", ui.Box { w: .Fill, h: .Fill, gap: 5.0 }) { mut v =>
+                if s.controls { dictation.screens.best(mut v, s, t) }
                 v.row("mine", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 35.0 }, pad: ui.Insets { left: 16.0 } }) { mut v => dictation.kit.text(mut v, t, "text", "On this $pc", .Title, .Primary) }
                 for i in 0..dictation.speech.LANGUAGES.len {
                     if s.has_language(i) { dictation.screens.language(mut v, s, p, i, if i == s.language() { .SpeakingNow } else { .Switch }, 52.0) }
@@ -30,6 +31,29 @@ fn languages(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: d
                 dictation.kit.link(mut v, t, "all", "See all ${dictation.speech.LANGUAGES.len} languages", .Label, .Primary, true, .AllLanguages { on: true })
             }
         }
+    }
+}
+
+/// ChatGPT as the one who writes, above the languages of this computer, and what it still needs.
+fn best(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: dictation.kit.Theme) {
+    let lack = if s.ears_on() { s.ears_lack() } else { "" }
+    v.col("best", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 16.0, right: 16.0 } }) { mut v =>
+        v.row("name", ui.Box { w: .Fill, h: ui.Sizing.Fixed { pt: 35.0 } }) { mut v => dictation.kit.text(mut v, t, "text", "Most accurate", .Title, .Primary) }
+        dictation.kit.setting(mut v, t, "gpt", "ChatGPT", "Any language, also mixed. OpenAI gets the recordings.", 56.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", "Write with ChatGPT", s.ears_on(), .Ears) }
+        let button = match s.control.of(.OpenAI).stage { .Missing | .Lost | .SignedOut | .SigningIn => true, _ => s.needs_new_codex() }
+        dictation.kit.room(mut v, "lack-room", if lack.is_empty() { 0.0 } else if button { 84.0 } else { 44.0 }) { mut v =>
+            if !lack.is_empty() { dictation.kit.unfold(mut v, "lack", 0.0, 0.0) { mut v =>
+                dictation.kit.paragraph(mut v, t, "why", lack, .Body, .Secondary, 380.0)
+                v.spacer("space", ui.Sizing.Fixed { pt: 1.0 }, ui.Sizing.Fixed { pt: 8.0 })
+                match s.control.of(.OpenAI).stage {
+                    .Missing | .Lost => dictation.kit.button(mut v, t, "codex", "Get Codex", .Primary, .GetCodex)
+                    .SignedOut => dictation.kit.button(mut v, t, "sign-in", "Continue with ChatGPT", .Primary, .SignIn)
+                    .SigningIn => dictation.kit.button(mut v, t, "stop", "Cancel", .Secondary, .StopSignIn)
+                    _ => if s.needs_new_codex() { dictation.kit.link(mut v, t, "update", "How to update Codex", .Label, .Primary, true, .GetCodex) }
+                }
+            } }
+        }
+        dictation.kit.divider(mut v, t, "line", 9.0)
     }
 }
 

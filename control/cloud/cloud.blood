@@ -108,6 +108,10 @@ pub struct Cloud {
     no_app: bool = false
     /// The one in the PATH works, so there is a way back to it.
     has_own: bool = false
+    /// It is kept on its newest version (`upkeep.blood`), how far that is, and when it goes on.
+    pub fresh: bool = false
+    keeps: control.cloud.Keeps = .Rests
+    keep_at: u64 = 0u64
     /// No model takes recordings, by what this Codex says of them. One that refused a recording later isn't a sign of an old Codex.
     too_old: bool = false
     pub stage: control.cloud.Stage = .Off
@@ -195,7 +199,7 @@ fn inside(j: std.json.Value, keys: [str]) -> Option<std.json.Value> {
 
 /// Whether Codex should be started now, or once more.
 pub fn Cloud.should_start(c: control.cloud.Cloud) -> bool {
-    if !c.wanted { return false }
+    if !c.wanted || c.is_replaced() { return false }
     if c.asleep { return c.wakes || c.looked_at }
     // A key only comes from this program's own page. A sign-in is made elsewhere.
     if c.maker == .Anthropic && c.stage == .SignedOut && !c.plan_on { return false }
@@ -262,7 +266,7 @@ pub fn Cloud.should_switch(c: control.cloud.Cloud) -> bool {
 }
 
 /// Whether the one in the PATH should come back, because nobody is signed in to the one in the app, or it says nothing.
-pub fn Cloud.should_return(c: control.cloud.Cloud) -> bool { c.wanted && c.in_app && c.has_own && ((c.stage == .SignedOut && c.known) || c.stage == .Lost) }
+pub fn Cloud.should_return(c: control.cloud.Cloud) -> bool { c.wanted && c.in_app && c.has_own && c.keeps != .Updates && ((c.stage == .SignedOut && c.known) || c.stage == .Lost) }
 
 /// Takes the other Codex from now on.
 pub fn Cloud.switch(mut c: control.cloud.Cloud, in_app: bool) { c.in_app = in_app; if !in_app { c.no_app = true } }

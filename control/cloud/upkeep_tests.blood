@@ -1,0 +1,49 @@
+namespace control.cloud
+
+test "Codex is brought up to date while nobody talks, and is there again at once" {
+    let c = control.cloud.signed_in()
+    c.fresh = true
+    assert c.upkeep(.Nothing) == .Nothing
+    c.ms += control.cloud.LOOK_FIRST_MS
+    assert c.upkeep(.Nothing) == .Look && c.upkeep(.Works) == .Nothing && c.upkeep(.Newer) == .Nothing
+    // Somebody asked something a moment ago.
+    c.wake()
+    assert c.upkeep(.Newer) == .Nothing
+    c.ms += control.cloud.QUIET_MS
+    assert c.upkeep(.Newer) == .Update && c.has_to_end()
+    c.sleep()
+    c.wake()
+    assert c.is_replaced() && !c.should_start()
+    assert c.upkeep(.Works) == .Nothing && c.upkeep(.Current) == .Nothing
+    assert !c.is_replaced() && c.should_start()
+    // And not again right away.
+    c.ms += control.cloud.LOOK_FIRST_MS
+    assert c.upkeep(.Current) == .Nothing
+    c.ms += control.cloud.LOOK_AGAIN_MS
+    assert c.upkeep(.Current) == .Look
+}
+
+test "what is up to date, in use or not wanted is left alone" {
+    let c = control.cloud.signed_in()
+    c.ms += control.cloud.LOOK_AGAIN_MS
+    for _ in 0u64..3u64 { assert c.upkeep(.Nothing) == .Nothing; c.ms += control.cloud.LOOK_AGAIN_MS }
+    c.fresh = true
+    assert c.upkeep(.Nothing) == .Look && c.upkeep(.Current) == .Nothing && c.upkeep(.Current) == .Nothing
+    c.ms += control.cloud.LOOK_AGAIN_MS
+    assert c.upkeep(.Current) == .Look && c.upkeep(.Newer) == .Nothing && c.upkeep(.Newer) == .Update
+    assert c.upkeep(.InUse) == .Nothing && c.upkeep(.InUse) == .Nothing
+    c.ms += control.cloud.IN_USE_MS
+    assert c.upkeep(.InUse) == .Update
+}
+
+test "the Codex in the ChatGPT app goes on while the other one is replaced" {
+    let c = control.cloud.signed_in()
+    c.fresh = true
+    c.in_app = true
+    c.ms += control.cloud.LOOK_AGAIN_MS
+    let _ = c.upkeep(.Nothing)
+    c.ms += control.cloud.LOOK_AGAIN_MS
+    assert c.upkeep(.Nothing) == .Look && c.upkeep(.Newer) == .Nothing
+    c.ask(.Request, "open it", false, false, false)
+    assert c.upkeep(.Newer) == .Update && !c.has_to_end() && !c.is_replaced()
+}

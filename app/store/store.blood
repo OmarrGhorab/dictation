@@ -69,6 +69,8 @@ pub struct Settings {
     /// ChatGPT writes down what is said, from a recording: while it does the thinking, and while Claude does.
     pub chatgpt_ears: bool = true
     pub claude_ears: bool = false
+    /// The same for dictation alone, while the model on this computer does the thinking.
+    pub here_ears: bool = false
 }
 
 @derive(std.Json, Eq, Show)

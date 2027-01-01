@@ -194,7 +194,7 @@ fn State.turn(mut s: dictation.state.State) {
 pub fn State.heard(mut s: dictation.state.State, words: str) {
     if s.phase != .Finishing || s.typing { return }
     if s.asks_ears(words) { return }
-    s.heard_by = if s.ears_on() && s.step == .Done && !(s.commanding && s.sure_here(words)) { .Instead } else { .Here }
+    s.heard_by = if s.ears_now() && s.step == .Done && !(s.commanding && s.sure_here(words)) { .Instead } else { .Here }
     s.take_words(words, "")
 }
 

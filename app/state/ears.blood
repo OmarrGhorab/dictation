@@ -44,7 +44,20 @@ pub struct Ears {
 }
 
 /// Whether the person lets ChatGPT listen.
-pub fn State.ears_on(s: dictation.state.State) -> bool { s.asks_out() && (if s.settings.claude { s.settings.claude_ears } else { s.settings.chatgpt_ears }) }
+pub fn State.ears_on(s: dictation.state.State) -> bool { s.controls && (match s.thinker() { .Claude => s.settings.claude_ears, .ChatGPT => s.settings.chatgpt_ears, .Here => s.settings.here_ears }) }
+
+/// The same for what is said now. Who keeps voice control on this computer only wants it to write.
+pub fn State.ears_now(s: dictation.state.State) -> bool { s.ears_on() && !(s.commanding && !s.thinks_far()) }
+
+fn State.turn_ears(mut s: dictation.state.State) {
+    match s.thinker() {
+        .Claude => { s.settings.claude_ears = !s.settings.claude_ears }
+        .ChatGPT => { s.settings.chatgpt_ears = !s.settings.chatgpt_ears }
+        .Here => { s.settings.here_ears = !s.settings.here_ears }
+    }
+    s.follow_far()
+    s.setting()
+}
 
 /// Whether any language can be spoken now, because ChatGPT listens.
 pub fn State.any_language(s: dictation.state.State) -> bool { s.ears_on() && s.ears_lack().is_empty() }
@@ -55,11 +68,10 @@ fn State.hides_words(s: dictation.state.State) -> bool { s.can_ask_ears() }
 /// Whether a newer Codex is all that is missing.
 pub fn State.needs_new_codex(s: dictation.state.State) -> bool { let c = s.control.of(.OpenAI); s.ears_on() && c.stage == .Ready && !c.tired() && c.listener() is .None }
 
-/// Opens the page and the panel that say who listens, and why.
+/// Opens the page that says who listens, and why.
 fn State.show_ears(mut s: dictation.state.State) {
     s.show()
-    s.go(.Control)
-    s.how_it_works = true
+    s.go(.Languages)
 }
 
 /// Why it can't listen although the person wants that, or nothing.
@@ -72,12 +84,12 @@ pub fn State.ears_lack(s: dictation.state.State) -> str {
     }
 }
 
-fn State.can_ask_ears(s: dictation.state.State) -> bool { s.ears_on() && s.step == .Done && s.control.of(.OpenAI).can_hear() }
+fn State.can_ask_ears(s: dictation.state.State) -> bool { s.ears_now() && s.step == .Done && s.control.of(.OpenAI).can_hear() }
 
 /// They talk: a thread is got ready, so that the recording can go at once.
 fn State.warm_ears(mut s: dictation.state.State) {
     if (s.phase != .Held && s.phase != .HandsFree) || !s.can_ask_ears() { return }
-    if s.settings.claude { s.control.other.wake(); s.control.other.prepare_line(.Hearing, 1u64) } else { s.control.cloud.wake(); s.control.cloud.prepare_line(.Hearing, 1u64) }
+    if s.control.cloud.maker != .OpenAI { s.control.other.wake(); s.control.other.prepare_line(.Hearing, 1u64) } else { s.control.cloud.wake(); s.control.cloud.prepare_line(.Hearing, 1u64) }
 }
 
 /// Whether voice control knows these words well enough to do them at once.
@@ -196,7 +208,7 @@ fn State.follow_ears(mut s: dictation.state.State) -> bool {
     true
 }
 
-fn State.ears_were(mut s: dictation.state.State, well: bool) { if s.settings.claude { s.control.other.heard_well(well) } else { s.control.cloud.heard_well(well) } }
+fn State.ears_were(mut s: dictation.state.State, well: bool) { if s.control.cloud.maker != .OpenAI { s.control.other.heard_well(well) } else { s.control.cloud.heard_well(well) } }
 
 /// Goes on with what was heard here, without waiting any longer.
 fn State.settle_ears(mut s: dictation.state.State) {

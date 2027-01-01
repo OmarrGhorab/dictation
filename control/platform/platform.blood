@@ -31,6 +31,8 @@ pub extern service Computer {
     fn cloud_state(way: u32) -> u32 = "ctl_cloud_state"
     fn cloud_say(way: u32, line: [u8]) = "ctl_cloud_say"
     fn cloud_said(way: u32, mut out: [u8]) -> u64 = "ctl_cloud_said"
+    fn update(who: u32, install: u32) = "ctl_update"
+    fn update_state(who: u32) -> u32 = "ctl_update_state"
     fn key_there() -> u32 = "ctl_key_there"
     fn key_take() -> u32 = "ctl_key_take"
     fn key_forget() = "ctl_key_forget"
