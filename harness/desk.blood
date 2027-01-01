@@ -326,11 +326,16 @@ priv fn Desk.after(mut d: Desk, g: Gate) needs { Machine } {
     if now.window != 0 && g.works(now.app) { d.app = now.app; d.window = now.window }
 }
 
-pub fn Desk.see(mut d: Desk, g: Gate) -> control.mind.Sight needs { Machine } fails { Stop } {
+pub fn Desk.see(mut d: Desk, g: Gate) -> control.mind.Sight needs { Machine } fails { Stop } { d.see_for(g, "")? }
+
+/// The same, but after a step it only waits until this is there, and not until the whole window is calm.
+priv fn Desk.see_for(mut d: Desk, g: Gate, next: str) -> control.mind.Sight needs { Machine } fails { Stop } {
     d.ready(g)?
     // It was read a moment ago, and nothing was done since.
     if !d.stirred && d.read_in == d.window && std.sys.Clock.now() - d.read_at < SECOND / 5 { return d.sight.clone() }
-    d.must(.Look, if d.stirred { 3 } else { 0 }, "", "")?
+    let had = false
+    if d.stirred && !next.is_empty() { for t in d.sight.things { if t.number > 0i32 && fits(t.name, next) > 0 { had = true } } }
+    d.must(.Look, if d.stirred { 3 } else { 0 }, if d.stirred { next } else { "" }, if had { "1" } else { "" })?
     d.stirred = false
     // A step may have brought another window while nobody looked.
     let now = control.platform.front()
@@ -362,8 +367,10 @@ pub fn once(mut s: control.mind.Sight) {
 
 priv fn Desk.find(mut d: Desk, g: Gate, what: str, w: Want, field: bool) -> (control.mind.Sight, control.mind.Thing) needs { Machine } fails { Stop } {
     let until = std.sys.Clock.now() + PATIENCE
+    let next = what.clone()
+    for t in d.shown { if what == "#${t.number}" { next = t.name.clone() } }
     loop {
-        let s = d.see(g)?
+        let s = d.see_for(g, next)?
         let why = match pick(s, d.shown, what, w, field) {
             .One(i) => {
                 let t = s.things[i].clone()
@@ -467,7 +474,7 @@ pub fn Desk.fill(mut d: Desk, g: Gate, what: str, text: str, w: Want) needs { Ma
     if text.is_empty() { d.must(.Keys, 1, "delete", "")? }
     for i in 1..parts.len() { d.must(.Type, 0, parts[i], "")? }
     d.after(g)
-    let s = d.see(g)?
+    let s = d.see_for(g, t.name)?
     for now in s.things {
         if now.kind != t.kind || now.name != t.name || now.place != t.place { continue }
         if !now.value.is_empty() && now.value == t.value && same_words(now.value) != same_words(short(text, 60)) && !same_words(text).starts_with(same_words(now.value).trim_end()) { fail stop("“${t.name}” didn't take “${short(text, 60)}”. It shows “${now.value}”.") }
