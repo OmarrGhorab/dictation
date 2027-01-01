@@ -3,16 +3,16 @@ description: Installs the pinned Blood compiler, a C compiler, the desktop libra
 runs:
   using: composite
   steps:
-    # Both of these use the Blood 0.0.27 commit. Change them together with `toolchain` in workspace.blood.
+    # Both of these use the Blood 0.0.30 commit. Change them together with `toolchain` in workspace.blood.
     - name: Install Blood (macOS and Linux)
       if: runner.os != 'Windows'
-      uses: anomalyco/blood/.github/actions/setup-blood@635fdfc3b31d20361847ba01d5da6d3fd8193937 # v0.0.27
+      uses: anomalyco/blood/.github/actions/setup-blood@c28f09053cb2fdabfd3bd6ee6aa8222ad3614309 # v0.0.30
 
     - name: Install Blood (Windows)
       if: runner.os == 'Windows'
       shell: pwsh
       env:
-        INSTALLER: https://raw.githubusercontent.com/anomalyco/blood/635fdfc3b31d20361847ba01d5da6d3fd8193937/tools/install/install.ps1
+        INSTALLER: https://raw.githubusercontent.com/anomalyco/blood/c28f09053cb2fdabfd3bd6ee6aa8222ad3614309/tools/install/install.ps1
         GH_TOKEN: ${{ github.token }}
       run: |
         $version = (Select-String -Path workspace.blood -Pattern 'toolchain: "([0-9.]+)"').Matches[0].Groups[1].Value

@@ -1,6 +1,6 @@
 """Adds joined Arabic, Hebrew and the welcome screen's greetings to the app's fonts.
 
-Blood 0.0.27 lays text out from left to right and joins no letters on Windows, and has one fallback font on
+Blood 0.0.30 lays text out from left to right and joins no letters on Windows, and has one fallback font on
 Linux. So the app orders and joins such text itself (app/kit/script) and draws it with glyphs of its own, which sit
 in the font's private area where no system reorders them. This writes those glyphs, and app/kit/script/letters.blood
 that says where they are.

@@ -1,0 +1,593 @@
+/// Finds a chess board in a picture of a window, learns what its pieces look like, and tells which moves were made on it. Nothing
+/// here touches the computer. Pictures have four bytes for each pixel, blue first, from the top left.
+namespace control.play
+
+/// The board's left and top edge, and how wide a square is. `grain`: of wood or stone, so its squares have no one colour.
+@derive(Copy)
+pub struct Board { x: i32 = 0, y: i32 = 0, square: f32 = 0.0, grain: bool = false }
+
+/// A piece is known by a small gray picture of so many by so many.
+const CELLS: i32 = 12
+const CELL_COUNT: u64 = 144
+/// A piece of which not even the side can be told.
+pub const SOME: i32 = 100
+/// A kind that wasn't seen before, such as the first queen of an endgame.
+const ANOTHER: i32 = 7
+
+/// How each kind of piece looks, one side at the bottom and the other at the top, on light and dark squares.
+/// `light`, `many`: how light the pieces of Black and White are, added up.
+@derive(Copy)
+pub struct Look { known: bool = false, there: [[bool; 2]; 13], light: [i32; 2], many: [i32; 2], looks: [[[u8; 144]; 2]; 13] }
+pub fn Look.none() -> Look { .{ there: [[false; 2]; 13], light: [0i32; 2], many: [0i32; 2], looks: [[[0u8; 144]; 2]; 13] } }
+
+const SQUARE_LEAST: i32 = 18
+const TOLERANT: i32 = 30
+const OTHER: i32 = 36
+const GRAIN: i32 = 80
+
+/// How far apart the colours of two pixels are. `a` and `b` say where they begin.
+@inline(always)
+fn differ(p: [u8], a: u64, b: u64) -> i32 {
+    let x = p[a..a + 3u64]
+    let y = p[b..b + 3u64]
+    apart(x[0], y[0]) + apart(x[1], y[1]) + apart(x[2], y[2])
+}
+
+/// Pixels in a row or a column: where the first one is, and how many bytes from one to the next.
+@derive(Copy)
+struct Line { from: u64, step: u64, n: i32 }
+@inline(always)
+fn Line.at(l: Line, i: i32) -> u64 { l.from + i.to_u64() * l.step }
+
+/// Eight squares that could be a board's, and how much speaks for it.
+@derive(Copy)
+struct Guess { from: i32, square: i32, votes: i32 }
+
+/// One more line in which eight squares can begin at `from`.
+fn vote(mut all: Vec<Guess>, from: i32, square: i32, votes: i32) {
+    for i in 0u64..all.len() {
+        if size_of(all[i].from - from) <= 2 && size_of(all[i].square - square) <= 4 { all[i].votes += votes; return }
+    }
+    if all.len() < 64u64 { all.push(.{ from, square, votes }) }
+}
+
+/// How many of the stretches that begin at `ends` have two colours by turns, or 0 when both are much the same.
+fn by_turns(p: [u8], l: Line, ends: [i32; 9], n: u64, soft: i32, tolerant: i32) -> i32 {
+    let a = l.at(ends[2] + soft)
+    let b = l.at(ends[3] + soft)
+    if differ(p, a, b) < tolerant + OTHER - TOLERANT { return 0 }
+    let like = 0i32
+    for q in 0u64..n { if differ(p, l.at(ends[q] + soft + 1), if q & 1u64 == 1u64 { b } else { a }) <= tolerant { like += 1 } }
+    like
+}
+
+/// Whether the next eight pixels of a row are all nearly the colour of the one at `first`.
+@inline(always)
+fn all_alike(p: [u8], here: u64, first: u64, tolerant: i32) -> bool {
+    let a = std.simd.u8x32.load_slice(p, here)
+    let b = std.simd.u32x8.to_u8_bits(std.simd.u32x8.splat(std.bytes.load_u32_le(p, first)))
+    let off = std.simd.u8x32.max(std.simd.u8x32.sat_sub(a, b), std.simd.u8x32.sat_sub(b, a))
+    std.simd.boolx32.bitmask(std.simd.u8x32.in_range(off, 0u8, (tolerant / 3).to_u8())) & 0x7777_7777u32 == 0x7777_7777u32
+}
+
+/// Finds eight stretches of one length and two colours by turns in a line of pixels, as an empty part of a board has. A frame of wood
+/// can have the colour of the square beside it. Then there are only seven, with one more on either side.
+fn line_votes(p: [u8], l: Line, mut all: Vec<Guess>, tolerant: i32) {
+    let soft = if tolerant > TOLERANT { 8 } else { 3 } // how wide the edge between two squares can be
+    let ends = [0i32; 9] // where the last stretches began
+    let k = 1u64
+    let first = l.from
+    let next = 1
+    let look = 1 // where it's worth a try again to take eight at once
+    while next <= l.n {
+        let i = next
+        let here = l.from + i.to_u64() * l.step
+        if l.step == 4u64 && i >= look && i + 8 <= l.n {
+            if all_alike(p, here, first, tolerant) { next += 8; continue }
+            look = i + 8
+        }
+        next += 1
+        if i < l.n && differ(p, here, first) <= tolerant { continue }
+        if i < l.n { first = here }
+        let last = i - ends[k - 1u64]
+        let much = last > l.n / 8 + 2 || last < SQUARE_LEAST
+        if much && last <= soft && k > 1u64 { continue } // a soft edge between two squares
+        let another = k > 1u64 && !much && size_of(last - (ends[k - 1u64] - ends[k - 2u64])) > 3 + last / 24
+        if k == 8u64 && tolerant > TOLERANT && (much || another) && by_turns(p, l, ends, 7u64, soft, tolerant) >= 6 {
+            let eight = (ends[7] - ends[0]) * 8 / 7
+            vote(mut all, ends[0], eight, 1)
+            if ends[0] >= eight / 8 { vote(mut all, ends[0] - eight / 8, eight, 1) }
+        }
+        if another { ends[0] = ends[k - 1u64]; k = 1u64 }
+        if much { k = 1u64; ends[0] = i }
+        else if k == 9u64 { for q in 0u64..8u64 { ends[q] = ends[q + 1u64] }; ends[8] = i }
+        else { ends[k] = i; k += 1u64 }
+        if k == 9u64 {
+            // A frame beside the board can pass for a square, but not for one of the right colour.
+            let like = by_turns(p, l, ends, 8u64, soft, tolerant)
+            if like >= 6 { vote(mut all, ends[0], ends[8] - ends[0], (like - 5) * (like - 5)) }
+        }
+    }
+}
+
+fn find_squares(p: [u8], wide: i32, high: i32, tolerant: i32) -> Option<Board> {
+    let line = wide.to_u64() * 4u64
+    let across: Vec<Guess> = []
+    let y = 0
+    while y < high { line_votes(p, .{ from: y.to_u64() * line, step: 4u64, n: wide }, mut across, tolerant); y += 2 }
+    let a = Guess { from: 0, square: 0, votes: 0 }
+    for g in across { if g.votes * g.square > a.votes * a.square { a = g } }
+    if a.votes < 12 { return .None }
+    let down: Vec<Guess> = []
+    let x = a.from
+    while x < a.from + a.square && x < wide { line_votes(p, .{ from: x.to_u64() * 4u64, step: line, n: high }, mut down, tolerant); x += 2 }
+    let d = Guess { from: 0, square: 0, votes: 0 }
+    for g in down { if size_of(g.square - a.square) <= 6 && g.votes > d.votes { d = g } }
+    if d.votes < 12 { return .None }
+    if a.from < 0 || d.from < 0 || a.from + a.square > wide || d.from + d.square > high { return .None }
+    .Some(.{ x: a.from, y: d.from, square: a.square.to_f32() / 8.0, grain: tolerant > TOLERANT })
+}
+
+/// Every pixel becomes the middle of those around it, three in both directions, so that the grain of wood goes.
+fn smooth(p: [u8], wide: i32, high: i32) -> Vec<u8> {
+    let line = wide.to_u64() * 4u64
+    let rows = high.to_u64()
+    let half = Vec.filled<u8>(line * rows, 0u8)
+    let all = Vec.filled<u8>(line * rows, 0u8)
+    for y in 0u64..rows { smooth_row(p[y * line..y * line + line], mut half[y * line..y * line + line]) }
+    // Down the picture, a whole row at a time.
+    let sums = Vec.filled<u16>(line, 0u16)
+    for y in 0u64..4u64 { for k in 0u64..line { sums[k] += half[std.num.min(y, rows - 1u64) * line + k].to_u16() * (if y == 0u64 { 4u16 } else { 1u16 }) } }
+    for y in 0u64..rows {
+        let next = std.num.min(y + 4u64, rows - 1u64) * line
+        let last = (if y > 3u64 { y - 3u64 } else { 0u64 }) * line
+        smooth_down(mut sums, half[next..next + line], half[last..last + line], mut all[y * line..y * line + line])
+    }
+    all
+}
+
+@overflow(wrap)
+fn smooth_row(from: [u8], mut to: [u8]) {
+    let end = from.len() - 4u64
+    let sum = [0i32; 3]
+    for c in 0u64..3u64 { sum[c] = from[c].to_i32() * 4; for i in 1u64..4u64 { sum[c] += from[std.num.min(i * 4u64, end) + c].to_i32() } }
+    let at = 0u64
+    while at <= end {
+        let next = std.num.min(at + 16u64, end)
+        let last = if at > 12u64 { at - 12u64 } else { 0u64 }
+        let a = from[next..next + 4u64]
+        let b = from[last..last + 4u64]
+        for c in 0u64..3u64 { to[at + c] = (sum[c] / 7).to_u8(); sum[c] += a[c].to_i32() - b[c].to_i32() }
+        at += 4u64
+    }
+}
+
+@overflow(wrap)
+fn smooth_down(mut sums: [u16], next: [u8], last: [u8], mut to: [u8]) {
+    for k in 0u64..std.num.min(std.num.min(to.len(), sums.len()), std.num.min(next.len(), last.len())) {
+        to[k] = (sums[k] / 7u16).to_u8()
+        sums[k] = sums[k] + next[k].to_u16() - last[k].to_u16()
+    }
+}
+
+const SIT: i32 = 6
+
+/// Where the squares begin and end along one line, to the pixel: where the picture changes the most. `size`: of all eight. `lines`: how
+/// many of these are looked at, and `next` is from one to the next.
+fn sit(p: [u8], l: Line, next: u64, lines: i32, at: i32, size: i32) -> (i32, i32) {
+    let sums = [[0i64; 25]; 9]
+    for q in 0i32..9i32 {
+        for d in -2 * SIT..2 * SIT + 1 {
+            let x = at + size * q / 8 + d
+            if x <= 0 || x >= l.n { continue }
+            let sum = 0i64
+            let k = lines / 16
+            while k < lines { let here = l.at(x) + k.to_u64() * next; sum += differ(p, here, here - l.step).to_i64(); k += 3 }
+            sums[q.to_u64()][(d + 2 * SIT).to_u64()] = sum
+        }
+    }
+    let best = -1i64
+    let out = (at, size)
+    for a in -SIT..SIT + 1 {
+        for b in -SIT..SIT + 1 {
+            let sum = 0i64
+            for q in 0i32..9i32 { sum += sums[q.to_u64()][(a + (b * q + (if b < 0 { -4 } else { 4 })) / 8 + 2 * SIT).to_u64()] }
+            if sum > best { best = sum; out = (at + a, size + b) }
+        }
+    }
+    out
+}
+
+pub fn find_board(p: [u8], wide: i32, high: i32) -> Option<Board> {
+    match find_squares(p, wide, high, TOLERANT) { .Some(b) => { return .Some(b) }, .None => {} }
+    let soft = smooth(p, wide, high)
+    let .Some(b) = find_squares(soft, wide, high, GRAIN) else { return .None }
+    let line = wide.to_u64() * 4u64
+    let size = (b.square * 8.0 + 0.5).to_i32()
+    let (left, across) = sit(p, .{ from: b.y.to_u64() * line, step: 4u64, n: wide }, line, size, b.x, size)
+    let x = std.num.max(left, 0)
+    if x + across > wide { return .None }
+    let (top, _) = sit(p, .{ from: x.to_u64() * 4u64, step: line, n: high }, 4u64, across, b.y, size)
+    let y = std.num.max(top, 0)
+    if y + across > high { return .None }
+    .Some(.{ x, y, square: across.to_f32() / 8.0, grain: true })
+}
+
+const FINE: i32 = 48
+const FINE_COUNT: u64 = 2304
+
+/// One square as a small gray picture in which everything around the piece is 128, and how many percent of the piece are light and
+/// not dark. Nothing when it's empty.
+fn square_of(p: [u8], wide: i32, high: i32, b: Board, sx: i32, sy: i32) -> Option<([u8; 144], i32)> {
+    let n = FINE
+    let at = [0u64; 2304]
+    for y in 0i32..n {
+        // The outermost part of a square may hold a letter, a number or a frame.
+        let py = b.y + ((sy.to_f32() + 0.05 + 0.90 * (y.to_f32() + 0.5) / 48.0) * b.square).to_i32()
+        let line = std.num.clamp(py, 0, high - 1).to_u64() * wide.to_u64()
+        for x in 0i32..n {
+            let px = b.x + ((sx.to_f32() + 0.05 + 0.90 * (x.to_f32() + 0.5) / 48.0) * b.square).to_i32()
+            at[(y * n + x).to_u64()] = (line + std.num.clamp(px, 0, wide - 1).to_u64()) * 4u64
+        }
+    }
+    // The square's own colour is the one that most of its edge has.
+    let edge = [0u64; 192]
+    for i in 0u64..48u64 {
+        edge[i * 4u64] = at[i]
+        edge[i * 4u64 + 1u64] = at[47u64 * 48u64 + i]
+        edge[i * 4u64 + 2u64] = at[i * 48u64]
+        edge[i * 4u64 + 3u64] = at[i * 48u64 + 47u64]
+    }
+    let tolerant = if b.grain { GRAIN } else { TOLERANT }
+    let ground = at[0]
+    let most = 0i32
+    let i = 0u64
+    while i < 192u64 {
+        let like = 0i32
+        for e in edge { if differ(p, edge[i], e) <= tolerant { like += 1 } }
+        if like > most { most = like; ground = edge[i] }
+        i += 7u64
+    }
+    // What can be reached from the edge without crossing anything else is around the piece.
+    let around = [false; 2304]
+    let line = [0i32; 2304]
+    let count = 0u64
+    for i in 0i32..n * n {
+        let x = i % n
+        let y = i / n
+        if (x == 0 || y == 0 || x == n - 1 || y == n - 1) && differ(p, at[i.to_u64()], ground) <= tolerant { around[i.to_u64()] = true; line[count] = i; count += 1u64 }
+    }
+    let m = 0u64
+    while m < count {
+        let from = line[m]
+        m += 1u64
+        for w in 0u64..4u64 {
+            let (dx, dy) = WAYS[w]
+            let x = from % n + dx
+            let y = from / n + dy
+            if x < 0 || y < 0 || x >= n || y >= n { continue }
+            let to = (y * n + x).to_u64()
+            if around[to] || differ(p, at[to], ground) > tolerant { continue }
+            around[to] = true
+            line[count] = y * n + x
+            count += 1u64
+        }
+    }
+    // A dot in the middle shows where a piece may go. A piece reaches further.
+    let full = 0i32
+    let wing = 0i32
+    for y in 0i32..n {
+        for x in 0i32..n {
+            if around[(y * n + x).to_u64()] { continue }
+            let dx = 2 * x - n + 1
+            let dy = 2 * y - n + 1
+            full += 1
+            if dx * dx + dy * dy > (n * 2 / 5) * (n * 2 / 5) && size_of(dx) < n * 4 / 5 && size_of(dy) < n * 9 / 10 { wing += 1 }
+        }
+    }
+    if full * 100 < n * n * 6 || wing * 100 < n * n * 3 { return .None }
+    let out = [0u8; 144]
+    let lights = 0i32
+    let darks = 1i32
+    let part = n / CELLS
+    for y in 0i32..CELLS {
+        for x in 0i32..CELLS {
+            let sum = 0i32
+            for down in 0i32..part {
+                for h in 0i32..part {
+                    let ay = y * part + down
+                    let ax = x * part + h
+                    let here = (ay * n + ax).to_u64()
+                    let q = p[at[here]..at[here] + 3u64]
+                    let gray = if around[here] { 128 } else { (q[0].to_i32() * 29 + q[1].to_i32() * 150 + q[2].to_i32() * 77) >> 8i32 }
+                    sum += gray
+                    // Its outline says nothing: white pieces have a dark one, and black ones often a light one.
+                    if ay > 2 && ax > 2 && ay < n - 3 && ax < n - 3 && !around[here - 3u64] && !around[here + 3u64] && !around[here - 144u64] && !around[here + 144u64] {
+                        if gray > 150 { lights += 1 }
+                        if gray < 100 { darks += 1 }
+                    }
+                }
+            }
+            out[(y * CELLS + x).to_u64()] = (sum / (part * part)).to_u8()
+        }
+    }
+    .Some((out, lights * 100 / (lights + darks)))
+}
+
+/// Which square of the game that is, counted from the left and the top of the picture. `black`: Black is at the bottom.
+fn place(sx: i32, sy: i32, black: bool) -> u64 { (if black { sy * 8 + 7 - sx } else { (7 - sy) * 8 + sx }).to_u64() }
+
+/// Learns the pieces from a board of which the position is known.
+pub fn Look.learn(mut l: Look, p: [u8], wide: i32, high: i32, b: Board, c: Chess, black: bool) {
+    for sy in 0i32..8i32 {
+        for sx in 0i32..8i32 {
+            let what = c.at[place(sx, sy, black)].to_i32()
+            let kind = (what + 6).to_u64()
+            let shade = ((sx + sy) & 1).to_u64()
+            if what == 0 || l.there[kind][shade] { continue }
+            let .Some((is, light)) = square_of(p, wide, high, b, sx, sy) else { continue }
+            let side = if what > 0 { 1u64 } else { 0u64 }
+            l.light[side] += light
+            l.many[side] += 1
+            l.looks[kind][shade] = is
+            l.there[kind][shade] = true
+            l.known = true
+        }
+    }
+}
+
+fn Chess.squares(c: Chess) -> u64 {
+    let all = 0u64
+    for i in 0u64..64u64 { if c.at[i] != 0i8 { all |= 1u64 << i } }
+    all
+}
+
+/// The first position with pieces on just these squares, at most `deep` moves from here.
+fn Chess.reaches(c: Chess, squares: u64, deep: i32) -> Option<Chess> {
+    if c.squares() == squares { return .Some(c) }
+    if deep == 0 { return .None }
+    for m in c.moves() {
+        let t = c
+        t.make(m)
+        match t.reaches(squares, deep - 1) { .Some(found) => { return .Some(found) }, .None => {} }
+    }
+    .None
+}
+
+pub struct Begun { look: Look, black: bool, at: Chess }
+
+/// Learns the pieces from a board where a game begins, up to three moves after that, and says who is at the bottom and where the game
+/// stands. Nothing when it's any other position.
+pub fn begins(p: [u8], wide: i32, high: i32, b: Board) -> Option<Begun> {
+    let sum = [0i32; 2]
+    let many = [0i32; 2]
+    let back = [0i32; 2]
+    let squares = [0u64; 2]
+    for sy in 0i32..8i32 {
+        for sx in 0i32..8i32 {
+            let .Some((_, light)) = square_of(p, wide, high, b, sx, sy) else { continue }
+            let half = if sy > 3 { 1u64 } else { 0u64 }
+            many[half] += 1
+            squares[0] |= 1u64 << place(sx, sy, false)
+            squares[1] |= 1u64 << place(sx, sy, true)
+            if sy == 0 || sy == 7 { sum[half] += light; back[half] += 1 } // a pawn is so thin that it can be more outline than anything else
+        }
+    }
+    if many[0] < 15 || many[1] < 15 || many[0] + many[1] < 31 || back[0] == 0 || back[1] == 0 { return .None }
+    let black = sum[1] * back[0] < sum[0] * back[1]
+    let .Some(first) = read_position(std.bytes.of_str(BEGINS)) else { return .None }
+    for deep in 0i32..4i32 {
+        let .Some(at) = first.reaches(squares[if black { 1u64 } else { 0u64 }], deep) else { continue }
+        let look = Look.none()
+        look.learn(p, wide, high, b, at, black)
+        return if look.known { .Some(.{ look, black, at }) } else { .None }
+    }
+    .None
+}
+
+/// What stands on each square, from a1 on, as in Chess. How sure that is comes back too: how many squares can't be told.
+pub fn Look.see(l: Look, p: [u8], wide: i32, high: i32, b: Board, black: bool) -> ([i8; 64], i32) {
+    let odd = 0i32
+    let at = [0i8; 64]
+    for sy in 0i32..8i32 {
+        for sx in 0i32..8i32 {
+            let .Some((is, light)) = square_of(p, wide, high, b, sx, sy) else { continue }
+            let here = place(sx, sy, black)
+            let best = 0i32
+            let least = 0i32
+            for k in 0i32..13i32 {
+                for s in 0u64..2u64 {
+                    if !l.there[k.to_u64()][s] { continue }
+                    let far_off = 0i32
+                    for i in 0u64..CELL_COUNT { let d = is[i].to_i32() - l.looks[k.to_u64()][s][i].to_i32(); far_off += d * d }
+                    if best == 0 || far_off < least { least = far_off; best = k + 1 }
+                }
+            }
+            at[here] = (best - 7).to_i8()
+            if best != 0 && least <= 1000 * CELLS * CELLS { continue }
+            if l.many[0] == 0 || l.many[1] == 0 { odd += 1; continue }
+            let blacks = l.light[0] / l.many[0]
+            let whites = l.light[1] / l.many[1]
+            let to_black = size_of(light - blacks)
+            let to_white = size_of(light - whites)
+            at[here] = (if size_of(to_black - to_white) * 4 < size_of(whites - blacks) { SOME } else if to_white < to_black { ANOTHER } else { -ANOTHER }).to_i8()
+        }
+    }
+    (at, odd)
+}
+
+@inline
+fn same_side(a: i8, b: i8) -> bool { (a > 0i8) == (b > 0i8) && (a < 0i8) == (b < 0i8) }
+
+/// How many pieces look like another kind, or -1 when there is something else on the squares. One kind can pass for another, a side can't.
+fn Chess.unlike(c: Chess, at: [i8; 64]) -> i32 {
+    let n = 0i32
+    for i in 0u64..64u64 {
+        if at[i].to_i32() == SOME { if c.at[i] == 0i8 { return -1 }; n += 3; continue }
+        if !same_side(c.at[i], at[i]) { return -1 }
+        if c.at[i] != at[i] { n += 1 }
+    }
+    n
+}
+
+/// The moves that lead to what is seen: one or two of them, 0 when nothing has changed, or -1 when none do. `left`: how much still
+/// doesn't fit after them.
+@derive(Copy)
+pub struct Went { count: i32, moves: [Move; 2], left: i32 }
+
+/// `hope`: what the first one should be.
+pub fn Chess.follow(c: Chess, at: [i8; 64], hope: Option<Move>) -> Went {
+    let went = Went { count: 0, moves: [Move {}; 2], left: 0 }
+    if c.unlike(at) >= 0 { return went }
+    let one = c.moves()
+    let least = 1000i32
+    went.count = -1
+    for m in one {
+        let t = c
+        t.make(m)
+        let u = t.unlike(at)
+        if u >= 0 && u < least { went.moves[0] = m; least = u; went.count = 1 }
+    }
+    for m in one {
+        if went.count >= 0 { break }
+        let t = c
+        t.make(m)
+        let hoped = match hope { .Some(h) => h == m, .None => false }
+        for then in t.moves() {
+            let after = t
+            after.make(then)
+            let u = after.unlike(at)
+            if u >= 0 && !hoped { u += 100 }
+            if u >= 0 && u < least { went.moves = [m, then]; least = u; went.count = 2 }
+        }
+    }
+    went
+}
+
+@inline
+fn known(what: i8) -> bool { what != 0i8 && size_of(what.to_i32()) <= K }
+
+const COVERED: i32 = 6
+
+/// How much the squares show something else than this position: 4 for each, and 5 where a piece is seen that is known, because what
+/// covers a square seldom looks like one. Not more than a little over `COVERED` squares are looked at.
+fn Chess.others(c: Chess, at: [i8; 64]) -> i32 {
+    let n = 0i32
+    for i in 0u64..64u64 {
+        if n > COVERED * 4 { break }
+        if at[i].to_i32() == SOME || !same_side(c.at[i], at[i]) { n += if known(at[i]) { 5 } else { 4 } }
+    }
+    n
+}
+
+/// Where it came from may be what is covered, and looks like anything then, but not like the piece itself.
+fn Chess.shows(c: Chess, at: [i8; 64], m: Move) -> bool {
+    let now = c.at[m.to.to_u64()]
+    let moved = if m.into != 0i8 { if now > 0i8 { 1i8 } else { -1i8 } } else { now }
+    let to = at[m.to.to_u64()]
+    at[m.from.to_u64()] != moved && to.to_i32() != SOME && to != 0i8 && (to > 0i8) == (now > 0i8)
+}
+
+/// How badly this move fits what is seen. What covers a square can look like a piece that went there, so one that is known counts more.
+fn Chess.misfit(c: Chess, at: [i8; 64], m: Move) -> i32 {
+    let to = at[m.to.to_u64()]
+    c.others(at) + (if to != c.at[m.to.to_u64()] { 1 } else { 0 }) + (if size_of(to.to_i32()) > K { 1 } else { 0 }) + (if known(at[m.from.to_u64()]) { 1 } else { 0 })
+}
+
+/// The same when something lies over a few squares.
+pub fn Chess.follow_covered(c: Chess, at: [i8; 64], hope: Option<Move>) -> Went {
+    let went = Went { count: 0, moves: [Move {}; 2], left: c.others(at) }
+    let sure = true
+    for m in c.moves() {
+        let t = c
+        t.make(m)
+        if t.shows(at, m) {
+            let u = t.misfit(at, m)
+            if u < went.left { went.left = u; went.count = 1; went.moves[0] = m; sure = true } else if u == went.left && went.count != 0 { sure = false }
+        }
+        let hoped = match hope { .Some(h) => h == m, .None => false }
+        let still = at[m.from.to_u64()]
+        // What stands there still can't have gone.
+        if !hoped || (still != 0i8 && (still > 0i8) == (c.at[m.from.to_u64()] > 0i8)) { continue }
+        for then in t.moves() {
+            let after = t
+            after.make(then)
+            if !after.shows(at, then) { continue }
+            let u = after.misfit(at, then)
+            if u < went.left { went.left = u; went.count = 2; went.moves = [m, then]; sure = true } else if u == went.left && went.count != 0 { sure = false }
+        }
+    }
+    if went.left > COVERED * 4 + 3 || !sure { went.count = -1 }
+    went
+}
+
+/// Takes what is seen for the position when the moves to it are lost. Nothing when that can't be.
+pub fn Chess.guess(c: Chess, at: [i8; 64], black: bool) -> Option<Chess> {
+    let kings = [0i32; 2]
+    for i in 0u64..64u64 {
+        let kind = size_of(at[i].to_i32())
+        if kind > K || (kind == P && (i < 8u64 || i > 55u64)) { return .None }
+        if kind == K { kings[if at[i] > 0i8 { 1u64 } else { 0u64 }] += 1 }
+    }
+    if kings[0] != 1 || kings[1] != 1 { return .None }
+    let t = Chess { at, black }
+    t.castles = c.castles & t.at_home()
+    if !t.safe() { return .None } // whose turn it is can't take a king
+    t.key = t.find_key()
+    .Some(t)
+}
+
+/// Where the queen is when four pieces are shown to choose from, over the board or beside it: she comes first everywhere.
+pub fn Board.choices(b: Board, p: [u8], wide: i32, high: i32) -> Option<(i32, i32)> {
+    let most = b.square.to_i32()
+    let from_x = std.num.max(b.x - most * 2, 0)
+    let to_x = std.num.min(b.x + most * 10, wide)
+    let to_y = std.num.min(b.y + most * 8, high)
+    let cy = std.num.max(b.y, 0) + most / 2
+    while cy < to_y - most / 2 {
+        let start = from_x
+        while start < to_x - most * 3 {
+            match four_pieces(p, wide, high, start, to_x, cy, most) { .Some(x) => { return .Some((x, cy)) }, .None => {} }
+            start += most / 2
+        }
+        cy += most / 8 + 1
+    }
+    .None
+}
+
+/// A row of four things as large as pieces, with nothing but one colour around them: the middle of the first.
+fn four_pieces(p: [u8], wide: i32, high: i32, start: i32, to_x: i32, cy: i32, most: i32) -> Option<i32> {
+    let line = wide.to_u64()
+    let ground = (cy.to_u64() * line + start.to_u64()) * 4u64
+    let top = cy - most * 6 / 10
+    let low = cy + most * 6 / 10
+    if top < 0 || low >= high { return .None }
+    let left = [0i32; 4]
+    let right = [0i32; 4]
+    let n = 0u64
+    let last = -1i32
+    let end = start
+    while end < to_x {
+        let others = 0i32
+        let row = top
+        while row < low { if differ(p, (row.to_u64() * line + end.to_u64()) * 4u64, ground) > TOLERANT { others += 1 }; row += 2 }
+        if others * 2 > low - top - 4 { break } // the edge of what they lie on
+        if others > 0 {
+            if last < 0 || end - last > most / 12 + 2 {
+                if n == 4u64 { return .None }
+                left[n] = end
+                n += 1u64
+            }
+            right[n - 1u64] = end
+            last = end
+        }
+        end += 1
+    }
+    if n != 4u64 || left[0] - start < 2 || end - last < 3 { return .None }
+    for i in 0u64..4u64 {
+        let size = right[i] - left[i]
+        if size <= most * 4 / 10 || size >= most * 13 / 10 { return .None }
+        if i > 0u64 && size_of((left[i] + right[i]) - (left[i - 1u64] + right[i - 1u64]) - (left[1] + right[1] - left[0] - right[0])) >= most / 2 { return .None }
+    }
+    .Some((left[0] + right[0]) / 2)
+}

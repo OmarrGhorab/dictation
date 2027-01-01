@@ -1,0 +1,11 @@
+/// Calls back into the C code: functions that it hands over as numbers, for the players in `control.play`. `native/play.h` names them.
+namespace control.platform
+
+pub extern service CallsC {
+    @indirect fn clock(fp: u64) -> u32
+    /// A key's name has a zero behind it.
+    @indirect fn key(fp: u64, @ptr name: [u8], down: bool)
+    @indirect fn button(fp: u64, which: i32, down: bool)
+    @indirect fn two(fp: u64, a: i32, b: i32)
+    @indirect fn one(fp: u64, a: i32)
+}

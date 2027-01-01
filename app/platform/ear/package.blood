@@ -1,0 +1,7 @@
+/// `dictation.ear`: listens to one sentence, from sound to words. A package of its own, so that `tools/tryhearing` can try it with
+/// recordings and without the app.
+Package {
+    name: "dictation.ear"
+    version: "0.1.0"
+    ffi: .Some { value: Ffi { symbols: ["ear_*", "room_*", "tinyasr_*"] } }
+}

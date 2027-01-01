@@ -1,0 +1,30 @@
+namespace dictation.chords
+
+/// Ctrl and the Windows key to talk, Escape to cancel, Ctrl + Alt + L in the fourth place, right Ctrl for commands.
+const ALL: [Chord; 9] = [.{ mods: 9 }, .{}, .{}, .{ mods: 3, key: 76 }, .{ key: 27 }, .{}, .{ key: 0xA3 }, .{}, .{}]
+
+test "the last modifier completes a shortcut" {
+    assert chords_by_mod(ALL, 1, 0, 8, 0) == 0
+    assert chords_by_mod(ALL, 0, 0, 8, 0) == -1
+    assert chords_by_mod(ALL, 9, 0, 2, 0) == -1
+}
+
+test "the right one alone is a shortcut of its own" {
+    assert chords_by_mod(ALL, 0, 0, 1, 0xA3) == 6
+    assert chords_by_mod(ALL, 8, 0, 1, 0xA3) == 0
+    assert chords_is_mods(ALL, 6) && !chords_is_one_mod(ALL, 6) && chords_mods(ALL, 6) == 1
+}
+
+test "other keys need exactly their modifiers, and Cancel works while talking" {
+    assert chords_by_key(ALL, 3, 0, 76) == 3
+    assert chords_by_key(ALL, 7, 0, 76) == -1
+    assert chords_by_key(ALL, 9, 9, 27) == 4
+    assert chords_by_key(ALL, 9, 0, 27) == -1
+}
+
+test "talking ends with any of its keys" {
+    assert chords_ends(ALL, 0, 1, 0) && !chords_ends(ALL, 0, 9, 65) && chords_ends(ALL, 6, 15, 0xA3)
+    assert chords_talks(0) && chords_talks(6) && !chords_talks(4)
+}
+
+test "a place that isn't there is no shortcut" { assert !chords_is_mods(ALL, 99) && chords_mods(ALL, -1) == 0 }

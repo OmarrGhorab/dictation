@@ -1,0 +1,121 @@
+/// The players, tried on positions and made-up pictures. The clock stands still, so they always think as deep as they can.
+namespace control.play
+
+layer Time.Ticks: Time needs { std.sys.Clock } { fn now() -> u32 { (std.sys.Clock.now() / 1000000).to_u32() } }
+
+fn tell(s: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out(std.bytes.of_str(s)) catch { _ => { assert false } } }
+
+/// Writes down what the hands did.
+layer Hands.Told: Hands needs { std.sys.Stdio } {
+    fn key(name: str, down: bool) { tell("${if down { "+" } else { "-" }}${name} ") }
+    fn button(which: i32, down: bool) { tell("${if down { "press" } else { "let" }}${which} ") }
+    fn go(x: i32, y: i32) { tell("go${x},${y} ") }
+    fn turn(dx: i32, dy: i32) { tell("turn${dx},${dy} ") }
+    fn wheel(notches: i32) { tell("wheel${notches} ") }
+}
+
+struct Picture { p: Vec<u8>, wide: i32, high: i32 }
+fn Picture.of(wide: i32, high: i32, shade: u8) -> Picture { .{ p: Vec.filled((wide * high * 4).to_u64(), shade), wide, high } }
+fn Picture.fill(mut pic: Picture, x: i32, y: i32, w: i32, h: i32, blue: u8, green: u8, red: u8) {
+    for j in y..y + h { for i in x..x + w {
+        let at = ((j * pic.wide + i) * 4).to_u64()
+        pic.p[at] = blue
+        pic.p[at + 1] = green
+        pic.p[at + 2] = red
+    } }
+}
+
+fn position(fen: str) -> Chess { read_position(std.bytes.of_str(fen)) ?? .{ at: [0; 64] } }
+
+test "every move of chess is found, and no other" {
+    for (fen, deep, count) in [
+        (BEGINS, 3i32, 8902u64)
+        ("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -", 2, 2039)
+        ("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -", 3, 2812)
+        ("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq -", 2, 264)
+    ] { assert "$fen: ${position(fen).count(deep)}" == "$fen: $count" }
+}
+
+test "a mate in one and a queen for nothing are seen" {
+    provide { std.sys.Clock.Test, Time.Ticks } {
+        std.sys.Clock.TestControl.set_step(std.time.Duration { ns: 1000000 })
+        for (fen, from, to) in [("6k1/5ppp/8/8/8/8/8/R6K w - -", 0u8, 56u8), ("4k3/8/8/3q4/8/8/8/3RK3 w - -", 3, 35)] {
+            let .Some(m) = position(fen).best([], 60) else { assert false; return }
+            assert "$fen: ${m.from} ${m.to}" == "$fen: $from $to"
+        }
+        assert position("7k/5Q2/6K1/8/8/8/8/8 b - -").best([], 60) is .None
+    }
+}
+
+test "the small games take a win and stop a loss" {
+    assert best_of_three([1, 1, 0, 2, 2, 0, 0, 0, 0]) == .Some(2)
+    assert best_of_three([1, 0, 0, 2, 2, 0, 0, 0, 1]) == .Some(5)
+    let four = [0i8; 42]
+    for i in 35..38 { four[i] = 2 }
+    provide { std.sys.Clock.Test, Time.Ticks } {
+        std.sys.Clock.TestControl.set_step(std.time.Duration { ns: 1000000 })
+        assert best_of_four(four, 60) == .Some(3)
+    }
+    let s = slide([1, 1, 2, 2, 0, 3, 0, 3, 1, 2, 3, 4, 0, 0, 0, 0], 0)
+    assert s.moved && s.at == [2, 3, 0, 0, 4, 0, 0, 0, 1, 2, 3, 4, 0, 0, 0, 0]
+}
+
+test "tic tac toe is found in a window and clicked" {
+    let pic = Picture.of(640, 480, 250)
+    for i in 1i32..3 {
+        pic.fill(150 + i * 100, 60, 6, 300, 40, 40, 40)
+        pic.fill(150, 60 + i * 100, 300, 6, 40, 40, 40)
+    }
+    provide { std.sys.Clock.Test, Time.Ticks } {
+        let .Some(t) = begin("three", 0) else { assert false; return }
+        let did: Option<TableMove> = .None
+        for _ in 0..40 {
+            std.sys.Clock.TestControl.advance(std.time.Duration { ns: 50000000 })
+            if t.step(pic.p, 640, 480) is .Some(m) { did = .Some(m); break }
+        }
+        let .Some(m) = did else { assert t.says == "a move"; return }
+        assert t.found && m.x > 150 && m.x < 450 && m.y > 60 && m.y < 360 && m.key == 0
+    }
+}
+
+test "a line that names no game begins none" {
+    assert begin("chess", 0) is .Some(_)
+    assert begin("2048", 0) is .Some(_)
+    for line in ["", "checkers", "click 10 10"] { assert begin(line, 0) is .None }
+}
+
+test "a game's moves come one after the other, and its keys are let go" {
+    provide { std.sys.Stdio.Capture, Hands.Told } {
+        let g = Game.none()
+        let nothing = [0u8; 1]
+        g.read("key space\nclick 100 50", 640, 480, .{ pixels: nothing[0..0], wide: 0, high: 0 }, 0)
+        for now in 0u32..200 { g.step(.{ pixels: nothing[0..0], box: .{} }, now * 10) }
+        assert (std.sys.Stdio.CaptureControl.stdout_text() ?? "") == "+space -space go100,50 press0 let0 "
+        assert !g.goes_on(2000)
+    }
+}
+
+test "a rule presses its key when something comes" {
+    provide { std.sys.Stdio.Capture, Hands.Told } {
+        let g = Game.none()
+        let nothing = [0u8; 1]
+        g.read("when something in 100 100 60 60 then key space", 320, 240, .{ pixels: nothing[0..0], wide: 0, high: 0 }, 0)
+        let .Some(all) = g.watches() else { assert false; return }
+        let empty = Picture.of(all.w, all.h, 240)
+        for now in 0u32..10 { g.step(.{ pixels: empty.p[0..empty.p.len()], box: all }, now * 16) }
+        assert (std.sys.Stdio.CaptureControl.stdout_text() ?? "") == ""
+        let full = Picture.of(all.w, all.h, 240)
+        full.fill(130 - all.x, 120 - all.y, 20, 30, 30, 30, 30)
+        for now in 10u32..20 { g.step(.{ pixels: full.p[0..full.p.len()], box: all }, now * 16) }
+        assert (std.sys.Stdio.CaptureControl.stdout_text() ?? "").starts_with("+space ")
+    }
+}
+
+test "what stands out in a picture is found" {
+    let pic = Picture.of(200, 120, 255)
+    pic.fill(60, 40, 40, 24, 200, 60, 20)
+    let found = find_shapes(pic.p, 200, 120, false, 10)
+    assert found.len() == 1
+    let s = found[0]
+    assert s.left <= 60 && s.left >= 52 && s.right >= 99 && s.right <= 108 && s.top <= 40 && s.bottom >= 63
+}

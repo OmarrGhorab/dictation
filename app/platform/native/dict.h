@@ -134,16 +134,26 @@ void sys_shortcuts(void);
 extern struct dict_chord { uint32_t mods, key; } g_chords[DICT_KEYS];
 extern volatile uint32_t g_keys_on;
 
-// Which of g_chords a key belongs to: chords.c. A shortcut is its place there, and -1 is none.
-// `quiet` are the modifiers held to talk. They don't get in the way of Cancel.
+// Which of g_chords a key belongs to. A shortcut is its place there, and -1 is none. Written in Blood, in app/platform/chords/chords.blood,
+// which also says what each one does. scripts/check-native.py compares the two.
 enum { SHORTCUT_MS = 700, TAP_MS = 400 }; // how soon another key makes it another app's shortcut, and how short a tap is
-bool chord_talks(int which);
-uint32_t chord_side(uint32_t key);    // the modifier that a key on the right side is, or 0
-uint32_t chord_mods(int which);       // every modifier it needs, also one on the right
-bool chord_is_mods(int which);        // no other keys
-bool chord_is_one_mod(int which);     // one modifier, whichever side
-int chord_by_mod(uint32_t before, uint32_t quiet, uint32_t mod, uint32_t right); // completed by `mod` going down. right: its number, on that side
-int chord_by_key(uint32_t mods, uint32_t quiet, uint32_t key);                   // completed by any other key
-bool chord_ends(int which, uint32_t left, uint32_t up); // no longer held. left: modifiers still down, up: the key let go
+bool chords_talks(int32_t which);
+uint32_t chords_side(uint32_t key);
+uint32_t chords_mods(const struct dict_chord *all, size_t n, int32_t which);
+bool chords_is_mods(const struct dict_chord *all, size_t n, int32_t which);
+bool chords_is_one_mod(const struct dict_chord *all, size_t n, int32_t which);
+int32_t chords_by_mod(const struct dict_chord *all, size_t n, uint32_t before, uint32_t quiet, uint32_t mod, uint32_t right);
+int32_t chords_by_key(const struct dict_chord *all, size_t n, uint32_t mods, uint32_t quiet, uint32_t key);
+bool chords_ends(const struct dict_chord *all, size_t n, int32_t which, uint32_t left, uint32_t up);
+
+// The same for the app's own shortcuts.
+static inline bool chord_talks(int which) { return chords_talks(which); }
+static inline uint32_t chord_side(uint32_t key) { return chords_side(key); }
+static inline uint32_t chord_mods(int which) { return chords_mods(g_chords, DICT_KEYS, which); }
+static inline bool chord_is_mods(int which) { return chords_is_mods(g_chords, DICT_KEYS, which); }
+static inline bool chord_is_one_mod(int which) { return chords_is_one_mod(g_chords, DICT_KEYS, which); }
+static inline int chord_by_mod(uint32_t before, uint32_t quiet, uint32_t mod, uint32_t right) { return g_keys_on ? chords_by_mod(g_chords, DICT_KEYS, before, quiet, mod, right) : -1; }
+static inline int chord_by_key(uint32_t mods, uint32_t quiet, uint32_t key) { return g_keys_on ? chords_by_key(g_chords, DICT_KEYS, mods, quiet, key) : -1; }
+static inline bool chord_ends(int which, uint32_t left, uint32_t up) { return chords_ends(g_chords, DICT_KEYS, which, left, up); }
 
 #endif

@@ -11,7 +11,7 @@ FILES = sorted([*NATIVE.glob("*.[chm]"), *(ROOT / "tests/aim").glob("*.[chm]")])
 CONTROL = ROOT / "control/platform/native"
 CONTROL_FILES = sorted(CONTROL.glob("*.[ch]"))
 # What each system builds, and what it shares with others.
-SYSTEMS = {"Linux": ("linux", "unix.c", "engine.c", "ear.c", "chords.c"), "macOS": ("mac", "unix.c", "engine.c", "ear.c", "chords.c"), "Windows": ("win", "engine.c", "ear.c", "chords.c")}
+SYSTEMS = {"Linux": ("linux", "unix.c", "engine.c"), "macOS": ("mac", "unix.c", "engine.c"), "Windows": ("win", "engine.c")}
 # Microsoft's headers make these ordinary words into something else. MinGW's do it in fewer places.
 WINDOWS_WORDS = {"small": "char", "hyper": "__int64"}
 problems = []
@@ -83,6 +83,60 @@ def check_control():
         if f"platform/native/{name}" not in package: problems.append(f"control/platform/native/{name}: control/package.blood doesn't list it, so it isn't built.")
 
 
+# Headers of functions that are written in Blood, and where those are.
+IN_BLOOD = {CONTROL / "play.h": "control/play", NATIVE / "ear.h": "app/platform/ear", NATIVE / "dict.h": "app/platform/chords"}
+SCALARS = {"u8": "uint8_t", "i32": "int32_t", "u32": "uint32_t", "u64": "uint64_t", "f32": "float", "bool": "bool"}
+
+
+def c_types(list_):
+    """The types in a C list of parameters or fields, without the names. `a, b` after one type are two."""
+    found, last = [], ""
+    for part in filter(None, (p.strip() for p in re.split(r"[;,]", list_))):
+        if part == "void": continue
+        m = re.fullmatch(r"(.*?[\s*])(\w+)", part)
+        last = m[1] if m else last
+        found.append(re.sub(r"\bstruct |\s+(?=\*)", "", last).strip())
+    return found
+
+
+def blood_types(list_):
+    """What C has to write for a Blood list of parameters. A number may also be a pointer there, and every struct has its own name."""
+    found = []
+    for m in re.finditer(r"(mut )?\w+: (?:(\[)(\w+)\]|(Option<std\.ffi\.CStr>)|(\w+))", list_):
+        own, const = bool(m[1]), "" if m[1] else "const "
+        if m[2]: found += [const + SCALARS.get(m[3], "struct") + "*", "size_t"]
+        elif m[4]: found.append("const char*")
+        elif m[5] in SCALARS: found.append(SCALARS[m[5]] + ("*" if own else ""))
+        else: found.append(const + "struct*")
+    return found
+
+
+def check_blood():
+    """C and Blood don't see each other's types, so a difference between the two would only show up as nonsense or a crash."""
+    for header, folder in IN_BLOOD.items():
+        code = bare(header)
+        structs = {m[2]: c_types(m[1]) for m in re.finditer(r"typedef struct \{([^{}]*)\} (\w+);", code)} | {m[1]: c_types(m[2]) for m in re.finditer(r"struct (\w+) \{([^{}]*)\}", code)}
+        plain = lambda t: re.sub(r"\w+", lambda m: "struct" if m[0] in structs else m[0], t)
+        blood = "\n".join(f.read_text(encoding="utf-8") for f in sorted((ROOT / folder).glob("*.blood")) if not f.name.endswith("_tests.blood"))
+        there = {m[1]: (blood_types(m[2]), m[3] or "void") for m in re.finditer(r'@export\("(\w+)"\)\s*pub fn \w+\((.*?)\)(?: -> (\w+))?', blood)}
+        prefixes = tuple({name.split("_")[0] + "_" for name in there})
+        seen = set()
+        for m in re.finditer(r"^(?!static|typedef|extern)([\w ]+?[ *]+)(\w+)\(([^;{}]*)\);", code, re.M):
+            if not m[2].startswith(prefixes): continue
+            seen.add(m[2])
+            if m[2] not in there: problem(header, code, m.start(2), f"{folder} has no @export called {m[2]}."); continue
+            want, gives = there[m[2]]
+            have = [plain(t) for t in c_types(m[3])]
+            same = len(have) == len(want) and all(h == w or (w == "uint64_t" and h.endswith("*")) for h, w in zip(have, want))
+            if not same: problem(header, code, m.start(2), f"{m[2]} takes {', '.join(want) or 'nothing'} in {folder}, and {', '.join(have) or 'nothing'} here.")
+            if plain(m[1].strip()) != (gives if gives == "void" else SCALARS.get(gives, "struct")): problem(header, code, m.start(2), f"{m[2]} returns {gives} in {folder}, and {m[1].strip()} here.")
+        for name in sorted(set(there) - seen): problems.append(f"{header.relative_to(ROOT)}: {folder} exports {name}, which isn't declared here.")
+        fields = [blood_types(re.sub(r"//.*| = [^,}\n]*", "", m[1])) for m in re.finditer(r"@repr\(C\)[^\n]*\n(?:pub )?struct \w+ \{([^}]*)\}", blood)]
+        for name, have in structs.items():
+            if have not in fields: problems.append(f"{header.relative_to(ROOT)}: no @repr(C) struct in {folder} has the fields of {name}: {', '.join(have)}.")
+        if not there or not seen: problems.append(f"{header.relative_to(ROOT)}: its functions can't be read any more. Correct check_blood.")
+
+
 def check_mac(path, code):
     menu, start = re.search(r"\bNSStatusBar\b", code), code.find("[NSApplication sharedApplication]")
     if menu and not 0 <= start < menu.start():
@@ -119,7 +173,7 @@ def compile_all():
             if subprocess.run([*command, "-Werror", "-fsyntax-only", str(NATIVE / name)], cwd=ROOT).returncode:
                 problems.append(f"{(NATIVE / name).resolve().relative_to(ROOT)}: doesn't compile")
     for command, names in [([clang, "-std=c23", "-D_GNU_SOURCE", "-Wall", "-Wextra"], ["other.c", "mind.c", "far.c", "update.c", "key.c"]),
-                           ([mingw, "-std=c2x", "-Wall", "-Wextra", *words], ["windows.c", "see.c", "person.c", "get.c", "mind.c", "far.c", "update.c", "key.c", "play.c", "game.c", "chess.c", "table.c", "grid.c", "picture.c", "live.c", "hands.c", "small.c", "words.c", "icons.c", "shapes.c"])]:
+                           ([mingw, "-std=c2x", "-Wall", "-Wextra", *words], ["windows.c", "see.c", "person.c", "get.c", "mind.c", "far.c", "update.c", "key.c", "play.c", "picture.c", "live.c", "hands.c", "small.c", "words.c", "icons.c"])]:
         for name in names:
             if subprocess.run([*command, "-Werror", "-fsyntax-only", str(CONTROL / name)], cwd=ROOT).returncode:
                 problems.append(f"control/platform/native/{name}: doesn't compile")
@@ -134,6 +188,7 @@ for f in CONTROL_FILES: check_names(f, bare(f))
 check_every_system()
 check_automation()
 check_control()
+check_blood()
 if sys.platform == "linux": compile_all()
 print("\n".join(problems) or "The native code has none of the mistakes that broke builds before.")
 sys.exit(bool(problems))

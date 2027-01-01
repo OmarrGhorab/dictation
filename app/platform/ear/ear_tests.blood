@@ -1,0 +1,63 @@
+/// One sentence with a made-up model, which hears `says` in everything that is loud.
+namespace dictation.ear
+
+layer Model.Hears(says: str, sure: f32): Model {
+    fn open(_lang: Option<std.ffi.CStr>, _names: Option<std.ffi.CStr>, mut _why: str) -> u64 { 1 }
+    fn close(_session: u64) {}
+    fn quick(_session: u64, _on: bool) {}
+    fn push(_session: u64, pcm: [f32]) -> str { if power(pcm) > 1.0 { "[{\"type\":\"partial\",\"words\":[{\"text\":\"${says}\"}]}]" } else { "" } }
+    fn ended(_session: u64, mut p: f32) -> str { p = sure; "" }
+    fn finish(_session: u64) -> str { "[{\"type\":\"commit\",\"words\":[{\"text\":\"${says}\"}]}]" }
+    fn silent(_session: u64) -> u64 { 0 }
+    fn likely(_session: u64, _phrases: str, mut out: [f32]) -> u64 { out[0] = -30.0; out[1] = -3.0; out[2] = -40.0; 3 }
+}
+
+/// How many steps of quiet it takes after half a second of voice until the person counts as done.
+fn steps_until_over(few: str, whole: u32) -> u64 needs { Model } {
+    let e = Ear.none()
+    e.begin(.None, .None, few.clone(), true, -60.0)
+    for _ in 0..12 { if e.push([0.1f32; 640]) { e.take_whole(whole) } }
+    for i in 0..100 {
+        if e.push([0.0f32; 640]) { e.take_whole(whole) }
+        if e.over() { return i + 1 }
+    }
+    100
+}
+
+test "the surer the model, the sooner a command is over" {
+    provide { Model.Hears("open the door", 0.9) } { assert steps_until_over("", 0) == 3 }
+    provide { Model.Hears("open the door", 0.6) } { assert steps_until_over("", 0) == 4 }
+    provide { Model.Hears("open the door", 0.1) } { assert steps_until_over("", 0) == 18 }
+    provide { Model.Hears("open the door", 0.1) } { assert steps_until_over("", IS_ENOUGH) == 3 }
+    provide { Model.Hears("open the", 0.9) } { assert steps_until_over("", IS_MORE) == 25 }
+}
+
+test "a short word that is a command needs no second look" { provide { Model.Hears("Stop.", 0.1) } { assert steps_until_over("stop\nup", 0) == 6 } }
+
+test "what was written is there at the end" {
+    provide { Model.Hears("hello", 0.0) } {
+        let e = Ear.none()
+        e.begin(.None, .None, "", false, -90.0)
+        assert !e.push([0.1f32; 1600])
+        e.finish()
+        assert e.settled.view_of() == std.bytes.of_str("hello") && e.session == 0
+    }
+}
+
+test "the model's answers are read" {
+    let settled = std.bytes.Bytes.new()
+    let open = std.bytes.Bytes.new()
+    let ends = -1.0f32
+    take_events("[{\"type\":\"commit\",\"words\":[{\"text\":\"Say\",\"start\":0,\"end\":1},{\"text\":\"\\\"hi\\\"\",\"join\":false},{\"text\":\"!\",\"join\":true}]},{\"type\":\"partial\",\"words\":[{\"text\":\"and\"}]},{\"type\":\"eou\",\"p\":0.75}]", mut settled, mut open, mut ends)
+    assert settled.view_of() == std.bytes.of_str("Say \"hi\"!") && open.view_of() == std.bytes.of_str("and") && ends == 0.75
+    for cut in ["", "[", "[{\"type", "[{\"type\":\"partial\",\"words\":[{\"text\":\"a\\", "[{\"type\":\"partial\",\"words\":[{\"text\":\"\\u00"] { take_events(cut, mut settled, mut open, mut ends) }
+}
+
+test "a voice is noticed, and where it began" {
+    let r = Room {}
+    for _ in 0..100 { r.hear([0.001f32; 320]) }
+    assert !r.speaks()
+    for _ in 0..5 { r.hear([0.1f32; 320]) }
+    assert r.speaks() && r.from() == 32320 - LEAD - ROOM_STEP
+    assert r.goes_on([0.1f32; 1600]) && !r.goes_on([0.001f32; 1600])
+}

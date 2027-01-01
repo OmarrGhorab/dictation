@@ -6,7 +6,7 @@
 /// there: into the same request when that is still being worked on, and as the next one when it is done.
 namespace control.state
 
-/// So long a word has to stand, as in `app/platform/native/ear.c`.
+/// So long a word has to stand, as in `app/platform/ear/ear.blood`.
 const FIRM_MS: u64 = 320u64
 /// When the model has thought about the first part for longer than this, its answer is nearer than one to the whole sentence.
 const NEARER_MS: u64 = 700u64

@@ -1,0 +1,98 @@
+/// What the speech model wrote. It answers in JSON of a fixed shape:
+/// [{"type":"commit","words":[{"text":"Hi","start":0,"end":1,"join":true}]}].
+namespace dictation.ear
+
+const WORD_MOST: u64 = 511
+
+struct Json { all: std.bytes.Bytes, at: u64 = 0 }
+
+/// The byte so far behind the place it is at, or 0 after the end.
+fn Json.peek(j: Json, ahead: u64) -> u8 { if j.at + ahead < j.all.len() { j.all.byte(j.at + ahead) } else { 0 } }
+
+fn Json.string(mut j: Json) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    if j.peek(0) != '"' { return out }
+    j.at += 1
+    while j.peek(0) != 0 && j.peek(0) != '"' {
+        let c = j.peek(0)
+        if c == '\\' {
+            j.at += 1
+            c = j.peek(0)
+            if c == 'n' { c = '\n' } else if c == 'u' {
+                // Only control characters are written this way.
+                let code = 0u32
+                for _ in 0..4 {
+                    if j.peek(1) == 0 { break }
+                    j.at += 1
+                    code = code * 16 + digit(j.peek(0))
+                }
+                c = (code & 255).to_u8()
+            }
+            if c == 0 { break }
+        }
+        if out.len() < WORD_MOST { out.push_byte(c) }
+        j.at += 1
+    }
+    if j.peek(0) == '"' { j.at += 1 }
+    out
+}
+fn digit(c: u8) -> u32 { if c >= '0' && c <= '9' { (c - '0').to_u32() } else if c >= 'a' && c <= 'f' { (c - 'a').to_u32() + 10 } else if c >= 'A' && c <= 'F' { (c - 'A').to_u32() + 10 } else { 0 } }
+
+/// The next key of an object, with its value right behind it. None at its end.
+fn Json.key(mut j: Json) -> Option<std.bytes.Bytes> {
+    while j.peek(0) != 0 && j.peek(0) != '"' && j.peek(0) != '}' { j.at += 1 }
+    if j.peek(0) != '"' { return .None }
+    let key = j.string()
+    if j.peek(0) == ':' { j.at += 1 }
+    .Some(key)
+}
+
+/// To the end of a value.
+fn Json.skip(mut j: Json) { while j.peek(0) != 0 && j.peek(0) != ',' && j.peek(0) != '}' { j.at += 1 } }
+
+fn Json.number(j: Json) -> f32 {
+    let end = j.at
+    while end < j.all.len() && std.bytes.of_str("+-.0123456789eE").contains(j.all.byte(end)) { end += 1 }
+    std.num.parse_f32_bytes(j.all.view_range(j.at, end)) ?? 0.0
+}
+
+fn Json.words(mut j: Json, mut to: std.bytes.Bytes) {
+    if j.peek(0) == '[' { j.at += 1 }
+    while j.peek(0) != 0 && j.peek(0) != ']' {
+        if j.peek(0) != '{' { j.at += 1; continue }
+        let word = std.bytes.Bytes.new()
+        let join = false
+        while j.key() is .Some(key) {
+            if is(key, "text") { word = j.string() } else if is(key, "join") { join = j.peek(0) == 't' }
+            j.skip()
+        }
+        if j.peek(0) == '}' { j.at += 1 }
+        if !word.is_empty() {
+            if !to.is_empty() && !join && to.byte(to.len() - 1) != '\n' { to.push_byte(' ') }
+            to.push_bytes(word.view_of())
+        }
+    }
+    if j.peek(0) == ']' { j.at += 1 }
+}
+
+fn is(b: std.bytes.Bytes, s: str) -> bool { b.view_of() == std.bytes.of_str(s) }
+
+/// What the model wrote, what of it may still change, and how sure it is that the sentence is over, from 0 to 1, which it says in a pause.
+fn take_events(json: str, mut settled: std.bytes.Bytes, mut open: std.bytes.Bytes, mut ends: f32) {
+    let j = Json { all: std.bytes.Bytes.new() }
+    j.all.push_str(json)
+    let kind = std.bytes.Bytes.new()
+    while j.peek(0) != 0 {
+        if j.peek(0) != '{' { j.at += 1; continue }
+        while j.key() is .Some(key) {
+            if is(key, "type") {
+                if j.peek(0) == '"' { kind = j.string() }
+                if is(kind, "replace") { settled.clear() }
+                if !is(kind, "eou") { open.clear() }
+            } else if is(key, "p") { ends = j.number() } else if j.peek(0) == '[' {
+                if is(kind, "partial") { j.words(mut open) } else { j.words(mut settled) }
+            }
+            j.skip()
+        }
+    }
+}
