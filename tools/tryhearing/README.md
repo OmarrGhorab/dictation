@@ -12,3 +12,5 @@ clang -O2 -std=c23 -D_GNU_SOURCE -Iapp/vendor/include -Iapp/platform/native tool
 It prints the recording, what is said in it, what was heard, and then in milliseconds after the end of the voice: when the voice was noticed, when the words stood still first and last, when the sentence was over, and when its text was there. Before the end of the voice they are negative.
 
 Three variables change what it does. `NOISE` adds that much hiss, `THREADS` is how many threads the speech model gets (one without it), and with `WHOLE` every sentence counts as complete once its words stand still, as `control.state.State.whole` says of known commands.
+
+`live.c` is built the same way and listens while somebody speaks, to sound on stdin, and says every change of the words at once. `harness/bench/talk` uses it.

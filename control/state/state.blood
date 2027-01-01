@@ -252,6 +252,8 @@ pub struct State {
     /// one that is there for a single request.
     pub typed: bool = false
     pub passing: bool = false
+    /// The agent, which has a browser of its own (`agent.blood`).
+    pub agent: control.state.Agent = control.state.Agent {}
     /// What the computer was handed last, in a few words, and where it does it. The place is news until somebody takes it.
     label: str = ""
     pub touch: Option<control.state.Touch> = .None
@@ -426,6 +428,7 @@ pub fn State.ask(mut s: control.state.State, words: str) {
     s.time_begins()
     s.times.last = .Some(s.ms)
     s.spoke(0u64)
+    if control.state.agent_called(words) is .Some(_) { s.agent_listens(); s.open = false; s.talking = true; let its = s.for_agent(words, .Last); s.talking = false; if its { return } }
     if s.answered(text) || s.about_reply(text) { return }
     let read = s.book.read(text, true)
     if s.meanwhile(text) { return }
@@ -527,6 +530,7 @@ pub fn State.talk(mut s: control.state.State) {
     s.flinched = false
     s.follows = false
     s.first = .None
+    s.agent_listens()
 }
 
 /// Somebody begins to speak, and nobody pressed a key. Nothing is looked at until there are words.
@@ -555,6 +559,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if !s.talking { return }
     if how == .Changing { s.begin(said); return }
     let last = how == .Last
+    if s.for_agent(said, if last { .Last } else { .Still }) { return }
     if last { s.times.last = .Some(s.ms); s.heard_all() } else { control.state.once(mut s.times.steady, s.ms) }
     if s.asking() { if !last { return }; if s.answered(said) { s.drop(); return } }
     // In a game "up" is a move, and nothing scrolls.
@@ -901,6 +906,7 @@ pub fn State.stop(mut s: control.state.State, note: str) {
         if s.list[i].stage == .Waiting || s.list[i].stage == .Working { s.list[i].stage = .Failed; s.list[i].note = note.clone() }
     }
     s.todo = control.state.Todo {}
+    s.stop_agent()
     if s.errand is .Some(e) { s.end(e.number, false, note) }
     s.now = .None
     s.waits = ""
@@ -937,7 +943,7 @@ pub fn State.busy(s: control.state.State) -> bool {
 /// What came of the last thing that was asked for: whether it worked, and what to say about it. Only once, and only when nothing
 /// is left to do.
 pub fn State.news(mut s: control.state.State) -> Option<(bool, str)> {
-    if s.busy() || s.told == s.last_number { return .None }
+    if s.active() || s.told == s.last_number { return .None }
     let from = s.told
     s.told = s.last_number
     let says = ""

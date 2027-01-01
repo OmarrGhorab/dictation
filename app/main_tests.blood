@@ -90,7 +90,7 @@ test "whatever the bar shows fits in it, and is on the screen wherever the bar i
     g.state.microphones = ["Microphone Array (Another Very Long Name From Its Maker)"]
     g.state.app = "An app with a name that is much longer than most"
     g.state.away = true
-    g.bar = dictation.Visit { open: true }
+    g.bar = dictation.kit.Visit { open: true }
     g.state.ms = 9000u64
     g.state.area = dictation.state.Area { x: 0.0, y: 0.0, w: 1280.0, h: 680.0 }
     let places: [(f32, f32); 6] = [(0.5, 1.0), (0.5, 0.5), (0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]
@@ -178,7 +178,7 @@ test "the pointer is a hand over what can be pressed, and only there" {
 }
 
 test "a window that comes and goes is there a little longer than it is open" {
-    let p = dictation.Visit {}
+    let p = dictation.kit.Visit {}
     assert !p.there(5000u64) && !p.turn(false, 5000u64)
     assert p.turn(true, 5000u64) && p.there(5000u64) && !p.lit(5000u64)
     assert p.lit(5016u64) && p.turn(true, 5016u64) && !p.turn(true, 6000u64) && p.there(6000u64)

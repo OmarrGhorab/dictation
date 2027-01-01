@@ -1,0 +1,121 @@
+/// What people see while an agent works: voice control's own pointer, which goes to each thing before it is used, and its pill with the blue flower,
+/// which says what is done. It is the same look because it is drawn by the same components (`app/kit`). The engine starts this program and tells it about
+/// every step (`told.blood`). It works nothing itself, takes no presses but those on its Stop button, and is over when the engine is.
+namespace pointer
+
+@derive(Copy, Eq, Show)
+pub enum Win { Bar, Layer }
+
+@derive(Copy, Eq, Show)
+pub enum Msg { Bar { act: dictation.kit.BarAct } }
+
+pub fn draw(win: pointer.Win, g: pointer.Stage, mut v: ui.View<pointer.Msg>) {
+    match win {
+        .Bar => dictation.kit.bar(mut v, g.bar_info(), pointer.BAR_W, pointer.BAR_H, g.bar.lit(g.ms)) { act => .Bar { act } }
+        .Layer => dictation.kit.layer(mut v, g.over(), g.screen.w, g.screen.h - 1.0)
+    }
+}
+
+fn on(mut g: pointer.Stage, move msg: pointer.Msg, mut _c: ui.Cmds<pointer.Msg>) {
+    if msg == (pointer.Msg.Bar { act: .Cancel }) { g.stops = true; g.does = dictation.kit.Does { title: "Stopping" } }
+}
+
+/// A window that floats over all programs and never takes the keyboard from them. It is opened at once and only shown when there is something to see,
+/// because opening one takes longer than a step.
+fn floating(g: pointer.Stage, x: f32, y: f32, w: f32, h: f32, visible: bool) -> ui.app.WindowKind {
+    // macOS counts from the lower end of the screen.
+    let top = if std.os.target() is .MacOs { g.screen.h - y - h } else { y }
+    let origin: Option<ui.app.Point> = .Some(ui.app.Point.new(x.round(), top.round()))
+    let size = ui.Size.new(w, h)
+    if std.os.target() is .Linux { .FloatingPanel { size, origin, focus: .NoKey, ignores_mouse: true, visible } } else { .OverlayHud { size, origin, ignores_mouse: true, visible } }
+}
+
+fn shell(g: pointer.Stage, mut sh: ui.app.Shell<pointer.Win, pointer.Msg>) {
+    // One point short of the whole screen. A window as large as the screen would pass for a game.
+    sh.window_with(.Layer, pointer.LAYER, ui.app.WindowSpec { theme: .Dark, kind: pointer.floating(g, g.screen.x, g.screen.y, g.screen.w, g.screen.h - 1.0, g.layer.there(g.ms)) })
+    sh.window_with(.Bar, pointer.BAR, ui.app.WindowSpec { theme: .Dark, kind: pointer.floating(g, g.x - pointer.BAR_W / 2.0, g.y - pointer.BAR_H / 2.0, pointer.BAR_W, pointer.BAR_H, g.bar.there(g.ms)) })
+}
+
+/// Reads what the engine says until it is gone.
+fn listen(told: std.sync.Channel<str>) needs { std.sys.Stdio } {
+    let kept = std.bytes.Bytes.new()
+    loop {
+        let n = std.sys.Stdio.read_in(mut kept) ?? 0u64
+        if n == 0u64 { break }
+        // Only whole lines. The rest of one comes with the next piece.
+        let whole = 0u64
+        for i in 0u64..kept.len() { if kept.byte(i) == '\n' { whole = i + 1u64 } }
+        if whole == 0u64 { continue }
+        for line in (std.text.from_utf8_slice(kept.view_of()[0u64..whole]) ?? "").lines() { let _ = told.try_send(line.clone()) }
+        let rest = std.bytes.Bytes.new()
+        rest.push_bytes(kept.view_of()[whole..kept.len()])
+        kept = move rest
+    }
+    told.close()
+}
+
+/// `filmed`: recordings of the screen show it too. Otherwise only people see it, and it is never in the pictures the agent looks at.
+fn show(told: std.sync.Channel<str>, assets: str, filmed: bool, bar_too: bool) -> u8 needs { ui.WindowHost, std.sys.Host, pointer.User32 } {
+    let r = ui.app.Runner.open<pointer.Win, pointer.Msg>()
+    defer r.close()
+    r.set_quit_policy(.Explicit)
+    r.set_fonts(dictation.kit.fonts(assets))
+    let g = pointer.Stage { bare: !bar_too }
+    g.stand_on(pointer.screen_of(0i32, 0i32) ?? pointer.Screen { w: 1280.0, h: 800.0, foot: 760.0 })
+    let (bar, layer) = (0u64, 0u64)
+    while r.next(mut g, pointer.shell, pointer.draw, pointer.on) {
+        let drawn = g.turn(r.now_ns() / 1000000u64)
+        let over = false
+        loop {
+            match told.try_recv() {
+                .Ok(line) => if pointer.read(line) is .Some(what) {
+                    let seen = true
+                    if what is .Go { x, y, of, .. } {
+                        seen = of == 0u32 || pointer.shows(of, x, y)
+                        if seen { if pointer.screen_of(x, y) is .Some(s) { g.stand_on(s) } }
+                    }
+                    g.told(move what, seen)
+                }
+                .Err(.Empty) => break
+                .Err(.Closed) => { over = true; break }
+            }
+        }
+        if over { break }
+        // A window that has just opened.
+        let (bar_now, layer_now) = (r.window_handle(.Bar), r.window_handle(.Layer))
+        if bar_now != bar || layer_now != layer {
+            for win in [pointer.Win.Bar, .Layer] { dictation.kit.hide_from_pictures(mut r, win, !filmed) }
+            if bar_now != 0u64 { dictation.kit.raise(mut r, .Bar) }
+            // Other systems than Windows only say it of a window.
+            if pointer.screen_of(0i32, 0i32) is .None { if dictation.kit.screen_of(mut r, .Bar) is .Some((x, w, h, foot)) { g.stand_on(pointer.Screen { x, w, h, foot }) } }
+            bar = bar_now
+            layer = layer_now
+        }
+        if dictation.kit.bar_place(mut r, .Bar) is .Some((left, top, wide, tall, pill)) {
+            g.drop_x = g.x - pointer.BAR_W / 2.0 + left + wide / 2.0
+            g.drop_y = g.y - pointer.BAR_H / 2.0 + top + pill / 2.0
+            pointer.hold(pointer.BAR, left, top + pill, wide, tall - pill, g.screen.k)
+        }
+        dictation.kit.show_cursor(mut r, .Bar)
+        if g.stops { g.stops = false; let _ = try std.sys.Stdio.write_out("stop\n") }
+        if drawn { r.invalidate(.Bar); r.invalidate(.Layer) }
+        r.set_idle_wait_ms(g.pause())
+    }
+    0u8
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, std.sys.Host, std.tasks.PoolTasks, pointer.User32 } {
+        let assets = "app/assets"
+        let (filmed, bar_too) = (false, true)
+        for a in std.os.args() { if a == "--filmed" { filmed = true } else if a == "--no-bar" { bar_too = false } else { assets = a.clone() } }
+        let told: std.sync.Channel<str> = std.sync.Channel.new(0u64)
+        defer std.sync.Channel.release(move told)
+        scope {
+            let ears = fork { pointer.listen(told) }
+            let code = pointer.show(told, assets, filmed, bar_too)
+            ears.join_ok()
+            code
+        }
+    }
+}

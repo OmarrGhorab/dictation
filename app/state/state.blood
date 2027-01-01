@@ -314,7 +314,7 @@ pub struct State {
     /// Voice control is on: it listens without a key until it is turned off. It never is when the app opens.
     pub awake: bool = false
     pub control: control.state.State = control.state.State {}
-    pub pointer: dictation.state.Pointer = dictation.state.Pointer {}
+    pub pointer: control.state.Pointer = control.state.Pointer {}
     pub live: dictation.state.Live = dictation.state.Live {}
     /// The words being said are for voice control, and how long they have stood still.
     pub commanding: bool = false
@@ -448,7 +448,7 @@ pub fn State.bar(s: dictation.state.State) -> Option<dictation.kit.BarState> {
             // Something new was just said, so the old answer doesn't come back for a blink.
             if !s.live.heard.is_empty() && s.ms < s.live.holds { return .Some(.Working) }
             if s.live.answer is .Some(_) { return .Some(.Answer) }
-            if s.control.busy() { return .Some(.Working) }
+            if s.control.active() { return .Some(.Working) }
             if s.notice != .Resting { return .Some(s.notice) }
             // It doesn't grow small only to grow again at once.
             if s.ms < s.live.holds { return .Some(.Working) }

@@ -11,9 +11,9 @@ pub enum Act {
     End { way: u32 }
 }
 
-/// How many can run at once: four questions, the second try of one, and three that wait. More than that, so that one that is
+/// How many can run at once: six questions, the second try of one, and three that wait. More than that, so that one that is
 /// ending isn't in the way.
-const WAYS: u64 = 10u64
+const WAYS: u64 = 12u64
 /// What the first one is called, which only says that it is there and what it has.
 const LOOKS: str = "looks"
 
@@ -150,7 +150,7 @@ pub fn Cloud.hear_way(mut c: control.cloud.Cloud, way: u32, text: str) {
         "system" => if control.cloud.word(j, ["subtype"]) == "api_retry" {
             let why = control.cloud.claude_trouble(control.cloud.word(j, ["error"]))
             let line = if thread == c.talks[0u64].twin { control.cloud.Line.Request } else { c.line_of(thread) ?? return }
-            if (why == .Away || why == .Other) && c.ms - c.talks[line.at()].since < control.cloud.RETRY_MS { return }
+            if (why == .Away || why == .Other) && c.ms - c.talks[line.at()].since < line.retries() { return }
             c.way_failed(thread, why)
         }
         "assistant" => { let error = control.cloud.word(j, ["error"]); if !error.is_empty() { c.way_failed(thread, if error == "rate_limit" && c.plan_on { .Limit } else { control.cloud.claude_trouble(error) }) } }

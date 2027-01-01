@@ -1,0 +1,75 @@
+namespace control.state
+
+/// What is to be done after all these sentences, one behind the other. The last one may still go on.
+fn heard(said: [str], over: bool) -> str {
+    let s = control.state.for_goals()
+    let talk = control.state.Talk {}
+    let out: Vec<str> = []
+    for i in 0u64..said.len {
+        let all = s.spoken(said[i], talk)
+        for one in all {
+            let marks = "${if one.instead { " instead" } else { "" }}${if one.hangs { " hangs" } else { "" }}${if one.joins { " joins" } else { "" }}"
+            if one.steps.is_empty() && !one.hangs { out.push("${control.words.letters(one.words)}?$marks") }
+            if one.hangs { out.push("…$marks") }
+            for step in one.steps { out.push(match step { .Web { address } => "$address$marks", .Search { site, words } => "$site: $words$marks", .Then { line } => "$line$marks", .Keys { keys } => "$keys$marks", .Scroll { n } => "scroll $n$marks", _ => "$step$marks" }) }
+        }
+        if over || i + 1u64 < said.len { talk.keep(all) }
+    }
+    std.text.join(out, " | ")
+}
+
+test "a request goes on from sentence to sentence, with everything people say around it" {
+    let got = control.state.heard(["Okay, so, go to YouTube and search for how AI agents use a computer.", "I'm open the first video.", "Actually, no.", "The second one.", "And then go to GitHub and look for browser automation.", "Open the most popular one.", "And ah!", "While you do that, go to Hacker News and open the top story.", "Scroll down a little.", "And now go back to YouTube."], true)
+    assert got == "https://www.youtube.com/ | youtube: how ai agents use a computer | result 1 | … instead hangs | result 2 instead | https://github.com/ | github: browser automation | result most | https://news.ycombinator.com/ | result 1 | scroll 1 | https://www.youtube.com/"
+}
+
+test "a step is there before its sentence is over" {
+    for (said, steps) in [
+        ("Okay, so go to YouTube", "https://www.youtube.com/"),
+        ("Okay, so go to YouTube and", "https://www.youtube.com/"),
+        ("Okay, so go to YouTube and search for", "https://www.youtube.com/ | … hangs"),
+        ("go to YouTube and search for how AI", "https://www.youtube.com/ | youtube: how ai"),
+        ("go back", "alt+left"), ("go back to YouTube", "https://www.youtube.com/"),
+    ] { let got = control.state.heard([said.clone()], false); assert "$said: $got" == "$said: $steps" }
+}
+
+test "a change of mind takes the place of what was done" {
+    for (said, steps) in [
+        (["Go to GitHub.", "No, YouTube."].to_vec(), "https://github.com/ | https://www.youtube.com/ instead"),
+        (["Go to YouTube and search for cats.", "Open the first one.", "No wait, the third one."].to_vec(), "https://www.youtube.com/ | youtube: cats | result 1 | result 3 instead"),
+        (["Go to YouTube and search for cats.", "Open the first one.", "The second one instead."].to_vec(), "https://www.youtube.com/ | youtube: cats | result 1 | result 2 instead"),
+    ] { let got = control.state.heard(said, true); assert got == steps }
+}
+
+test "somebody who looks for the word is waited for" {
+    assert control.state.heard(["Open YouTube and search for.", "What's it called?", "Computer use agents."], true) == "https://www.youtube.com/ | … hangs | youtube: computer use agents joins"
+    // They thought better of it.
+    assert control.state.heard(["Open YouTube and search for.", "Go to GitHub."], true) == "https://www.youtube.com/ | … hangs | https://github.com/"
+}
+
+test "what takes thinking is left to a model" {
+    assert control.state.heard(["Go to GitHub.", "Write me a short note about what it does."], true) == "https://github.com/ | write me a short note about what it does?"
+    // A breath in the middle of it doesn't make two of it.
+    assert control.state.heard(["Tell me what language.", "It is written in and then go to YouTube."], true) == "tell me what language? | tell me what language it is written in? joins | https://www.youtube.com/"
+    assert control.state.heard(["Tell me what language.", "Explain what it does."], true) == "tell me what language? | explain what it does?"
+}
+
+test "what is looked for after a site was opened is looked for there" {
+    for (address, site) in [("https://github.com/", "github"), ("https://www.youtube.com/watch?v=1", "youtube"), ("https://gist.github.com.evil.example/", ""), ("https://news.ycombinator.com/", "")] { let got = control.mind.site_of(address) ?? ""; assert "$address $got" == "$address $site" }
+    // Unless the words say where.
+    let got = control.state.heard(["Go to GitHub.", "Search for shoes on Amazon."], true)
+    assert got == "https://github.com/ | amazon: shoes"
+}
+
+test "what is to be told ends where something else to open begins" {
+    assert control.state.heard(["Tell me what this page is about and then open GitHub"], true) == "tell me what this page is about? | https://github.com/"
+    assert control.state.heard(["Open the most popular one and a write me a short note about it"], true) == "result most | write me a short note about it?"
+    assert control.state.heard(["Tell me what it is written in and then open YouTube and search for voice typing"], true) == "tell me what it is written in? | https://www.youtube.com/ | youtube: voice typing"
+    assert control.state.heard(["Write me a note about cats and dogs and open the second one"], true) == "write me a note about cats and dogs? | result 2"
+}
+
+test "what is often heard instead of the words that were said counts like them" {
+    for said in ["An a, write me a short note about it", "And a write me a short note about it", "And uh, write me a short note about it"] { assert control.state.heard([said.clone()], true) == "write me a short note about it?" }
+    assert control.state.heard(["Searched GitHub for voice control and open the second one"], true) == control.state.heard(["Search GitHub for voice control and open the second one"], true)
+    assert control.state.heard(["Open Hacker News.", "Know the second one"], true) == control.state.heard(["Open Hacker News.", "No, the second one"], true)
+}

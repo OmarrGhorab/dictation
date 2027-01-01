@@ -1,0 +1,100 @@
+/// What may be done. Everything here is decided in code, whatever the agent or a page says.
+namespace harness
+
+/// What the person allowed when they started the engine.
+pub struct Gate {
+    /// Hosts such as `example.com` or `localhost:3000`, subdomains included. `*` is every site.
+    sites: Vec<str>
+    /// Of `send`, `buy` and `delete`.
+    allow: Vec<str>
+    /// Programs it may work in, and how to start one that isn't in the start menu. `*` is all but those in `APART`.
+    apps: Vec<(str, str)> = []
+}
+
+pub fn Gate.allows(g: Gate, what: str) -> bool { g.allow.contains(what) }
+
+/// The host and port of an address, or nothing when it isn't one of a web page.
+pub fn host_of(url: str) -> Option<str> {
+    let low = std.text.ascii_lower_str(url)
+    let rest = if low.starts_with("https://") { low[8..low.len()] } else if low.starts_with("http://") { low[7..low.len()] } else { return .None }
+    let end: u64 = 0
+    while end < rest.len() && rest.byte(end) != '/' && rest.byte(end) != '?' && rest.byte(end) != '#' && rest.byte(end) != '\\' { end = end + 1 }
+    let host = rest[0..end].clone()
+    // `https://good.example@bad.example` is a page of bad.example.
+    if host.contains("@") || host.is_empty() { return .None }
+    .Some(host)
+}
+
+/// Whether a page of this address may be opened.
+pub fn Gate.visits(g: Gate, url: str) -> bool {
+    let .Some(host) = host_of(url) else { return false }
+    for site in g.sites {
+        if site == "*" || host == site || host.ends_with(".$site") { return true }
+        // Without a port, a site means its usual ones.
+        if !site.contains(":") && (host == "$site:443" || host == "$site:80") { return true }
+    }
+    false
+}
+
+const SEND: [str; 13] = ["send", "submit", "post", "publish", "forward", "reply", "share", "tweet", "invite", "book", "booking", "reserve", "confirm"]
+const BUY: [str; 9] = ["buy", "pay", "purchase", "checkout", "order", "subscribe", "donate", "bid", "transfer"]
+const DELETE: [str; 9] = ["delete", "remove", "erase", "deactivate", "destroy", "discard", "wipe", "unsubscribe", "terminate"]
+const ARABIC_SEND: [str; 7] = ["إرسال", "ارسال", "أرسل", "ارسل", "نشر", "احجز", "تأكيد"]
+const ARABIC_BUY: [str; 6] = ["شراء", "اشتر", "ادفع", "دفع", "اطلب", "تبرع"]
+const ARABIC_DELETE: [str; 6] = ["حذف", "احذف", "إزالة", "ازالة", "مسح", "إغلاق الحساب"]
+
+priv fn words_of(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let now = ""
+    let low = std.text.ascii_lower_str(text)
+    for i in 0..low.len() {
+        let b = low.byte(i)
+        if (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') { now.push(low[i..i + 1]) } else if b < 128 && !now.is_empty() { out.push(std.mem.take(mut now)) }
+    }
+    if !now.is_empty() { out.push(move now) }
+    out
+}
+
+/// What pressing something does that can't be taken back: `send`, `buy`, `delete`, or nothing. `link` is a plain link, which mostly only opens a page: there just the first word counts.
+pub fn risk(name: str, link: bool) -> str {
+    let words = words_of(name)
+    let n = if link { std.num.min(words.len(), 1) } else { words.len() }
+    let account = false
+    let close = false
+    for i in 0..n {
+        let w = words[i]
+        for d in DELETE { if w == d { return "delete" } }
+        if w == "account" { account = true }
+        if w == "close" || w == "cancel" { close = true }
+    }
+    if account && close { return "delete" }
+    for i in 0..n { for b in BUY { if words[i] == b && !sorts(words, i) { return "buy" } } }
+    for i in 0..n {
+        for s in SEND { if words[i] == s { return "send" } }
+    }
+    if !link {
+        for a in ARABIC_DELETE { if name.contains(a) { return "delete" } }
+        for a in ARABIC_BUY { if name.contains(a) { return "buy" } }
+        for a in ARABIC_SEND { if name.contains(a) { return "send" } }
+    }
+    ""
+}
+
+/// Whether a name only says yes to something that stands elsewhere.
+pub fn agrees(name: str) -> bool {
+    let words = words_of(name)
+    for w in words { for y in ["yes", "ok", "okay", "continue", "proceed", "sure", "accept", "agree", "done", "finish"] { if w == y { return true } } }
+    name.contains("نعم") || name.contains("موافق") || name.contains("متابعة")
+}
+
+/// "Star order 12" and "Sort order" speak of an order and don't make one.
+priv fn sorts(words: Vec<str>, i: u64) -> bool {
+    words[i] == "order" && i > 0 && words[i - 1] != "place" && words[i - 1] != "complete" && words[i - 1] != "confirm" && words[i - 1] != "submit"
+}
+
+/// Whether a path the agent names stays in the folder: no drive, no root and no way up.
+pub fn stays(path: str) -> bool {
+    if path.contains(":") || path.contains("\0") { return false }
+    for part in path.replace("\\", "/").split("/") { if part == ".." { return false } }
+    true
+}

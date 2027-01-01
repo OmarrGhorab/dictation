@@ -36,8 +36,11 @@ pub extern service Computer {
     fn key_there() -> u32 = "ctl_key_there"
     fn key_take() -> u32 = "ctl_key_take"
     fn key_forget() = "ctl_key_forget"
+    fn windows(mut out: [u8]) -> u64 = "ctl_windows"
+    fn picture_copy(mut out: [u8]) -> u64 = "ctl_picture_copy"
     fn picture_size() -> u32 = "ctl_picture_size"
     fn picture_place(@ptr mut place: [i32]) -> u32 = "ctl_picture_place"
+    fn picture_room(@ptr mut place: [i32]) -> u32 = "ctl_picture_room"
     fn room_ask(at: u32, x: i32, y: i32) = "ctl_room_ask"
     fn room(@ptr mut place: [i32], mut cells: [u8]) -> u32 = "ctl_room"
     fn words_over(some: u32) = "ctl_words_over"
@@ -49,7 +52,7 @@ pub extern service Computer {
 /// Something the computer can be asked to do, numbered as in `control.h`.
 @derive(Copy, Eq, Show)
 @repr(u32)
-pub enum Job { None, App, Page, Replace, Scroll, Back, Forward, Refresh, NextTab, PreviousTab, NewTab, CloseTab, FullScreen, Media, Sound, Type, Look, Press, Fill, Keys, Picture, At, Touch, Learn, Grip, Numbers, Play, Hand }
+pub enum Job { None, App, Page, Replace, Scroll, Back, Forward, Refresh, NextTab, PreviousTab, NewTab, CloseTab, FullScreen, Media, Sound, Type, Look, Press, Fill, Keys, Picture, At, Touch, Learn, Grip, Numbers, Play, Hand, Raise }
 
 /// Added to a job's number: afterwards this program's own window is in front again, when it was before.
 pub const COME_BACK: u32 = 256u32
@@ -58,7 +61,7 @@ pub fn Job.number(j: control.platform.Job) -> u32 {
     match j {
         .None => 0u32, .App => 1u32, .Page => 2u32, .Replace => 3u32, .Scroll => 4u32, .Back => 5u32, .Forward => 6u32, .Refresh => 7u32, .NextTab => 8u32
         .PreviousTab => 9u32, .NewTab => 10u32, .CloseTab => 11u32, .FullScreen => 12u32, .Media => 13u32, .Sound => 14u32, .Type => 15u32
-        .Look => 16u32, .Press => 17u32, .Fill => 18u32, .Keys => 19u32, .Picture => 20u32, .At => 21u32, .Touch => 22u32, .Learn => 23u32, .Grip => 24u32, .Numbers => 25u32, .Play => 26u32, .Hand => 27u32
+        .Look => 16u32, .Press => 17u32, .Fill => 18u32, .Keys => 19u32, .Picture => 20u32, .At => 21u32, .Touch => 22u32, .Learn => 23u32, .Grip => 24u32, .Numbers => 25u32, .Play => 26u32, .Hand => 27u32, .Raise => 28u32
     }
 }
 
@@ -191,6 +194,13 @@ pub fn picture_place() -> control.mind.Place needs { control.platform.Computer }
     control.mind.Place { x: p[0], y: p[1], w: p[2], h: p[3] }
 }
 
+/// The same for a picture of a window too: where that was when it was taken.
+pub fn picture_room() -> control.mind.Place needs { control.platform.Computer } {
+    let p: [i32; 4] = [0i32; 4]
+    if control.platform.Computer.picture_room(mut p) == 0u32 { return control.mind.Place {} }
+    control.mind.Place { x: p[0], y: p[1], w: p[2], h: p[3] }
+}
+
 /// Which part of the desktop was looked at for room, in pixels, and how much is drawn in each of its `COLS` times `ROWS` parts, from
 /// 0 to 255. Without parts nobody could say.
 pub struct Room { pub place: control.mind.Place = control.mind.Place {}, pub parts: Vec<u8> = [] }
@@ -231,4 +241,24 @@ pub fn front() -> control.platform.Front needs { control.platform.Computer } {
     let size = control.platform.Computer.front(mut buf)
     let parts = control.platform.read_text(size, buf).split("\n")
     control.platform.Front { app: parts[0].clone(), title: if parts.len() > 1u64 { parts[1].clone() } else { "" }, window: if parts.len() > 2u64 { std.num.parse_u64(parts[2]) ?? 0u64 } else { 0u64 } }
+}
+
+/// Every window somebody works in, from front to back.
+pub fn windows() -> Vec<control.platform.Front> needs { control.platform.Computer } {
+    let out: Vec<control.platform.Front> = []
+    let all = control.platform.long_text { mut b => control.platform.Computer.windows(mut b) }
+    for line in all.split("\n") {
+        let p = line.split("\t")
+        if p.len() == 3u64 { out.push(control.platform.Front { window: std.num.parse_u64(p[0]) ?? 0u64, app: p[1].clone(), title: p[2].clone() }) }
+    }
+    out
+}
+
+/// The last picture, as a JPEG file. Empty when there is none.
+pub fn picture() -> Vec<u8> needs { control.platform.Computer } {
+    let buf = Vec.filled<u8>(1048576u64, 0u8)
+    let size = control.platform.Computer.picture_copy(mut buf)
+    if size > buf.len() { buf = Vec.filled<u8>(size, 0u8); size = std.num.min(control.platform.Computer.picture_copy(mut buf), size) }
+    buf.truncate(size)
+    buf
 }

@@ -31,7 +31,7 @@ fn State.firm(mut s: control.state.State, said: str) -> str {
 }
 
 /// What starts something else to do, and what may be begun before the sentence is over.
-const NEXT: [str; 44] = ["open", "click", "press", "go", "scroll", "find", "search", "show", "play", "pause", "write", "type", "put", "set", "turn", "make", "tell", "read", "summarize", "explain", "translate", "compare", "sort", "filter", "add", "buy", "send", "reply", "copy", "paste", "save", "download", "delete", "remove", "close", "minimize", "maximize", "switch", "pick", "choose", "select", "check", "mute", "fill"]
+const NEXT: [str; 46] = ["open", "click", "press", "go", "scroll", "find", "search", "look", "give", "show", "play", "pause", "write", "type", "put", "set", "turn", "make", "tell", "read", "summarize", "explain", "translate", "compare", "sort", "filter", "add", "buy", "send", "reply", "copy", "paste", "save", "download", "delete", "remove", "close", "minimize", "maximize", "switch", "pick", "choose", "select", "check", "mute", "fill"]
 const BEGINS: [str; 17] = ["open", "click", "click on", "press", "go", "scroll", "find", "search", "show", "sort", "filter", "switch", "pick", "choose", "select", "turn on", "turn off"]
 const BEGINS_AR: [str; 17] = ["ابحث", "افتح", "افتحلي", "افتح لي", "ادخل", "خش", "روح", "دوس", "اضغط", "انزل", "اطلع", "دور", "هات", "وريني", "رتب", "اختار", "شغل"]
 const NEXT_AR: [str; 27] = ["ابحث", "شغله", "شغلها", "افتح", "ادخل", "خش", "روح", "دوس", "اضغط", "انزل", "اطلع", "دور", "هات", "وريني", "رتب", "اختار", "شغل", "اكتب", "ابعت", "قولي", "اقرا", "لخص", "ترجم", "امسح", "احذف", "انسخ", "قفل"]

@@ -1,0 +1,141 @@
+namespace harness
+
+priv fn gate_for(apps: Vec<str>) -> Gate {
+    let all: Vec<(str, str)> = []
+    for a in apps { all.push((a.clone(), "")) }
+    Gate { sites: [], allow: [], apps: all }
+}
+
+/// What `ctl_sight` gives for a window with two orders.
+priv fn orders() -> control.mind.Sight {
+    control.mind.sight("Orders\t3\t0\nOrders\tNotes\ntext\tCustomer\nedit\t\tAda\tcursor here\nbutton\tAdd order\t\t\nrow\tOrder 12 Ada\t\t\nbutton\tOpen\t\t\nrow\tOrder 13 Bo\t\t\nbutton\tOpen\t\t\nbutton\tSend\t\tgreyed out\nplaces\t100 0 200 20\t10 40 80 20\t10 70 200 20\t220 70 60 20\t10 100 200 20\t220 100 60 20\t10 140 60 20")
+}
+
+priv fn asked(title: str, text: str, buttons: Vec<str>) -> control.mind.Sight {
+    let all = "$title\t0\t0\n$title\ntext\t$text"
+    for b in buttons { all.push("\nbutton\t$b\t\t") }
+    control.mind.sight(all)
+}
+
+priv fn picked(p: Pick) -> i64 { match p { .One(i) => i.to_i64(), .Not(_) => -1, .Many(_) => -2 } }
+
+test "works only in programs that were allowed" {
+    let g = gate_for(["Notepad", "Visual Studio Code"])
+    assert g.works("Notepad")
+    assert g.works("notepad")
+    assert g.works("Microsoft Visual Studio Code")
+    assert !g.works("Paint")
+    assert !g.works("Note")
+    assert !g.works("")
+    assert !gate_for([]).works("Notepad")
+}
+
+test "every program is not the ones that can do anything" {
+    let g = gate_for(["*"])
+    assert g.works("Paint")
+    assert g.works("Microsoft Excel")
+    for one in ["Windows PowerShell", "Windows Terminal", "Windows Command Processor", "Registry Editor", "Google Chrome", "Claude", "Windows Explorer"] { assert !g.works(one) }
+    assert gate_for(["*", "Google Chrome"]).works("Google Chrome")
+}
+
+test "finds what is meant by its name" {
+    let s = orders()
+    assert picked(pick(s, [], "Add order", Want {}, false)) == 2
+    assert picked(pick(s, [], "add", Want {}, false)) == 2
+    assert picked(pick(s, [], "Open", Want {}, false)) == -2
+    assert picked(pick(s, [], "Open", Want { near: "Bo" }, false)) == 6
+    assert picked(pick(s, [], "Open", Want { nth: 1 }, false)) == 4
+    assert picked(pick(s, [], "Open", Want { nth: -1 }, false)) == 6
+    assert picked(pick(s, [], "Open", Want { nth: 3 }, false)) == -1
+    assert picked(pick(s, [], "Close", Want {}, false)) == -1
+    assert picked(pick(s, [], "Order 12", Want { kind: "button" }, false)) == -1
+}
+
+test "a field without a name has the one of the words before it" {
+    assert picked(pick(orders(), [], "Customer", Want {}, true)) == 1
+    assert picked(pick(orders(), [], "Customer", Want {}, false)) == -1
+}
+
+test "of two with one name inside each other the inner one is meant" {
+    let s = control.mind.sight("Save As\t0\t0\nSave As\ncombobox\tFile name:\t\t\nedit\tFile name:\t\t\nplaces\t10 10 200 20\t12 12 180 16")
+    assert picked(pick(s, [], "File name", Want {}, true)) == 1
+}
+
+test "words read from a button are the button" {
+    let s = control.mind.sight("Orders\t0\t1\nOrders\nbutton\tDelete all\t\t\nwords\tDe ete all\t\t\nwords\tTotal 12\t\t\nplaces\t10 10 100 20\t20 12 60 14\t10 50 60 14")
+    once(mut s)
+    assert s.things.len() == 2
+    assert picked(pick(s, [], "Total 12", Want {}, false)) == 1
+}
+
+test "a number means what was seen with it, also when that stands elsewhere now" {
+    let (then, now) = (orders(), orders())
+    let _ = now.things.remove(3)?
+    assert picked(pick(now, then.things, "#6", Want {}, false)) == 5
+    assert picked(pick(now, then.things, "#3", Want {}, false)) == -1
+    assert picked(pick(now, then.things, "#40", Want {}, false)) == -1
+}
+
+test "knows what can't be taken back in a program" {
+    let s = orders()
+    assert app_risk(s, "Send", "button") == "send"
+    assert app_risk(s, "Delete all", "button") == "delete"
+    assert app_risk(s, "Don't Save", "button") == "delete"
+    assert app_risk(s, "Save", "button") == ""
+    assert app_risk(s, "OK", "button") == ""
+    assert app_risk(s, "Send reminders", "checkbox") == ""
+    assert app_risk(asked("Delete File", "Are you sure?", ["Yes", "No"]), "Yes", "button") == "delete"
+    assert app_risk(asked("Delete File", "Are you sure?", ["Yes", "No"]), "No", "button") == ""
+    assert app_risk(asked("Confirm Save As", "note.txt already exists. Do you want to replace it?", ["Yes", "No"]), "Yes", "button") == "delete"
+    assert app_risk(asked("About", "Version 2", ["OK"]), "OK", "button") == ""
+}
+
+priv fn keys_risk(s: control.mind.Sight, keys: str) -> str { key_risk(s, plain_keys(keys)) catch { Stop { .. } => "never" } }
+
+test "keys are held to the same" {
+    let s = orders()
+    assert keys_risk(s, "Control+s") == ""
+    assert keys_risk(s, "Enter") == ""
+    assert keys_risk(s, "ctrl+Enter") == "send"
+    assert keys_risk(s, "Delete") == ""
+    assert keys_risk(s, "Win+R") == "never"
+    assert keys_risk(s, "Meta+r") == "never"
+    let box = asked("Delete File", "Are you sure?", ["Yes", "No"])
+    assert keys_risk(box, "Enter") == "delete"
+    assert keys_risk(box, "Space") == "delete"
+    assert keys_risk(box, "Delete") == "delete"
+    assert keys_risk(box, "Escape") == ""
+    let chat = control.mind.sight("Chat\t0\t0\nChat\nedit\tType a message\t\tcursor here")
+    assert keys_risk(chat, "Enter") == "send"
+    assert keys_risk(chat, "ArrowDown") == ""
+}
+
+test "counts places as the hands do" {
+    assert spot_of(0.0, 0.0, 800, 600) == .Some(0i32)
+    assert spot_of(400.0, 300.0, 800, 600) == .Some(500i32 * 1024i32 + 500i32)
+    assert spot_of(800.0, 10.0, 800, 600) is .None
+    assert spot_of(-1.0, 10.0, 800, 600) is .None
+    assert spot_of(1.0, 1.0, 0, 0) is .None
+}
+
+test "knows every place that a game would press" {
+    assert pressed_by("click 10 20").len() == 1
+    assert pressed_by("when something in 1 2 3 4 then click 10 20 and drag 5, 6 to 7 8").len() == 2
+    assert pressed_by("when like 1 2 in 1 2 3 4 then click it").is_empty()
+    assert pressed_by("key left x3").is_empty()
+}
+
+test "a rule reaches only what its box covers" {
+    let (button, room) = (control.mind.Place { x: 200i32, y: 140i32, w: 100i32, h: 30i32 }, control.mind.Place { x: 100i32, y: 100i32, w: 1000i32, h: 600i32 })
+    // The picture is half as large as the window.
+    assert reaches("when like 9 9 in 40 10 50 50 then click it", button, room, 500i32)
+    assert !reaches("when like 9 9 in 0 100 500 200 then click it", button, room, 500i32)
+    assert reaches("when like 9 9 then click it", button, room, 500i32)
+}
+
+test "cuts long texts between letters" {
+    let parts = portions("aéaéaé", 4)
+    assert std.text.join(parts, "") == "aéaéaé"
+    for p in parts { assert p.len() <= 4 }
+    assert portions("", 4).is_empty()
+}

@@ -1,8 +1,8 @@
 /// Run from the repo root: `blood run uilint.main`.
 namespace uilint
 
-/// The dictation app, and voice control.
-const ROOTS: [str; 2] = ["app", "control"]
+/// The dictation app, voice control, and the program that shows what an agent does.
+const ROOTS: [str; 3] = ["app", "control", "harness/pointer"]
 /// Built libraries and their headers, which are not ours.
 const VENDOR: str = "app/vendor"
 const COMPONENTS: str = "design/components.txt"

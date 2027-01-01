@@ -1,5 +1,5 @@
 /// Where voice control's own pointer is, and what it shows. The worker can time a press to its arrival.
-namespace dictation.state
+namespace control.state
 
 /// How long a press takes to see, and how long the pointer stays when nothing is left to do.
 const PRESS_MS: u64 = 420u64
@@ -25,7 +25,7 @@ pub struct Pointer {
 }
 
 /// Sends it to a place. When it isn't there yet it comes from `(x0, y0)`.
-pub fn Pointer.go(mut p: dictation.state.Pointer, x: f32, y: f32, hand: control.platform.Hand, x0: f32, y0: f32, ms: u64) {
+pub fn Pointer.go(mut p: control.state.Pointer, x: f32, y: f32, hand: control.platform.Hand, x0: f32, y0: f32, ms: u64) {
     let (from_x, from_y) = if p.there { p.at(ms) } else { (x0, y0) }
     p.from_x = from_x
     p.from_y = from_y
@@ -40,8 +40,22 @@ pub fn Pointer.go(mut p: dictation.state.Pointer, x: f32, y: f32, hand: control.
     p.there = true
 }
 
+/// Puts it there at once, for something that it draws or drags step by step.
+pub fn Pointer.stand(mut p: control.state.Pointer, x: f32, y: f32, ms: u64) {
+    p.from_x = x
+    p.from_y = y
+    p.to_x = x
+    p.to_y = y
+    p.since = ms
+    p.way = 0u64
+    p.hand = .Window
+    p.idle = 0u64
+    p.home = false
+    p.there = true
+}
+
 /// Where it is now. It accelerates and slows down at both ends.
-pub fn Pointer.at(p: dictation.state.Pointer, ms: u64) -> (f32, f32) {
+pub fn Pointer.at(p: control.state.Pointer, ms: u64) -> (f32, f32) {
     let gone = ms - std.num.min(p.since, ms)
     if gone >= p.way { return (p.to_x, p.to_y) }
     let left = 1.0 - gone.to_f32() / p.way.to_f32()
@@ -51,7 +65,7 @@ pub fn Pointer.at(p: dictation.state.Pointer, ms: u64) -> (f32, f32) {
 
 /// Moves it on. `busy`: voice control has something to do. When there is nothing left, it goes back to where it came from, at
 /// `(x0, y0)`. True while there is something new to draw.
-pub fn Pointer.turn(mut p: dictation.state.Pointer, busy: bool, x0: f32, y0: f32, ms: u64) -> bool {
+pub fn Pointer.turn(mut p: control.state.Pointer, busy: bool, x0: f32, y0: f32, ms: u64) -> bool {
     if !p.there { return false }
     if p.home {
         // The drop may still be on its way to another place itself.
@@ -61,25 +75,25 @@ pub fn Pointer.turn(mut p: dictation.state.Pointer, busy: bool, x0: f32, y0: f32
         return true
     }
     if busy { p.idle = 0u64 } else if p.idle == 0u64 { p.idle = ms }
-    if p.idle != 0u64 && ms > std.num.max(p.idle, p.since + p.way) + dictation.state.STAYS_MS {
+    if p.idle != 0u64 && ms > std.num.max(p.idle, p.since + p.way) + control.state.STAYS_MS {
         p.from_x = p.to_x
         p.from_y = p.to_y
         p.since = ms
-        p.way = dictation.state.HOME_MS
+        p.way = control.state.HOME_MS
         p.home = true
     }
     true
 }
 
 /// How far it is with a press, from 0 to 1, and 0 when there is none.
-pub fn Pointer.press(p: dictation.state.Pointer, ms: u64) -> f32 {
+pub fn Pointer.press(p: control.state.Pointer, ms: u64) -> f32 {
     let arrives = p.since + p.way
-    if p.home || p.hand != .Press || ms < arrives || ms >= arrives + dictation.state.PRESS_MS { return 0.0 }
-    (ms - arrives + 1u64).to_f32() / dictation.state.PRESS_MS.to_f32()
+    if p.home || p.hand != .Press || ms < arrives || ms >= arrives + control.state.PRESS_MS { return 0.0 }
+    (ms - arrives + 1u64).to_f32() / control.state.PRESS_MS.to_f32()
 }
 
 /// Whether it is on the screen. On its way home it is gone just before it reaches the drop, which has a pointer of its own.
-pub fn Pointer.is_out(p: dictation.state.Pointer, ms: u64) -> bool { p.there && !(p.home && ms * 3u64 > p.since * 3u64 + p.way * 2u64) }
+pub fn Pointer.is_out(p: control.state.Pointer, ms: u64) -> bool { p.there && !(p.home && ms * 3u64 > p.since * 3u64 + p.way * 2u64) }
 
 /// How long it can be left alone, in milliseconds.
-pub fn Pointer.pause(p: dictation.state.Pointer, ms: u64) -> u64 { if ms < p.since + p.way + dictation.state.PRESS_MS { 8u64 } else { 33u64 } }
+pub fn Pointer.pause(p: control.state.Pointer, ms: u64) -> u64 { if ms < p.since + p.way + control.state.PRESS_MS { 8u64 } else { 33u64 } }

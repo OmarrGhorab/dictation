@@ -1,4 +1,5 @@
 # Usage: packaging/windows/package.ps1 -Program dist\dictation.exe -Version 0.1.0
+# The agent's programs, harness.exe and harness-pointer.exe, have to be in dist\agent.
 # Writes dist\Dictation-windows-x64-setup.exe.
 param(
     [Parameter(Mandatory)][string]$Program,

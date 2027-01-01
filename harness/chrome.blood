@@ -1,0 +1,270 @@
+/// A Chrome of the engine's own, worked through the DevTools protocol over one WebSocket.
+namespace harness
+
+/// Which program a window of Windows belongs to. There is no counterpart elsewhere, because only Windows refuses to bring a browser to the front itself.
+@target(os: "windows")
+pub extern service Windows { fn owner(window: u64, mut program: u32) -> u32 = "GetWindowThreadProcessId" }
+
+/// Everything the engine needs from the machine.
+pub layer Machine = { std.sys.Host, tls.Disabled, http.LiteralLookup, control.platform.Computer, Windows }
+
+/// Why something couldn't be done, in words for the agent. `wait` means it may still become possible in a moment.
+/// `over`: the person ended it, so the script may not go on either.
+pub struct Stop { why: str, wait: bool = false, gone: bool = false, over: bool = false }
+
+pub fn stop(move why: str) -> Stop { Stop { why } }
+
+const SECOND: u64 = 1_000_000_000
+
+/// One page that is open. Its id is also the id of its main frame.
+pub struct Tab {
+    session: str
+    target: str
+    /// The world our own script lives in, until the page is replaced.
+    world: Option<i64> = .None
+    /// A new page was asked for and hasn't arrived.
+    loading: bool = false
+    /// What the page itself is fetching, and since when.
+    fetching: Vec<(str, u64)>
+}
+
+pub struct Chrome {
+    priv conn: http.WsConn
+    priv child: std.sys.IoChild
+    profile: str
+    /// The profile is a throwaway, deleted at the end.
+    brief: bool
+    priv next: u64 = 1
+    priv answers: Vec<(u64, std.json.Value)>
+    tabs: Vec<Tab>
+    /// The session of the empty page that scripts run in.
+    hand: str
+    hand_target: str
+    /// What a running script asked for and didn't get yet.
+    asked: Vec<str>
+    /// Things that happened by themselves and that the agent should hear of.
+    notes: Vec<str>
+    /// Downloads: what Chrome calls it, the name it came with, and how it stands.
+    downloads: Vec<Download>
+    gate: Gate
+    /// Somebody can watch: there is a window.
+    watched: bool = false
+    /// Steps don't wait until the page is calm. The script waits for what it needs itself.
+    hurry: bool = false
+    /// How long a step waits for what it is about, when that isn't there yet.
+    patience: u64 = PATIENCE
+}
+
+pub struct Download { guid: str, name: str, done: bool, failed: bool }
+
+pub fn quoted(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    std.json.push_str(mut out, text)
+    out.to_str() ?? "\"\""
+}
+
+pub fn text_at(v: std.json.Value, key: str) -> str {
+    let .Some(x) = v.get_view(key) else { return "" }
+    x.as_str() ?? ""
+}
+pub fn flag_at(v: std.json.Value, key: str) -> bool {
+    let .Some(x) = v.get_view(key) else { return false }
+    x.as_bool() ?? false
+}
+
+priv fn found_chrome() -> str needs { Machine } fails { Stop } {
+    if std.sys.Env.var("HARNESS_CHROME") is .Some(path) { return path }
+    let places: Vec<str> = []
+    for root in ["PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"] {
+        if std.sys.Env.var(root) is .Some(dir) {
+            places.push("$dir/Google/Chrome/Application/chrome.exe")
+            places.push("$dir/Microsoft/Edge/Application/msedge.exe")
+        }
+    }
+    for app in ["Google Chrome", "Microsoft Edge", "Chromium"] { places.push("/Applications/$app.app/Contents/MacOS/$app") }
+    for name in ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"] { places.push("/usr/bin/$name") }
+    places.push("/snap/bin/chromium")
+    for path in places { if std.sys.Fs.exists(path) ?? false { return path.clone() } }
+    fail stop("There is no Chrome or Edge on this computer. Install one, or name its program in HARNESS_CHROME.")
+}
+
+/// Starts Chrome and waits until it can be worked.
+pub fn Chrome.start(profile: str, brief: bool, shown: bool, downloads: str, gate: Gate) -> Chrome needs { Machine } fails { Stop } {
+    let cmd = std.sys.command(found_chrome()?)
+    for arg in ["--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-sync", "--disable-features=Translate,DialMediaRouteProvider,CalculateNativeWinOcclusion", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--window-size=1280,900", "--force-device-scale-factor=1", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"] { cmd.args.push(arg.clone()) }
+    cmd.args.push("--user-data-dir=$profile")
+    if !shown { cmd.args.push("--headless=new") }
+    if std.sys.Env.var("HARNESS_CHROME_ARGS") is .Some(more) { for arg in more.split(" ") { if !arg.is_empty() { cmd.args.push(arg.clone()) } } }
+    // The window comes with the first page. Work in programs needs none.
+    cmd.args.push(if shown { "--no-startup-window" } else { "about:blank" })
+    let port_file = "$profile/DevToolsActivePort"
+    let _ = try { std.sys.Fs.make_dir_all(profile)? } catch { e => fail stop("The browser's folder can't be made: ${e.path}") }
+    let _ = try std.sys.Fs.remove(port_file)
+    let child = try { std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: true, reset_sigpipe: true })? } catch { e => fail stop("Chrome couldn't be started: ${e.path}") }
+    // The first start after the computer was switched on can take half a minute.
+    let until = std.sys.Clock.now() + 45 * SECOND
+    let url = ""
+    while url.is_empty() {
+        let said = (std.sys.Fs.read_text(port_file) ?? "").lines()
+        if said.len() >= 2 { url = "ws://127.0.0.1:${said[0].trim()}${said[1].trim()}" } else {
+            if std.sys.Clock.now() > until || (child.try_wait() ?? .None).is_some() { child.abort(); fail stop("Chrome started and closed again, or never answered.") }
+            std.sys.Clock.sleep(std.time.Duration { ns: 20_000_000 })
+        }
+    }
+    let dial = http.WsDialConfig { allow_insecure: true, allow_private_ips: true, client: http.WsClientConfig { max_frame_bytes: 100_000_000, max_message_bytes: 100_000_000 } }
+    // It names its address before it answers there.
+    let conn = loop {
+        match try http.WsConn.connect(url, [], .None, dial) {
+            .Ok(c) => break c
+            .Err(why) => {
+                if std.sys.Clock.now() > until || (child.try_wait() ?? .None).is_some() { child.abort(); fail stop("Chrome can't be reached: $why") }
+                std.sys.Clock.sleep(std.time.Duration { ns: 100_000_000 })
+            }
+        }
+    }
+    let c = Chrome { conn, child, profile: profile.clone(), brief, answers: [], tabs: [], hand: "", hand_target: "", asked: [], notes: [], downloads: [], gate: gate.clone(), watched: shown }
+    try {
+        c.call("", "Browser.setDownloadBehavior", "{\"behavior\":\"allowAndName\",\"downloadPath\":${quoted(downloads)},\"eventsEnabled\":true}")?
+        let _ = c.call("", "Target.setAutoAttach", "{\"autoAttach\":true,\"waitForDebuggerOnStart\":true,\"flatten\":true}")?
+    } catch { why => { c.close(); fail why } }
+    c
+}
+
+/// The number of its process, by which Windows knows whose a window is.
+pub fn Chrome.program(c: Chrome) -> u32 { c.child.pid() }
+
+pub fn Chrome.close(move c: Chrome) needs { Machine } {
+    let _ = try c.call("", "Browser.close", "{}")
+    let Chrome { conn, child, profile, brief, .. } = move c
+    conn.abort()
+    if (child.wait_within(3 * SECOND) ?? .None) is .None { child.abort() } else { let _ = try child.close_exit() }
+    if brief { let _ = try std.sys.Fs.remove_tree(profile) }
+}
+
+/// Sends a command and doesn't wait for what comes of it.
+pub fn Chrome.tell(mut c: Chrome, session: str, method: str, params: str) -> u64 needs { Machine } fails { Stop } {
+    let id = c.next
+    c.next = id + 1
+    let where = if session.is_empty() { "" } else { ",\"sessionId\":\"$session\"" }
+    try { c.conn.send_text("{\"id\":$id,\"method\":\"$method\",\"params\":$params$where}", std.sys.Clock.now() + 10 * SECOND)? } catch { _ => fail Stop { why: "The browser is gone. The next run starts a new one.", gone: true } }
+    id
+}
+
+/// Takes in what Chrome says next. False when nothing came in time.
+pub fn Chrome.hear(mut c: Chrome, until: u64) -> bool needs { Machine } fails { Stop } {
+    let came = try { c.conn.next_event(until)? } catch {
+        _ => { if std.sys.Clock.now() >= until { return false }; fail Stop { why: "The browser is gone. The next run starts a new one.", gone: true } }
+    }
+    let .Some(event) = came else { fail Stop { why: "The browser was closed. The next run starts a new one.", gone: true } }
+    if event is .Message(.Text(text)) {
+        let v = std.json.Value.parse(text) ?? .Null
+        if v.get_view("id") is .Some(id) { c.answers.push((id.as_u64() ?? 0, move v)) } else { c.happened(v)? }
+    }
+    true
+}
+
+pub fn Chrome.answer(mut c: Chrome, id: u64) -> Option<std.json.Value> {
+    let at = c.answers.len()
+    for i in 0..c.answers.len() { if c.answers[i].0 == id { at = i } }
+    if at == c.answers.len() { return .None }
+    let (_, v) = c.answers.remove(at) ?? return .None
+    .Some(v)
+}
+
+pub fn Chrome.call(mut c: Chrome, session: str, method: str, params: str) -> std.json.Value needs { Machine } fails { Stop } {
+    let id = c.tell(session, method, params)?
+    c.result(id, method, 30)?
+}
+
+pub fn Chrome.result(mut c: Chrome, id: u64, method: str, seconds: u64) -> std.json.Value needs { Machine } fails { Stop } {
+    let until = std.sys.Clock.now() + seconds * SECOND
+    loop {
+        if c.answer(id) is .Some(v) {
+            if v.get_view("error") is .Some(e) { fail stop("Chrome refused $method: ${text_at(e, "message")}") }
+            return v.get("result") ?? .Null
+        }
+        if !c.hear(until)? { fail stop("Chrome didn't answer $method in $seconds seconds.") }
+    }
+}
+
+/// Where in `tabs` the page of a session is.
+pub fn Chrome.tab_of(c: Chrome, session: str) -> Option<u64> {
+    for i in 0..c.tabs.len() { if c.tabs[i].session == session { return .Some(i) } }
+    .None
+}
+
+/// What Chrome reports by itself: new and closed pages, pages that want to open, questions, downloads.
+priv fn Chrome.happened(mut c: Chrome, v: std.json.Value) needs { Machine } fails { Stop } {
+    let method = text_at(v, "method")
+    let session = text_at(v, "sessionId")
+    let .Some(p) = v.get_view("params") else { return }
+    if method == "Target.attachedToTarget" {
+        let .Some(info) = p.get_view("targetInfo") else { return }
+        let s = text_at(p, "sessionId")
+        let target = text_at(info, "targetId")
+        let kind = text_at(info, "type")
+        // A page opened by a script of the agent would be a way around the gate.
+        if kind == "page" && !c.hand_target.is_empty() && text_at(info, "openerId") == c.hand_target { c.tell("", "Target.closeTarget", "{\"targetId\":\"$target\"}")?; return }
+        if kind == "page" {
+            c.tell(s, "Page.enable", "{}")?
+            c.tell(s, "Network.enable", "{\"maxTotalBufferSize\":0}")?
+            c.tell(s, "Emulation.setFocusEmulationEnabled", "{\"enabled\":true}")?
+            c.tell(s, "Fetch.enable", "{\"patterns\":[{\"urlPattern\":\"*\",\"resourceType\":\"Document\"}]}")?
+            c.tabs.push(Tab { session: s.clone(), target, fetching: [] })
+        }
+        let _ = c.tell(s, "Runtime.runIfWaitingForDebugger", "{}")?
+    } else if method == "Target.detachedFromTarget" {
+        if c.tab_of(text_at(p, "sessionId")) is .Some(i) { let _ = try c.tabs.remove(i) }
+    } else if method == "Fetch.requestPaused" {
+        let id = quoted(text_at(p, "requestId"))
+        let url = match p.get_view("request") { .Some(r) => text_at(r, "url"), .None => "" }
+        let main = match c.tab_of(session) { .Some(i) => c.tabs[i].target == text_at(p, "frameId"), .None => session == c.hand }
+        if session == c.hand || (main && !c.gate.visits(url)) {
+            c.tell(session, "Fetch.failRequest", "{\"requestId\":$id,\"errorReason\":\"BlockedByClient\"}")?
+            c.notes.push("blocked: $url isn't a site the person allowed")
+        } else {
+            if main && c.tab_of(session) is .Some(i) { c.tabs[i].loading = true; c.tabs[i].fetching = [] }
+            let _ = c.tell(session, "Fetch.continueRequest", "{\"requestId\":$id}")?
+        }
+    } else if method == "Network.requestWillBeSent" {
+        let kind = text_at(p, "type")
+        if (kind == "Fetch" || kind == "XHR") && c.tab_of(session) is .Some(i) { c.tabs[i].fetching.push((text_at(p, "requestId"), std.sys.Clock.now())) }
+    } else if method == "Network.loadingFinished" || method == "Network.loadingFailed" {
+        let id = text_at(p, "requestId")
+        if c.tab_of(session) is .Some(i) { c.tabs[i].fetching.retain() { f => f.0 != id } }
+    } else if method == "Page.domContentEventFired" || method == "Page.loadEventFired" {
+        if c.tab_of(session) is .Some(i) { c.tabs[i].loading = false }
+    } else if method == "Page.frameStoppedLoading" {
+        if c.tab_of(session) is .Some(i) { if c.tabs[i].target == text_at(p, "frameId") { c.tabs[i].loading = false } }
+    } else if method == "Page.javascriptDialogOpening" {
+        let text = text_at(p, "message")
+        let kind = text_at(p, "type")
+        let bad = risk(text, false)
+        let yes = kind == "alert" || kind == "beforeunload" || (kind == "confirm" && (bad.is_empty() || c.gate.allows(bad)))
+        c.tell(session, "Page.handleJavaScriptDialog", "{\"accept\":$yes}")?
+        let got = if yes { "a yes" } else if bad.is_empty() { "no answer" } else { "a no, because the person didn't allow “$bad”" }
+        if kind != "beforeunload" { c.notes.push("the page asked “$text” and got $got") }
+    } else if method == "Runtime.bindingCalled" {
+        if session == c.hand { c.asked.push(text_at(p, "payload")) }
+    } else if method == "Browser.downloadWillBegin" {
+        // An address that turns out to be a file leaves the page as it is.
+        for t in mut c.tabs { if t.target == text_at(p, "frameId") { t.loading = false } }
+        c.downloads.push(Download { guid: text_at(p, "guid"), name: text_at(p, "suggestedFilename"), done: false, failed: false })
+    } else if method == "Browser.downloadProgress" {
+        let guid = text_at(p, "guid")
+        let state = text_at(p, "state")
+        for d in mut c.downloads { if d.guid == guid { d.done = state == "completed"; d.failed = state == "canceled" } }
+    }
+}
+
+/// Runs an expression in a page and gives back its value. What the expression throws is a `Stop`.
+pub fn Chrome.value(mut c: Chrome, session: str, world: Option<i64>, expression: str) -> std.json.Value needs { Machine } fails { Stop } {
+    let where = match world { .Some(id) => ",\"contextId\":$id", .None => "" }
+    let r = c.call(session, "Runtime.evaluate", "{\"expression\":${quoted(expression)},\"awaitPromise\":true,\"returnByValue\":true$where}")?
+    if r.get_view("exceptionDetails") is .Some(e) {
+        let said = match e.get_view("exception") { .Some(x) => text_at(x, "description"), .None => text_at(e, "text") }
+        fail stop("The page's script failed: $said")
+    }
+    let .Some(got) = r.get_view("result") else { return .Null }
+    got.get("value") ?? .Null
+}

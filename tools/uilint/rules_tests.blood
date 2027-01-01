@@ -25,6 +25,8 @@ test "a screen cannot draw for itself" {
     ] {
         let found = messages("app/screens/home.blood", "namespace dictation.screens\nfn f(mut v: ui.View<Msg>) { $line }")
         assert found.len() == 1
+        // The same goes for the program that shows what an agent does.
+        assert messages("harness/pointer/main.blood", "namespace pointer\nfn f(mut v: ui.View<Msg>) { $line }").len() == 1
     }
 }
 

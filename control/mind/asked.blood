@@ -30,6 +30,7 @@ pub fn told_first(line: control.cloud.Line) -> (str, str) {
         .Whom => ("You tell who a sentence is for.", "${control.mind.lines(control.mind.WHO)}\nAnswer with one word: computer or people.")
         .Dictation => ("You correct transcripts.", control.mind.lines(control.mind.MENDS))
         .Hearing => ("You write down what is said in recordings.", control.mind.lines(control.mind.HEARS))
+        .Agent => (control.mind.AGENT.clone(), control.mind.AGENT_RULES.clone())
         .Picture => ("You find things in pictures of a computer screen.", "Answer with the point to click, in pixels of the picture, as JSON: {\"point_2d\": [x, y]}. When it isn’t in the picture, answer none.")
     }
 }

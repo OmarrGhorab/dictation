@@ -1,0 +1,245 @@
+namespace control.state
+
+fn with_agent(model: bool) -> control.state.State {
+    let s = control.state.State {}
+    s.book = control.words.book(["Notepad"])
+    s.ms = 100000u64
+    s.agent.there = true
+    if model { s.far = true; s.plan_goals = true; s.cloud.stage = .Ready; s.cloud.models = [control.cloud.Model { id: "m", name: "M", sees: true }]; s.cloud.model = "m" }
+    s
+}
+
+/// Its program is there and has said hello.
+fn greets(mut s: control.state.State) {
+    s.agent_began()
+    assert s.agent.out.len() == 1u64 && s.agent.out[0u64].contains("initialize")
+    s.agent_says("{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"instructions\":\"Hands on a browser.\"}}")
+    s.agent_says("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[{\"name\":\"run\",\"description\":\"Runs a script.\"},{\"name\":\"look\",\"description\":\"Looks.\"}]}}")
+    assert s.agent.up && s.agent.tools == "Hands on a browser.\n\nRuns a script."
+    s.agent.out = []
+}
+
+/// What its program was told to run since the last time, by what the script does.
+fn told(mut s: control.state.State) -> str {
+    let _ = s.agent_turn()
+    let out = std.text.join(s.agent.out, "\n")
+    s.agent.out = []
+    out
+}
+
+fn gives_back(mut s: control.state.State, text: str, failed: bool = false) { let n = s.agent.call; s.agent_says("{\"jsonrpc\":\"2.0\",\"id\":$n,\"result\":{\"content\":[{\"type\":\"text\",\"text\":${std.json.encode(text)}}],\"isError\":$failed}}") }
+
+/// Words as they come in while somebody speaks without a key.
+fn hears_all(mut s: control.state.State, words: str) { s.overhear(); s.listen(words, .Changing); s.listen(words, .Steady); s.rests(words); s.listen(words, .Last) }
+
+test "it is called by its name, and by nothing that only sounds like it" {
+    for (said, rest) in [("Agent, open YouTube", "open YouTube"), ("Hey agent. Open YouTube.", "Open YouTube."), ("Can you tell the agent to open YouTube", "open YouTube"), ("Okay, agent, please search for lofi", "search for lofi"), ("Agent", ""), ("يا ايجنت افتح يوتيوب", "افتح يوتيوب")] { assert control.state.agent_called(said) == .Some(rest.clone()) }
+    for said in ["Open YouTube", "Open the agent settings", "He is an agent", "Search for agent", ""] { assert control.state.agent_called(said) is .None }
+}
+
+test "steps go to its hands while the sentence is still being said" {
+    let s = with_agent(false)
+    s.overhear()
+    s.listen("Agent", .Changing)
+    assert !s.agent.wanted
+    s.listen("Agent, open", .Changing)
+    assert s.agent.wanted && !s.agent_works()
+    greets(mut s)
+    s.listen("Agent, open YouTube", .Changing)
+    assert told(mut s).contains("await open(\\\"https://www.youtube.com")
+    assert s.list.len() == 1u64 && s.list[0u64].stage == .Working && s.now is .None && !s.busy() && s.active()
+    // What is looked for may go on, so it waits for a breath.
+    s.listen("Agent, open YouTube and search for lofi", .Changing)
+    s.listen("Agent, open YouTube and search for lofi", .Steady)
+    assert s.agent.queue.is_empty()
+    s.rests("Agent, open YouTube and search for lofi")
+    assert s.agent.queue.len() == 1u64 && told(mut s).is_empty()
+    gives_back(mut s, "Done, 1 steps.\nResult: https://www.youtube.com/")
+    assert s.list[0u64].stage == .Done && s.list[0u64].note == "Done"
+    assert told(mut s).contains("await search(\\\"youtube\\\", \\\"lofi\\\"")
+    s.listen("Agent, open YouTube and search for lofi and open the second one", .Last)
+    assert !s.talking && s.agent.queue.len() == 1u64
+    gives_back(mut s, "Done, 3 steps.\nResult: https://www.youtube.com/results?search_query=lofi")
+    assert told(mut s).contains("await pick(\\\"2\\\", false)")
+    assert s.live().mode == .Acting && s.live().steps.len() == 3u64
+    gives_back(mut s, "Done, 2 steps.\nResult: Lofi | radio | https://www.youtube.com/watch?v=1")
+    assert !s.active() && s.list[2u64].note == "Opened “Lofi | radio”"
+    assert s.news() == .Some((true, "Opened “Lofi | radio”"))
+    assert s.live().mode == .Done && s.live().todo.len() == 3u64
+    s.ms += 3000u64
+    assert s.live().todo.is_empty()
+}
+
+test "what is said right after is for it without its name, and talk isn't" {
+    let s = with_agent(true)
+    hears_all(mut s, "Agent, open YouTube")
+    greets(mut s)
+    let _ = told(mut s)
+    gives_back(mut s, "Done, 1 steps.\nResult: https://www.youtube.com/")
+    hears_all(mut s, "Search for lofi")
+    assert told(mut s).contains("lofi") && s.errand is .None && s.waits.is_empty()
+    gives_back(mut s, "Done, 1 steps.\nResult: https://www.youtube.com/")
+    // Somebody else is meant, which a model finds out.
+    hears_all(mut s, "He told me about that yesterday evening")
+    assert !s.agent_works() && s.waits == "He told me about that yesterday evening"
+    s.waits = ""
+    // The person's own computer.
+    hears_all(mut s, "Open Notepad")
+    assert !s.agent_works()
+    s.ms += 30000u64
+    s.list = []
+    s.overhear()
+    s.listen("Open YouTube", .Changing)
+    assert !s.agent_works() && !s.agent.mine
+}
+
+test "a step that was heard wrong is done again, with all that came after it" {
+    let s = with_agent(false)
+    greets(mut s)
+    s.talk()
+    s.listen("Agent, search YouTube for cats", .Steady)
+    s.rests("Agent, search YouTube for cats")
+    assert told(mut s).contains("cats")
+    s.listen("Agent, search YouTube for cats and open the first one", .Changing)
+    assert s.agent.queue.len() == 1u64
+    s.listen("Agent, search YouTube for carts and open the first one", .Last)
+    assert s.agent.queue.len() == 2u64 && s.agent.queue[0u64].script.contains("carts") && s.agent.queue[1u64].script.contains("pick")
+    // Writing it another way changes nothing.
+    gives_back(mut s, "Done")
+    let _ = told(mut s)
+    gives_back(mut s, "Done")
+    let _ = told(mut s)
+    gives_back(mut s, "Done")
+    s.talk()
+    s.listen("Agent, search YouTube for cats", .Steady)
+    s.rests("Agent, search YouTube for cats")
+    s.listen("Agent, search YouTube for Cats.", .Last)
+    assert s.agent.queue.len() == 1u64
+}
+
+test "what takes thinking goes to the model with the page, and comes back as scripts" {
+    let s = with_agent(true)
+    greets(mut s)
+    s.talk()
+    s.listen("Agent, find me the cheapest room in Rome for Friday", .Last)
+    assert told(mut s).contains("await text()") && s.agent.ask is .None
+    gives_back(mut s, "Done, 1 steps.\nResult: https://rooms.example/\nRooms in Rome")
+    let _ = told(mut s)
+    let first = s.agent.ask.take() ?? control.state.AgentAsk { text: "" }
+    assert first.deep && first.anew.is_empty() && first.text.contains("Runs a script.") && first.text.contains("Rooms in Rome") && first.text.ends_with("Now they said: find me the cheapest room in Rome for Friday")
+    assert s.live().mode == .Thinking && s.live().leaves
+    // What is said meanwhile waits for it, because it may build on it.
+    s.talk()
+    s.listen("And open the first one", .Last)
+    assert told(mut s).is_empty() && s.agent.queue.len() == 1u64
+    s.agent_thought(.Some("goal A room :: return await has(\"Rome\")\nrun\n```js\nreturn await table()\n```"))
+    let run = told(mut s)
+    assert run.contains("return await table()") && run.contains("\"goal\":\"A room\"") && !run.contains("```")
+    gives_back(mut s, "Done, 2 steps.\nResult: [{\"Price\":\"$40\"}]")
+    let _ = told(mut s)
+    let next = s.agent.ask.take() ?? control.state.AgentAsk { text: "" }
+    assert next.text.contains("$40") && !next.text.contains("Rooms in Rome") && next.anew.contains("Rooms in Rome") && next.anew.contains("return await table()")
+    s.agent_thought(.Some("say\nThe cheapest one is $40."))
+    assert (if s.reply is .Some(r) { r.text == "The cheapest one is $40." } else { false })
+    assert told(mut s).contains("pick")
+}
+
+test "a question about the page doesn't hold up the steps after it" {
+    let s = with_agent(true)
+    greets(mut s)
+    s.talk()
+    s.listen("Agent, tell me what this page is about and then open GitHub", .Last)
+    assert s.agent.queue.len() == 2u64
+    let _ = told(mut s)
+    gives_back(mut s, "Done, 1 steps.\nResult: https://a.example/\nAll about cats")
+    assert told(mut s).contains("github.com") && s.agent.ask is .Some(_)
+    s.agent_thought(.Some("say\nIt is about cats."))
+    assert s.reply is .Some(_) && s.agent_works()
+    gives_back(mut s, "Done, 1 steps.\nResult: https://github.com/")
+    assert !s.agent_works() && s.list[0u64].stage == .Done && s.list[1u64].stage == .Done
+}
+
+test "a step that goes wrong is left to the model, and says so without one" {
+    let s = with_agent(true)
+    greets(mut s)
+    s.talk()
+    s.listen("Agent, open the third result", .Last)
+    let _ = told(mut s)
+    gives_back(mut s, "Stopped in line 2: there is no list here\nThe page now: A blank page", true)
+    let _ = told(mut s)
+    assert (s.agent.ask.take() ?? control.state.AgentAsk { text: "" }).text.contains("there is no list here")
+    let t = with_agent(false)
+    greets(mut t)
+    t.talk()
+    t.listen("Agent, open the third result", .Last)
+    let _ = told(mut t)
+    gives_back(mut t, "Stopped in line 2: there is no list here\nMore", true)
+    assert !t.agent_works() && t.news() == .Some((false, "Stopped in line 2: there is no list here"))
+    // Without an account the easy steps still work, and the rest says what is missing.
+    t.talk()
+    t.listen("Agent, find me the cheapest room in Rome", .Last)
+    let _ = told(mut t)
+    gives_back(mut t, "Done")
+    let _ = told(mut t)
+    assert t.news() == .Some((false, "That part needs ChatGPT or Claude"))
+}
+
+test "stop ends the script, all that waits and the question" {
+    let s = with_agent(true)
+    greets(mut s)
+    s.talk()
+    s.listen("Agent, open YouTube and then open GitHub", .Last)
+    let _ = told(mut s)
+    hears_all(mut s, "Stop")
+    assert s.agent.halts && !s.active() && s.agent.queue.is_empty() && s.list[0u64].stage == .Failed
+    // The next one waits until the program has let go.
+    s.talk()
+    s.listen("Agent, open GitHub", .Last)
+    assert told(mut s).is_empty()
+    gives_back(mut s, "Stopped: The person pressed Stop.", true)
+    assert told(mut s).contains("github.com")
+    s.agent_gone("The agent closed")
+    assert !s.agent_works() && !s.agent.wanted && s.list[s.list.len() - 1u64].note == "The agent closed"
+}
+
+test "it can be typed to, and says when it isn't there" {
+    let s = with_agent(false)
+    greets(mut s)
+    s.ask("Agent, open GitHub")
+    assert told(mut s).contains("github.com")
+    let t = with_agent(false)
+    t.agent.there = false
+    t.ask("Agent, open GitHub")
+    assert t.list.len() == 1u64 && t.list[0u64].stage == .Failed && !t.agent_works()
+}
+
+test "its name may be heard as another word once the whole sentence is there" {
+    let s = with_agent(true)
+    s.overhear()
+    s.listen("Agent, search GitHub", .Changing)
+    greets(mut s)
+    s.rests("Agent, search GitHub for voice control")
+    assert told(mut s).contains("await search(\\\"github\\\", \\\"voice control\\\"")
+    s.listen("Egents searched GitHub for voice control and open the second one", .Last)
+    gives_back(mut s, "Done, 1 steps.\nResult: https://github.com/search")
+    assert told(mut s).contains("await pick(\\\"2\\\"")
+    gives_back(mut s, "Done, 1 steps.")
+    assert !s.agent_works() && s.agent.ask is .None
+}
+
+test "up alone waits for the end of the sentence" {
+    let s = with_agent(false)
+    s.overhear()
+    s.listen("Agent, scroll down", .Changing)
+    greets(mut s)
+    s.listen("Agent, scroll down", .Steady)
+    assert told(mut s).contains("await scroll(")
+    gives_back(mut s, "Done, 1 steps.")
+    s.listen("Agent, scroll down", .Last)
+    s.overhear()
+    s.listen("And up", .Steady)
+    s.rests("And up")
+    assert told(mut s).is_empty()
+    s.listen("Up", .Last)
+    assert told(mut s).contains("await scroll(-")
+}

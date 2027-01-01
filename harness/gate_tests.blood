@@ -1,0 +1,48 @@
+namespace harness
+
+test "opens only the sites that were allowed" {
+    let g = Gate { sites: ["example.com", "localhost:3000"], allow: [] }
+    assert g.visits("https://example.com/a?b=c")
+    assert g.visits("https://shop.EXAMPLE.com")
+    assert g.visits("http://example.com:80/")
+    assert g.visits("http://localhost:3000/x")
+    assert !g.visits("http://localhost:3001/x")
+    assert !g.visits("https://notexample.com/")
+    assert !g.visits("https://example.com.evil.net/")
+    assert !g.visits("https://example.com@evil.net/")
+    assert !g.visits("https://evil.net\\@example.com/")
+    assert !g.visits("https://evil.net/https://example.com")
+    assert !g.visits("file:///etc/passwd")
+    assert !g.visits("javascript:alert(1)")
+    assert Gate { sites: ["*"], allow: [] }.visits("https://anything.example/")
+    assert !Gate { sites: [], allow: [] }.visits("https://example.com/")
+}
+
+test "knows what can't be taken back" {
+    for name in ["Send", "Send message", "Post reply", "Confirm booking", "Submit", "إرسال"] { assert risk(name, false) == "send" }
+    for name in ["Buy now", "Place order", "Order now", "Pay $20", "Checkout", "شراء الآن"] { assert risk(name, false) == "buy" }
+    for name in ["Delete", "Delete photo", "Close my account", "Remove for good", "حذف"] { assert risk(name, false) == "delete" }
+    for name in ["Save changes", "Next", "Add to basket", "Star order 7001", "Sort by order", "Mark as reminded", "Close", "Search", "Sender", "Postcode"] { assert risk(name, false) == "" }
+}
+
+test "a link counts by its first word" {
+    assert risk("How to delete a file", true) == ""
+    assert risk("Delete", true) == "delete"
+    assert risk("Newsletter: send us a note", true) == ""
+}
+
+test "a yes means what the dialog asks" {
+    assert agrees("Yes, go on")
+    assert agrees("OK")
+    assert !agrees("Cancel")
+    assert !agrees("Not now")
+}
+
+test "paths stay in the folder" {
+    assert stays("a/b.txt")
+    assert stays("a..b/c")
+    assert !stays("../a")
+    assert !stays("a/../../b")
+    assert !stays("a\\..\\..\\b")
+    assert !stays("C:/Windows")
+}

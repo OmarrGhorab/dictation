@@ -1,0 +1,84 @@
+/// Carries the agent's hands: starts `harness`, the program that lies beside the app, once somebody calls the agent, passes its lines to and
+/// fro, and ends it with the app. What they say is up to `control/state/agent.blood`.
+namespace dictation.work
+
+pub struct Hands {
+    child: Option<std.sys.IoChild> = .None
+    /// The start of a line whose end hasn't come.
+    half: std.bytes.Bytes = std.bytes.Bytes.new()
+    /// The file that tells it to let go of the script it is at. Nothing else reaches it while one runs.
+    stop: str = ""
+}
+
+/// It gives up on a script after so many seconds.
+const SCRIPT_SECONDS: u64 = 120u64
+const SECOND: u64 = 1000000000u64
+
+const CLOSED: str = "The agent’s browser closed"
+
+/// Where its program is, or nothing when this copy of the app has none.
+fn hands_program() -> Option<str> needs { dictation.platform.System, std.sys.Fs, std.sys.Env } {
+    let program = std.sys.Env.var("DICTATION_HARNESS") ?? "${dictation.platform.program_folder()}/harness${std.os.EXE_SUFFIX}"
+    if dictation.work.there(program) { .Some(program) } else { .None }
+}
+
+/// The folder it may use: a place the person finds again, where there is one.
+fn lent_folder(data: str) -> str needs { std.sys.Fs, std.sys.Env } {
+    let home = std.sys.Env.var("USERPROFILE") ?? std.sys.Env.var("HOME") ?? ""
+    let documents = "$home/Documents"
+    if !home.is_empty() && dictation.work.there(documents) { "$documents/Dictation" } else { "$data/agent" }
+}
+
+fn Hands.start(mut h: dictation.work.Hands, mut s: dictation.state.State, data: str) needs { dictation.platform.System, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process } {
+    let program = dictation.work.hands_program() ?? return
+    let folder = dictation.work.lent_folder(data)
+    dictation.work.make_folder(folder)
+    h.stop = "$data/agent-stop"
+    h.half = std.bytes.Bytes.new()
+    if dictation.work.there(h.stop) { dictation.work.drop_file(h.stop) }
+    let cmd = std.sys.command(program)
+    // Any page, but no sending, buying or deleting. The bar says what it does, so it needs no bar of its own.
+    cmd.args = ["--folder", folder, "--site", "*", "--limit", "${dictation.work.SCRIPT_SECONDS}", "--stop", h.stop.clone(), "--no-bar"]
+    if s.control.agent.programs { cmd.args.push("--app"); cmd.args.push("*") }
+    match try std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true }) {
+        .Ok(child) => { h.keep(move child); s.control.agent_began() }
+        .Err(_) => s.control.agent_gone("The agent doesn’t start")
+    }
+}
+
+fn Hands.keep(mut h: dictation.work.Hands, move child: std.sys.IoChild) needs { std.sys.Process } { if std.mem.replace(mut h.child, .Some(move child)) is .Some(old) { old.abort() } }
+
+pub fn Hands.end(move h: dictation.work.Hands) needs { std.sys.Process } {
+    let dictation.work.Hands { child, .. } = move h
+    if move child is .Some(c) { c.close_stdin(); let _ = try c.wait_within(dictation.work.SECOND); c.abort() }
+}
+
+/// Passes on what there is. True when there is something new to show.
+pub fn Hands.turn(mut h: dictation.work.Hands, mut s: dictation.state.State, data: str) -> bool needs { dictation.platform.System, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process } {
+    if h.child is .None {
+        if !s.control.agent.wanted { return false }
+        h.start(mut s, data)
+    }
+    let .Some(child) = std.mem.replace(mut h.child, .None) else { return true }
+    if s.control.agent.halts { s.control.agent.halts = false; let _ = try std.sys.Fs.write_atomic(h.stop, std.bytes.of_str("stop")) }
+    let lost = false
+    for line in std.mem.take(mut s.control.agent.out) { if (try child.write_all(std.bytes.of_str("$line\n"))) is .Err(_) { lost = true } }
+    let before = h.half.len()
+    while !lost {
+        // Nothing yet is a failure of its own here, and nothing any more is an empty piece.
+        match try child.read_stdout_within(mut h.half, 0u64) { .Ok(n) => if n == 0u64 { lost = true }, .Err(why) => { if why.kind != .TimedOut { lost = true }; break } }
+    }
+    if lost { child.abort(); s.control.agent_gone(dictation.work.CLOSED); return true }
+    h.keep(move child)
+    if h.half.len() == before { return false }
+    let all = std.mem.replace(mut h.half, std.bytes.Bytes.new())
+    let from = 0u64
+    for i in 0u64..all.len() {
+        if all.view_of()[i] != '\n' { continue }
+        let line = std.text.from_utf8_slice(all.view_of()[from..i]) ?? ""
+        from = i + 1u64
+        if !line.trim().is_empty() { s.control.agent_says(line) }
+    }
+    h.half.push_bytes(all.view_of()[from..all.len()])
+    true
+}

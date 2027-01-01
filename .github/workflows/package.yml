@@ -43,6 +43,12 @@ jobs:
           if [ "$TARGET" = windows-x64 ]; then program=dist/dictation.exe; fi
           mkdir -p dist
           blood build dictation.main --target "$TARGET" -o "$program"
+          # Voice control hands what is said to the agent to these two. Without voice control, as on the other systems, nobody can call it.
+          if [ "$TARGET" = windows-x64 ]; then
+            mkdir -p dist/agent
+            blood build harness.main --target "$TARGET" -o dist/agent/harness.exe
+            blood build pointer.main --target "$TARGET" -o dist/agent/harness-pointer.exe
+          fi
           echo "PROGRAM=$program" >> "$GITHUB_ENV"
       - name: Package for Linux
         if: runner.os == 'Linux'
@@ -113,6 +119,7 @@ jobs:
         run: |
           MSYS_NO_PATHCONV=1 "download/$FILE" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
           scripts/smoke.sh "$LOCALAPPDATA/Programs/Dictation/Dictation.exe"
+          python scripts/smoke-agent.py "$LOCALAPPDATA/Programs/Dictation/harness.exe"
           python tests/bar/bar_test.py "$LOCALAPPDATA/Programs/Dictation/Dictation.exe" pictures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()

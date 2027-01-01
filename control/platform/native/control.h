@@ -36,6 +36,7 @@ enum {
                      // or ctl_halt. The answer's text says what it did; CTL_GONE when another window came to the front
     CTL_HAND,        // the mouse where it is now, whatever lies under it and without looking. n: a CTL_HAND_... number, a: how often, or how far: in
                      // pixels for the mouse, in percent of a notch for the wheel
+    CTL_RAISE,       // a: the number of a window from ctl_windows or ctl_front, which comes to the front
     CTL_COME_BACK = 256, // added to any of them: afterwards this program's own window is in front again, when it was before
 };
 
@@ -96,6 +97,7 @@ void ctl_halt(void);      // stops the job that runs and forgets the ones that w
 uint64_t ctl_apps(uint8_t *out, size_t cap);  // installed programs, one per line; returns the size it needs
 void ctl_back(void);      // gives the keyboard from a window of this program to the one that commands go to
 uint64_t ctl_front(uint8_t *out, size_t cap); // the window commands go to: its app, its title and a number of its own, with line breaks between them
+uint64_t ctl_windows(uint8_t *out, size_t cap); // every window somebody works in, from front to back, one per line: its number, its app and its title, with tabs between them
 // What the last look saw. First line, with tabs: the title of the window in front, how many things in it have no name, and 1 when a picture says more than the list. Second line: the titles of all windows, with tabs
 // between them. Then one thing per line: kind, name, what is in it, how it is. All but "text" have a number, from 1. Then
 // "selected" and the text that is selected, when there is some, with 0x0b for its line breaks. The last line
@@ -122,7 +124,7 @@ uint64_t ctl_pointed(uint8_t *out, size_t cap);
 // The makers' own programs, for people who would rather ask a model in their own account: OpenAI's Codex, and Anthropic's Claude
 // Code. Each runs in one of these ways, 0 for Codex and the others for talks with Claude. It isn't there, it has been started and
 // takes lines, a line from it waits for ctl_cloud_said, or it ended.
-enum { CTL_WAYS = 11, CTL_CODEX = 0, CTL_CLAUDE = 1, CTL_CLAUDE_PLAN = 2, CTL_CODEX_APP = 3 }; // the last two: Claude Code with its own sign-in instead of a key, and the Codex inside the ChatGPT app, which updates itself
+enum { CTL_WAYS = 13, CTL_CODEX = 0, CTL_CLAUDE = 1, CTL_CLAUDE_PLAN = 2, CTL_CODEX_APP = 3 }; // the last two: Claude Code with its own sign-in instead of a key, and the Codex inside the ChatGPT app, which updates itself
 enum { CTL_CLOUD_OFF = 0, CTL_CLOUD_STARTING, CTL_CLOUD_MISSING, CTL_CLOUD_UP, CTL_CLOUD_SAID, CTL_CLOUD_ENDED };
 void ctl_cloud(uint32_t way, uint32_t who, const uint8_t *folder, size_t len, const uint8_t *model, size_t model_len); // looks for it and starts it in this folder. Codex is told its model later
 void ctl_cloud_quit(uint32_t way);                    // doesn't wait until it is gone
@@ -145,10 +147,12 @@ enum { CTL_KEY_TAKEN = 0, CTL_KEY_NOT_ONE, CTL_KEY_OF_A_PLAN, CTL_KEY_NOT_KEPT }
 uint32_t ctl_key_take(void);                          // takes what is on the clipboard, when it is a key
 void ctl_key_forget(void);
 void ctl_wake(void);                                  // the interface may be asleep, and there is news for it
+uint64_t ctl_picture_copy(uint8_t *out, size_t cap);  // the last picture as a JPEG file. Returns the size it needs, 0 when there is none
 uint32_t ctl_picture_size(void);                      // of the last picture: its width * 65536 + its height. 0 when there is none
 
 // The part of the screen that the last picture shows, when it shows a whole one: left, top, width and height. 0 when it doesn't.
 uint32_t ctl_picture_place(int32_t place[4]);
+uint32_t ctl_picture_room(int32_t place[4]); // the same for a picture of a window too: where that was when it was taken
 
 // Where on a screen there is room for a few words. ctl_room_ask takes a picture of the screen that has this place, or with `at` 0 of
 // the one with the person's pointer. ctl_room gives which part of the desktop that was, in pixels, and how much is drawn in each of

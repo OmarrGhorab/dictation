@@ -48,6 +48,9 @@ void ctl_do(uint32_t number, uint32_t job, int32_t n, const uint8_t *a, size_t a
 
 uint8_t *ctl_picture(size_t *size) { *size = 0; return NULL; }
 uint8_t *ctl_picture_small(size_t *size) { *size = 0; return NULL; }
+uint64_t ctl_picture_copy(uint8_t *out, size_t cap) { (void)out, (void)cap; return 0; }
+uint32_t ctl_picture_room(int32_t place[4]) { (void)place; return 0; }
+uint64_t ctl_windows(uint8_t *out, size_t cap) { (void)out, (void)cap; return 0; }
 uint32_t ctl_picture_size(void) { return 0; }
 void ctl_room_ask(uint32_t at, int32_t x, int32_t y) { (void)at, (void)x, (void)y; }
 uint32_t ctl_room(int32_t place[4], uint8_t *cells, size_t cap) { (void)place, (void)cells, (void)cap; return 2; }

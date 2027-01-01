@@ -1,0 +1,126 @@
+/// What a script of the agent can use, put into the empty page that scripts run in.
+namespace harness
+
+priv const HAND: str = r#"// What a script can use. It runs in an empty page that has no network, no files and no way to other pages:
+// everything goes through __do to the engine, which decides whether it may be done.
+(() => {
+  const open = new Map(); let n = 0
+  globalThis.__back = (id, ok, v) => { const w = open.get(id); open.delete(id); ok ? w.ok(v) : w.no(Object.assign(w.at, { message: v })) }
+  const pass = globalThis.__do; delete globalThis.__do
+  const act = (op, a = {}) => new Promise((ok, no) => { open.set(++n, { ok, no, at: new Error() }); pass(JSON.stringify({ id: n, op, ...a })) })
+  const ref = w => typeof w === 'object' && w?.ref ? w.ref : String(w)
+  /// A place, given as x and y, [x, y], something a view found, or a name.
+  const spot = (a, b, o) => typeof a === 'number' ? { at: { x: a, y: b }, o: o ?? {} } : Array.isArray(a) ? { at: { x: a[0], y: a[1] }, o: b ?? {} }
+    : a && typeof a === 'object' && !a.ref ? { at: { x: a.x, y: a.y }, o: b ?? {} } : { at: { what: ref(a) }, o: b ?? {} }
+  const box = b => !b ? null : Array.isArray(b) ? { x: b[0], y: b[1], w: b[2], h: b[3] } : { x: b.left ?? b.x, y: b.top ?? b.y, w: b.w, h: b.h }
+  const hand = (how, from, o = {}, much = 0) => act('hand', { how, from, to: null, much, o })
+  const grip = (how, from, o = {}, much = 0) => act('app_hand', { how, from, to: null, much, o })
+  const many = async lines => { for (let i = 0; i < lines.length; i += 10) await act('app_play', { moves: lines.slice(i, i + 10).join('\n'), ms: 1 }) }
+  const until = async (ask, what, ms) => { const end = Date.now() + ms
+    for (;;) { const v = await ask(); if (v) return v; if (Date.now() > end) throw Error(`waited ${ms / 1000} s and it didn't come: ${typeof what === 'function' ? 'the condition' : `“${what}”`}`); await new Promise(ok => setTimeout(ok, 50)) } }
+  const paint = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })
+  const colour = c => { if (Array.isArray(c)) return c; paint.fillStyle = '#010203'; paint.fillStyle = c; if (paint.fillStyle === '#010203' && c !== '#010203') throw Error(`“${c}” isn't a colour. Write it as #ff8800 or red`); const n = parseInt(paint.fillStyle.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255] }
+  /// The pixels of a picture, for code to read.
+  class View {
+    #p; constructor(p, w, h, x, y) { this.#p = p; this.w = w; this.h = h; this.left = x; this.top = y }
+    get pixels() { return this.#p }
+    #in(b) { b = box(b) ?? { x: this.left, y: this.top, w: this.w, h: this.h }; const l = Math.max(0, Math.round(b.x - this.left)), t = Math.max(0, Math.round(b.y - this.top)); return [l, t, Math.min(this.w, Math.round(b.x - this.left + b.w)), Math.min(this.h, Math.round(b.y - this.top + b.h))] }
+    at(x, y) { const i = (Math.round(y - this.top) * this.w + Math.round(x - this.left)) * 4, p = this.#p; return i < 0 || i >= p.length ? null : '#' + [p[i], p[i + 1], p[i + 2]].map(v => v.toString(16).padStart(2, '0')).join('') }
+    #like(c, near) { const [r, g, b] = colour(c), p = this.#p; return i => Math.abs(p[i] - r) <= near && Math.abs(p[i + 1] - g) <= near && Math.abs(p[i + 2] - b) <= near }
+    count(c, { near = 32, in: b } = {}) { const is = this.#like(c, near), [l, t, r, e] = this.#in(b); let n = 0; for (let y = t; y < e; y++) for (let x = l; x < r; x++) if (is((y * this.w + x) * 4)) n++; return n }
+    find(c, { near = 32, in: b, least = 12 } = {}) {
+      const is = this.#like(c, near), [l, t, r, e] = this.#in(b), w = this.w, done = new Uint8Array(w * this.h), out = [], stack = []
+      for (let y = t; y < e; y++) for (let x = l; x < r; x++) { const s = y * w + x; if (done[s] || !is(s * 4)) continue
+        let n = 0, sx = 0, sy = 0, x0 = x, x1 = x, y0 = y, y1 = y; const all = []; stack.push(s); done[s] = 1
+        while (stack.length) { const k = stack.pop(), a = k % w, d = (k - a) / w; n++; sx += a; sy += d; all.push(k); if (a < x0) x0 = a; if (a > x1) x1 = a; if (d < y0) y0 = d; if (d > y1) y1 = d
+          if (a > l && !done[k - 1] && is((k - 1) * 4)) { done[k - 1] = 1; stack.push(k - 1) } if (a < r - 1 && !done[k + 1] && is((k + 1) * 4)) { done[k + 1] = 1; stack.push(k + 1) }
+          if (d > t && !done[k - w] && is((k - w) * 4)) { done[k - w] = 1; stack.push(k - w) } if (d < e - 1 && !done[k + w] && is((k + w) * 4)) { done[k + w] = 1; stack.push(k + w) } }
+        if (n < least) continue
+        const mx = sx / n, my = sy / n; let best = all[0], far = Infinity; for (const k of all) { const a = k % w, q = (a - mx) ** 2 + ((k - a) / w - my) ** 2; if (q < far) { far = q; best = k } }
+        out.push({ x: best % w + this.left, y: Math.floor(best / w) + this.top, left: x0 + this.left, top: y0 + this.top, w: x1 - x0 + 1, h: y1 - y0 + 1, size: n }) }
+      return out.sort((a, b) => b.size - a.size)
+    }
+    /// How much of it looks different in another view, from 0 to 1.
+    differs(o, { near = 32, in: b } = {}) { if (o.w !== this.w || o.h !== this.h) return 1; const [l, t, r, e] = this.#in(b), p = this.#p, q = o.pixels; let n = 0; for (let y = t; y < e; y++) for (let x = l; x < r; x++) { const i = (y * this.w + x) * 4; if (Math.abs(p[i] - q[i]) > near || Math.abs(p[i + 1] - q[i + 1]) > near || Math.abs(p[i + 2] - q[i + 2]) > near) n++ } return n / Math.max(1, (r - l) * (e - t)) }
+  }
+  const look = async v => { const bits = atob(v.data), bytes = new Uint8Array(bits.length); for (let i = 0; i < bits.length; i++) bytes[i] = bits.charCodeAt(i)
+    const pic = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' })), c = new OffscreenCanvas(pic.width, pic.height).getContext('2d', { willReadFrequently: true }); c.drawImage(pic, 0, 0)
+    return new View(c.getImageData(0, 0, pic.width, pic.height).data, pic.width, pic.height, v.x, v.y) }
+  const pathOf = f => typeof f === 'string' ? f : f?.path
+  const api = {
+    open: url => act('open', { url }), back: () => act('back'), reload: () => act('reload'), url: () => act('url'),
+    press: (what, o = {}) => act('press', { what, o }), fill: (what, text, o = {}) => act('fill', { what, text: String(text), o }),
+    choose: (what, option, o = {}) => act('choose', { what, option: String(option), o }), tick: (what, on = true, o = {}) => act('tick', { what, on: !!on, o }),
+    key: (keys, times = 1) => act('key', { keys, times }), at: (x, y, o) => { const p = spot(x, y, o); return p.o.double || p.o.right || p.at.what ? hand(p.o.double ? 'double' : p.o.right ? 'right' : 'click', p.at, p.o) : act('at', p.at) }, scroll: (by = 600) => act('scroll', { by }),
+    text: what => act('text', { what: what ?? '' }), table: which => act('table', { which: which ?? null }), list: (o = {}) => act('list', { o }), results: () => act('results'), has: text => act('has', { text }),
+    see: (part = 0) => act('see', { part }), picture: () => act('picture'),
+    view: async o => look(await act('view', { box: box(o?.in) })), draw: points => act('draw', { points: points.map(p => spot(p).at) }),
+    hover: (x, y, o) => { const p = spot(x, y, o); return hand('hover', p.at, p.o) }, hold: (what, ms = 800, o = {}) => hand('hold', spot(what).at, o, ms),
+    wheel: (what, by = 600) => hand('wheel', spot(what).at, {}, by), drag: (from, to, o = {}) => act('hand', { how: 'drag', from: spot(from).at, to: spot(to).at, much: 0, o }),
+    download: (what, o = {}) => act('download', { what, to: o.to ?? '', o }), upload: (what, file, o = {}) => act('upload', { what, path: pathOf(file), o }),
+    app: Object.freeze({
+      open: name => act('app_open', { what: String(name) }), file: f => act('app_file', { path: pathOf(f) }), windows: () => act('app_windows'),
+      see: () => act('app_see'), text: () => act('app_text'), has: text => act('app_has', { text: String(text) }), list: (o = {}) => act('app_list', { o }),
+      press: (what, o = {}) => o.double || o.right ? grip(o.double ? 'double' : 'right', { what: ref(what) }, o) : act('app_press', { what: ref(what), o }),
+      menu: async (...path) => { for (const one of path) await act('app_press', { what: ref(one), o: {} }) },
+      fill: (what, text, o = {}) => act('app_fill', { what: ref(what), text: String(text), o }), type: text => act('app_type', { text: String(text) }),
+      keys: (keys, times = 1) => act('app_keys', { keys: String(keys), times }), scroll: (percent = 80) => act('app_scroll', { by: percent }),
+      picture: () => act('app_picture'), view: async () => look(await act('app_view')),
+      at: (x, y, o) => { const p = spot(x, y, o); return grip(p.o.double ? 'double' : p.o.right ? 'right' : 'click', p.at, p.o) },
+      hover: (x, y, o) => { const p = spot(x, y, o); return grip('hover', p.at, p.o) }, hold: (what, ms = 800, o = {}) => grip('hold', spot(what).at, o, ms),
+      drag: (from, to, o = {}) => act('app_hand', { how: 'drag', from: spot(from).at, to: spot(to).at, much: 0, o }), wheel: (what, notches = 3) => grip('wheel', spot(what).at, {}, notches),
+      draw: points => { const at = points.map(p => spot(p).at), lines = []; for (let i = 1; i < at.length; i++) lines.push(`drag ${Math.round(at[i - 1].x)} ${Math.round(at[i - 1].y)} to ${Math.round(at[i].x)} ${Math.round(at[i].y)}`); return many(lines) },
+      play: async (moves, ms = 0) => { let text = Array.isArray(moves) ? moves.join('\n') : String(moves), left = ms, said
+        do { said = await act('app_play', { moves: text, ms: Math.min(left, 10000) }); left -= 10000; text = 'keep' } while (left > 0); return said },
+      wait: (what, ms = 10000) => until(typeof what === 'function' ? what : () => act('app_has', { text: String(what) }), what, ms),
+    }),
+    wait: (what, ms = 10000) => typeof what === 'number' ? new Promise(ok => setTimeout(ok, what)) : until(typeof what === 'function' ? what : () => act('has', { text: String(what) }), what, ms),
+    files: {
+      list: (path = '', o = {}) => act('list_files', { path, deep: !!o.deep }), read: path => act('read', { path: pathOf(path) }), write: (path, text) => act('write', { path: pathOf(path), text: typeof text === 'string' ? text : JSON.stringify(text, null, 2) }),
+      move: (from, to) => act('move', { path: pathOf(from), to }), copy: (from, to) => act('copy', { path: pathOf(from), to }), remove: path => act('remove', { path: pathOf(path) }), hash: path => act('hash', { path: pathOf(path) }), exists: path => act('exists', { path: pathOf(path) }),
+      csv: async path => { const rows = parse(await act('read', { path: pathOf(path) })); const head = rows.shift() ?? []; return rows.map(r => Object.fromEntries(head.map((h, i) => [h.trim(), r[i] ?? '']))) },
+      writeCsv: (path, rows, head = Object.keys(rows[0] ?? {})) => act('write', { path, text: [head, ...rows.map(r => Array.isArray(r) ? r : head.map(h => r[h]))].map(r => r.map(cell).join(',')).join('\n') + '\n' }),
+    },
+    expect: (ok, why = 'a check') => { if (!ok) throw Object.assign(new Error(why), { name: 'Check failed' }) },
+    hurry: (on = true) => act('hurry', { on: !!on }), say: (...v) => { act('say', { text: v.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') }) },
+    number: s => { const m = /-?\d[\d,]*(\.\d+)?/.exec(String(s)); return m ? +m[0].replaceAll(',', '') : NaN },
+  }
+  /// A list only counts when it belongs to the page that is meant. On YouTube a short film isn't what "video" means.
+  const soon = async (ask, ms) => { for (const end = Date.now() + ms; ;) { const v = await ask(); if (v) return v; if (Date.now() > end) return; await new Promise(ok => setTimeout(ok, 15)) } }
+  const listed = ms => soon(async () => { const all = (await api.results()).filter(x => !x.href.includes('/shorts/') && !/youtube\.com\/(?!watch)/.test(x.href)); return all.length > 1 && all }, ms)
+  const path = u => u.split(/[?#]/)[0]
+  const left = (from, to, aim) => to !== from && (path(to) !== path(from) || path(to) === path(aim))
+  /// Opens one of a list by its place, or the one with the most views or stars. `instead`: of what was opened last.
+  api.pick = async (which, instead) => {
+    if (instead) { await api.back(); await api.wait(150) }
+    for (let tries = 0; ; tries++) {
+      const at = await api.url(), all = await listed(8000); if (!all) { if (tries < 1 && at.includes('search')) { await api.open(at); continue } throw Error('there is no list here') }
+      const one = which === 'most' ? all.reduce((a, b) => b.much > a.much ? b : a) : all[+which - 1] ?? all.at(-1)
+      try { await api.press(one.ref) } catch (e) { if (tries < 4) continue; throw e }
+      if (await soon(async () => left(at, await api.url(), one.href), 1500) || tries > 2) { keep.last = one.name.split('/').at(-1).trim().slice(0, 60); return one.name }
+    }
+  }
+  /// Looks for something on a site whose search is at this address, and in the page's own field where that is quicker. YouTube sometimes
+  /// never finishes what was looked for in its own field, and then the address helps.
+  api.search = async (site, words, address) => {
+    // "A demo of it": what was opened last.
+    if (/ (it|this|that)$/i.test(words) && keep.last) { const all = words.replace(/ \w+$/, ' ' + keep.last); address = address.replace(/([?&/](?:q|search_query|search|k)=)[^&]*/, (_, a) => a + encodeURIComponent(all)); words = all }
+    if (site === 'youtube' && (await api.url()).includes('youtube.com')) {
+      const was = await api.url()
+      if (await api.fill('Search', words, { ms: 1200 }).then(() => true, () => false)) { await api.key('Enter'); if (await soon(async () => await api.url() !== was, 800) && !await api.has('offline') && await listed(2500)) return }
+    }
+    await api.open(address)
+  }
+  const cell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s }
+  const parse = s => { const rows = [[]]; let c = '', q = false; s = s.replace(/^\ufeff/, ''); for (let i = 0; i < s.length; i++) { const x = s[i]; if (q) { if (x === '"') { if (s[i + 1] === '"') { c += x; i++ } else q = false } else c += x } else if (x === '"') q = true; else if (x === ',') { rows.at(-1).push(c); c = '' } else if (x === '\n') { rows.at(-1).push(c.replace(/\r$/, '')); c = ''; rows.push([]) } else c += x } if (c || rows.at(-1).length) rows.at(-1).push(c); else rows.pop(); return rows }
+  for (const [k, v] of Object.entries(api)) Object.defineProperty(globalThis, k, { value: typeof v === 'object' ? Object.freeze(v) : v, configurable: false, writable: false })
+  globalThis.keep = {}
+  const Fn = Object.getPrototypeOf(async () => {}).constructor
+  /// Runs one script. What goes wrong comes back with the line it happened in.
+  globalThis.__run = async code => {
+    let f; try { f = new Fn(code) } catch (e) { return JSON.stringify({ error: `the script can't be read: ${e.message}` }) }
+    try { const v = await f(); return JSON.stringify({ value: v === undefined ? null : v }) }
+    catch (e) { const at = (e.stack ?? '').split('\n').find(l => l.includes('eval at')); const m = /:(\d+):\d+\)?$/.exec(at ?? ''), line = m ? m[1] - 2 : 0; return JSON.stringify({ error: `${e.name === 'Error' ? '' : e.name + ': '}${e.message}`, line, words: line > 0 ? (code.split('\n')[line - 1] ?? '').trim().slice(0, 200) : '' }) }
+  }
+})()
+"#

@@ -622,7 +622,7 @@ static bool start(const wchar_t *what) {
 static bool can_start(const wchar_t *run) {
     if (!run[0]) return false;
     if (!wcsncmp(run, L"shell:", 6)) return true; // Windows' own folders, such as Downloads
-    if (run[1] == L':' && run[2] == L'\\') return GetDriveTypeW(run) > DRIVE_NO_ROOT_DIR; // a whole drive
+    if (run[1] == L':' && run[2] == L'\\') return GetDriveTypeW((wchar_t[]){ run[0], L':', L'\\', 0 }) > DRIVE_NO_ROOT_DIR; // a whole drive, or a file on it
     wchar_t scheme[64];
     wcsncpy_s(scheme, 64, run, _TRUNCATE);
     wchar_t *colon = wcschr(scheme, L':');
@@ -1289,6 +1289,14 @@ static uint32_t work_window(const Job *j, HWND w) {
     return ok ? CTL_OK : stopped() ? CTL_STOPPED : CTL_FAILED;
 }
 
+static uint32_t raise_window(const wchar_t *number) {
+    HWND w = (HWND)(uintptr_t)_wcstoui64(number, NULL, 10);
+    if (!is_place(w)) return CTL_NO_WINDOW;
+    if (is_protected(w)) return CTL_PROTECTED;
+    if (!bring_front(w)) return CTL_FAILED;
+    return rest(60) ? CTL_OK : CTL_STOPPED;
+}
+
 static ULONGLONG g_job_end; // when the last job was done
 
 static void run(const Job *j) {
@@ -1308,6 +1316,7 @@ static void run(const Job *j) {
     switch (j->job) {
         case CTL_APP: answer = open_app(j); break;
         case CTL_PAGE: answer = open_page(j->a); break;
+        case CTL_RAISE: answer = raise_window(j->a); break;
         case CTL_REPLACE: answer = replace_page(j); break;
         case CTL_MEDIA: answer = media(j->n); break;
         case CTL_SOUND: answer = sound(j->n); break;
@@ -1593,6 +1602,30 @@ void ctl_back(void) {
     if (w) SetForegroundWindow(w);
 }
 
+typedef struct { uint8_t *out; size_t cap, size; } Lines;
+
+static BOOL CALLBACK add_window(HWND w, LPARAM arg) {
+    Lines *l = (Lines *)arg;
+    wchar_t name[128] = L"", title[512] = L"";
+    char line[2400], first[512], second[1700];
+    if (!is_place(w) || !GetWindowTextW(w, title, 512)) return TRUE;
+    app_name(w, name);
+    for (wchar_t *c = title; *c; c++) if (*c < 32) *c = L' ';
+    for (wchar_t *c = name; *c; c++) if (*c < 32) *c = L' ';
+    narrow(name, first, sizeof first);
+    narrow(title, second, sizeof second);
+    size_t n = (size_t)snprintf(line, sizeof line, "%llu\t%s\t%s\n", (unsigned long long)(uintptr_t)w, first, second);
+    if (l->size + n <= l->cap) memcpy(l->out + l->size, line, n);
+    l->size += n;
+    return TRUE;
+}
+
+uint64_t ctl_windows(uint8_t *out, size_t cap) {
+    Lines l = { .out = out, .cap = cap };
+    EnumWindows(add_window, (LPARAM)&l);
+    return l.size;
+}
+
 uint64_t ctl_front(uint8_t *out, size_t cap) {
     HWND w = place();
     if (!w) return 0;
@@ -1618,6 +1651,8 @@ uint32_t ctl_works(void) { return 1; }
 
 uint32_t ctl_start(void) {
     if (g_thread) return 0;
+    // Places on the screen are pixels everywhere here. The app's own interface has said so already, and then this does nothing.
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     g_quit = CreateEventW(NULL, TRUE, FALSE, NULL);
     g_work = CreateEventW(NULL, FALSE, FALSE, NULL);
     g_beside_go = CreateEventW(NULL, FALSE, FALSE, NULL);
