@@ -1,0 +1,68 @@
+namespace control.state
+
+fn State.parts_of(s: control.state.State, text: str) -> str { std.text.join(s.clauses(text), " | ") }
+
+test "several things in one breath are told apart, with and without a word between them" {
+    let s = control.state.for_goals()
+    for (said, parts) in [
+        ("open yt search for despacito click first result and play it", "open yt | search for despacito | click first result | play it"),
+        ("Open YouTube, search for Despacito, click the first result and play it.", "Open YouTube | search for Despacito | click the first result | play it"),
+        ("Open YouTube. Search for Despacito. Play the second one.", "Open YouTube | Search for Despacito | Play the second one"),
+        ("open notepad write hello", "open notepad | write hello"),
+        ("can you go to my orders sort them by date then open the newest one", "can you go to my orders | sort them by date | open the newest one"),
+        ("open google search for cats scroll down", "open google | search for cats | scroll down"),
+        ("افتح يوتيوب دور علي ام كلثوم شغل اول فيديو", "افتح يوتيوب | دور علي ام كلثوم | شغل اول فيديو"),
+        ("افتح يوتيوب وابحث عن فيروز وشغل اول واحد", "افتح يوتيوب | ابحث عن فيروز | شغل اول واحد"),
+    ] { let got = s.parts_of(said); assert got == parts }
+}
+
+test "what only sounds like something else to do stays in one piece" {
+    let s = control.state.for_goals()
+    for said in [
+        "search for how to open the door", "play click by charlie puth", "search for people who play the piano", "search for songs to play the first time", "play let it go", "find play dough",
+        "write open the door and close it", "write a note to sara and tell her to open the first one", "send sara a message saying open the door", "open the search settings", "show me how you open it",
+        "find bread and butter", "play rock and roll", "I told him to press the button", "the first one I saw open the door",
+    ] { let got = s.parts_of(said); assert got == said }
+}
+
+test "another ear may write the same thing down differently" {
+    let s = control.state.for_goals()
+    for (one, other) in [("open you tube", "Open YouTube"), ("click first result", "Click the first result"), ("search for despacito", "search for Despacito"), ("go to my order", "Go to my orders")] { assert s.same_thing(one, other) }
+    for (one, other) in [("open the red room", "open the bed room"), ("click deals", "click my orders"), ("search for desperate seat", "search for despacito"), ("open notepad", "open notion")] { assert !s.same_thing(one, other) }
+}
+
+test "nothing that types, sends or deletes is begun before the sentence is over" {
+    for said in ["open notepad write hello and close it now", "delete the first one and open the second one now", "send it and open the next one now", "open notepad and type hello and press enter now"] {
+        let s = control.state.for_goals()
+        s.ms = 1000u64
+        s.talk()
+        let _ = s.looks(control.state.FORM)
+        for _ in 0..40 {
+            s.ms += 100u64
+            s.begin(said)
+            let does = s.does()
+            assert !does.starts_with("Type") && !does.starts_with("Keys") && !does.starts_with("Press")
+            let _ = s.ask_mind.take()
+            if s.now is .Some(_) { s.finish(.Done) }
+            if s.look_at { s.see(control.state.FORM) }
+        }
+    }
+}
+
+test "what is said right after a page was opened is about that page, also while it is still coming, and not much later" {
+    for (wait, busy) in [(300u64, true), (2000u64, false), (20000u64, false)] {
+        let s = control.state.for_goals()
+        s.ms = 1000u64
+        s.overhear()
+        s.listen("Open YouTube", .Steady)
+        s.listen("Open YouTube.", .Last)
+        assert s.does().starts_with("Page")
+        if !busy { s.finish(.Done); let _ = s.does() }
+        s.ms += wait
+        s.overhear()
+        s.listen("Search for Despacito.", .Last)
+        if busy { s.finish(.Done); let _ = s.does(); let _ = s.take_up() }
+        let does = s.does()
+        assert does.contains("youtube.com/results") == (wait < 10000u64)
+    }
+}

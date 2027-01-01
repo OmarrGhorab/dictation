@@ -1,0 +1,80 @@
+/// Saying yes in one's own words: "go ahead", "it's OK to delete", "ايوه امسحه". It comes only from what the person said or typed,
+/// and never from the screen or from a model.
+namespace control.mind
+
+/// What can't be taken back, by kind. A yes to one kind is none to another. Words of one line mean the same.
+const GRAVE_KINDS: [[str; 14]; 7] = [
+    ["delete", "remove", "erase", "discard", "empty", "trash", "clear", "احذف", "حذف", "امسح", "مسح", "ازاله", "شيل", "recycle"],
+    ["send", "submit", "post", "publish", "tweet", "reply", "share", "ارسل", "ارسال", "ابعت", "انشر", "نشر", "ابعث", "email"],
+    ["buy", "pay", "purchase", "order", "checkout", "book", "donate", "اشتري", "شراء", "ادفع", "دفع", "اطلب", "اشتر", "subscribe"],
+    ["uninstall", "format", "reset", "", "", "", "", "", "", "", "", "", "", ""],
+    ["restart", "reboot", "shut", "shutdown", "", "", "", "", "", "", "", "", "", ""],
+    ["transfer", "sell", "bid", "تحويل", "حول", "", "", "", "", "", "", "", "", ""],
+    ["block", "report", "unsubscribe", "logout", "حظر", "ابلاغ", "", "", "", "", "", "", "", ""],
+]
+
+/// What agrees. "ok to" counts through "ok".
+const AGREE: [str; 36] = ["yes", "yeah", "yep", "yup", "sure", "ok", "okay", "fine", "ahead", "proceed", "confirm", "confirmed", "approve", "approved", "agreed", "accept", "allowed", "correct", "absolutely", "definitely", "certainly", "course", "نعم", "ايوه", "ايوا", "اه", "اجل", "تمام", "ماشي", "موافق", "اوكي", "اوك", "اكيد", "كمل", "يلا", "عادي"]
+/// What may stand around it without changing it.
+const AROUND: [str; 58] = ["go", "do", "it", "its", "it s", "s", "is", "that", "thats", "this", "them", "those", "all", "the", "to", "you", "can", "may", "just", "please", "and", "i", "im", "am", "with", "of", "right", "now", "alright", "then", "for", "me", "already", "file", "files", "message", "email", "one", "ones", "so", "let", "lets", "sir", "man", "bro", "continue", "على", "علي", "طول", "كده", "ده", "دي", "دول", "لو", "سمحت", "بقي", "خلاص", "انا"]
+const REFUSE: [str; 21] = ["no", "nope", "nah", "dont", "don", "not", "never", "cancel", "stop", "wait", "leave", "keep", "لا", "لاء", "مش", "بلاش", "استني", "سيبه", "سيبها", "الغي", "متمسحش"]
+/// These hold a "no" or a "don't", and still agree.
+const NO_TROUBLE: [str; 12] = ["no problem", "no worries", "why not", "dont ask me again", "dont ask again", "dont ask me", "dont ask", "no need to ask", "without asking me", "without asking", "مفيش مشكله", "من غير ما تسال"]
+
+/// An Arabic verb without the "it" or "them" at its end.
+fn bare_verb(word: str) -> str {
+    for end in ["ها", "هم", "ه"] { if !word.is_ascii() && word.ends_with(end) && word.len() > end.len() + 4u64 { return word[0u64..word.len() - end.len()].clone() } }
+    word.clone()
+}
+
+/// Which kinds are named in these words.
+fn kinds_in(text: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for one in control.words.letters(text).split(" ") {
+        if one.is_empty() { continue }
+        let less = control.mind.bare_verb(one)
+        for k in 0u64..control.mind.GRAVE_KINDS.len { if !out.contains(k) { for name in control.mind.GRAVE_KINDS[k] { if name == one || name == less { out.push(k); break } } } }
+    }
+    out
+}
+
+/// Whether these words answer a question with a yes or a no. None when they are about something else, or agree to something that
+/// wasn't asked: "yes, send it" when the question is whether to delete.
+pub fn agrees(text: str, question: str) -> Option<bool> {
+    let said = " ${control.words.letters(text)} "
+    let yes = false
+    for calm in control.mind.NO_TROUBLE { if said.contains(" $calm ") { said = said.replace(" $calm ", "  "); yes = true } }
+    let words: Vec<str> = []
+    for one in said.trim().split(" ") { if !one.is_empty() { words.push(one.clone()) } }
+    if words.len() > 12u64 { return .None }
+    let no = false
+    for one in words {
+        if control.mind.among(one, control.mind.REFUSE) { no = true; continue }
+        if control.mind.among(one, control.mind.AGREE) { yes = true; continue }
+        if !control.mind.kinds_in(one).is_empty() { if !no { yes = true }; continue }
+        if !control.mind.among(one, control.mind.AROUND) { return control.mind.yes(text) }
+    }
+    if no { return .Some(false) }
+    if !yes { return control.mind.yes(text) }
+    let asked = control.mind.kinds_in(question)
+    if !asked.is_empty() { for k in control.mind.kinds_in(text) { if !asked.contains(k) { return .None } } }
+    .Some(true)
+}
+
+/// Said together with a request, these answer the question before it is asked.
+const BEFOREHAND: [str; 31] = [
+    "go ahead", "its ok to", "its okay to", "it is ok to", "it is okay to", "its fine to", "its alright to", "ok to delete", "okay to delete", "you can delete", "you may delete", "you can send", "you may send", "feel free to", "i confirm", "i approve", "i agree", "im sure", "i am sure",
+    "dont ask me", "dont ask", "no need to ask", "no need to confirm", "without asking me", "without asking", "without confirmation", "من غير ما تسال", "من غير ما تسالني", "متسالنيش", "انا موافق", "علي طول",
+]
+/// With one of these the words may be meant for somebody else, or the yes hangs on something.
+const NO_YES: [str; 38] = ["write", "type", "say", "says", "saying", "tell", "reply", "message", "dictate", "note", "if", "unless", "until", "when", "before", "ask", "not", "never", "dont", "no", "wait", "should", "whether", "is it", "اكتب", "قول", "قولي", "رد", "لو", "لما", "قبل", "مش", "لا", "بلاش", "اسال", "اسالني", "رساله", "ماتمسحش"]
+
+/// What the person allowed in the request itself: "delete it, go ahead". Empty when they said nothing about it, or nothing clear.
+pub fn allowed_in(words: str) -> Vec<u64> {
+    let said = " ${control.words.letters(words)} "
+    let clear = false
+    for some in control.mind.BEFOREHAND { if said.contains(" $some ") { said = said.replace(" $some ", " ${if some.contains("delete") { "delete" } else if some.contains("send") { "send" } else { "" }} "); clear = true } }
+    if !clear { return [] }
+    for one in control.mind.NO_YES { if said.contains(" $one ") { return [] } }
+    control.mind.kinds_in(said)
+}

@@ -21,6 +21,8 @@ const MISSING: u64 = 1000u64
 /// Words stand still once nothing was said for this long, or once they stayed the same for that long (`app/platform/native/ear.c`).
 const PAUSE: u64 = 80u64
 const STOOD: u64 = 320u64
+/// How long ChatGPT takes to write down what was said, counted from the pause after the last word. Measured on one PC for 2 s of talk.
+const EARS: u64 = 1650u64
 /// One turn of the loop, and when it gives up.
 const TICK: u64 = 10u64
 const LONGEST: u64 = 40000u64
@@ -74,7 +76,16 @@ struct World {
 
 fn World.note(mut w: replay.World, line: str) { w.log.push("${w.ms} ms | $line") }
 
-fn fits(what: str, pattern: str) -> bool { if pattern.ends_with("*") { what.lower().starts_with(pattern[0u64..pattern.len() - 1u64].lower()) } else { what.lower() == pattern.lower() } }
+fn fits(what: str, pattern: str) -> bool {
+    // "page *cats*": what stands between the stars has to come in this order.
+    let parts = pattern.lower().split("*")
+    let low = what.lower()
+    if parts.len() == 1u64 { return low == parts[0u64] }
+    if !low.starts_with(parts[0u64]) { return false }
+    let left = low[parts[0u64].len()..low.len()].clone()
+    for i in 1u64..parts.len() { if parts[i].is_empty() { continue }; if (try left.find(parts[i])) is .Ok(at) { left = left[at + parts[i].len()..left.len()].clone() } else { return false } }
+    parts[parts.len() - 1u64].is_empty() || left.is_empty()
+}
 
 /// The name of the thing with this number on a screen.
 fn named(c: replay.Case, at: u64, number: i32) -> str {
@@ -216,7 +227,7 @@ pub fn play(c: replay.Case, heard: bool, plans: bool = true, way: replay.Way = .
     let r = replay.Result {}
     for t in c.turns {
         let words = if heard && !t.heard.is_empty() { t.heard.clone() } else { t.say.clone() }
-        let parts = replay.parts(if heard || t.heard.is_empty() { t.clone() } else { replay.Turn { say: t.say.clone() } }, words)
+        let parts = replay.parts(if !t.ears.is_empty() && way == .Told { replay.Turn { say: t.ears.clone() } } else if heard || t.heard.is_empty() { t.clone() } else { replay.Turn { say: t.say.clone() } }, if !t.ears.is_empty() && way == .Told { t.ears.clone() } else { words })
         let from = w.did.len()
         let calls = w.calls
         let start = w.ms
@@ -226,6 +237,7 @@ pub fn play(c: replay.Case, heard: bool, plans: bool = true, way: replay.Way = .
         if way == .Typed { s.drop(); s.ask(words); parts = [] }
         let voiced = start + (if parts.is_empty() { 0u64 } else { let (at, _) = parts[parts.len() - 1u64]; at })
         let last = if way == .Typed { start } else { voiced + replay.QUIET }
+        let ears = !t.ears.is_empty() && way == .Told
         let next = 0u64
         let deed = 0u64
         let stopped: Option<u64> = .None
@@ -240,6 +252,7 @@ pub fn play(c: replay.Case, heard: bool, plans: bool = true, way: replay.Way = .
             if next > 0u64 && s.talking && w.ms < last { let (_, so_far) = parts[next - 1u64]; s.begin(so_far) }
             // Words that stood still for a moment. They come again and again until there are others.
             if next > 0u64 && w.ms < last && s.talking { let (at, so_far) = parts[next - 1u64]; if w.ms == start + at + (if next == parts.len() { replay.PAUSE } else { replay.STOOD }) { if next == parts.len() { last = voiced + (match s.whole(so_far) { .Yes => replay.ENOUGH, .No => replay.MISSING, .Unknown => replay.QUIET }) }; s.listen(so_far, .Steady) } else { s.begin(so_far) } }
+            if w.ms == last && ears && next > 0u64 { let (_, here) = parts[next - 1u64]; if s.whole(here) == .Yes { words = here.clone() } else { last += replay.EARS - (last - voiced); ears = false } }
             if w.ms == last && s.talking { s.spoke(last - voiced); s.listen(words, .Last) }
             if deed < t.deeds.len() {
                 let (at, does) = t.deeds[deed].clone()
@@ -264,6 +277,7 @@ pub fn play(c: replay.Case, heard: bool, plans: bool = true, way: replay.Way = .
         let said = "${s.question()} ${if s.reply is .Some(p) { p.text } else { "" }} ${if s.list.is_empty() { "" } else { s.list[s.list.len() - 1u64].note }}"
         w.note("ends in ${c.screens[w.at].name}: ${said.trim()}")
         replay.judge(mut r, c, t, w, from, w.calls - calls, said, stopped)
+        if r.cause == .Fine && way == .Told { for one in t.early { let soon = false; for i in from..w.did.len() { if w.did[i].ms < voiced && replay.fits(w.did[i].what, one) { soon = true } }; if !soon { r.cause = .Understanding; r.why = "didn’t do “$one” while they spoke" } } }
         if r.cause != .Fine { break }
     }
     r.calls = w.calls

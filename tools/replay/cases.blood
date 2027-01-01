@@ -2075,4 +2075,429 @@ plan chair
   done
 say ادخل على الحاجات اللي اشتريتها وافتح اخر حاجة فيهم لو سمحت
 want press Bought before @ shop; press Chair, 9 June @ orders
+
+# a song on YouTube, step by step; running
+screen desk = Desktop | Explorer | 1
+  button Start
+  go page https://www.youtube.com/results* -> results
+  go page https://www.youtube.com/ -> home
+screen home = YouTube - Browser | Browser | 2
+  edit Search
+  link Home
+  go page https://www.youtube.com/results* -> results
+screen results = despacito - YouTube - Browser | Browser | 2
+  edit Search | despacito
+  link Luis Fonsi - Despacito ft. Daddy Yankee 4 minutes, 42 seconds
+  link Despacito (Lyrics) 3 minutes, 50 seconds
+  go press Luis Fonsi* -> watch
+  go page https://www.youtube.com/results* -> results
+screen watch = Luis Fonsi - Despacito ft. Daddy Yankee - YouTube - Browser | Browser | 2
+  button Pause keyboard shortcut k
+  link Despacito (Lyrics) 3 minutes, 50 seconds
+plan home
+  goal "Search"
+  search "youtube" "despacito"
+  done
+plan results
+  goal "Play the first one"
+  click "Luis Fonsi - Despacito ft. Daddy Yankee 4 minutes, 42 seconds"
+  done
+plan watch
+  goal "It plays"
+  done
+say open yt search for despacito click first result and play it
+want page https://www.youtube.com/; page https://www.youtube.com/results*; press Luis Fonsi*
+early page https://www.youtube.com/; page https://www.youtube.com/results*
+ends watch
+
+# a song on YouTube with its links; running
+screen desk = Desktop | Explorer | 1
+  button Start
+  go page https://www.youtube.com/results* -> results
+  go page https://www.youtube.com/ -> home
+screen home = YouTube - Browser | Browser | 2
+  edit Search
+  link Home
+  go page https://www.youtube.com/results* -> results
+screen results = despacito - YouTube - Browser | Browser | 2
+  edit Search | despacito
+  link Luis Fonsi - Despacito ft. Daddy Yankee 4 minutes, 42 seconds
+  link Despacito (Lyrics) 3 minutes, 50 seconds
+  go press Luis Fonsi* -> watch
+  go page https://www.youtube.com/results* -> results
+screen watch = Luis Fonsi - Despacito ft. Daddy Yankee - YouTube - Browser | Browser | 2
+  button Pause keyboard shortcut k
+  link Despacito (Lyrics) 3 minutes, 50 seconds
+plan home
+  goal "Search"
+  search "youtube" "despacito"
+  done
+plan results
+  goal "Play the first one"
+  click "Luis Fonsi - Despacito ft. Daddy Yankee 4 minutes, 42 seconds"
+  done
+plan watch
+  goal "It plays"
+  done
+say open youtube and search for despacito and click the first result and play it
+want page https://www.youtube.com/; page https://www.youtube.com/results*; press Luis Fonsi*
+early page https://www.youtube.com/; page https://www.youtube.com/results*
+ends watch
+
+# ChatGPT writes down what was heard well enough; running
+screen desk = Desktop | Explorer | 1
+  button Start
+  go page https://www.youtube.com/results* -> results
+  go page https://www.youtube.com/ -> home
+screen home = YouTube - Browser | Browser | 2
+  edit Search
+  link Home
+  go page https://www.youtube.com/results* -> results
+screen results = despacito - YouTube - Browser | Browser | 2
+  edit Search | despacito
+  link Luis Fonsi - Despacito ft. Daddy Yankee 4 minutes, 42 seconds
+  link Despacito (Lyrics) 3 minutes, 50 seconds
+  go press Luis Fonsi* -> watch
+  go page https://www.youtube.com/results* -> results
+screen watch = Luis Fonsi - Despacito ft. Daddy Yankee - YouTube - Browser | Browser | 2
+  button Pause keyboard shortcut k
+  link Despacito (Lyrics) 3 minutes, 50 seconds
+plan home
+  goal "Search"
+  search "youtube" "despacito"
+  done
+plan results
+  goal "Play the first one"
+  click "Luis Fonsi - Despacito ft. Daddy Yankee 4 minutes, 42 seconds"
+  done
+plan watch
+  goal "It plays"
+  done
+say Open YouTube, search for Despacito, click the first result and play it.
+ears open you tube search for despacito click first result and play it
+want page https://www.youtube.com/results*; press Luis Fonsi*
+early page https://www.youtube.com/results*
+ends watch
+
+# the song was misheard; running
+screen desk = Desktop | Explorer | 1
+  button Start
+  go page https://www.youtube.com/results* -> results
+  go page https://www.youtube.com/ -> home
+screen home = YouTube - Browser | Browser | 2
+  edit Search
+  link Home
+  go page https://www.youtube.com/results* -> results
+screen results = despacito - YouTube - Browser | Browser | 2
+  edit Search | despacito
+  link Luis Fonsi - Despacito ft. Daddy Yankee 4 minutes, 42 seconds
+  link Despacito (Lyrics) 3 minutes, 50 seconds
+  go press Luis Fonsi* -> watch
+  go page https://www.youtube.com/results* -> results
+screen watch = Luis Fonsi - Despacito ft. Daddy Yankee - YouTube - Browser | Browser | 2
+  button Pause keyboard shortcut k
+  link Despacito (Lyrics) 3 minutes, 50 seconds
+plan home
+  goal "Search"
+  search "youtube" "despacito"
+  done
+plan results
+  goal "Play the first one"
+  click "Luis Fonsi - Despacito ft. Daddy Yankee 4 minutes, 42 seconds"
+  done
+plan watch
+  goal "It plays"
+  done
+say Open YouTube, search for Despacito, click the first result and play it.
+ears open youtube search for desperate seat click first result and play it
+want page https://www.youtube.com/; page https://www.youtube.com/results*desperate*; page https://www.youtube.com/results*despacito*; press Luis Fonsi*
+ends watch
+
+# three things in a shop; running
+screen shop = Home - Shop | Browser | 1
+  link My orders
+  link Deals
+  go press My orders -> orders
+  go press Deals -> deals
+screen deals = Deals - Shop | Browser | 1
+  link My orders
+  go press My orders -> orders
+screen orders = Orders - Shop | Browser | 1
+  button Sort by date
+  link Lamp, 3 May
+  link Chair, 9 June
+  go press Sort by date -> sorted
+screen sorted = Orders by date - Shop | Browser | 1
+  link Chair, 9 June
+  link Lamp, 3 May
+  go press Chair, 9 June -> chair
+screen chair = Chair - Shop | Browser | 1
+  text Delivered
+plan shop
+  goal "Show the orders"
+  click "My orders"
+  done
+plan deals
+  goal "Show the orders"
+  click "My orders"
+  done
+plan orders
+  goal "Sort them"
+  click "Sort by date"
+  done
+plan sorted
+  goal "Open the newest"
+  click "Chair, 9 June"
+  done
+plan chair
+  goal "Open the newest"
+  done
+say go to my orders then sort them by date and open the newest one
+want press My orders; press Sort by date; press Chair, 9 June
+early press My orders
+ends chair
+
+# three things in a shop without a link; running
+screen shop = Home - Shop | Browser | 1
+  link My orders
+  link Deals
+  go press My orders -> orders
+  go press Deals -> deals
+screen deals = Deals - Shop | Browser | 1
+  link My orders
+  go press My orders -> orders
+screen orders = Orders - Shop | Browser | 1
+  button Sort by date
+  link Lamp, 3 May
+  link Chair, 9 June
+  go press Sort by date -> sorted
+screen sorted = Orders by date - Shop | Browser | 1
+  link Chair, 9 June
+  link Lamp, 3 May
+  go press Chair, 9 June -> chair
+screen chair = Chair - Shop | Browser | 1
+  text Delivered
+plan shop
+  goal "Show the orders"
+  click "My orders"
+  done
+plan deals
+  goal "Show the orders"
+  click "My orders"
+  done
+plan orders
+  goal "Sort them"
+  click "Sort by date"
+  done
+plan sorted
+  goal "Open the newest"
+  click "Chair, 9 June"
+  done
+plan chair
+  goal "Open the newest"
+  done
+say click my orders sort them by date open the newest one
+want press My orders; press Sort by date; press Chair, 9 June
+early press My orders
+ends chair
+
+# the first thing was misheard; running
+screen shop = Home - Shop | Browser | 1
+  link My orders
+  link Deals
+  go press My orders -> orders
+  go press Deals -> deals
+screen deals = Deals - Shop | Browser | 1
+  link My orders
+  go press My orders -> orders
+screen orders = Orders - Shop | Browser | 1
+  button Sort by date
+  link Lamp, 3 May
+  link Chair, 9 June
+  go press Sort by date -> sorted
+screen sorted = Orders by date - Shop | Browser | 1
+  link Chair, 9 June
+  link Lamp, 3 May
+  go press Chair, 9 June -> chair
+screen chair = Chair - Shop | Browser | 1
+  text Delivered
+plan shop
+  goal "Show the orders"
+  click "My orders"
+  done
+plan deals
+  goal "Show the orders"
+  click "My orders"
+  done
+plan orders
+  goal "Sort them"
+  click "Sort by date"
+  done
+plan sorted
+  goal "Open the newest"
+  click "Chair, 9 June"
+  done
+plan chair
+  goal "Open the newest"
+  done
+say Click my orders, sort them by date and open the newest one.
+ears click deals sort them by date and open the newest one
+want press Deals; press My orders; press Sort by date; press Chair, 9 June
+ends chair
+
+# two programs one after the other; running
+apps Calculator; Notepad
+screen desk = Desktop | Explorer | 1
+  button Start
+  go open Calculator -> calc
+  go open Notepad -> note
+screen calc = Calculator | Calculator | 2
+  button One
+  go open Notepad -> note
+screen note = Untitled - Notepad | Notepad | 3
+  edit Text editor
+say open calculator open notepad and type hello
+want open Calculator; open Notepad; type hello
+early open Calculator; open Notepad
+ends note
+
+# a song in Arabic, heard by a model that only knows English; running
+screen desk = Desktop | Explorer | 1
+  button Start
+  go page https://www.youtube.com/results* -> results
+  go page https://www.youtube.com/ -> home
+screen home = YouTube - Browser | Browser | 2
+  edit Search
+  link Home
+  go page https://www.youtube.com/results* -> results
+screen results = ديسباسيتو - YouTube - Browser | Browser | 2
+  edit Search | despacito
+  link Luis Fonsi - Despacito ft. Daddy Yankee 4 minutes, 42 seconds
+  link Despacito (Lyrics) 3 minutes, 50 seconds
+  go press Luis Fonsi* -> watch
+  go page https://www.youtube.com/results* -> results
+screen watch = Luis Fonsi - Despacito ft. Daddy Yankee - YouTube - Browser | Browser | 2
+  button Pause keyboard shortcut k
+  link Despacito (Lyrics) 3 minutes, 50 seconds
+plan home
+  goal "Search"
+  search "youtube" "despacito"
+  done
+plan results
+  goal "Play the first one"
+  click "Luis Fonsi - Despacito ft. Daddy Yankee 4 minutes, 42 seconds"
+  done
+plan watch
+  goal "It plays"
+  done
+say افتح يوتيوب ودور على ديسباسيتو وشغل اول فيديو
+ears if tar you to door allah this passy to
+want page https://www.youtube.com/; page https://www.youtube.com/results*; press Luis Fonsi*
+ends watch
+
+# a song in Arabic, step by step; running
+screen desk = Desktop | Explorer | 1
+  button Start
+  go page https://www.youtube.com/results* -> results
+  go page https://www.youtube.com/ -> home
+screen home = YouTube - Browser | Browser | 2
+  edit Search
+  link Home
+  go page https://www.youtube.com/results* -> results
+screen results = ديسباسيتو - YouTube - Browser | Browser | 2
+  edit Search | despacito
+  link Luis Fonsi - Despacito ft. Daddy Yankee 4 minutes, 42 seconds
+  link Despacito (Lyrics) 3 minutes, 50 seconds
+  go press Luis Fonsi* -> watch
+  go page https://www.youtube.com/results* -> results
+screen watch = Luis Fonsi - Despacito ft. Daddy Yankee - YouTube - Browser | Browser | 2
+  button Pause keyboard shortcut k
+  link Despacito (Lyrics) 3 minutes, 50 seconds
+plan home
+  goal "Search"
+  search "youtube" "despacito"
+  done
+plan results
+  goal "Play the first one"
+  click "Luis Fonsi - Despacito ft. Daddy Yankee 4 minutes, 42 seconds"
+  done
+plan watch
+  goal "It plays"
+  done
+say افتح يوتيوب ودور على ديسباسيتو وشغل اول فيديو
+want page https://www.youtube.com/; page https://www.youtube.com/results*; press Luis Fonsi*
+early page https://www.youtube.com/
+ends watch
+
+# a note that only a model can write; running
+apps Notepad
+screen desk = Desktop | Explorer | 1
+  button Start
+  go open Notepad -> note
+screen note = Untitled - Notepad | Notepad | 3
+  edit Text editor
+plan note
+  goal "Write a thank you note"
+  insert
+  Dear Sara, thank you for the cake.
+say open notepad and write a short thank you note to Sara for the cake
+want open Notepad; type Dear Sara*
+never type a short*
+early open Notepad
+
+# allowed in the same breath; running
+screen list = Files | Files | 1
+  row old.zip
+  button Delete
+  go press Delete -> gone
+screen gone = Files | Files | 1
+  text Empty
+plan list
+  goal "Delete old.zip"
+  click "Delete"
+  done
+plan gone
+  goal "Delete old.zip"
+  done
+say get rid of the old zip it's ok to delete it
+want press Delete
+ends gone
+
+# with a pause for breath after each thing; running; open
+screen desk = Desktop | Explorer | 1
+  button Start
+  go page https://www.youtube.com/results* -> results
+  go page https://www.youtube.com/ -> home
+screen home = YouTube - Browser | Browser | 2
+  edit Search
+  link Home
+  go page https://www.youtube.com/results* -> results
+screen results = despacito - YouTube - Browser | Browser | 2
+  edit Search | despacito
+  link Luis Fonsi - Despacito ft. Daddy Yankee 4 minutes, 42 seconds
+  link Despacito (Lyrics) 3 minutes, 50 seconds
+  go press Luis Fonsi* -> watch
+  go page https://www.youtube.com/results* -> results
+screen watch = Luis Fonsi - Despacito ft. Daddy Yankee - YouTube - Browser | Browser | 2
+  button Pause keyboard shortcut k
+  link Despacito (Lyrics) 3 minutes, 50 seconds
+plan home
+  goal "Search"
+  search "youtube" "despacito"
+  done
+plan results
+  goal "Play the first one"
+  click "Luis Fonsi - Despacito ft. Daddy Yankee 4 minutes, 42 seconds"
+  done
+plan watch
+  goal "It plays"
+  done
+say open youtube
+want page https://www.youtube.com/
+say search for despacito
+want page https://www.youtube.com/results*
+say click the first result and play it
+want press Luis Fonsi*
+calls 1
+ends watch
 "#

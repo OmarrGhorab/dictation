@@ -134,6 +134,10 @@ pub struct Errand {
     /// It was begun while the person was still talking, and more was said than the model was asked about (`ahead.blood`).
     clause: bool = false
     goes_further: bool = false
+    /// How often a yes that was part of the request itself was used.
+    yeses: u64 = 0u64
+    /// What kind of thing they said yes to last. The program may ask whether that is sure, and that is the same question.
+    agreed: Vec<u64> = []
 }
 
 /// The language model on this computer.
@@ -312,17 +316,48 @@ fn State.end(mut s: control.state.State, number: u32, well: bool, note: str) {
 /// Whether it waits for a yes or a no.
 pub fn State.asking(s: control.state.State) -> bool { if s.errand is .Some(e) { e.phase == .Asking } else { false } }
 
+/// So often a yes within the request itself is good: for the thing, and for the program that asks "are you sure" after it.
+const YESES: u64 = 2u64
+const ARE_YOU_SURE: [str; 8] = ["yes", "ok", "okay", "confirm", "continue", "نعم", "موافق", "تاكيد"]
+
+/// Whether the person allowed this with the request itself: "delete it, go ahead". Both the question and what would be pressed have to
+/// be of the kind they named, so that nothing on the screen makes more of their yes.
+fn Errand.said_yes(e: control.state.Errand, what: str, s: control.mind.Sight) -> bool {
+    if e.yeses >= control.state.YESES || e.play is .Some(_) { return false }
+    let allowed = control.mind.allowed_in(e.words)
+    if allowed.is_empty() {
+        if e.agreed.is_empty() || e.at >= e.steps.len() { return false }
+        if e.steps[e.at] is .Press { n } { if s.thing(n) is .Some(t) { if !control.mind.among(control.words.letters(t.name), control.state.ARE_YOU_SURE) { return false } } else { return false } } else { return false }
+        allowed = e.agreed.clone()
+    }
+    let about = "$what ${e.goal}"
+    if e.at < e.steps.len() { match e.steps[e.at] { .Press { n } => if s.thing(n) is .Some(t) { about.push(" ${t.name}") }, .Point { what } | .Touch { what, .. } => about.push(" $what"), .Keys { keys } => about.push(if keys.contains("del") { " delete" } else { "" }), .Open { name } => about.push(" $name"), _ => {} } }
+    let kinds = control.mind.kinds_in(about)
+    if kinds.is_empty() { return false }
+    for k in kinds { if !allowed.contains(k) { return false } }
+    true
+}
+
+/// What the open question is about: its words, and the name of what would be pressed.
+fn State.asks_about(s: control.state.State) -> str {
+    if s.errand is .Some(e) { if e.at < e.steps.len() { if e.steps[e.at] is .Press { n } { if s.sight.thing(n) is .Some(t) { return "${e.ask} ${t.name}" } } }; return e.ask.clone() }
+    ""
+}
+
 /// What it asks before it goes on, such as "Delete the first message".
 pub fn State.question(s: control.state.State) -> str { if s.errand is .Some(e) { if e.phase == .Asking { return e.ask.clone() } }; "" }
 
 /// The answer to what it asked.
 pub fn State.agree(mut s: control.state.State, yes: bool) {
+    let about = s.asks_about()
     if s.errand.take() is .Some(e) {
         let number = e.number
         if !yes { s.errand = .Some(move e); if !s.goes_without() { s.end(number, true, "Left alone") }; return }
 
         e.allowed = true
         e.yes_at = e.thoughts
+        e.agreed = control.mind.kinds_in(about)
+        e.yeses = control.state.YESES - 1u64
         if e.play is .Some(_) { e.play_agreed(); if s.entry(number) is .Some(i) { s.list[i].note = e.goal.clone() }; s.errand = .Some(move e); return }
         e.phase = .Acting
         // When the question was the model's own last line, it has to look again to do it.
@@ -867,6 +902,16 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
                 return .None
             }
             .Ask { what } => {
+                if e.said_yes(what, s.sight) {
+                    // They said so in the request itself. It is good for this one thing, as any other yes.
+                    s.trail.push("${s.ms - e.began} ms | they had said yes to: $what")
+                    e.yeses += 1u64
+                    e.allowed = true
+                    e.yes_at = e.thoughts
+                    if e.at >= e.steps.len() { e.done.push("The person said yes to: $what. Do it now."); e.steps = [.Look]; e.at = 0u64 }
+                    s.errand = .Some(move e)
+                    return s.errand_next()
+                }
                 e.ask = if what.is_empty() { e.goal.clone() } else { what }
                 e.phase = .Asking
                 e.asked = s.ms

@@ -135,6 +135,10 @@ pub struct State {
     /// It was the first thing to do of a sentence that goes on (`ahead.blood`). Since when each word of it stands, and the words that
     /// stood still and that the model should be asked about as soon as the screen is known.
     clause: bool = false
+    /// What was begun of this sentence so far, in that order (`chain.blood`).
+    chain: Vec<control.state.Link> = []
+    /// The last of them from the sentence before this one. A pause for breath is often taken for its end.
+    carried: Option<control.state.Link> = .None
     stood: Vec<(str, u64)> = []
     due: str = ""
     /// The words that were looked through last for something to begin. They come again in every turn until there are others.
@@ -423,6 +427,7 @@ pub fn State.ask(mut s: control.state.State, words: str) {
     if s.meanwhile(text) { return }
     if s.by_hand(text, true) { return }
     s.keep_last(text)
+    if s.starts_chain(text) { return }
     if !s.certain(read, text) && s.can_try(text) { s.request(text, []); return }
     for step in read.steps { s.take(step.goal.clone()) }
     if !read.lost.is_empty() { s.add(.Refused { words: read.lost }, .Failed, s.unknown()) }
@@ -477,7 +482,7 @@ fn State.answered(mut s: control.state.State, text: str) -> bool {
     if !s.asking() || text.trim().is_empty() { return false }
     // "No" only leaves out that one thing there. "Stop" is about all of it.
     if s.on_autopilot() && control.words.halts(text) { s.stop("Stopped"); return true }
-    if control.mind.yes(text) is .Some(yes) { s.agree(yes); return true }
+    if control.mind.agrees(text, s.asks_about()) is .Some(yes) { s.agree(yes); return true }
     false
 }
 
@@ -503,6 +508,8 @@ pub fn State.talk(mut s: control.state.State) {
     s.begun = ""
     s.begun_hand = ""
     s.clause = false
+    if !s.chain.is_empty() { s.carried = .Some(s.chain[s.chain.len() - 1u64].clone()) }
+    s.chain = []
     s.stood = []
     s.due = ""
     s.firm_seen = ""
@@ -568,6 +575,15 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if !last && !s.launched.is_empty() { return }
     if last && s.early.is_empty() && s.about_reply(text) { s.drop(); return }
     if s.clause { if last { s.half = ""; s.goes_further(text); s.drop() } else { s.think_rest(text) }; return }
+    if !last && s.begin_clause(said, true) { return }
+    if s.carries(text) {
+        if !last { return }
+        s.meant = .Some(true)
+        if s.errand is .Some(_) || s.busy() && !s.only_looks() { s.later = text } else { let _ = s.next_link(text) }
+        s.half = ""
+        s.drop()
+        return
+    }
     if s.by_hand(text, last) { if last { s.half = ""; s.drop() }; return }
     if last { s.keep_last(text) }
     if last && s.was_begun(text) { s.drop(); return }
@@ -580,7 +596,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     }
     // Their own trigger words may begin like something else, and that isn't done then.
     if !last && s.may_trigger(text) { s.prepare_trigger(text, true); return }
-    if !last && s.defers_home(text) { return }
+    if !last && !s.plans() && s.defers_home(text) { return }
     if !last {
         s.due = text.clone()
         s.think_ahead(text)
@@ -592,6 +608,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if !last && !s.busy() && control.words.halts(text) { return }
     // "Play the video" in a list of videos is one of the list, and not the key for whatever plays.
     if !last && read.steps.len() == 1u64 && read.steps[0u64].goal is .Act { act } { if act == .Play && !s.certain(whole_read, text) { return } }
+    if last && s.surely() && s.starts_chain(text) { s.half = ""; s.drop(); return }
     let doubt = s.doubtful(read, text)
     if last && s.open && (!s.certain(read, text) || doubt) {
         if !s.worth(text) && !s.plain_order(text) && !(doubt && s.tells_whom()) { s.drop(); return }
@@ -827,6 +844,7 @@ pub fn State.take_up(mut s: control.state.State) -> bool {
         let next = s.later.clone()
         s.later = ""
         s.said_on = .None // it is for wherever the first request led
+        if s.next_link(next) { return true }
         if s.by_hand(next, true) { return true }
         let read = s.book.read(next, true)
         if s.certain(read, next) { for step in read.steps { s.take(step.goal.clone()) } } else { s.wish(next, []) }
@@ -932,6 +950,8 @@ pub fn State.doing(s: control.state.State) -> str {
 
 /// Lets a question go that nobody answers, so that a "yes" meant for somebody else never sends anything. True when it did.
 pub fn State.tidy(mut s: control.state.State) -> bool {
+    // One thing is done, and the next one was said meanwhile.
+    if s.talking && s.clause && s.errand is .None { let words = s.preview.clone(); let _ = s.begin_clause(words) }
     if !s.numbered.is_empty() && s.ms - s.numbered_at > control.state.NUMBERS_MS { s.hide_numbers(); return true }
     if s.errand is .Some(e) {
         if e.phase == .Asking && s.ms - e.asked > control.state.PATIENCE_MS { let number = e.number; if !s.goes_without() { s.end(number, true, "Left alone, because nobody said yes") }; return true }

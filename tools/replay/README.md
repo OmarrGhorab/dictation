@@ -52,4 +52,6 @@ never press Sort @ other
 | `part 300 put the` | What had been heard after 300 ms, when the ordinary pace won't do. |
 | `goes 700 other`, `stops 600`, `says 900 stop` | What the person does so many ms after the last word. |
 | `want a; b` | Steps that have to be done in this order, `@ screen` in which window. A `*` at the end stands for anything. |
+| `ears` | What the small model on this computer heard, while ChatGPT writes down what stands under `say`. That comes 1.65 s after the last word. |
+| `early a; b` | Steps that have to be begun before the last word. |
 | `never`, `ends`, `asks`, `calls` | What may not be done, where it ends, words that it has to answer or ask, and how often a model may be asked. |
