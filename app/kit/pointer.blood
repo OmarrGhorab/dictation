@@ -2,8 +2,6 @@
 /// never takes a press, and the person's own pointer stays free. What it does is said in the pill under the drop.
 namespace dictation.kit
 
-/// The corners of the arrow in the drop, from its tip.
-const ARROW: [(f32, f32); 4] = [(0.0, 0.0), (8.3, 26.0), (13.0, 15.1), (24.2, 10.9)]
 /// The corners of the working pointer, which is rounder and smaller, how thick it is drawn around them, and how wide its white edge is.
 const POINTER: [(f32, f32); 4] = [(2.3, 2.3), (5.6, 16.2), (9.2, 9.6), (15.8, 6.5)]
 const POINTER_ROUND: f32 = 4.4
@@ -12,11 +10,11 @@ const POINTER_EDGE: f32 = 1.5
 const POINTER_PAD: f32 = 6.0
 const POINTER_SIDE: f32 = 36.0
 
-/// An arrow in one color with its tip at `tip`, `thick` around its edge and `down` from its place.
-fn arrow_layer(mut c: ui.canvas.Ctx, ink: ui.Color, k: f32, tip: ui.canvas.Pt, thick: f32, down: f32, corners: [(f32, f32); 4] = dictation.kit.ARROW) {
+/// An arrow in one color with its tip at `tip`, `thick` around its edge.
+fn arrow_layer(mut c: ui.canvas.Ctx, ink: ui.Color, k: f32, tip: ui.canvas.Pt, thick: f32) {
     let pen = ui.canvas.StrokeStyle { width: thick, ink, caps: ui.CAP_ROUND }
     let at: [ui.canvas.Pt; 4] = [tip; 4]
-    for i in 0..4u64 { let (x, y) = corners[i]; at[i] = ui.canvas.Pt.new(tip.x + x * k, tip.y + y * k + down) }
+    for i in 0..4u64 { let (x, y) = dictation.kit.POINTER[i]; at[i] = ui.canvas.Pt.new(tip.x + x * k, tip.y + y * k) }
     for i in 0..4u64 { c.line(at[i], at[(i + 1u64) % 4u64], pen) }
     for i in 1..3u64 { c.tri(at[0u64], at[i], at[i + 1u64], ink, ink, ink, 0u32) }
 }
@@ -49,8 +47,8 @@ pub fn working_pointer<Msg>(mut v: ui.View<Msg>, x: f32, y: f32, press: f32, the
         v.stack("in", ui.Box { w: .Hug, h: .Hug }) { mut v =>
             let size = ui.Size.new(dictation.kit.POINTER_SIDE, dictation.kit.POINTER_SIDE)
             let round = dictation.kit.POINTER_ROUND * k
-            v.canvas_static("edge", size) { mut c => dictation.kit.arrow_layer(mut c, dictation.kit.white(), k, tip, round + 2.0 * dictation.kit.POINTER_EDGE, 0.0, dictation.kit.POINTER) }
-            v.canvas_static("arrow", size) { mut c => dictation.kit.arrow_layer(mut c, dictation.kit.pointer_ink(), k, tip, round, 0.0, dictation.kit.POINTER) }
+            v.canvas_static("edge", size) { mut c => dictation.kit.arrow_layer(mut c, dictation.kit.white(), k, tip, round + 2.0 * dictation.kit.POINTER_EDGE) }
+            v.canvas_static("arrow", size) { mut c => dictation.kit.arrow_layer(mut c, dictation.kit.pointer_ink(), k, tip, round) }
         }
     }
 }

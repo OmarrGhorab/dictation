@@ -1,5 +1,5 @@
-/// Voice control itself: a soft drop of blue gel with a pointer in it. It is a surface with light on it, worked out anew for
-/// every picture, so it can follow a voice. The pointer in it leaves it to work on the screen, and comes back.
+/// Voice control itself: a soft blue flower with six round petals and a dark pointer in it. It is worked out anew for every picture, so it can follow a
+/// voice. Its black pointer comes out of it to work on the screen, and goes back.
 namespace dictation.kit
 
 @derive(Copy, Eq, Show)
@@ -25,19 +25,20 @@ pub struct Look {
 fn Mood.is(a: dictation.kit.Mood, b: dictation.kit.Mood) -> f32 { if a == b { 1.0 } else { 0.0 } }
 
 /// How large the drop is over the bar and at rest.
-const DROP_R: f32 = 33.0
+const DROP_R: f32 = 28.0
 const DROP_REST: f32 = 15.0
 /// How round it is drawn: directions, and steps from the middle to the edge.
-const TURNS: u64 = 72u64
-const DEPTH: [f32; 8] = [0.0, 0.3, 0.52, 0.7, 0.83, 0.92, 0.975, 1.0]
-/// The light around it: how far out each ring ends, in parts of the drop.
-const HALO: [f32; 6] = [0.0, 0.1, 0.24, 0.45, 0.72, 1.05]
+const TURNS: u64 = 96u64
+const DEPTH: [f32; 10] = [0.0, 0.3, 0.5, 0.62, 0.71, 0.79, 0.86, 0.92, 0.965, 1.0]
+/// A petal is a circle: how far its middle is from the flower's, and how large it is, in parts of the flower.
+const PETAL_AT: f32 = 0.51
+const PETAL_R: f32 = 0.49
 
 /// The liquid at one moment. Lengths are in points, `x` to the right and `y` down, from the drop's middle.
 struct Gel {
     r: f32 = 0.0
     /// How far the edge stands out in each direction, in parts of the drop.
-    lobes: [f32; 73] = [0.0; 73]
+    lobes: [f32; 97] = [0.0; 97]
     flow: f32 = 0.0
     voice: f32 = 0.0
     thinks: f32 = 0.0
@@ -50,80 +51,83 @@ struct Gel {
 fn between_f(x: f32, least: f32, most: f32) -> f32 { std.num.max(least, std.num.min(x, most)) }
 fn smooth(from: f32, to: f32, x: f32) -> f32 { let k = dictation.kit.between_f((x - from) / (to - from), 0.0, 1.0); k * k * (3.0 - 2.0 * k) }
 
-/// Works out the edge. `swing` is how much it still swings after the pointer left or came back.
-fn Gel.shape(mut g: dictation.kit.Gel, swing: f32) {
-    let t = g.flow
-    let calm = 1.0 - g.thinks
-    for i in 0..dictation.kit.TURNS {
-        let a = i.to_f32() / dictation.kit.TURNS.to_f32() * motion.TAU
-        let (x, y) = (std.f32.cos(a), std.f32.sin(a))
-        let soft = 0.022 * std.f32.sin(x * 3.0 + t * 5.0) * std.f32.cos(y * 3.4 - t * 4.0) + 0.02 * std.f32.sin(y * 4.0 + t * 6.0)
-        let said = g.voice * (0.055 * std.f32.sin(x * 5.0 + t * 22.0) * std.f32.sin(y * 6.0 - t * 19.0) + 0.05)
-        // Five soft bulges wander around it, and faster while it thinks.
-        let lean = 5.0 * a + 0.5 * std.f32.sin(t * 2.0)
-        let puffs = (0.05 + 0.012 * g.voice) * (calm * std.f32.sin(lean + t) + g.thinks * std.f32.sin(lean + t * 6.0))
-        g.lobes[i] = 0.02 + soft + said + puffs + 0.035 * g.thinks * std.f32.sin(2.0 * a + t * 16.0) + 0.09 * swing * std.f32.cos(2.0 * a)
-    }
-    g.lobes[dictation.kit.TURNS] = g.lobes[0u64]
+/// How large petal `k` is now. They swell with a voice, and one after the other while it thinks.
+fn Gel.petal(g: dictation.kit.Gel, k: u64) -> f32 {
+    let a = k.to_f32() / 6.0 * motion.TAU
+    let said = g.voice * (0.06 + 0.07 * std.f32.sin(2.0 * a + g.flow * 22.0) * std.f32.sin(a - g.flow * 19.0))
+    1.0 + said + 0.075 * g.thinks * std.f32.sin(a - g.flow * 16.0) + 0.012 * (1.0 - g.thinks) * std.f32.sin(2.0 * a + g.flow * 4.0)
 }
 
-/// The liquid's color at a place on it that faces (`nx`, `ny`, `nz`).
-fn Gel.color(g: dictation.kit.Gel, x: f32, y: f32, nx: f32, ny: f32, nz: f32) -> ui.Color {
-    let (qx, qy) = (x / g.r, -y / g.r)
-    let t = g.flow
-    let h = qy * 0.5 + 0.5
-    let low = dictation.kit.smooth(0.0, 0.62, h)
-    let high = dictation.kit.smooth(0.55, 1.08, h)
-    let edge = std.f32.pow(std.num.max(1.0 - nz, 0.0), 2.6)
-    // A light wanders inside of it, and there is one above it.
-    let gx = qx - 0.32 * std.f32.sin(t * 3.0 + g.thinks * std.f32.sin(t * 8.0))
-    let gy = qy - 0.05 - 0.3 * std.f32.cos(t * 3.0 + g.thinks * std.f32.sin(t * 7.0))
-    let inner = std.f32.exp(-(gx * gx + gy * gy) * 3.4) * (0.62 + 0.5 * g.voice + 0.4 * g.joy)
-    let shine = 0.62 * std.f32.pow(std.num.max((-0.45 * nx + 0.7 * -ny + 0.62 * nz) / 1.037, 0.0), 26.0)
-    let light = 0.93 + 0.12 * -ny
-    let deep: [f32; 3] = [0.13, 0.28, 0.96]
-    let mid: [f32; 3] = [0.3, 0.66, 1.0]
-    let top: [f32; 3] = [0.68, 0.9, 1.0]
-    let glow: [f32; 3] = [0.42, 0.5, 0.35]
-    let rim: [f32; 3] = [0.8, 0.95, 1.0]
-    let out: [f32; 3] = [0.0; 3]
-    for i in 0..3u64 {
-        let c = deep[i] + (mid[i] - deep[i]) * low
-        c = c + (top[i] - c) * high
-        c = c + glow[i] * inner
-        c = c + (rim[i] - c) * edge * 0.62
-        out[i] = dictation.kit.between_f((c + shine) * light, 0.0, 1.0)
+/// Works out the edge. `swing` is how much it still swings after the pointer left or came back.
+fn Gel.shape(mut g: dictation.kit.Gel, swing: f32) {
+    let petals: [f32; 6] = [0.0; 6]
+    for k in 0..6u64 { petals[k] = g.petal(k) }
+    for i in 0..dictation.kit.TURNS {
+        let at = i.to_f32() / dictation.kit.TURNS.to_f32() * 6.0
+        let most: f32 = 0.0
+        for n in 0..3u64 {
+            let k = (std.f32.floor(at).to_u64() + 5u64 + n) % 6u64
+            let off = (at - k.to_f32()) / 6.0 * motion.TAU
+            let side = dictation.kit.PETAL_AT * std.f32.sin(off)
+            let left = dictation.kit.PETAL_R * dictation.kit.PETAL_R - side * side
+            if left > 0.0 && std.f32.cos(off) > 0.0 { most = std.num.max(most, petals[k] * (dictation.kit.PETAL_AT * std.f32.cos(off) + std.f32.sqrt(left))) }
+        }
+        g.lobes[i] = most - 1.0 + 0.05 * swing * std.f32.cos(at / 3.0 * motion.TAU)
     }
-    if g.pale > 0.0 {
-        let grey = 0.25 * out[0u64] + 0.5 * out[1u64] + 0.25 * out[2u64]
-        for i in 0..3u64 { out[i] = out[i] + (grey * 0.86 - out[i]) * 0.72 * g.pale }
-    }
-    let rgb = 0u32
-    for i in 0..3u64 { rgb = rgb * 256u32 + (out[i] * 255.0 + 0.5).to_u32() }
-    ui.Color.from_rgb(rgb, 1.0)
+    g.lobes[dictation.kit.TURNS] = g.lobes[0u64]
 }
 
 /// One corner of the surface.
 @derive(Copy)
 struct Corner { x: f32 = 0.0, y: f32 = 0.0, ink: ui.Color = ui.Color.clear() }
 
-/// The surface in direction `i`, `part` of the way from the middle to the edge.
-fn Gel.on_ball(g: dictation.kit.Gel, i: u64, part: f32) -> dictation.kit.Corner {
+/// The flower's colors from its top to its foot, and where each of them is, in parts of it from its middle.
+const PETAL_INKS: [(f32, [f32; 3]); 3] = [(-0.42, [0.314, 0.804, 0.984]), (0.02, [0.212, 0.647, 0.984]), (0.38, [0.149, 0.514, 0.961])]
+
+/// The color at a height `y`, `deep` in from the edge, both in parts of the flower. It gets lighter towards the edge.
+fn Gel.color(g: dictation.kit.Gel, y: f32, deep: f32) -> ui.Color {
+    let out: [f32; 3] = [0.0; 3]
+    let (top, upper) = dictation.kit.PETAL_INKS[0]
+    let (mid, middle) = dictation.kit.PETAL_INKS[1]
+    let (foot, lower) = dictation.kit.PETAL_INKS[2]
+    let first = dictation.kit.between_f((y - top) / (mid - top), 0.0, 1.0)
+    let then = dictation.kit.between_f((y - mid) / (foot - mid), 0.0, 1.0)
+    let light = std.num.min(0.72 * std.f32.exp(-std.f32.pow(std.num.max(deep, 0.0) / 0.17, 1.3)) + 0.12 * g.voice + 0.1 * g.joy, 1.0)
+    for i in 0..3u64 {
+        let c = upper[i] + (middle[i] - upper[i]) * first
+        c = c + (lower[i] - c) * then
+        out[i] = c + (1.0 - c) * light
+    }
+    if g.pale > 0.0 {
+        let grey = 0.25 * out[0u64] + 0.5 * out[1u64] + 0.25 * out[2u64]
+        for i in 0..3u64 { out[i] = out[i] + (grey * 0.86 - out[i]) * 0.72 * g.pale }
+    }
+    let rgb = 0u32
+    for i in 0..3u64 { rgb = rgb * 256u32 + (dictation.kit.between_f(out[i], 0.0, 1.0) * 255.0 + 0.5).to_u32() }
+    ui.Color.from_rgb(rgb, 1.0)
+}
+
+/// The edge in direction `i`, in parts of the flower.
+fn Gel.edge(g: dictation.kit.Gel, i: u64) -> (f32, f32) {
     let a = i.to_f32() / dictation.kit.TURNS.to_f32() * motion.TAU
-    let (ca, sa) = (std.f32.cos(a), std.f32.sin(a))
-    let w = g.lobes[i]
-    let s = part
-    let c = std.f32.sqrt(std.num.max(1.0 - s * s, 0.0))
-    let l = 1.0 + w * s * s
-    let slope = (g.lobes[(i + 1u64) % dictation.kit.TURNS] - g.lobes[(i + dictation.kit.TURNS - 1u64) % dictation.kit.TURNS]) * dictation.kit.TURNS.to_f32() / (2.0 * motion.TAU)
-    let up = -2.0 * w * s * c / l
-    let side = -slope * s / l
-    let nx = s * ca + up * c * ca - side * sa
-    let ny = s * sa + up * c * sa + side * ca
-    let nz = c - up * s
-    let n = std.num.max(std.f32.sqrt(nx * nx + ny * ny + nz * nz), 0.0001)
-    let (x, y) = (g.r * l * s * ca, g.r * l * s * sa)
-    dictation.kit.Corner { x, y, ink: g.color(x, y, nx / n, ny / n, std.num.max(nz / n, 0.0)) }
+    ((1.0 + g.lobes[i]) * std.f32.cos(a), (1.0 + g.lobes[i]) * std.f32.sin(a))
+}
+
+/// The surface in direction `i`, `part` of the way from the middle to the edge, whose corners are `edge`.
+fn Gel.on_ball(g: dictation.kit.Gel, edge: Vec<(f32, f32)>, i: u64, part: f32) -> dictation.kit.Corner {
+    let (ex, ey) = edge[i]
+    let (x, y) = (ex * part, ey * part)
+    // The nearest piece of the edge isn't always straight ahead: between two petals it is the corner where they meet.
+    let near: f32 = 1.0 - part
+    if part > 0.0 {
+        near = 4.0
+        for n in 0..25u64 {
+            let (px, py) = edge[(i + dictation.kit.TURNS - 12u64 + n) % dictation.kit.TURNS]
+            near = std.num.min(near, (px - x) * (px - x) + (py - y) * (py - y))
+        }
+        near = std.f32.sqrt(near)
+    }
+    dictation.kit.Corner { x: g.r * x, y: g.r * y, ink: g.color(y, near) }
 }
 
 /// Where the liquid lies in the picture, and how large the picture is.
@@ -144,37 +148,16 @@ fn band(mut out: Vec<ui.engine.TriInst>, at: dictation.kit.Spot, inner: Vec<dict
     }
 }
 
-/// The light around it.
-fn Gel.halo(g: dictation.kit.Gel, mut out: Vec<ui.engine.TriInst>, at: dictation.kit.Spot) {
-    let strong = 0.42 * (1.0 + 0.6 * g.voice + 0.5 * g.joy) * (1.0 - 0.75 * g.pale)
-    let blue = ui.Color.from_rgb(0x336bffu32, 1.0)
-    let before: Vec<dictation.kit.Corner> = []
-    for n in 0..dictation.kit.HALO.len {
-        let far = dictation.kit.HALO[n]
-        let left = 1.0 - far / dictation.kit.HALO[dictation.kit.HALO.len - 1u64]
-        let ink = blue.with_alpha(dictation.kit.between_f(strong * std.f32.exp(-far / 0.42) * std.num.min(left * 1.6, 1.0), 0.0, 1.0))
-        let round: Vec<dictation.kit.Corner> = []
-        for i in 0..dictation.kit.TURNS {
-            let a = i.to_f32() / dictation.kit.TURNS.to_f32() * motion.TAU
-            // It is rounder than the drop the farther it is from it.
-            let edge = g.r * (1.0 + g.lobes[i])
-            let from = edge + (g.r - edge) * std.num.min(far, 1.0) + g.r * far - 0.5
-            round.push(dictation.kit.Corner { x: std.f32.cos(a) * from, y: std.f32.sin(a) * from, ink })
-        }
-        if n > 0u64 { dictation.kit.band(mut out, at, before, round, g.seen) }
-        before = move round
-    }
-}
-
-/// All of the liquid with its light, as triangles.
+/// All of it, as triangles.
 fn Gel.draw(g: dictation.kit.Gel, at: dictation.kit.Spot) -> Vec<ui.engine.TriInst> {
     let out: Vec<ui.engine.TriInst> = Vec.with_capacity<ui.engine.TriInst>(4096u64)
     if g.r < 1.0 || g.seen <= 0.003 { return move out }
-    g.halo(mut out, at)
+    let edge: Vec<(f32, f32)> = []
+    for i in 0..dictation.kit.TURNS { edge.push(g.edge(i)) }
     let before: Vec<dictation.kit.Corner> = []
     for d in 0..dictation.kit.DEPTH.len {
         let round: Vec<dictation.kit.Corner> = []
-        for i in 0..dictation.kit.TURNS { round.push(g.on_ball(i, dictation.kit.DEPTH[d])) }
+        for i in 0..dictation.kit.TURNS { round.push(g.on_ball(edge, i, dictation.kit.DEPTH[d])) }
         if d > 0u64 { dictation.kit.band(mut out, at, before, round, g.seen) }
         before = move round
     }
@@ -189,21 +172,40 @@ fn Gel.draw(g: dictation.kit.Gel, at: dictation.kit.Spot) -> Vec<ui.engine.TriIn
     out
 }
 
-/// The white pointer in the liquid, `k` times its size with its tip at (`x`, `y`), and the soft blue shade under it.
-priv fn pale_arrow<Msg>(mut v: ui.View<Msg>, key: str, x: f32, y: f32, k: f32, seen: f32) {
-    if seen <= 0.01 { return }
-    let pad = 12.0 * k
-    let side = 50.0 * k
-    let tip = ui.canvas.Pt.new(pad, pad)
-    let style = v.style(ui.Style { opacity: seen })
-    v.col(key, ui.Box { style, w: .Fill, h: .Fill, pad: ui.Insets { left: std.num.max(x - pad, 0.0), top: std.num.max(y - pad, 0.0) } }) { mut v =>
-        v.stack("in", ui.Box { w: .Hug, h: .Hug }) { mut v =>
-            let size = ui.Size.new(side, side)
-            for i in 0..3u64 { v.canvas_static("shade-$i", size) { mut c => dictation.kit.arrow_layer(mut c, ui.Color.from_rgb(0x1d49dcu32, 0.16), k, tip, (3.0 + 3.6 * i.to_f32()) * k, 2.2 * k) } }
-            v.canvas_static("arrow", size) { mut c => dictation.kit.arrow_layer(mut c, dictation.kit.white(), k, tip, 3.0 * k, 0.0) }
+/// The dark pointer in the flower, `k` times its size with its tip at (`x`, `y`). The flower's colors show through it, so nothing of it is drawn twice.
+fn dark_arrow(x: f32, y: f32, k: f32, seen: f32) -> Vec<ui.engine.TriInst> {
+    let out: Vec<ui.engine.TriInst> = []
+    if seen <= 0.01 { return move out }
+    let ink = dictation.kit.pointer_ink().with_alpha(0.24)
+    let at = dictation.kit.Spot { x, y }
+    let heart = dictation.kit.Corner { x: 6.6 * k, y: 6.6 * k, ink }
+    let all = dictation.kit.POINTER
+    let round: Vec<dictation.kit.Corner> = []
+    let ends: Vec<dictation.kit.Corner> = []
+    for i in 0..4u64 {
+        let ((ax, ay), (bx, by), (cx, cy)) = (all[(i + 3u64) % 4u64], all[i], all[(i + 1u64) % 4u64])
+        // Which way is out on both sides of this corner.
+        let a = std.f32.atan2(bx - ax, ay - by)
+        let turn = dictation.kit.turned_by(std.f32.atan2(cx - bx, by - cy) - a)
+        for n in 0..9u64 {
+            // Around an outer corner it goes in an arc, and in the one corner that points inwards both sides simply meet.
+            let (b, r) = if turn < 0.0 { (a + turn * n.to_f32() / 8.0, 2.7f32) } else { (a + turn / 2.0, 2.7 / std.f32.cos(turn / 2.0)) }
+            let (dx, dy) = (std.f32.cos(b), std.f32.sin(b))
+            round.push(dictation.kit.Corner { x: (bx + r * dx) * k, y: (by + r * dy) * k, ink })
+            ends.push(dictation.kit.Corner { x: (bx + r * dx) * k + 0.8 * dx, y: (by + r * dy) * k + 0.8 * dy, ink: ink.with_alpha(0.0) })
         }
     }
+    for i in 0..round.len() {
+        let j = (i + 1u64) % round.len()
+        dictation.kit.flat(mut out, at, heart, round[i], round[j], seen)
+        dictation.kit.flat(mut out, at, round[i], ends[i], ends[j], seen)
+        dictation.kit.flat(mut out, at, round[i], ends[j], round[j], seen)
+    }
+    out
 }
+
+/// An angle between half a turn to one side and half a turn to the other.
+fn turned_by(a: f32) -> f32 { a - std.f32.floor(a / motion.TAU + 0.5) * motion.TAU }
 
 /// The tick that takes the pointer's place when something is done. It is written as it comes, `part` of the way.
 priv fn pale_tick<Msg>(mut v: ui.View<Msg>, x: f32, y: f32, k: f32, part: f32) {
@@ -257,9 +259,8 @@ pub fn drop<Msg>(mut v: ui.View<Msg>, look: dictation.kit.Look, levels: [f32; 14
     g.shape((left - still) + (cheer - joy))
     v.stack("drop", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         v.stack("gel", ui.Box { w: .Fill, h: .Fill }) { mut v => v.tris(g.draw(dictation.kit.Spot { x: mid, y })) }
-        let k = 0.74 * size / dictation.kit.DROP_R
-        let home = std.num.max(1.0 - 3.0 * still, 0.0) * (1.0 - joy) * seen
-        dictation.kit.pale_arrow(mut v, "home", mid - 8.2 * k + 3.5 * k * lean_x, y - 10.6 * k + 3.0 * k * lean_y, k, home)
+        let k = 1.08 * size / dictation.kit.DROP_R
+        v.stack("home", ui.Box { w: .Fill, h: .Fill }) { mut v => v.tris(dictation.kit.dark_arrow(mid - 8.6 * k + 3.0 * k * lean_x, y - 8.6 * k + 3.0 * k * lean_y, k, (1.0 - joy) * seen)) }
         dictation.kit.pale_tick(mut v, mid, y, 0.92 * size / dictation.kit.DROP_R, joy * seen)
     }
 }

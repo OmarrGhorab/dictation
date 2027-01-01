@@ -92,8 +92,8 @@ const CARET_W: f32 = 3.0
 const CARET_GAP: f32 = 5.0
 
 /// The color of an answer, at its top and at its foot.
-fn note_head() -> ui.Color { ui.Color.from_rgb(0x30343eu32, 0.98) }
-fn note_foot() -> ui.Color { ui.Color.from_rgb(0x20232bu32, 0.98) }
+fn note_head() -> ui.Color { ui.Color.from_rgb(0x121316u32, 0.98) }
+fn note_foot() -> ui.Color { ui.Color.from_rgb(0x050506u32, 0.98) }
 
 /// How tall an answer with so many lines is.
 fn note_h(lines: u64) -> f32 { lines.to_f32() * dictation.kit.NOTE_LINE + 2.0 * dictation.kit.NOTE_TOP }
@@ -121,7 +121,7 @@ pub fn answer_note<Msg>(mut v: ui.View<Msg>, key: str, one: dictation.kit.Answer
     let h = std.num.max(dot + (tall - dot) * open, 1.0)
     let skin = v.style(ui.Style {
         bg: .Some(dictation.kit.note_foot()), gradient: .Some(ui.Gradient { from: dictation.kit.note_head(), to: dictation.kit.note_foot(), vertical: true, rim_alpha: 0.0 })
-        border_w: 1.0, border: .Some(dictation.kit.white().with_alpha(0.12)), radius: std.num.min(std.num.min(w, h) / 2.0, dictation.kit.NOTE_ROUND), shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.34
+        border_w: 1.0, border: .Some(dictation.kit.white().with_alpha(0.16)), radius: std.num.min(std.num.min(w, h) / 2.0, dictation.kit.NOTE_ROUND), shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.34
         opacity: std.num.min(open * 5.0, 1.0) * through, group_opacity: true, scale: dictation.kit.NOTE_DOT + (1.0 - dictation.kit.NOTE_DOT) * std.num.min(open, 1.0), clip_children: true
     })
     // The words come once there is room for them, and are gone before the box closes.
