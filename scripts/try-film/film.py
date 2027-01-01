@@ -3,7 +3,7 @@ import array, ctypes, gzip, json, os, pathlib, subprocess, sys, tempfile, time, 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 app, out = os.path.abspath(sys.argv[1]), pathlib.Path(sys.argv[2]); out.mkdir(exist_ok=True)
 here = pathlib.Path(__file__).resolve().parent; wav = str(out.resolve() / 'said.wav')
-SAY = [(5, 'Get rid of the old list.'), (7, 'It is OK to delete.'), (7, 'Open calculator, open notepad and type hello there.'), (9, 'Open YouTube, search for Despacito, click the first result and play it.')]
+SAY = [(5, 'Get rid of the old list.'), (7, 'It is OK to delete.'), (7, 'Open calculator, open notepad and type hello there.'), (9, 'Open YouTube, search for Despacito, click the first result and play it.'), (14, 'open you tube search for the pyramids of Giza click the first result and play it')]
 ssml = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US">' + ''.join(f'<break time="{n}s"/>{t}' for n, t in SAY) + '<break time="12s"/></speak>'
 cs = '''using System; using System.IO; using System.Speech.Synthesis; using System.Speech.AudioFormat;
 public static class Say { public static void It(string wav, string ssml, string words) { using (var w = new StreamWriter(words)) using (var s = new SpeechSynthesizer()) {
