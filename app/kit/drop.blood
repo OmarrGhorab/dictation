@@ -176,7 +176,7 @@ fn Gel.draw(g: dictation.kit.Gel, at: dictation.kit.Spot) -> Vec<ui.engine.TriIn
 fn dark_arrow(x: f32, y: f32, k: f32, seen: f32) -> Vec<ui.engine.TriInst> {
     let out: Vec<ui.engine.TriInst> = []
     if seen <= 0.01 { return move out }
-    let ink = dictation.kit.pointer_ink().with_alpha(0.24)
+    let ink = dictation.kit.pointer_ink().with_alpha(0.45)
     let at = dictation.kit.Spot { x, y }
     let heart = dictation.kit.Corner { x: 6.6 * k, y: 6.6 * k, ink }
     let all = dictation.kit.POINTER
@@ -259,7 +259,7 @@ pub fn drop<Msg>(mut v: ui.View<Msg>, look: dictation.kit.Look, levels: [f32; 14
     g.shape((left - still) + (cheer - joy))
     v.stack("drop", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         v.stack("gel", ui.Box { w: .Fill, h: .Fill }) { mut v => v.tris(g.draw(dictation.kit.Spot { x: mid, y })) }
-        let k = 1.08 * size / dictation.kit.DROP_R
+        let k = 0.88 * size / dictation.kit.DROP_R
         v.stack("home", ui.Box { w: .Fill, h: .Fill }) { mut v => v.tris(dictation.kit.dark_arrow(mid - 8.6 * k + 3.0 * k * lean_x, y - 8.6 * k + 3.0 * k * lean_y, k, (1.0 - joy) * seen)) }
         dictation.kit.pale_tick(mut v, mid, y, 0.92 * size / dictation.kit.DROP_R, joy * seen)
     }
