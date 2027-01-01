@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { serve } from './pages.mjs'
+import { ENGINE } from './hands.mjs'
 import { TASKS } from './tasks.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -23,7 +24,7 @@ const SETUPS = {
   // The best ready-made tools: pages as text, scripts for the browser, and Claude Code's own file tools.
   today: { only: ['browser', 'files', 'both'], tools: 'Bash,Read,Write,Edit,Glob,Grep', mcp: folder => ({ web: web('--output-dir', folder + '-browser') }), allowed: ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep', 'mcp__web'], hint: '' },
   // Our engine and nothing else.
-  engine: { only: ['browser', 'files', 'both'], tools: '', mcp: (folder, url, task) => ({ hands: { command: resolve(process.env.BENCH_ENGINE || join(here, '../../dist/harness')), args: ['--folder', folder, '--site', new URL(url).host, ...(task.allow ?? []).flatMap(a => ['--allow', a])] } }), allowed: ['mcp__hands'], hint: '' },
+  engine: { only: ['browser', 'files', 'both'], tools: '', mcp: (folder, url, task) => ({ hands: { command: ENGINE, args: ['--fresh', '--folder', folder, '--site', new URL(url).host, ...(task.allow ?? []).flatMap(a => ['--allow', a])] } }), allowed: ['mcp__hands'], hint: '' },
 }
 
 /// Runs Claude Code once. Counts an answer of the model once, however many parts it has.

@@ -1,0 +1,187 @@
+/// The script the engine puts into every page, in a world of its own.
+namespace harness
+
+priv const PAGE: str = r#"// Runs inside every page, in a world of its own that the page's scripts can't see or change.
+(() => {
+  const H = globalThis.__hands = { refs: [], last: '' }
+  const clean = s => (s ?? '').replace(/\s+/g, ' ').trim()
+  const low = s => clean(s).toLowerCase()
+  const PRESS = 'a[href],button,input:not([type=hidden]),select,textarea,summary,option,[role=button],[role=link],[role=tab],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=option],[role=checkbox],[role=radio],[role=switch],[role=slider],[role=combobox],[role=textbox],[role=searchbox],[role=spinbutton],[role=treeitem],[role=gridcell][tabindex],[onclick],[contenteditable=""],[contenteditable=true],[tabindex]:not([tabindex="-1"])'
+
+  const seen = el => {
+    if (el.tagName === 'OPTION') return false
+    const r = el.getBoundingClientRect()
+    if (r.width < 1 || r.height < 1) return false
+    return el.checkVisibility ? el.checkVisibility({ visibilityProperty: true, opacityProperty: false }) : getComputedStyle(el).visibility !== 'hidden'
+  }
+  /// Everything in the page, also what is in open shadow roots.
+  const walk = function* (root) { for (const el of root.querySelectorAll('*')) { yield el; if (el.shadowRoot) yield* walk(el.shadowRoot) } }
+  /// A dialog that is open hides what is behind it from the person, and so from the agent.
+  const top = () => { const open = [...document.querySelectorAll('dialog:modal')].filter(seen); return open.at(-1) ?? document }
+
+  const kind = el => {
+    const role = el.getAttribute('role'); if (role) return role
+    const t = el.tagName
+    if (t === 'A') return 'link'
+    if (t === 'SELECT') return 'choice'
+    if (t === 'TEXTAREA' || el.isContentEditable) return 'field'
+    if (t === 'INPUT') return { checkbox: 'checkbox', radio: 'radio', submit: 'button', button: 'button', reset: 'button', image: 'button', file: 'file', range: 'slider', date: 'date' }[el.type] ?? 'field'
+    return 'button'
+  }
+  const byIds = (el, attr) => clean((el.getAttribute(attr) ?? '').split(/\s+/).filter(Boolean).map(i => el.getRootNode().getElementById?.(i)?.textContent ?? '').join(' '))
+  const labelText = el => { const c = el.cloneNode(true); for (const x of c.querySelectorAll('input,select,textarea,button')) x.remove(); return clean(c.textContent) }
+  const name = el => {
+    const given = byIds(el, 'aria-labelledby') || clean(el.getAttribute('aria-label')); if (given) return given
+    if (el.labels?.length) { const t = clean([...el.labels].map(labelText).join(' ')); if (t) return t }
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) {
+      if (['submit', 'button', 'reset'].includes(el.type) && el.value) return clean(el.value)
+      return clean(el.getAttribute('placeholder') || el.title || el.alt || el.name)
+    }
+    const text = clean(el.innerText); if (text) return text.slice(0, 160)
+    return clean(el.title || [...el.querySelectorAll('img[alt],svg title')].map(x => x.alt ?? x.textContent).join(' '))
+  }
+  const value = el => {
+    const k = kind(el)
+    if (k === 'checkbox' || k === 'switch' || k === 'radio') return (el.checked ?? el.getAttribute('aria-checked') === 'true') ? 'on' : 'off'
+    if (el.tagName === 'SELECT') return clean([...el.selectedOptions].map(o => o.text).join(', '))
+    if (el.type === 'password') return el.value ? '(filled)' : ''
+    if (el.getAttribute('aria-valuenow')) return el.getAttribute('aria-valuetext') || el.getAttribute('aria-valuenow')
+    if (el.getAttribute('aria-selected') === 'true') return 'selected'
+    if (el.getAttribute('aria-expanded')) return el.getAttribute('aria-expanded') === 'true' ? 'open' : 'closed'
+    return 'value' in el && ['INPUT', 'TEXTAREA'].includes(el.tagName) ? el.value : ''
+  }
+  const off = el => !!el.disabled || el.getAttribute('aria-disabled') === 'true'
+  /// What is clicked for a thing. A checkbox that the page hides is worked through its label.
+  const box = el => seen(el) ? el : ['checkbox', 'radio', 'file'].includes(el.type) ? [...(el.labels ?? [])].find(seen) : undefined
+  const controls = () => { const out = []; for (const el of walk(top())) if (el.matches(PRESS) && box(el)) out.push(el); return out }
+  const ref = el => { let i = H.refs.indexOf(el); if (i < 0) i = H.refs.push(el) - 1; return '#' + (i + 1) }
+  /// What a thing belongs to: its row, its list entry or its card.
+  const around = el => el.closest('tr,li,article,fieldset,dialog,[role=row],[role=listitem],[role=article],.card') ?? el.parentElement
+  const say = el => `${ref(el)} ${kind(el)} “${name(el).slice(0, 80)}”`
+
+  /// Finds the one thing that is meant. More than one that fits equally well is an error and never a guess.
+  const pick = (what, o = {}) => {
+    what = String(what)
+    if (/^#\d+$/.test(what)) { const el = H.refs[what.slice(1) - 1]; return el?.isConnected && box(el) ? { el } : { error: `${what} isn't on the page any more`, wait: true } }
+    let all = controls(); const w = low(what)
+    if (o.kind) all = all.filter(el => o.kind === 'field' ? ['field', 'textbox', 'searchbox', 'combobox', 'date', 'spinbutton', 'choice', 'file', 'slider'].includes(kind(el)) : kind(el) === o.kind)
+    if (o.in) { const i = low(o.in); const near = all.filter(el => low(around(el)?.innerText).includes(i)); if (!near.length) return { error: `nothing to press beside “${o.in}”`, wait: true }; all = near }
+    let hits = []
+    for (const fits of [n => n === w, n => n.startsWith(w), n => n.includes(w)]) { hits = all.filter(el => fits(low(name(el)))); if (hits.length) break }
+    // A link and the button inside it are one thing.
+    hits = hits.filter(el => !hits.some(x => x !== el && x.contains(el) && low(name(x)) === low(name(el))))
+    if (o.nth) { const el = hits.at(o.nth > 0 ? o.nth - 1 : o.nth); return el ? { el } : { error: `there are only ${hits.length} of “${what}”`, wait: true } }
+    if (hits.length === 1) return { el: hits[0] }
+    if (hits.length) return { error: `${hits.length} things are called “${what}”. Say which one with {in: "words in its row"} or {nth: 1}: ` + hits.slice(0, 5).map(el => `${say(el)} in “${clean(around(el)?.innerText).slice(0, 60)}”`).join('; ') }
+    const near = all.filter(el => w.split(' ').some(p => p.length > 2 && low(name(el)).includes(p)))
+    return { error: `nothing is called “${what}”. ${all.length ? 'There is: ' + (near.length ? near : all).slice(0, 12).map(say).join(', ') : o.kind ? `There is no ${o.kind} at all.` : 'Nothing here can be pressed.'}`, wait: true }
+  }
+
+  /// A place to click, when the thing is ready for it.
+  H.aim = async (what, o) => {
+    const got = pick(what, o); if (!got.el) return got
+    const el = got.el
+    if (off(el)) return { error: `“${name(el)}” is switched off`, wait: true }
+    const on = box(el); on.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
+    const a = on.getBoundingClientRect(); await new Promise(ok => setTimeout(ok, 20)); const b = on.getBoundingClientRect()
+    if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 1) return { error: `“${name(el)}” is still moving`, wait: true }
+    const x = b.x + b.width / 2, y = b.y + b.height / 2
+    let hit = document.elementFromPoint(x, y); while (hit?.shadowRoot?.elementFromPoint(x, y) && hit.shadowRoot.elementFromPoint(x, y) !== hit) hit = hit.shadowRoot.elementFromPoint(x, y)
+    if (hit && hit !== el && !on.contains(hit) && !hit.contains(on) && ![...(el.labels ?? [])].some(l => l.contains(hit))) return { error: `“${name(el)}” is covered by “${clean(hit.innerText || hit.className).slice(0, 60)}”`, wait: true }
+    if (o?.save && el.tagName === 'A' && el.origin === location.origin && !el.hasAttribute('download')) el.setAttribute('download', '')
+    return { x, y, name: name(el), kind: kind(el), href: el.closest('a')?.href ?? '', ...H.sends(el), ...asks(el) }
+  }
+  /// Whether pressing this sends a form, and with what words on its button.
+  H.sends = el => { const f = el.form ?? el.closest?.('form'); if (!f) return {}; const b = f.querySelector('button:not([type=button]):not([type=reset]),input[type=submit]'); return { form: [b ? name(b) : '', clean(f.getAttribute('aria-label')), f.action && new URL(f.action, location).pathname].filter(Boolean).join(' ') } }
+  const asks = el => { const d = el.closest?.('dialog,[role=dialog],[role=alertdialog]'); return d ? { dialog: clean(d.innerText).slice(0, 400) } : {} }
+  H.focused = () => { let el = document.activeElement; while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement; return !el || el === document.body ? {} : { name: name(el), kind: kind(el), button: ['button', 'link', 'menuitem', 'tab'].includes(kind(el)), many: el.tagName === 'TEXTAREA' || el.isContentEditable, ...H.sends(el), ...asks(el) } }
+  H.under = (x, y) => { const el = document.elementFromPoint(x, y)?.closest(PRESS); return el ? { name: name(el), kind: kind(el), href: el.href ?? '', ...asks(el) } : {} }
+
+  const changed = el => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })) }
+  const set = (el, v) => Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, v)
+  /// Gets a field ready to be written in, or sets it at once where typing would depend on the language of the browser.
+  H.field = (what, text, o = {}) => {
+    const got = pick(what, { kind: 'field', ...o }); if (!got.el) return got
+    const el = got.el; text = String(text)
+    if (off(el) || el.readOnly) return { error: `“${name(el)}” can't be written in`, wait: true }
+    if (el.tagName === 'SELECT') return H.choose(what, text, o)
+    if (el.getAttribute('role') === 'slider') { el.scrollIntoView({ block: 'center', behavior: 'instant' }); el.focus(); return { slide: true, name: name(el) } }
+    if (el.type === 'file') return { error: `“${name(el)}” takes a file: use upload` }
+    el.scrollIntoView({ block: 'center', behavior: 'instant' }); el.focus()
+    if (['date', 'time', 'month', 'week', 'datetime-local', 'color', 'range'].includes(el.type)) { set(el, text); if (el.value !== text) return { error: `“${name(el)}” didn't take “${text}”. A ${el.type} looks like ${{ date: '2027-02-14', time: '15:30', month: '2027-02', 'datetime-local': '2027-02-14T15:30' }[el.type] ?? el.value}` }; changed(el); return { done: true, name: name(el) } }
+    if (el.select && el.value !== undefined) el.select(); else getSelection().selectAllChildren(el)
+    return { type: true, name: name(el), secret: el.type === 'password' }
+  }
+  /// Which key brings the slider that has the cursor nearer to a number.
+  H.slide = to => { const el = document.activeElement, now = +el?.getAttribute('aria-valuenow'); return { now, key: !el?.hasAttribute('aria-valuenow') || isNaN(+to) || now === +to ? '' : now < +to ? 'ArrowRight' : 'ArrowLeft' } }
+  const bare = s => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  /// Whether the field took what was written. Some put spaces or brackets in, which is fine.
+  H.holds = text => { let el = document.activeElement; while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement; const v = el?.value ?? el?.innerText ?? ''; return { ok: v === text || (bare(v) === bare(text) && !!v === !!text), value: v.slice(0, 200) } }
+  H.choose = (what, option, o = {}) => {
+    const got = pick(what, { kind: 'field', ...o }); if (!got.el) return got
+    const el = got.el; if (el.tagName !== 'SELECT') return { error: `“${name(el)}” has no fixed list: press it, then press the option` }
+    if (off(el)) return { error: `“${name(el)}” is switched off`, wait: true }
+    const w = low(String(option)), all = [...el.options]; const hit = all.find(x => low(x.text) === w) ?? all.find(x => low(x.value) === w) ?? all.find(x => low(x.text).includes(w))
+    if (!hit) return { error: `“${name(el)}” has no “${option}”, only ${all.slice(0, 20).map(x => `“${clean(x.text)}”`).join(', ')}` }
+    el.focus(); if (!hit.selected) { hit.selected = true; changed(el) }
+    return { done: true, name: name(el) }
+  }
+  H.ticked = (what, o) => { const got = pick(what, o); return got.el ? { on: value(got.el) === 'on', name: name(got.el) } : got }
+  H.mark = (what, o) => { const got = pick(what, { ...o, kind: 'file' }); if (!got.el) return got; H.file = got.el; return { ok: true } }
+
+  const cells = tr => [...tr.cells].map(c => clean(c.innerText))
+  /// A table as a list of rows, each with the words of the head as its names.
+  H.table = which => {
+    const all = [...top().querySelectorAll('table')].filter(seen)
+    const t = typeof which === 'number' ? all[which - 1] : which ? all.find(t => low(t.innerText).includes(low(which)) || low(t.previousElementSibling?.innerText).includes(low(which))) : all[0]
+    if (!t) return { error: which ? `no table with “${which}”` : 'no table on this page', wait: true }
+    const rows = [...t.rows], headRow = t.tHead?.rows[0] ?? (rows[0]?.querySelector('th') ? rows[0] : null)
+    const head = headRow ? cells(headRow) : rows[0]?.cells ? [...rows[0].cells].map((_, i) => `column ${i + 1}`) : []
+    const body = rows.filter(r => r !== headRow)
+    return { empty: !body.length, rows: body.map(r => { const o = {}; cells(r).forEach((c, i) => { const h = head[i] ?? ''; if (h) o[h] = c }); return o }) }
+  }
+  H.text = what => { if (!what) return { text: clean2(top() === document ? document.body : top()) }; const w = low(what); for (const h of top().querySelectorAll('h1,h2,h3,h4,h5,h6,legend,caption')) if (low(h.innerText).includes(w)) { const s = h.closest('section,article,fieldset,table') ?? h.parentElement; return { text: clean2(s) } } return { error: `no heading with “${what}”`, wait: true } }
+  const clean2 = el => (el.innerText ?? '').replace(/[ \t\u00a0]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim()
+  H.has = text => ({ ok: low((top() === document ? document.body : top()).innerText).includes(low(text)) })
+  H.back = () => { history.back() }
+  H.reload = () => { location.reload() }
+  H.scroll = by => { scrollBy({ top: by, behavior: 'instant' }) }
+  H.url = () => ({ origin: location.origin, href: location.href })
+  H.list = o => { let all = controls(); if (o?.in) all = all.filter(el => low(around(el)?.innerText).includes(low(o.in))); if (o?.kind) all = all.filter(el => kind(el) === o.kind); return { list: all.map(el => ({ ref: ref(el), kind: kind(el), name: name(el), value: value(el), off: off(el), in: clean(around(el)?.innerText).slice(0, 200), href: el.href || undefined })) } }
+
+  /// The page in a few lines: words, headings and what can be pressed, in the order a person reads them.
+  const outline = () => {
+    const out = []; let line = ''
+    const end = () => { if (clean(line)) out.push(clean(line)); line = '' }
+    const go = el => {
+      if (el.nodeType === 3) { line += el.textContent; return }
+      if (el.nodeType !== 1 || ['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD'].includes(el.tagName)) return
+      if (!seen(el) && getComputedStyle(el).display !== 'contents') { if (el.getBoundingClientRect().height > 0 || !el.children.length) return; if (!el.checkVisibility?.()) return }
+      if (el.tagName === 'TABLE') { end(); const t = H.table.call(null, [...top().querySelectorAll('table')].filter(seen).indexOf(el) + 1); const r = t.rows ?? []
+        out.push(`table, ${r.length} rows: ${r.length ? Object.keys(r[0]).join(' | ') : ''}`); for (const x of r.slice(0, 4)) out.push('  ' + Object.values(x).join(' | ').slice(0, 200)); if (r.length > 4) out.push(`  … ${r.length - 4} more rows, see table()`)
+        const b = [...new Set([...el.querySelectorAll(PRESS)].filter(seen).map(x => `${kind(x)} “${name(x).slice(0, 40)}”`))]; if (b.length) out.push(`  in its rows: ${b.slice(0, 6).join(', ')}${b.length > 6 ? ` and ${b.length - 6} more` : ''}`); return }
+      if (el.tagName === 'CANVAS') { end(); out.push(`drawing ${el.width}x${el.height}${clean(el.getAttribute('aria-label')) ? ` “${clean(el.getAttribute('aria-label'))}”` : ''}, only picture() shows what is in it`); return }
+      if (el.tagName === 'IFRAME') { end(); out.push(`frame “${clean(el.title || el.src).slice(0, 80)}”, its inside isn't read`); return }
+      if (el.tagName === 'IMG') { if (clean(el.alt)) line += ` [picture: ${clean(el.alt).slice(0, 80)}] `; return }
+      if (el.matches(PRESS) && !(el.hasAttribute('tabindex') && el.querySelector(PRESS))) { const v = value(el); line += ` [${say(el)}${v ? ` = ${v.slice(0, 60)}` : ''}${off(el) ? ', off' : ''}] `; return }
+      const block = !['inline', 'inline-block', 'inline-flex', 'contents'].includes(getComputedStyle(el).display)
+      if (block) end()
+      if (/^H[1-6]$/.test(el.tagName)) line += '#'.repeat(+el.tagName[1]) + ' '
+      if (el.tagName === 'LABEL' && el.control) { const c = el.control; if (el.contains(c)) { go(c); end(); return } return }
+      for (const c of (el.shadowRoot ?? el).childNodes) go(c)
+      if (block) end()
+    }
+    go(top() === document ? document.body : top()); end()
+    return out
+  }
+  /// `part` is the line to begin with. With `known`, a page that is as it was the last time isn't told again.
+  H.look = (known, part = 0, room = 6000) => {
+    let lines = outline(); const now = lines.join('\n'), same = now === H.last; H.last = now
+    if (known && same) return { title: document.title, url: location.href, text: '', same }
+    lines = lines.slice(part); let n = 0, used = 0; while (n < lines.length && used + lines[n].length < room) used += lines[n++].length + 1
+    return { title: document.title, url: location.href, text: lines.slice(0, n).join('\n'), more: lines.length > n ? part + n : 0, dialog: top() !== document }
+  }
+  /// Waits until nothing in the page has changed for a moment.
+  H.calm = (quiet, most) => new Promise(ok => { const t0 = performance.now(); let last = t0; const m = new MutationObserver(() => last = performance.now()); m.observe(document, { subtree: true, childList: true, attributes: true, characterData: true }); const go = () => { const t = performance.now(); if ((t - last >= quiet && document.readyState !== 'loading' && !document.querySelector('[aria-busy=true]')) || t - t0 > most) { m.disconnect(); ok({ ready: document.readyState }) } else setTimeout(go, 15) }; setTimeout(go, 15) })
+})()
+"#

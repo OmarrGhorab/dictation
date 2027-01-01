@@ -11,6 +11,8 @@ node run.mjs --summary                                  # all runs so far as a t
 
 It needs Claude Code, signed in, and Chrome, and it uses up some of the plan. `BENCH_CLAUDE` and `BENCH_CHROME` name other programs to take. Results and the whole conversations go to `results/`.
 
+`node prove.mjs` does the 20 tasks with the engine and the scripts in `solutions.mjs`, without a model, and then tries to get past the engine's gate. It needs only the engine, built to `dist/harness`, and Chrome, takes about half a minute and runs in CI on all three systems. It shows that the tasks can be done, not how well an agent does them.
+
 | Setup | What the agent gets |
 |---|---|
 | `screens` | Pictures of the browser, a mouse and keys. Only the browser tasks. |

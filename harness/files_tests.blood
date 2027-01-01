@@ -1,0 +1,31 @@
+namespace harness
+
+test "moves, writes and removes without losing anything" {
+    provide { Machine } {
+        let dir = std.r#test.TempDir.with_prefix("hands")?
+        defer std.r#test.TempDir.close(move dir)?
+        let root = std.sys.Fs.resolve(dir.path())?
+        std.sys.Fs.make_dir_all("$root/folder")?
+        let f = Files { folder: "$root/folder", named: "$root/folder", trash: "$root/trash" }
+        f.write("sub/a.txt", "one")?
+        f.write("$root/folder/sub/a.txt", "two")?
+        assert f.read("sub/a.txt")? == "two"
+        assert f.kept == 1
+        assert f.move_to("sub/a.txt", "other/")? == "other/a.txt"
+        assert f.move_to("other/a.txt", "b.txt")? == "b.txt"
+        f.write("c.txt", "two")?
+        assert f.hash("b.txt")? == f.hash("c.txt")?
+        assert (try f.move_to("b.txt", "c.txt")).is_err()
+        f.remove("sub")?
+        assert !f.exists("sub")?
+        assert (try f.read("../trash")).is_err()
+        assert (try f.remove("")).is_err()
+    }
+}
+
+test "without a folder no file is touched" {
+    provide { Machine } {
+        let f = Files { folder: "", named: "", trash: "" }
+        assert (try f.read("a.txt")).is_err()
+    }
+}

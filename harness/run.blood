@@ -1,0 +1,252 @@
+/// Runs a script of the agent, one step at a time, and keeps the list of goals.
+namespace harness
+
+/// One thing the person wants, and a script that only gives something true once it is really done.
+@derive(std.Json)
+pub struct Goal { goal: str, proof: str }
+
+pub struct Engine {
+    gate: Gate
+    files: Files
+    /// The engine's own folder, for the browser's profile, downloads and the log.
+    home: str
+    /// How many seconds one script may take.
+    limit: u64
+    shown: bool
+    fresh: bool
+    chrome: Option<Chrome>
+    goals: Vec<Goal>
+    /// Which goals were proven the last time.
+    met: Vec<bool>
+    /// Downloads and throwaway profiles lie here, and are gone at the end.
+    temp: str
+}
+
+/// What the agent gets back.
+pub struct Reply { text: str, pictures: Vec<str>, failed: bool }
+
+/// What one script did.
+priv struct Turn { steps: Vec<str>, said: Vec<str>, pictures: Vec<str>, proving: bool }
+
+priv fn short(text: str, most: u64) -> str {
+    if text.len() <= most { text.clone() } else { "${text[0..text.floor_char_boundary(most)]}…" }
+}
+
+pub fn Engine.wake(mut e: Engine) needs { Machine } fails { Stop } {
+    if e.chrome is .Some(_) { return }
+    let lent = "${e.home}/profile"
+    let first = try e.begin(lent, e.fresh)
+    // Another engine, or a window of this profile, holds it: work in a throwaway one.
+    let c = match move first { .Ok(c) => c, .Err(why) => if e.fresh { fail why } else { e.begin("", true)? } }
+    e.hold(move c)
+}
+
+/// Puts the browser back after a use.
+priv fn Engine.hold(mut e: Engine, move c: Chrome) needs { Machine } {
+    if std.mem.replace(mut e.chrome, .Some(move c)) is .Some(old) { old.close() }
+}
+
+priv fn Engine.begin(e: Engine, profile: str, brief: bool) -> Chrome needs { Machine } fails { Stop } {
+    let at = if brief { "${e.temp}/profile-${std.sys.Clock.now()}" } else { profile.clone() }
+    let c = Chrome.start(native(at), brief, e.shown, native("${e.temp}/downloads"), e.gate)?
+    try { c.ready_hand()? } catch { why => { c.close(); fail why } }
+    c
+}
+
+pub fn Engine.end(move e: Engine) needs { Machine } {
+    let Engine { chrome, temp, .. } = move e
+    if move chrome is .Some(c) { c.close() }
+    let _ = try std.sys.Fs.remove_tree(temp)
+}
+
+priv fn Engine.note(e: Engine, line: str) needs { Machine } {
+    let path = "${e.home}/log.txt"
+    let fd = std.sys.Fs.open(path, .Append) ?? return
+    defer std.sys.Fs.close_quiet(move fd)
+    let _ = try std.sys.Fs.write_all(fd, "${std.sys.Clock.wall().ns / 1_000_000} ${line.replace("\n", " ")}\n")
+}
+
+/// Runs a script, then tries the proofs of the goals that are still open.
+pub fn Engine.run(mut e: Engine, script: str) -> Reply needs { Machine } {
+    let began = std.sys.Clock.now()
+    try { e.wake()? } catch { why => return Reply { text: why.why, pictures: [], failed: true } }
+    let .Some(c) = std.mem.replace(mut e.chrome, .None) else { return Reply { text: "No browser.", pictures: [], failed: true } }
+    c.notes = []
+    let turn = Turn { steps: [], said: [], pictures: [], proving: false }
+    let out = ""
+    let failed = false
+    let gone = false
+    if !script.trim().is_empty() {
+        match try e.play(mut c, mut turn, script) {
+            .Ok(v) => {
+                let wrong = text_at(v, "error")
+                if wrong.is_empty() {
+                    let value = v.get("value") ?? .Null
+                    out.push("Done, ${turn.steps.len()} steps.")
+                    if !value.is_null() { out.push("\nResult: ${short(value.as_str() ?? value.encode(), 20_000)}") }
+                } else {
+                    failed = true
+                    let line = match v.get_view("line") { .Some(x) => x.as_i64() ?? 0, .None => 0 }
+                    out.push("Stopped${if line > 0 { " in line $line, `${text_at(v, "words")}`" } else { "" }}: $wrong")
+                }
+            }
+            .Err(why) => { failed = true; gone = why.gone; out.push("Stopped: ${why.why}") }
+        }
+        if failed && !turn.steps.is_empty() {
+            let from = if turn.steps.len() > 8 { turn.steps.len() - 8 } else { 0 }
+            out.push("\nDone before that and not undone (${turn.steps.len()} steps): ${std.text.join(turn.steps.slice(from, turn.steps.len()), "; ")}")
+        }
+    }
+    for line in turn.said { out.push("\nSaid: ${short(line, 4_000)}") }
+    if !gone { e.prove(mut c, mut out) }
+    for n in c.notes { out.push("\nNote: $n") }
+    if failed && !gone {
+        let seen = c.page("look(true, 0, 4000)") catch { why => { out.push("\nThe page can't be read: ${why.why}"); .Null } }
+        if flag_at(seen, "same") { out.push("\nThe page ${text_at(seen, "url")} is as you last saw it.") }
+        if !seen.is_null() && !text_at(seen, "text").is_empty() { out.push("\nThe page now, “${text_at(seen, "title")}” ${text_at(seen, "url")}:\n${text_at(seen, "text")}") }
+    }
+    if gone { c.close() } else { e.hold(move c) }
+    e.note("run ${(std.sys.Clock.now() - began) / 1_000_000} ms, ${turn.steps.len()} steps, ${if failed { "stopped" } else { "done" }}")
+    Reply { text: out.trim(), pictures: std.mem.take(mut turn.pictures), failed }
+}
+
+/// Tries every goal that isn't met and writes the list. A goal is ticked here and nowhere else.
+priv fn Engine.prove(mut e: Engine, mut c: Chrome, mut out: str) needs { Machine } {
+    if e.goals.is_empty() { return }
+    let open: u64 = 0
+    out.push("\nGoals:")
+    for i in 0..e.goals.len() {
+        let why = ""
+        if !e.met[i] {
+            let turn = Turn { steps: [], said: [], pictures: [], proving: true }
+            let proof = e.goals[i].proof.clone()
+            match try e.play(mut c, mut turn, proof) {
+                .Ok(v) => {
+                    let value = v.get("value") ?? .Null
+                    if !text_at(v, "error").is_empty() { why = text_at(v, "error") } else if value.is_null() || value.encode() == "false" || value.encode() == "0" || value.encode() == "\"\"" { why = "its proof gave ${value.encode()}" } else { e.met[i] = true }
+                }
+                .Err(x) => { why = x.why }
+            }
+        }
+        if e.met[i] { out.push("\n✓ ${e.goals[i].goal}") } else { open = open + 1; out.push("\n○ ${e.goals[i].goal}: ${short(why, 300)}") }
+    }
+    if open > 0 { out.push("\n$open still open. Go on until every goal is ticked, or say plainly what stops you.") }
+}
+
+/// Runs one script to its end, doing what it asks for.
+priv fn Engine.play(mut e: Engine, mut c: Chrome, mut turn: Turn, script: str) -> std.json.Value needs { Machine } fails { Stop } {
+    c.asked = []
+    let hand = c.hand.clone()
+    let until = std.sys.Clock.now() + e.limit * SECOND
+    let id = c.tell(hand, "Runtime.evaluate", "{\"expression\":${quoted("__run(${quoted(script)})")},\"awaitPromise\":true,\"returnByValue\":true}")?
+    loop {
+        if c.answer(id) is .Some(v) {
+            let r = v.get("result") ?? .Null
+            let got = r.get("result") ?? .Null
+let back = std.json.Value.parse(text_at(got, "value")) ?? .Null
+            if back.is_object() { return back }
+            c.ready_hand()?
+            fail stop("The script left the page it runs in, which it can't. Use open(url) for websites. What was in `keep` is lost.")
+        }
+        if std.sys.Clock.now() > until {
+            let _ = c.tell(hand, "Runtime.terminateExecution", "{}")?
+            c.ready_hand()?
+            fail stop("The script took longer than ${e.limit} seconds and was ended. What was in `keep` is lost. Split the work into several runs.")
+        }
+        if c.asked.is_empty() { let _ = c.hear(std.num.min(until, std.sys.Clock.now() + SECOND))?; continue }
+        let asked = std.json.Value.parse(c.asked.remove(0) ?? "") ?? .Null
+        let n = match asked.get_view("id") { .Some(x) => x.as_u64() ?? 0, .None => 0 }
+        let before = turn.steps.len()
+        let did = try e.step(mut c, mut turn, asked)
+        if did is .Err(_) { turn.steps.truncate(before) }
+        let back = match move did {
+            .Ok(text) => "__back($n,true,$text)",
+            .Err(why) => { if why.gone { fail why }; "__back($n,false,${quoted(why.why)})" }
+        }
+        let _ = c.tell(hand, "Runtime.evaluate", "{\"expression\":${quoted(back)}}")?
+    }
+}
+
+const LOOKS: [str; 12] = ["open", "url", "text", "table", "list", "has", "see", "list_files", "read", "hash", "exists", "say"]
+
+/// Does one step and gives back its result as JSON.
+priv fn Engine.step(mut e: Engine, mut c: Chrome, mut turn: Turn, a: std.json.Value) -> str needs { Machine } fails { Stop } {
+    let op = text_at(a, "op")
+    let what = text_at(a, "what")
+    let path = text_at(a, "path")
+    let o = match a.get_view("o") { .Some(x) => if x.is_object() { x.encode() } else { "{}" }, .None => "{}" }
+    let looks = false
+    for l in LOOKS { if l == op { looks = true } }
+    if turn.proving && !looks { fail stop("A proof only looks. It can't use $op.") }
+    if !looks || op == "open" {
+        let name = if !what.is_empty() { what.clone() } else if !path.is_empty() { path.clone() } else if op == "open" { text_at(a, "url") } else { text_at(a, "keys") }
+        let line = "$op ${short(name, 80)}"
+        e.note(line)
+        if !turn.proving { turn.steps.push(line) }
+    }
+    if op == "open" { c.open_page(text_at(a, "url"))?; return "null" }
+    if op == "press" { c.press(what, o)?; return "null" }
+    if op == "fill" { c.fill(what, text_at(a, "text"), o)?; return "null" }
+    if op == "choose" { c.choose(what, text_at(a, "option"), o)?; return "null" }
+    if op == "tick" { c.tick(what, flag_at(a, "on"), o)?; return "null" }
+    if op == "key" {
+        let times = match a.get_view("times") { .Some(x) => x.as_u64() ?? 1, .None => 1 }
+        for _ in 0..std.num.min(times, 200) { c.key(text_at(a, "keys"), true)? }
+        c.settle()?
+        return "null"
+    }
+    if op == "at" {
+        let x = match a.get_view("x") { .Some(v) => v.as_f64() ?? 0.0, .None => 0.0 }
+        let y = match a.get_view("y") { .Some(v) => v.as_f64() ?? 0.0, .None => 0.0 }
+        c.press_at(x, y)?
+        return "null"
+    }
+    if op == "back" { c.page("back()")?; c.settle()?; return "null" }
+    if op == "reload" { c.page("reload()")?; c.settle()?; return "null" }
+    if op == "scroll" { c.page("scroll(${match a.get_view("by") { .Some(v) => v.as_f64() ?? 600.0, .None => 600.0 }})")?; c.settle()?; return "null" }
+    if op == "url" { return quoted(text_at(c.page("url()")?, "href")) }
+    if op == "text" { return quoted(text_at(c.ask_page("text(${quoted(what)})")?, "text")) }
+    if op == "has" { return "${flag_at(c.page("has(${quoted(text_at(a, "text"))})")?, "ok")}" }
+    if op == "table" { return (c.ask_page("table(${match a.get_view("which") { .Some(w) => w.encode(), .None => "null" }})")?.get("rows") ?? .Null).encode() }
+    if op == "list" { return (c.page("list($o)")?.get("list") ?? .Null).encode() }
+    if op == "see" { return quoted(text_at(c.page("look(false, ${match a.get_view("part") { .Some(v) => v.as_u64() ?? 0, .None => 0 }}, 12000)")?, "text")) }
+    if op == "picture" {
+        if turn.pictures.len() >= 4 { fail stop("One script may take four pictures.") }
+        turn.pictures.push(c.picture()?)
+        return "null"
+    }
+    if op == "download" {
+        let d = c.fetch(what, o)?
+        return quoted(e.files.take_in("${e.temp}/downloads/${d.guid}", d.name, text_at(a, "to"))?)
+    }
+    if op == "upload" { c.upload(what, native(e.files.place(path)?), o)?; return "null" }
+    if op == "say" { turn.said.push(text_at(a, "text")); return "null" }
+    if op == "list_files" { return e.files.list(path, flag_at(a, "deep"))? }
+    if op == "read" { return quoted(e.files.read(path)?) }
+    if op == "hash" { return quoted(e.files.hash(path)?) }
+    if op == "exists" { return "${e.files.exists(path)?}" }
+    if op == "write" { e.files.write(path, text_at(a, "text"))?; return "null" }
+    if op == "move" { return quoted(e.files.move_to(path, text_at(a, "to"))?) }
+    if op == "copy" { return quoted(e.files.copy_to(path, text_at(a, "to"))?) }
+    if op == "remove" { e.files.remove(path)?; return "null" }
+    fail stop("There is no step “$op”.")
+}
+
+/// Shows a page without running a script.
+pub fn Engine.look(mut e: Engine, url: str, part: u64, picture: bool) -> Reply needs { Machine } {
+    try {
+        e.wake()?
+        let .Some(c) = std.mem.replace(mut e.chrome, .None) else { fail stop("No browser.") }
+        let got = try {
+            if !url.is_empty() { c.open_page(url)? }
+            let v = c.page("look(false, $part, 8000)")?
+            let more = match v.get_view("more") { .Some(x) => x.as_u64() ?? 0, .None => 0 }
+            let text = "“${text_at(v, "title")}” ${text_at(v, "url")}${if flag_at(v, "dialog") { "\nA dialog is open and hides the rest of the page." } else { "" }}\n${text_at(v, "text")}${if more > 0 { "\nThere is more: look with part $more." } else { "" }}"
+            Reply { text, pictures: if picture { [c.picture()?] } else { [] }, failed: false }
+        }
+        match move got {
+            .Ok(r) => { e.hold(move c); r }
+            .Err(why) => { if why.gone { c.close() } else { e.hold(move c) }; fail why }
+        }
+    } catch { why => Reply { text: why.why, pictures: [], failed: true } }
+}

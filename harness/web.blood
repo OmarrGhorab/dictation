@@ -1,0 +1,284 @@
+/// What can be done to the page in front. Every function waits until it can be done, and until the page is calm after it.
+namespace harness
+
+/// How long something may take to appear.
+const PATIENCE: u64 = 5 * SECOND
+
+priv fn Chrome.front(mut c: Chrome) -> u64 needs { Machine } fails { Stop } {
+    if c.tabs.is_empty() { c.call("", "Target.createTarget", "{\"url\":\"about:blank\"}")? }
+    let until = std.sys.Clock.now() + 5 * SECOND
+    while c.tabs.is_empty() { if !c.hear(until)? { fail stop("The browser has no page open.") } }
+    c.tabs.len() - 1
+}
+
+/// Makes the empty page that scripts run in. It may reach nothing: not the network, not another page.
+pub fn Chrome.ready_hand(mut c: Chrome) needs { Machine } fails { Stop } {
+    if !c.hand_target.is_empty() {
+        c.call("", "Target.closeTarget", "{\"targetId\":\"${c.hand_target}\"}")?
+        c.hand = ""
+        c.hand_target = ""
+        c.asked = []
+    }
+    let target = text_at(c.call("", "Target.createTarget", "{\"url\":\"about:blank\",\"background\":true}")?, "targetId")
+    let until = std.sys.Clock.now() + 10 * SECOND
+    while c.hand.is_empty() {
+        for i in 0..c.tabs.len() { if c.tabs[i].target == target { c.hand = c.tabs[i].session.clone() } }
+        if c.hand.is_empty() { if !c.hear(until)? { fail stop("The browser didn't open the page for scripts.") } } else { c.tabs.retain() { t => t.target != target } }
+    }
+    c.hand_target = target.clone()
+    let hand = c.hand.clone()
+    c.call(hand, "Runtime.enable", "{}")?
+    c.call(hand, "Fetch.enable", "{}")?
+    c.call(hand, "Page.setDocumentContent", "{\"frameId\":\"$target\",\"html\":\"<meta http-equiv=Content-Security-Policy content=\\\"default-src 'none'; script-src 'unsafe-eval'\\\">\"}")?
+    c.call(hand, "Runtime.addBinding", "{\"name\":\"__do\"}")?
+    let _ = c.value(hand, .None, HAND)?
+}
+
+/// Waits while a page that was asked for hasn't come.
+priv fn Chrome.arrive(mut c: Chrome) needs { Machine } fails { Stop } {
+    let until = std.sys.Clock.now() + 20 * SECOND
+    loop {
+        let at = c.front()?
+        if !c.tabs[at].loading { return }
+        if !c.hear(until)? { c.tabs[at].loading = false; fail stop("The page didn't load in 20 seconds.") }
+    }
+}
+
+/// Asks our script in the page in front. When the page is replaced meanwhile, the new one is asked.
+pub fn Chrome.page(mut c: Chrome, expression: str) -> std.json.Value needs { Machine } fails { Stop } {
+    let until = std.sys.Clock.now() + 30 * SECOND
+    loop {
+        c.arrive()?
+        let at = c.front()?
+        let session = c.tabs[at].session.clone()
+        let target = c.tabs[at].target.clone()
+        let got = try {
+            if c.tabs[at].world is .None {
+                let made = c.call(session, "Page.createIsolatedWorld", "{\"frameId\":\"$target\",\"worldName\":\"hands\"}")?
+                let world: Option<i64> = match made.get_view("executionContextId") { .Some(x) => x.as_i64(), .None => .None }
+                c.value(session, world, PAGE)?
+                if c.tab_of(session) is .Some(i) { c.tabs[i].world = world }
+            }
+            let world: Option<i64> = match c.tab_of(session) { .Some(i) => c.tabs[i].world, .None => .None }
+            c.value(session, world, "__hands.$expression")?
+        }
+        match move got {
+            .Ok(v) => return v,
+            .Err(e) => {
+                let lost = e.why.contains("ontext") || e.why.contains("navigated") || e.why.contains("ession") || e.why.contains("frame")
+                if e.gone || !lost || std.sys.Clock.now() > until { fail e }
+                if c.tab_of(session) is .Some(i) { c.tabs[i].world = .None }
+                let _ = c.hear(std.sys.Clock.now() + SECOND / 50)?
+            }
+        }
+    }
+}
+
+/// Asks until the answer holds no reason to wait.
+pub fn Chrome.ask_page(mut c: Chrome, expression: str) -> std.json.Value needs { Machine } fails { Stop } {
+    let until = std.sys.Clock.now() + PATIENCE
+    loop {
+        let v = c.page(expression)?
+        // An empty list may be on its way. It is believed after a while.
+        if flag_at(v, "empty") && std.sys.Clock.now() + PATIENCE < until + 3 * SECOND / 2 { let _ = c.hear(std.sys.Clock.now() + SECOND / 20)?; continue }
+        let why = text_at(v, "error")
+        if why.is_empty() { return v }
+        if !flag_at(v, "wait") || std.sys.Clock.now() > until { fail stop(why) }
+        let _ = c.hear(std.sys.Clock.now() + SECOND / 20)?
+    }
+}
+
+/// How long a page may fetch before it isn't waited for. Some never stop.
+const FETCHING: u64 = 4 * SECOND
+
+/// Waits until nothing moves any more: the page is calm, has what it fetched, and no other page is on its way.
+pub fn Chrome.settle(mut c: Chrome) needs { Machine } fails { Stop } {
+    for _ in 0..8 {
+        c.page("calm(60, 1500)")?
+        let waited = false
+        loop {
+            let at = c.front()?
+            if c.tabs[at].loading { waited = true; break }
+            let now = std.sys.Clock.now()
+            c.tabs[at].fetching.retain() { f => now - f.1 < FETCHING }
+            if c.tabs[at].fetching.is_empty() { break }
+            waited = true
+            let _ = c.hear(now + SECOND / 10)?
+        }
+        if !waited { return }
+    }
+}
+
+priv fn Chrome.here(mut c: Chrome, method: str, params: str) -> std.json.Value needs { Machine } fails { Stop } {
+    let at = c.front()?
+    let session = c.tabs[at].session.clone()
+    c.call(session, method, params)?
+}
+
+/// Stops what can't be taken back unless the person allowed it.
+pub fn Gate.pass(g: Gate, what: str, kind: str) fails { Stop } {
+    if kind.is_empty() || g.allows(kind) { return }
+    fail stop("“$what” needs the person's yes, because it can $kind something for good. It wasn't done. Do everything else, then tell them that this is waiting. They allow it by starting the engine with --allow $kind. Don't look for another way.")
+}
+
+priv fn Chrome.click(mut c: Chrome, x: f64, y: f64) needs { Machine } fails { Stop } {
+    c.here("Input.dispatchMouseEvent", "{\"type\":\"mouseMoved\",\"x\":$x,\"y\":$y}")?
+    c.here("Input.dispatchMouseEvent", "{\"type\":\"mousePressed\",\"x\":$x,\"y\":$y,\"button\":\"left\",\"buttons\":1,\"clickCount\":1}")?
+    let _ = c.here("Input.dispatchMouseEvent", "{\"type\":\"mouseReleased\",\"x\":$x,\"y\":$y,\"button\":\"left\",\"clickCount\":1}")?
+}
+
+priv fn number_at(v: std.json.Value, key: str) -> f64 { match v.get_view(key) { .Some(x) => x.as_f64() ?? 0.0, .None => 0.0 } }
+
+/// What pressing this leads to. A “Yes” in a dialog means what the dialog asks.
+priv fn risk_of(v: std.json.Value) -> str {
+    let kind = text_at(v, "kind")
+    for k in ["checkbox", "radio", "switch", "tab", "option", "slider", "field", "choice", "date"] { if k == kind { return "" } }
+    let bad = risk(text_at(v, "name"), kind == "link" && !text_at(v, "href").is_empty())
+    if bad.is_empty() && agrees(text_at(v, "name")) { risk(text_at(v, "dialog"), false) } else { bad }
+}
+
+pub fn Chrome.press(mut c: Chrome, what: str, options: str) needs { Machine } fails { Stop } {
+    let v = c.ask_page("aim(${quoted(what)}, $options)")?
+    c.gate.pass(text_at(v, "name"), risk_of(v))?
+    c.click(number_at(v, "x"), number_at(v, "y"))?
+    c.settle()?
+}
+
+pub fn Chrome.press_at(mut c: Chrome, x: f64, y: f64) needs { Machine } fails { Stop } {
+    let v = c.page("under($x, $y)")?
+    c.gate.pass(text_at(v, "name"), risk_of(v))?
+    c.click(x, y)?
+    c.settle()?
+}
+
+pub fn Chrome.open_page(mut c: Chrome, url: str) needs { Machine } fails { Stop } {
+    let full = if url.starts_with("/") {
+        let origin = text_at(c.page("url()")?, "origin")
+        if !origin.starts_with("http") { fail stop("No page is open yet, so $url needs the whole address, with https:// and the site.") }
+        "$origin$url"
+    } else if url.contains("://") { url.clone() } else { "https://$url" }
+    if !c.gate.visits(full) { fail stop("$full isn't a site the person allowed. Allowed: ${if c.gate.sites.is_empty() { "none" } else { std.text.join(c.gate.sites, ", ") }}. They add one by starting the engine with --site.") }
+    let r = c.here("Page.navigate", "{\"url\":${quoted(full)}}")?
+    let wrong = text_at(r, "errorText")
+    if !wrong.is_empty() { let at = c.front()?; c.tabs[at].loading = false; fail stop("$full couldn't be opened: $wrong") }
+    c.settle()?
+}
+
+pub fn Chrome.fill(mut c: Chrome, what: str, text: str, options: str) needs { Machine } fails { Stop } {
+    let v = c.ask_page("field(${quoted(what)}, ${quoted(text)}, $options)")?
+    if flag_at(v, "slide") {
+        let last = ""
+        for turn in 0..400u64 {
+            let s = c.page("slide(${quoted(text)})")?
+            let key = text_at(s, "key")
+            let now = number_at(s, "now")
+            if key.is_empty() { if "$now" == text || (std.num.parse_f64(text) ?? (now + 1.0)) == now { break }; fail stop("“${text_at(v, "name")}” is a slider and takes a number, not “$text”.") }
+            // It has gone past.
+            if !last.is_empty() && last != key { fail stop("“${text_at(v, "name")}” can't be set to “$text”. It stands at $now.") }
+            if turn == 399 { fail stop("“${text_at(v, "name")}” doesn't move. It stands at $now.") }
+            last = key.clone()
+            c.key(key, false)?
+        }
+    }
+    if flag_at(v, "type") {
+        if text.is_empty() { c.key("Delete", false)? } else { c.here("Input.insertText", "{\"text\":${quoted(text)}}")? }
+        let held = c.page("holds(${quoted(text)})")?
+        if !flag_at(held, "ok") { fail stop("“${text_at(v, "name")}” didn't take “$text”. It shows “${text_at(held, "value")}”.") }
+    }
+    c.settle()?
+}
+
+pub fn Chrome.choose(mut c: Chrome, what: str, option: str, options: str) needs { Machine } fails { Stop } {
+    c.ask_page("choose(${quoted(what)}, ${quoted(option)}, $options)")?
+    c.settle()?
+}
+
+pub fn Chrome.tick(mut c: Chrome, what: str, on: bool, options: str) needs { Machine } fails { Stop } {
+    let now = c.ask_page("ticked(${quoted(what)}, $options)")?
+    if flag_at(now, "on") == on { return }
+    c.press(what, options)?
+    let after = c.ask_page("ticked(${quoted(what)}, $options)")?
+    if flag_at(after, "on") != on { fail stop("“${text_at(after, "name")}” didn't change when it was pressed.") }
+}
+
+/// The number Windows gives a key, and what it writes.
+priv fn key_code(name: str) -> (i64, str) {
+    if name == "Enter" { return (13, "\r") }
+    if name == "Space" { return (32, " ") }
+    for (n, code) in [("Tab", 9i64), ("Escape", 27), ("Backspace", 8), ("Delete", 46), ("ArrowLeft", 37), ("ArrowUp", 38), ("ArrowRight", 39), ("ArrowDown", 40), ("Home", 36), ("End", 35), ("PageUp", 33), ("PageDown", 34), ("F1", 112), ("F2", 113), ("F3", 114), ("F4", 115), ("F5", 116), ("F6", 117), ("F7", 118), ("F8", 119), ("F9", 120), ("F10", 121), ("F11", 122), ("F12", 123)] { if name == n { return (code, "") } }
+    if name.len() == 1 {
+        let b = name.byte(0)
+        if b >= 'a' && b <= 'z' { return (b.to_i64() - 32, name.clone()) }
+        if (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') { return (b.to_i64(), name.clone()) }
+        return (0, name.clone())
+    }
+    (-1, "")
+}
+
+/// Presses one key, such as `Enter`, `Tab`, `Control+a` or `ArrowDown`.
+pub fn Chrome.key(mut c: Chrome, keys: str, guarded: bool) needs { Machine } fails { Stop } {
+    let held: u64 = 0
+    let name = keys.clone()
+    for (word, bit) in [("Alt+", 1u64), ("Control+", 2u64), ("Ctrl+", 2u64), ("Meta+", 4u64), ("Shift+", 8u64), ("Alt+", 1u64), ("Control+", 2u64), ("Ctrl+", 2u64)] {
+        if name.starts_with(word) { held = held | bit; name = name[word.len()..name.len()].clone() }
+    }
+    let (code, text) = key_code(name)
+    if code < 0 { fail stop("There is no key “$name”. Keys are called Enter, Tab, Escape, Space, Backspace, Delete, ArrowDown, Home, End, PageDown, F1 or a letter, with Control+, Shift+, Alt+ or Meta+ before them.") }
+    if guarded && (name == "Enter" || name == "Space") {
+        let v = c.page("focused()")?
+        let kind = text_at(v, "kind")
+        if flag_at(v, "button") { c.gate.pass(text_at(v, "name"), risk_of(v))? } else if name == "Enter" {
+            // In many chats Enter sends. A new line can be written with fill instead.
+            let low = std.text.ascii_lower_str(text_at(v, "name"))
+            let chat = flag_at(v, "many") || low.contains("message") || low.contains("reply") || low.contains("comment") || low.contains("chat")
+            let bad = risk(text_at(v, "form"), false)
+            c.gate.pass("Enter in “${text_at(v, "name")}”", if !bad.is_empty() { bad } else if chat && kind != "searchbox" { "send" } else { "" })?
+        }
+    }
+    let plain = held == 0 || held == 8
+    let write = if plain && !text.is_empty() { ",\"text\":${quoted(text)}" } else { "" }
+    let also = if (held == 2 || held == 4) && std.text.ascii_lower_str(name) == "a" { ",\"commands\":[\"selectAll\"]" } else { "" }
+    let key = quoted(if name == "Space" { " " } else { name.clone() })
+    let rest = "\"modifiers\":$held,\"key\":$key,\"code\":${quoted(if name.len() == 1 && code >= 65 && code <= 90 { "Key${std.text.ascii_upper_str(name)}" } else if name.len() == 1 && code > 0 { "Digit$name" } else { name.clone() })},\"windowsVirtualKeyCode\":$code"
+    c.here("Input.dispatchKeyEvent", "{\"type\":\"${if write.is_empty() { "rawKeyDown" } else { "keyDown" }}\",$rest$write$also}")?
+    let _ = c.here("Input.dispatchKeyEvent", "{\"type\":\"keyUp\",$rest}")?
+}
+
+/// Presses something and waits for the file it brings. Gives back where it lies and its name.
+pub fn Chrome.fetch(mut c: Chrome, what: str, options: str) -> Download needs { Machine } fails { Stop } {
+    let before = c.downloads.len()
+    let v = c.ask_page("aim(${quoted(what)}, {...$options, save: true})")?
+    c.gate.pass(text_at(v, "name"), risk_of(v))?
+    let href = text_at(v, "href")
+    if href.starts_with("http") && !c.gate.visits(href) { fail stop("$href isn't on a site the person allowed.") }
+    c.click(number_at(v, "x"), number_at(v, "y"))?
+    let until = std.sys.Clock.now() + 60 * SECOND
+    let begins = std.sys.Clock.now() + 10 * SECOND
+    loop {
+        if c.downloads.len() > before {
+            let d = c.downloads[before]
+            if d.done { return d.clone() }
+            if d.failed { fail stop("The download of “${d.name}” was broken off.") }
+        } else if std.sys.Clock.now() > begins { fail stop("Pressing “$what” didn't bring a file.") }
+        if std.sys.Clock.now() > until { fail stop("The download took more than a minute.") }
+        let _ = c.hear(std.sys.Clock.now() + SECOND / 10)?
+    }
+}
+
+/// Gives a file to a field that takes one.
+pub fn Chrome.upload(mut c: Chrome, what: str, path: str, options: str) needs { Machine } fails { Stop } {
+    c.ask_page("mark(${quoted(what)}, $options)")?
+    let at = c.front()?
+    let session = c.tabs[at].session.clone()
+    let world: i64 = c.tabs[at].world ?? 0
+    let r = c.call(session, "Runtime.evaluate", "{\"expression\":\"__hands.file\",\"contextId\":$world}")?
+    let object = match r.get_view("result") { .Some(x) => text_at(x, "objectId"), .None => "" }
+    c.call(session, "DOM.setFileInputFiles", "{\"files\":[${quoted(path)}],\"objectId\":${quoted(object)}}")?
+    c.settle()?
+}
+
+/// A picture of what is in the window now, as base64 of a PNG.
+pub fn Chrome.picture(mut c: Chrome) -> str needs { Machine } fails { Stop } {
+    c.settle()?
+    text_at(c.here("Page.captureScreenshot", "{\"format\":\"png\"}")?, "data")
+}

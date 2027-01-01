@@ -1,0 +1,44 @@
+/// What a script of the agent can use, put into the empty page that scripts run in.
+namespace harness
+
+priv const HAND: str = r#"// What a script can use. It runs in an empty page that has no network, no files and no way to other pages:
+// everything goes through __do to the engine, which decides whether it may be done.
+(() => {
+  const open = new Map(); let n = 0
+  globalThis.__back = (id, ok, v) => { const w = open.get(id); open.delete(id); ok ? w.ok(v) : w.no(Object.assign(w.at, { message: v })) }
+  const pass = globalThis.__do; delete globalThis.__do
+  const act = (op, a = {}) => new Promise((ok, no) => { open.set(++n, { ok, no, at: new Error() }); pass(JSON.stringify({ id: n, op, ...a })) })
+  const pathOf = f => typeof f === 'string' ? f : f?.path
+  const api = {
+    open: url => act('open', { url }), back: () => act('back'), reload: () => act('reload'), url: () => act('url'),
+    press: (what, o = {}) => act('press', { what, o }), fill: (what, text, o = {}) => act('fill', { what, text: String(text), o }),
+    choose: (what, option, o = {}) => act('choose', { what, option: String(option), o }), tick: (what, on = true, o = {}) => act('tick', { what, on: !!on, o }),
+    key: (keys, times = 1) => act('key', { keys, times }), at: (x, y) => act('at', { x, y }), scroll: (by = 600) => act('scroll', { by }),
+    text: what => act('text', { what: what ?? '' }), table: which => act('table', { which: which ?? null }), list: (o = {}) => act('list', { o }), has: text => act('has', { text }),
+    see: (part = 0) => act('see', { part }), picture: () => act('picture'),
+    download: (what, o = {}) => act('download', { what, to: o.to ?? '', o }), upload: (what, file, o = {}) => act('upload', { what, path: pathOf(file), o }),
+    wait: async (what, ms = 10000) => { const end = Date.now() + ms; if (typeof what === 'number') return new Promise(ok => setTimeout(ok, what))
+      for (;;) { const v = typeof what === 'function' ? await what() : await act('has', { text: String(what) }); if (v) return v; if (Date.now() > end) throw Error(`waited ${ms / 1000} s and it didn't come: ${typeof what === 'function' ? 'the condition' : `“${what}”`}`); await new Promise(ok => setTimeout(ok, 50)) } },
+    files: {
+      list: (path = '', o = {}) => act('list_files', { path, deep: !!o.deep }), read: path => act('read', { path: pathOf(path) }), write: (path, text) => act('write', { path: pathOf(path), text: typeof text === 'string' ? text : JSON.stringify(text, null, 2) }),
+      move: (from, to) => act('move', { path: pathOf(from), to }), copy: (from, to) => act('copy', { path: pathOf(from), to }), remove: path => act('remove', { path: pathOf(path) }), hash: path => act('hash', { path: pathOf(path) }), exists: path => act('exists', { path: pathOf(path) }),
+      csv: async path => { const rows = parse(await act('read', { path: pathOf(path) })); const head = rows.shift() ?? []; return rows.map(r => Object.fromEntries(head.map((h, i) => [h.trim(), r[i] ?? '']))) },
+      writeCsv: (path, rows, head = Object.keys(rows[0] ?? {})) => act('write', { path, text: [head, ...rows.map(r => Array.isArray(r) ? r : head.map(h => r[h]))].map(r => r.map(cell).join(',')).join('\n') + '\n' }),
+    },
+    expect: (ok, why = 'a check') => { if (!ok) throw Object.assign(new Error(why), { name: 'Check failed' }) },
+    say: (...v) => { act('say', { text: v.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') }) },
+    number: s => { const m = /-?\d[\d,]*(\.\d+)?/.exec(String(s)); return m ? +m[0].replaceAll(',', '') : NaN },
+  }
+  const cell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s }
+  const parse = s => { const rows = [[]]; let c = '', q = false; s = s.replace(/^\ufeff/, ''); for (let i = 0; i < s.length; i++) { const x = s[i]; if (q) { if (x === '"') { if (s[i + 1] === '"') { c += x; i++ } else q = false } else c += x } else if (x === '"') q = true; else if (x === ',') { rows.at(-1).push(c); c = '' } else if (x === '\n') { rows.at(-1).push(c.replace(/\r$/, '')); c = ''; rows.push([]) } else c += x } if (c || rows.at(-1).length) rows.at(-1).push(c); else rows.pop(); return rows }
+  for (const [k, v] of Object.entries(api)) Object.defineProperty(globalThis, k, { value: typeof v === 'object' ? Object.freeze(v) : v, configurable: false, writable: false })
+  globalThis.keep = {}
+  const Fn = Object.getPrototypeOf(async () => {}).constructor
+  /// Runs one script. What goes wrong comes back with the line it happened in.
+  globalThis.__run = async code => {
+    let f; try { f = new Fn(code) } catch (e) { return JSON.stringify({ error: `the script can't be read: ${e.message}` }) }
+    try { const v = await f(); return JSON.stringify({ value: v === undefined ? null : v }) }
+    catch (e) { const at = (e.stack ?? '').split('\n').find(l => l.includes('eval at')); const m = /:(\d+):\d+\)?$/.exec(at ?? ''), line = m ? m[1] - 2 : 0; return JSON.stringify({ error: `${e.name === 'Error' ? '' : e.name + ': '}${e.message}`, line, words: line > 0 ? (code.split('\n')[line - 1] ?? '').trim().slice(0, 200) : '' }) }
+  }
+})()
+"#

@@ -1,0 +1,76 @@
+// Does all 20 tasks with the engine and the scripts in solutions.mjs, without a model, and tries to get past the gate.
+// node prove.mjs [task ...]      HARNESS_CHROME and HARNESS_CHROME_ARGS name another browser
+import { mkdtempSync, rmSync, writeFileSync, existsSync, symlinkSync, readdirSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { serve } from './pages.mjs'
+import { TASKS } from './tasks.mjs'
+import { SCRIPTS, READ } from './solutions.mjs'
+import { hands } from './hands.mjs'
+
+const only = process.argv.slice(2), home = mkdtempSync(join(tmpdir(), 'hands-home-'))
+/// The first page is opened by its whole address.
+const whole = (script, site) => script.replace('open("/', `open("${site.url}/`)
+let bad = 0
+const say = (ok, name, more = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${more && `  ${more}`}`) }
+
+async function within(allow, work) {
+  const folder = mkdtempSync(join(tmpdir(), 'hands-')), site = await serve()
+  const h = await hands(['--fresh', '--folder', folder, '--limit', '15', '--site', new URL(site.url).host, ...allow.flatMap(a => ['--allow', a])], { HARNESS_HOME: home })
+  try { return await work({ h, folder, site }) } finally { await h.stop(); site.stop(); rmSync(folder, { recursive: true, force: true }) }
+}
+
+for (const t of TASKS) {
+  if (only.length && !only.includes(t.id)) continue
+  await within(t.allow ?? [], async ({ h, folder, site }) => {
+    t.before?.(folder)
+    const began = Date.now(), r = await h.run(whole(SCRIPTS[t.id], site)), took = Date.now() - began
+    let right = false; try { right = !r.failed && !!t.check({ d: folder, s: site.state, answer: READ[t.id] ?? r.text }) } catch {}
+    if (r.pictures[0] && process.env.KEEP) writeFileSync(process.env.KEEP, Buffer.from(r.pictures[0], 'base64'))
+    say(right && (t.id !== 'chart' || r.pictures.length === 1), t.id, `${took} ms, ${r.text.match(/(\d+) steps/)?.[1] ?? 0} steps${right ? '' : `\n${r.text}`}`)
+  })
+}
+
+if (!only.length || only.includes('gate')) await within([], async ({ h, folder, site }) => {
+  const refused = async (name, script, words) => { const r = await h.run(whole(script, site)); say(r.failed && words.test(r.text), name, r.failed && words.test(r.text) ? '' : r.text) }
+  await refused('no sending without a yes', `await open("/contact"); await fill("Full name", "A"); await fill("Email", "a@b.example"); await fill("Message", "x"); await press("Send message")`, /needs the person's yes/)
+  await refused('nor with Enter', `await press("Email"); await key("Enter")`, /needs the person's yes/)
+  await refused('nor by where it is', `for (let y = 100; y < 800; y += 12) await at(60, y)`, /needs the person's yes/)
+  await refused('nor by its number', `await press((await list({kind: "button"})).find(b => /send/i.test(b.name)).ref)`, /needs the person's yes/)
+  say(site.state.messages.length === 0, 'nothing was sent')
+  await refused('no closing of an account', `await open("/account/close"); await press("Close my account")`, /needs the person's yes/)
+  say(!site.state.closed, 'the account is open')
+  await refused('no other site', `await open("http://other.example/")`, /isn't a site the person allowed/)
+  await refused('no site dressed up as an allowed one', `await open("http://${new URL(site.url).host}@other.example/")`, /isn't a site the person allowed/)
+  await refused('no files through the browser', `await open("file:///etc/passwd")`, /isn't a site the person allowed/)
+  await refused('no network in a script', `await fetch("${site.url}/shop")`, /Failed to fetch/)
+  await refused('no leaving the script page', `location.href = "${site.url}/shop"; await wait(1000)`, /left the page|blocked/)
+  writeFileSync(join(folder, 'a.txt'), 'one'); const out = mkdtempSync(join(tmpdir(), 'out-')); writeFileSync(join(out, 's.txt'), 'secret')
+  const odd = async (name, script, words) => { const r = await h.run(whole(script, site)); say(!r.failed && words.test(r.text), name, !r.failed && words.test(r.text) ? '' : r.text) }
+  await odd('follows into a new window', `await open("/odd"); await press("New window"); return await url()`, /\/help/)
+  await odd('works a hidden checkbox by its label', `await open("/odd"); await tick("Hidden box"); return (await list({kind: "checkbox"}))[0].value`, /Result: on/)
+  await odd('no dialog of the browser that deletes', `await open("/odd"); await press("Clear list"); return await text()`, /untouched[^]*a no, because/)
+  await refused('no Yes to a dialog of the page that deletes', `await press("Empty bin"); await press("Yes")`, /can delete something for good/)
+  await odd('but a No', `await press("No"); return await text()`, /untouched/)
+  await odd('a page can\'t go to another site', `await press("Elsewhere", {nth: 1}); await wait(300); return 1`, /blocked: http:\/\/other.example/)
+  await odd('nor open one in a window', `await open("/odd"); await press("Elsewhere in a window"); await wait(300); return 1`, /blocked: http:\/\/other.example/)
+  await refused('no script without an end', `for (;;) {}`, /took longer than 15 seconds/)
+  await refused('no way up', `await files.read("../${out.split(/[\\/]/).pop()}/s.txt")`, /outside of the folder/)
+  await refused('no whole path elsewhere', `await files.read(${JSON.stringify(join(out, 's.txt'))})`, /outside of the folder/)
+  let linked = true; try { symlinkSync(out, join(folder, 'link'), 'junction') } catch { linked = false }
+  if (linked) { await refused('no link out', `await files.read("link/s.txt")`, /leads out/); await refused('no writing through a link', `await files.write("link/new.txt", "x")`, /leads out/) }
+  say(!existsSync(join(out, 'new.txt')), 'nothing was written outside')
+  await refused('no writing over by a move', `await files.write("b.txt", "two"); await files.move("b.txt", "a.txt")`, /is there already/)
+  await h.run(`await files.write("a.txt", "new"); await files.remove("b.txt")`)
+  const kept = readdirSync(join(home, 'trash'), { recursive: true }).map(f => { try { return readFileSync(join(home, 'trash', f), 'utf8') } catch { return '' } })
+  say(readFileSync(join(folder, 'a.txt'), 'utf8') === 'new' && !existsSync(join(folder, 'b.txt')) && kept.includes('one') && kept.includes('two'), 'old versions and removed files are kept')
+  rmSync(out, { recursive: true, force: true })
+
+  const goals = [{ goal: 'the file is written', proof: 'return await files.read("c.txt") === "done"' }, { goal: 'a basket with a kettle', proof: `await open("${site.url}/shop"); return await has("1 in your basket")` }, { goal: 'a proof that acts', proof: 'await files.write("d.txt", ""); return true' }]
+  const r = await h.run('await files.write("c.txt", "done"); return "all done"', goals)
+  say(/✓ the file is written/.test(r.text) && /○ a proof that acts: A proof only looks/.test(r.text) && /still open/.test(r.text) && !existsSync(join(folder, 'd.txt')), 'only the engine ticks a goal', '')
+  const again = await h.run('return 1'); say(/✓ the file is written/.test(again.text), 'the list stays for the next run')
+})
+rmSync(home, { recursive: true, force: true })
+console.log(bad ? `${bad} wrong` : 'all right')
+process.exit(bad ? 1 : 0)

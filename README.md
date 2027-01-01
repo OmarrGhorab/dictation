@@ -38,6 +38,7 @@ blood run dictation.main
 | `app/platform/` | The microphone, keys, typing and tray icon of each system, in C behind one interface |
 | `app/speech/`, `app/clips/` | Languages, and the character's moving scenes |
 | `app/main.blood` | The windows and the loop |
+| `harness/` | Hands for an agent such as Claude Code: a browser and a folder, worked by scripts and checked in code. See [harness/README.md](harness/README.md) |
 | `site/` | The website, in its own workspace. See [site/README.md](site/README.md) |
 | `tools/assets/` | Makes the fonts, icons and scenes in `app/assets/` from the design |
 | `tools/replay/` | Plays written-down requests to voice control on made-up windows, and says what went wrong |
