@@ -24,6 +24,8 @@ pub struct Desk {
     last: bool = false
     /// When the script has to be over.
     until: u64 = 0
+    /// Shows the person what is done, here and in the browser.
+    watch: Watch = Watch {}
 }
 
 /// How long the person's mouse has to rest before the agent goes on.
@@ -275,8 +277,11 @@ priv fn Desk.ask(mut d: Desk, job: control.platform.Job, n: i32, a: str, b: str)
         match control.platform.next_event() {
             .Some(.Finished { number: which, answer, app, .. }) => if which == number { return (answer, app) }
             .Some(.Apps) => { d.listed = true }
+            // The press waits until the pointer is there. Without one it waits for nothing.
+            .Some(.Spot { x, y, hand }) => { let ms = d.watch.go(x, y, hand, 0); control.platform.Computer.arrival(x, y, ms.to_u32()) }
             .Some(_) => {}
             .None => {
+                if d.watch.stops() { control.platform.Computer.halt(); fail Stop { why: STOPPED, over: true } }
                 if std.sys.Clock.now() > d.until { control.platform.Computer.halt(); fail stop("The time for this script is over.") }
                 std.time.sleep(std.time.millis(1))
             }

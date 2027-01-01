@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
-export const ENGINE = process.env.BENCH_ENGINE || fileURLToPath(new URL(`../../dist/harness${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url))
+export const ENGINE = process.env.BENCH_ENGINE || fileURLToPath(new URL(`../../dist/harness/harness${process.platform === 'win32' ? '.exe' : ''}`, import.meta.url))
 
 export async function hands(args, env = {}) {
   const p = spawn(ENGINE, args, { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...env } })

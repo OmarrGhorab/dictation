@@ -1,7 +1,7 @@
-namespace dictation.state
+namespace control.state
 
 test "the pointer comes from the bar, goes on from where it is, and leaves when nothing is left to do" {
-    let p = dictation.state.Pointer {}
+    let p = control.state.Pointer {}
     assert !p.turn(true, 0.0, 0.0, 900u64)
     p.go(400.0, 300.0, .Press, 960.0, 1000.0, 1000u64)
     assert p.at(1000u64) == (960.0, 1000.0)
@@ -24,7 +24,7 @@ test "the pointer comes from the bar, goes on from where it is, and leaves when 
 }
 
 test "it turns around when there is more to do" {
-    let p = dictation.state.Pointer {}
+    let p = control.state.Pointer {}
     p.go(400.0, 300.0, .Press, 960.0, 1000.0, 1000u64)
     let _ = p.turn(false, 960.0, 1000.0, 2000u64)
     let _ = p.turn(false, 960.0, 1000.0, 2001u64 + STAYS_MS)
@@ -35,13 +35,13 @@ test "it turns around when there is more to do" {
 }
 
 test "it never takes longer than a third of a second to get anywhere" {
-    let p = dictation.state.Pointer {}
+    let p = control.state.Pointer {}
     p.go(1900.0, 1000.0, .Press, 0.0, 0.0, 1000u64)
     assert p.at(1330u64) == (1900.0, 1000.0)
 }
 
 test "it gives way for the moment of a press" {
-    let p = dictation.state.Pointer {}
+    let p = control.state.Pointer {}
     p.go(400.0, 300.0, .Press, 400.0, 300.0, 1000u64)
     assert p.press(999u64) == 0.0 && p.press(1000u64) > 0.0
     assert p.press(1210u64) > 0.4 && p.press(1210u64) < 0.6
@@ -51,7 +51,7 @@ test "it gives way for the moment of a press" {
 }
 
 test "the pointer accelerates gently and eases to a stop" {
-    let p = dictation.state.Pointer {}
+    let p = control.state.Pointer {}
     p.go(800.0, 0.0, .Press, 0.0, 0.0, 1000u64)
     assert p.way == 300u64
     let (a, _) = p.at(1075u64)

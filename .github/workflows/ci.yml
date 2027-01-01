@@ -55,13 +55,16 @@ jobs:
       - name: The harness does its tasks and keeps to its limits
         shell: bash
         run: |
-          blood build harness.main -o "dist/harness${{ runner.os == 'Windows' && '.exe' || '' }}"
+          blood build harness.main -o "dist/harness/harness${{ runner.os == 'Windows' && '.exe' || '' }}"
+          blood build pointer.main -o "dist/harness/harness-pointer${{ runner.os == 'Windows' && '.exe' || '' }}"
+          mkdir -p dist/harness/assets && cp -r app/assets/fonts dist/harness/assets/
           node harness/bench/prove.mjs
+          WATCH=1 node harness/bench/prove.mjs contact # with its window and the pointer that people watch
           node harness/bench/desk.mjs # programs, on Windows only
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: harness-${{ matrix.name }}
-          path: dist/harness*
+          path: dist/harness
           retention-days: 14
 
   site:

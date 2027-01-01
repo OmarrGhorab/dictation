@@ -17,7 +17,7 @@ const LAYOUT_NAMES: [str; 14] = [
     "ListAt", "Align", "Justify",
 ]
 
-/// What only `app/main.blood` needs, to open windows.
+/// What only `app/main.blood` and `harness/pointer/main.blood` need, to open windows.
 const WINDOW_NAMES: [str; 7] = ["WindowHost", "Window", "SurfaceMode", "run", "app", "tokens", "Effect"]
 
 /// `View` calls that arrange, measure or listen without drawing anything.
@@ -54,11 +54,11 @@ pub fn zone_of(path: str) -> Zone {
     for ext in [".c", ".h", ".m", ".mm", ".cpp", ".swift", ".rs"] {
         if path.ends_with(ext) { return .Native }
     }
-    if !path.ends_with(".blood") || path.ends_with("package.blood") || !(path.starts_with("app/") || path.starts_with("control/")) { return .Other }
+    if !path.ends_with(".blood") || path.ends_with("package.blood") || !(path.starts_with("app/") || path.starts_with("control/") || path.starts_with("harness/pointer/")) { return .Other }
     if path.ends_with("_tests.blood") { return .Test }
     if path.starts_with("app/kit/") { return .Kit }
-    if path.starts_with("app/platform/") || path.starts_with("control/platform/") { return .Platform }
-    if path == "app/main.blood" { return .Entry }
+    if path.starts_with("app/platform/") || path.starts_with("control/platform/") || path == "harness/pointer/system.blood" { return .Platform }
+    if path == "app/main.blood" || path == "harness/pointer/main.blood" { return .Entry }
     .Screen
 }
 

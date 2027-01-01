@@ -14,7 +14,9 @@ Everything people see is one of the app's own components, and every component co
 
 `control/`, the part that works the computer by voice, draws nothing at all. Its system calls are in `control/platform/`, and its page is `app/screens/control.blood`.
 
-Only `app/main.blood` opens windows. Tests (`*_tests.blood`) may use the parts of `ui` that inspect a window.
+`harness/pointer/` shows what an agent does, with the components of `app/kit/`, and follows the rules for screens.
+
+Only `app/main.blood` and `harness/pointer/main.blood` open windows. Tests (`*_tests.blood`) may use the parts of `ui` that inspect a window.
 
 ## Motion
 
@@ -24,7 +26,7 @@ Nothing appears, moves or disappears from one frame to the next. That goes for p
 - **Something that changes size, place or number** follows a spring: `v.spring` inside a component, as in `bar` and `segments`.
 - **Something that changes color** when it is pointed at, pressed or chosen has `animate: true` in its style.
 - **A page or step** has its own name in the `name` function in `app/screens/screens.blood`. That is what makes the old one leave and the new one arrive.
-- **A window that closes with a fade** stays open until the fade is over: see `Visit` in `app/main.blood`.
+- **A window that closes with a fade** stays open until the fade is over: see `Visit` in `app/kit/visit.blood`.
 
 Opening takes less than two thirds of a second and leaving about a tenth, so nobody waits for either. When the system is set to reduce motion, things still fade but don't slide.
 

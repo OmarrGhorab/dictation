@@ -1,0 +1,137 @@
+/// Where the pointer and the pill are, and what they show.
+namespace pointer
+
+pub const LAYER: str = "Agent pointer"
+pub const BAR: str = "Agent bar"
+/// How large the bar's window is. The small bar is in its middle, and there is room for the drop, the longest line and their shadow.
+pub const BAR_W: f32 = 620.0
+pub const BAR_H: f32 = 250.0
+/// How far the small bar's middle is from the lower end of the screen, where the dictation app may have its own, and from the upper one.
+const LOW: f32 = 96.0
+const HIGH: f32 = 120.0
+/// How long the pill stays when nothing more comes: after the end, and while the agent thinks.
+const ENDED_MS: u64 = 2400u64
+const THINKS_MS: u64 = 25000u64
+/// One round of the flower's liquid, as in the app.
+const FLOW_MS: u64 = 20000u64
+
+pub struct Stage {
+    pub ms: u64 = 0u64
+    pub screen: pointer.Screen = pointer.Screen {}
+    pub arrow: control.state.Pointer = control.state.Pointer {}
+    /// Something goes on, until this moment when nothing more comes. 0: until somebody says so.
+    pub on: bool = false
+    until: u64 = 0u64
+    pub state: dictation.kit.BarState = .Working
+    pub thinks: bool = true
+    pub does: dictation.kit.Does = dictation.kit.Does {}
+    pub ends: dictation.kit.Does = dictation.kit.Does {}
+    /// The small bar's middle. It goes to the other end of the screen when it is in the way.
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    pub high: bool = false
+    /// Where the drop is, which the pointer comes out of.
+    pub drop_x: f32 = 0.0
+    pub drop_y: f32 = 0.0
+    flow: u64 = 0u64
+    pub bar: dictation.kit.Visit = dictation.kit.Visit {}
+    pub layer: dictation.kit.Visit = dictation.kit.Visit {}
+    /// The person pressed Stop, and the engine hasn't heard it yet.
+    pub stops: bool = false
+}
+
+fn Stage.home(g: pointer.Stage) -> (f32, f32) { (g.screen.x + g.screen.w / 2.0, if g.high { g.screen.y + pointer.HIGH } else { g.screen.foot - pointer.LOW }) }
+
+/// Puts everything on this screen at once. Nothing is seen of it yet, or it was seen on another one.
+pub fn Stage.stand_on(mut g: pointer.Stage, s: pointer.Screen) {
+    if s == g.screen { return }
+    g.screen = s
+    let (x, y) = g.home()
+    g.x = x
+    g.y = y
+    g.drop_x = x
+    g.drop_y = y - 47.0
+}
+
+/// Takes in what the engine says. `seen`: what it points at can be seen there.
+pub fn Stage.told(mut g: pointer.Stage, move what: pointer.Told, seen: bool) {
+    match move what {
+        .Go { x, y, hand, .. } => {
+            let _ = g.works()
+            if !seen { return }
+            let (to_x, to_y) = g.screen.points(x, y)
+            // Nothing that is used may lie under the pill.
+            if std.f32.abs(to_x - g.x) < 300.0 && to_y > g.y - 96.0 && to_y < g.y + 40.0 { g.high = !g.high }
+            g.arrow.go(to_x, to_y, hand, g.drop_x, g.drop_y, g.ms)
+        }
+        .Along { x, y } => {
+            let _ = g.works()
+            let (to_x, to_y) = g.screen.points(x, y)
+            g.arrow.stand(to_x, to_y, g.ms)
+        }
+        .Say { words } => {
+            let goes_on = g.works()
+            g.does = dictation.kit.Does { title: words, done: if goes_on { g.does.done + 1u64 } else { 0u64 }, now: true }
+        }
+        .Thinks => {
+            g.on = true
+            g.thinks = true
+            g.state = .Working
+            g.does = dictation.kit.Does { title: "Thinking" }
+            g.until = g.ms + pointer.THINKS_MS
+        }
+        .Ends { words, took } => {
+            g.on = true
+            g.state = .Did
+            g.ends = dictation.kit.Does { title: words, took }
+            g.does = dictation.kit.Does {}
+            g.until = g.ms + pointer.ENDED_MS
+        }
+    }
+}
+
+/// Something is done now. False when that is the first thing since the last end, or since the agent began to think.
+fn Stage.works(mut g: pointer.Stage) -> bool {
+    let goes_on = g.on && g.state == .Working && !g.thinks
+    g.on = true
+    g.thinks = false
+    g.state = .Working
+    g.until = 0u64
+    goes_on
+}
+
+/// Lets time go on. True while there is something new to draw.
+pub fn Stage.turn(mut g: pointer.Stage, ms: u64) -> bool {
+    let passed = std.num.min(ms - std.num.min(g.ms, ms), 60u64)
+    g.ms = ms
+    if g.until != 0u64 && ms > g.until { g.on = false; g.until = 0u64 }
+    let (x, y) = g.home()
+    let left = std.f32.pow(0.5, passed.to_f32() / 60.0)
+    g.x = x + (g.x - x) * left
+    g.y = y + (g.y - y) * left
+    let moves = g.arrow.turn(g.on && g.state == .Working && !g.thinks, g.drop_x, g.drop_y, ms)
+    let shows = g.on || g.arrow.there
+    if shows { g.flow = (g.flow + passed) % pointer.FLOW_MS }
+    let bar = g.bar.turn(shows, ms)
+    let layer = g.layer.turn(shows, ms)
+    shows || moves || bar || layer
+}
+
+/// How long nothing has to be drawn, in milliseconds. It waits a shorter time than a step takes, so that none is noticed late.
+pub fn Stage.pause(g: pointer.Stage) -> u64 { if g.arrow.there { std.num.min(g.arrow.pause(g.ms), 8u64) } else if g.on || g.bar.there(g.ms) { 12u64 } else { 30u64 } }
+
+pub fn Stage.bar_info(g: pointer.Stage) -> dictation.kit.BarInfo {
+    let (px, py) = g.arrow.at(g.ms)
+    let out = g.arrow.there && std.f32.abs(px - g.drop_x) + std.f32.abs(py - g.drop_y) > 3.0
+    let mood: dictation.kit.Mood = if g.state == .Did { .Happy } else if g.thinks { .Thinking } else { .Working }
+    dictation.kit.BarInfo {
+        state: g.state, command: true, does: g.does.clone(), ends: g.ends.clone()
+        look: dictation.kit.Look { mood, beat: (g.ms % 1100u64).to_f32() / 1100.0, flow: g.flow.to_f32() / pointer.FLOW_MS.to_f32(), out }
+    }
+}
+
+/// What lies over the whole screen.
+pub fn Stage.over(g: pointer.Stage) -> dictation.kit.Layer {
+    let (x, y) = g.arrow.at(g.ms)
+    dictation.kit.Layer { there: g.layer.lit(g.ms), points: g.arrow.is_out(g.ms), x: x - g.screen.x, y: y - g.screen.y, press: g.arrow.press(g.ms) }
+}

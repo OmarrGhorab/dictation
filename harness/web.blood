@@ -11,6 +11,19 @@ priv fn Chrome.front(mut c: Chrome) -> u64 needs { Machine } fails { Stop } {
     c.tabs.len() - 1
 }
 
+/// Brings the window of the browser to the front.
+pub fn Chrome.in_front(mut c: Chrome) needs { Machine } fails { Stop } { let _ = c.here("Page.bringToFront", "{}")? }
+
+/// Takes the pointer that people watch to where the page says, and waits until it is there.
+pub fn Chrome.lead(mut c: Chrome, mut w: Watch, where_: str, hand: control.platform.Hand) needs { Machine } fails { Stop } {
+    if !c.watched || !w.on() { return }
+    let at = c.page(where_)?
+    if !flag_at(at, "there") { return }
+    let ms = w.go(number_at(at, "x").to_i32(), number_at(at, "y").to_i32(), hand, c.child.pid())
+    let until = std.sys.Clock.now() + ms * 1_000_000
+    while c.hear(until)? {}
+}
+
 /// Makes the empty page that scripts run in. It may reach nothing: not the network, not another page.
 pub fn Chrome.ready_hand(mut c: Chrome) needs { Machine } fails { Stop } {
     if !c.hand_target.is_empty() {
@@ -19,8 +32,16 @@ pub fn Chrome.ready_hand(mut c: Chrome) needs { Machine } fails { Stop } {
         c.hand_target = ""
         c.asked = []
     }
-    let target = text_at(c.call("", "Target.createTarget", "{\"url\":\"about:blank\",\"background\":true}")?, "targetId")
     let until = std.sys.Clock.now() + 10 * SECOND
+    // In a browser that is shown, this page stays out of sight. Chrome can't make such a page in its first moment.
+    let target = loop {
+        match try c.call("", "Target.createTarget", "{\"url\":\"about:blank\",\"background\":true,\"hidden\":${c.watched}}") {
+            .Ok(v) => break text_at(v, "targetId")
+            .Err(why) => { if !c.watched || why.gone || std.sys.Clock.now() > until { fail why }; let _ = c.hear(std.sys.Clock.now() + SECOND / 20)? }
+        }
+    }
+    // Chrome says nothing of a page that is out of sight, so it is asked for.
+    if c.watched { c.hand = text_at(c.call("", "Target.attachToTarget", "{\"targetId\":\"$target\",\"flatten\":true}")?, "sessionId") }
     while c.hand.is_empty() {
         for i in 0..c.tabs.len() { if c.tabs[i].target == target { c.hand = c.tabs[i].session.clone() } }
         if c.hand.is_empty() { if !c.hear(until)? { fail stop("The browser didn't open the page for scripts.") } } else { c.tabs.retain() { t => t.target != target } }
@@ -155,6 +176,21 @@ priv fn Chrome.mouse(mut c: Chrome, kind: str, x: f64, y: f64, more: str) needs 
     let _ = c.here("Input.dispatchMouseEvent", "{\"type\":\"$kind\",\"x\":$x,\"y\":$y$more}")?
 }
 
+/// Moves the pressed mouse along. People who watch see the pointer draw it, at a pace that an eye can follow.
+priv fn Chrome.along(mut c: Chrome, mut w: Watch, corner: (f64, f64), x: f64, y: f64, down: str, beat: u64) needs { Machine } fails { Stop } {
+    c.mouse("mouseMoved", x, y, down)?
+    if !c.watched || !w.on() { return }
+    w.along((corner.0 + x).to_i32(), (corner.1 + y).to_i32())
+    let until = std.sys.Clock.now() + beat
+    while c.hear(until)? {}
+}
+
+priv fn Chrome.corner(mut c: Chrome) -> (f64, f64) needs { Machine } fails { Stop } {
+    if !c.watched { return (0.0, 0.0) }
+    let at = c.page("corner()")?
+    (number_at(at, "x"), number_at(at, "y"))
+}
+
 /// Where one end of a movement is: the middle of something with a name, or a place in the picture.
 priv fn Chrome.end_at(mut c: Chrome, v: std.json.Value, options: str, guarded: bool) -> (f64, f64) needs { Machine } fails { Stop } {
     let what = text_at(v, "what")
@@ -169,7 +205,7 @@ priv fn Chrome.end_at(mut c: Chrome, v: std.json.Value, options: str, guarded: b
 }
 
 /// Anything a hand does with the mouse: `how` is click, double, right, middle, hover, hold, drag or wheel.
-pub fn Chrome.hand_at(mut c: Chrome, how: str, from: std.json.Value, to: std.json.Value, much: f64, options: str) needs { Machine } fails { Stop } {
+pub fn Chrome.hand_at(mut c: Chrome, mut w: Watch, how: str, from: std.json.Value, to: std.json.Value, much: f64, options: str) needs { Machine } fails { Stop } {
     let (x, y) = c.end_at(from, options, how != "hover" && how != "wheel")?
     let button = if how == "right" || how == "middle" { how.clone() } else { "left" }
     let held: u64 = if how == "right" { 2 } else if how == "middle" { 4 } else { 1 }
@@ -179,7 +215,8 @@ pub fn Chrome.hand_at(mut c: Chrome, how: str, from: std.json.Value, to: std.jso
     if how == "wheel" { c.mouse("mouseWheel", x, y, ",\"deltaX\":0,\"deltaY\":$much")? } else if how == "drag" {
         let (tx, ty) = c.end_at(to, "{}", false)?
         c.mouse("mousePressed", x, y, down)?
-        for i in 1..13u64 { let part = i.to_f64() / 12.0; c.mouse("mouseMoved", x + (tx - x) * part, y + (ty - y) * part, down)? }
+        let corner = c.corner()?
+        for i in 1..13u64 { let part = i.to_f64() / 12.0; c.along(mut w, corner, x + (tx - x) * part, y + (ty - y) * part, down, SECOND / 40)? }
         c.mouse("mouseReleased", tx, ty, up)?
     } else if how != "hover" {
         c.mouse("mousePressed", x, y, down)?
@@ -191,7 +228,7 @@ pub fn Chrome.hand_at(mut c: Chrome, how: str, from: std.json.Value, to: std.jso
 }
 
 /// One line along these points, without letting go.
-pub fn Chrome.draw(mut c: Chrome, points: std.json.Value) needs { Machine } fails { Stop } {
+pub fn Chrome.draw(mut c: Chrome, mut w: Watch, points: std.json.Value) needs { Machine } fails { Stop } {
     let all: Vec<std.json.Value> = []
     if points is .List { items } { for i in 0..items.len() { all.push(items[i].clone()) } }
     if all.len() < 2 { fail stop("A line has at least two points: draw([[10, 10], [200, 80]]).") }
@@ -199,7 +236,10 @@ pub fn Chrome.draw(mut c: Chrome, points: std.json.Value) needs { Machine } fail
     let down = ",\"button\":\"left\",\"buttons\":1"
     c.mouse("mouseMoved", x, y, "")?
     c.mouse("mousePressed", x, y, "$down,\"clickCount\":1")?
-    for p in all { c.mouse("mouseMoved", number_at(p, "x"), number_at(p, "y"), down)? }
+    let corner = c.corner()?
+    // A line takes a second and a half at most, however many points it has.
+    let beat = std.num.min(SECOND / 60, 3 * SECOND / 2 / all.len())
+    for p in all { c.along(mut w, corner, number_at(p, "x"), number_at(p, "y"), down, beat)? }
     let end = all[all.len() - 1].clone()
     c.mouse("mouseReleased", number_at(end, "x"), number_at(end, "y"), ",\"button\":\"left\",\"clickCount\":1")?
     c.settle()?

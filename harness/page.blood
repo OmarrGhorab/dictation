@@ -99,8 +99,17 @@ priv const PAGE: str = r#"// Runs inside every page, in a world of its own that 
 
   const changed = el => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })) }
   const set = (el, v) => Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, v)
-  /// Gets a field ready to be written in, or sets it at once where typing would depend on the language of the browser.
+  /// Where something is on the screen, for the pointer that people watch. What is wrong with it, the step itself says.
+  const corner = () => { const side = (outerWidth - innerWidth) / 2; return [screenX + side, screenY + outerHeight - innerHeight - side] }
+  H.spot = (what, o = {}, field = false) => {
+    const got = pick(what, field ? { kind: 'field', ...o } : o), on = got.el && (box(got.el) ?? got.el); if (!on) return {}
+    on.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
+    const r = on.getBoundingClientRect(), [x, y] = corner(); return { there: true, secret: on.type === 'password', x: x + r.x + Math.min(r.width / 2, field ? 60 : 1e9), y: y + r.y + r.height / 2 }
+  }
+  H.point = (px, py) => { const [x, y] = corner(); return { there: true, x: x + px, y: y + py } }
+  H.corner = () => H.point(0, 0)
   H.scrolled = () => ({ x: scrollX, y: scrollY })
+  /// Gets a field ready to be written in, or sets it at once where typing would depend on the language of the browser.
   H.field = (what, text, o = {}) => {
     const got = pick(what, { kind: 'field', ...o }); if (!got.el) return got
     const el = got.el; text = String(text)

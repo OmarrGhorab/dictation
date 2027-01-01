@@ -180,7 +180,7 @@ fn State.target(s: control.state.State, e: control.state.Errand) -> Option<contr
 fn State.middle(s: control.state.State, n: i32) -> Option<(i32, i32)> { if s.sight.thing(n) is .Some(t) { .Some((t.place.x + t.place.w / 2i32, t.place.y + t.place.h / 2i32)) } else { .None } }
 
 /// A step as somebody would say it. Empty for what isn't worth a line.
-fn in_words(step: control.mind.Step, s: control.mind.Sight) -> str {
+pub fn in_words(step: control.mind.Step, s: control.mind.Sight) -> str {
     match step {
         .Press { n } => if s.thing(n) is .Some(t) { "Press ${control.state.short(t.name)}" } else { "Press it" }
         .Point { what } => "Find ${control.state.short(what)}"

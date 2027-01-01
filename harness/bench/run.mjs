@@ -24,7 +24,7 @@ const SETUPS = {
   // The best ready-made tools: pages as text, scripts for the browser, and Claude Code's own file tools.
   today: { only: ['browser', 'files', 'both'], tools: 'Bash,Read,Write,Edit,Glob,Grep', mcp: folder => ({ web: web('--output-dir', folder + '-browser') }), allowed: ['Bash', 'Read', 'Write', 'Edit', 'Glob', 'Grep', 'mcp__web'], hint: '' },
   // Our engine and nothing else.
-  engine: { only: ['browser', 'files', 'both'], tools: '', mcp: (folder, url, task) => ({ hands: { command: ENGINE, args: ['--fresh', '--folder', folder, '--site', new URL(url).host, ...(task.allow ?? []).flatMap(a => ['--allow', a])] } }), allowed: ['mcp__hands'], hint: '' },
+  engine: { only: ['browser', 'files', 'both'], tools: '', mcp: (folder, url, task) => ({ hands: { command: ENGINE, args: ['--fresh', '--hidden', '--folder', folder, '--site', new URL(url).host, ...(task.allow ?? []).flatMap(a => ['--allow', a])] } }), allowed: ['mcp__hands'], hint: '' },
 }
 
 /// Runs Claude Code once. Counts an answer of the model once, however many parts it has.

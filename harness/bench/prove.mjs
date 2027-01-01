@@ -16,7 +16,7 @@ const say = (ok, name, more = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  
 
 async function within(allow, work) {
   const folder = mkdtempSync(join(tmpdir(), 'hands-')), site = await serve()
-  const h = await hands(['--fresh', '--folder', folder, '--limit', '15', '--site', new URL(site.url).host, ...allow.flatMap(a => ['--allow', a])], { HARNESS_HOME: home })
+  const h = await hands(['--fresh', ...(process.env.WATCH ? [] : ['--hidden']), '--folder', folder, '--limit', '15', '--site', new URL(site.url).host, ...allow.flatMap(a => ['--allow', a])], { HARNESS_HOME: home })
   try { return await work({ h, folder, site }) } finally { await h.stop(); site.stop(); rmSync(folder, { recursive: true, force: true }) }
 }
 

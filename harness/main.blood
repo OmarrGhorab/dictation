@@ -26,7 +26,7 @@ const LOOK_TAKES: str = r#"{"type":"object","properties":{"url":{"type":"string"
 @derive(std.Json)
 struct RunArgs { script: str, goals: Option<Vec<Goal>> = .None }
 
-const HELP: str = "harness --folder DIR --site HOST [--site HOST ..] [--app NAME ..] [--allow send|buy|delete ..] [--show] [--fresh] [--limit SECONDS]\n\nAn MCP server that gives an agent a browser of its own, one folder and programs of Windows.\n  --folder  the only folder it may read and write\n  --site    a site it may open, with its subdomains; * for every site\n  --app     a program it may work in, such as Notepad, or NAME=COMMAND for one that isn't in the start menu;\n            * for all but terminals, browsers and programs with secrets\n  --allow   what it may do without asking: send, buy, delete\n  --show    show the browser window, for example to sign in\n  --fresh   start with an empty browser profile and delete it at the end\n  --limit   how long one script may take, 180 when not given\n"
+const HELP: str = "harness --folder DIR --site HOST [--site HOST ..] [--app NAME ..] [--allow send|buy|delete ..] [--hidden] [--fresh] [--limit SECONDS]\n\nAn MCP server that gives an agent a browser of its own, one folder and programs of Windows.\n  --folder  the only folder it may read and write\n  --site    a site it may open, with its subdomains; * for every site\n  --app     a program it may work in, such as Notepad, or NAME=COMMAND for one that isn't in the start menu;\n            * for all but terminals, browsers and programs with secrets\n  --allow   what it may do without asking: send, buy, delete\n  --hidden  work in a browser without a window, and without showing the cursor. This is quicker\n  --fresh   start with an empty browser profile and delete it at the end\n  --limit   how long one script may take, 180 when not given\n"
 
 priv fn home() -> str needs { Machine } {
     if std.sys.Env.var("HARNESS_HOME") is .Some(h) { return h }
@@ -40,14 +40,14 @@ pub fn engine_of(args: Vec<str>, home: str, temp: str) -> Engine needs { Machine
     let allow: Vec<str> = []
     let apps: Vec<(str, str)> = []
     let folder = ""
-    let shown = false
+    let shown = true
     let fresh = false
     let limit: u64 = 180
     let i: u64 = 0
     while i < args.len() {
         let a = args[i].clone()
         i = i + 1
-        if a == "--show" { shown = true; continue }
+        if a == "--hidden" { shown = false; continue }
         if a == "--fresh" { fresh = true; continue }
         if i >= args.len() { fail stop("$a needs something after it, or isn't known.") }
         let v = args[i].clone()
@@ -61,6 +61,8 @@ pub fn engine_of(args: Vec<str>, home: str, temp: str) -> Engine needs { Machine
             allow.push(v)
         } else if a == "--limit" { limit = std.num.parse_u64(v) ?? fail stop("--limit takes a number of seconds.") } else { fail stop("$a isn't known.") }
     }
+    // Without a screen there is nothing to watch.
+    if std.os.target() is .Linux && std.sys.Env.var("DISPLAY") is .None && std.sys.Env.var("WAYLAND_DISPLAY") is .None { shown = false }
     let real = if folder.is_empty() { "" } else { try { slashes(std.sys.Fs.resolve(folder)?) } catch { _ => fail stop("The folder $folder isn't there.") } }
     if !real.is_empty() && !(std.sys.Fs.exists(real) ?? false) { fail stop("The folder $folder isn't there.") }
     Engine {
@@ -86,7 +88,7 @@ priv fn Engine.serve(mut e: Engine, call: mcp.Tool.Call) -> mcp.Tool.Result need
     }
     if call.name != "run" { return mcp.Tool.Result.error("There is no tool ${call.name}.") }
     let args = try { call.decode<RunArgs>()? } catch { b => return mcp.Tool.Result.error("The arguments can't be read: $b") }
-    if std.mem.replace(mut args.goals, .None) is .Some(goals) { e.met = Vec.filled<bool>(goals.len(), false); e.goals = goals }
+    if std.mem.replace(mut args.goals, .None) is .Some(goals) { e.since = std.sys.Clock.now(); e.met = Vec.filled<bool>(goals.len(), false); e.goals = goals }
     result_of(e.run(args.script))
 }
 
@@ -101,6 +103,7 @@ pub fn main() -> u8 {
         let _ = try std.sys.Fs.make_dir_all("$temp/downloads")
         // Windows takes a few seconds to say which programs there are. Elsewhere this does nothing.
         if !e.gate.apps.is_empty() { let _ = try e.desk.wake() }
+        if e.shown { e.note(if e.desk.watch.start() { "the pointer that people watch is there" } else { "without the pointer that people watch" }) }
         defer Engine.end(move e)
         try {
             let tools: Vec<mcp.Tool> = [mcp.Tool.new("run", RUN.clone(), mcp.Schema.parse(RUN_TAKES)?), mcp.Tool.new("look", LOOK.clone(), mcp.Schema.parse(LOOK_TAKES)?)]

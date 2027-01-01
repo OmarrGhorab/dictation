@@ -1,0 +1,135 @@
+/// Lets people watch: voice control's own pointer goes to each thing before it is used, and its pill says what is done. Both are drawn by a program of
+/// their own, `pointer/`, which hears of every step here. Without it, or with --hidden, nothing is shown and nothing waits for it.
+namespace harness
+
+pub struct Watch {
+    priv child: Option<std.sys.IoChild> = .None
+    /// The same trip that the other program draws, so that it is known here how long it takes.
+    priv arrow: control.state.Pointer = control.state.Pointer {}
+    /// When it was sent somewhere last, in milliseconds.
+    priv asked_at: u64 = 0
+}
+
+pub const STOPPED: str = "The person pressed Stop. Do nothing more, and ask them how to go on."
+
+/// How long the pointer stays away from its flower at most. After that it comes from there again.
+const AWAY: u64 = 1500
+
+/// The folder of a path, with a slash at the end.
+priv fn folder_of(path: str) -> str {
+    let end: u64 = 0
+    for i in 0..path.len() { if path.byte(i) == '/' { end = i + 1 } }
+    path[0..end].clone()
+}
+
+/// Where this program lies. Empty when it was started by its name alone.
+priv fn own_folder() -> str needs { Machine } {
+    if std.os.target() is .Linux { if (try std.sys.Fs.read_link("/proc/self/exe")) is .Ok(p) { return folder_of(p) } }
+    folder_of(slashes(std.text.from_utf8_slice((std.os.argv0_bytes() ?? return "").view_of()) ?? ""))
+}
+
+/// Opens the other program. False when it isn't there: an agent can do its work all the same.
+pub fn Watch.start(mut w: Watch) -> bool needs { Machine } {
+    if w.child is .Some(_) { return true }
+    let here = own_folder()
+    let program = std.sys.Env.var("HARNESS_POINTER") ?? "${here}harness-pointer${std.os.EXE_SUFFIX}"
+    if !(std.sys.Fs.exists(program) ?? false) { return false }
+    let cmd = std.sys.command(native(program))
+    cmd.args.push(std.sys.Env.var("HARNESS_ASSETS") ?? "${here}assets")
+    if std.sys.Env.var("HARNESS_FILMED") is .Some(_) { cmd.args.push("--filmed") }
+    if (try std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true })) is .Ok(child) {
+        w.keep(move child)
+        return true
+    }
+    false
+}
+
+pub fn Watch.end(move w: Watch) needs { Machine } {
+    let Watch { child, .. } = move w
+    if move child is .Some(c) { c.close_stdin(); let _ = try c.wait_within(SECOND / 2); c.abort() }
+}
+
+priv fn Watch.tell(mut w: Watch, line: str) needs { Machine } {
+    let .Some(child) = std.mem.replace(mut w.child, .None) else { return }
+    // It may have been closed. Then the work goes on without it.
+    if (try child.write_all(std.bytes.of_str("$line\n"))) is .Err(_) { child.abort() } else { w.keep(move child) }
+}
+
+priv fn Watch.keep(mut w: Watch, move child: std.sys.IoChild) needs { Machine } {
+    if std.mem.replace(mut w.child, .Some(move child)) is .Some(old) { old.abort() }
+}
+
+pub fn Watch.on(w: Watch) -> bool { w.child is .Some(_) }
+
+/// Sends the pointer to a place, in pixels of the screen, and says how many milliseconds it takes there. `of`: the program whose window has to be there.
+pub fn Watch.go(mut w: Watch, x: i32, y: i32, hand: control.platform.Hand, of: u32) -> u64 needs { Machine } {
+    if !w.on() { return 0 }
+    let ms = std.sys.Clock.now() / 1_000_000
+    w.tell("go\t${match hand { .Press => "press", .Write => "write", .Window => "window" }}\t$x\t$y\t$of")
+    if ms > w.asked_at + AWAY { w.arrow.there = false }
+    w.asked_at = ms
+    w.arrow.go(x.to_f32(), y.to_f32(), hand, -4000.0, -4000.0, ms)
+    w.arrow.way
+}
+
+/// Takes the pointer along with something that is drawn or dragged.
+pub fn Watch.along(mut w: Watch, x: i32, y: i32) needs { Machine } {
+    if !w.on() { return }
+    w.tell("along\t$x\t$y")
+    w.asked_at = std.sys.Clock.now() / 1_000_000
+    w.arrow.stand(x.to_f32(), y.to_f32(), w.asked_at)
+}
+
+/// What is done now, in a few words.
+pub fn Watch.say(mut w: Watch, words: str) needs { Machine } { if !words.is_empty() { w.tell("say\t${words.replace("\n", " ").replace("\t", " ")}") } }
+
+/// A script is over. `took`: how long all of it took when nothing is left to do, and empty while the agent goes on.
+pub fn Watch.rest(mut w: Watch, took: str) needs { Machine } { w.tell(if took.is_empty() { "thinks" } else { "ends\tDone\t$took" }) }
+
+/// Whether the person pressed Stop since this was last asked and answered with yes.
+pub fn Watch.stops(mut w: Watch) -> bool needs { Machine } {
+    let said = std.bytes.Bytes.new()
+    let .Some(child) = std.mem.replace(mut w.child, .None) else { return false }
+    let _ = try child.read_stdout_within(mut said, 0)
+    w.keep(move child)
+    !said.is_empty()
+}
+
+/// Whether a field with this name holds something that nobody else may read on the screen.
+priv fn secret(name: str) -> bool {
+    let low = name.lower()
+    for one in ["passw", "passcode", "passphrase", "secret", "token", "api key", "cvv", "cvc", "card number", "security code", "pin code", "كلمة المرور", "كلمة السر", "الرقم السري"] { if low.contains(one) { return true } }
+    false
+}
+
+/// A step in the words that voice control has for it. Empty for what only looks.
+pub fn in_words(op: str, a: std.json.Value) -> str {
+    let (what, path) = (text_at(a, "what"), text_at(a, "path"))
+    let plain = if op.starts_with("app_") { op[4..op.len()].clone() } else { op.clone() }
+    let named = if what.starts_with("#") { "" } else { what.clone() }
+    let step: control.mind.Step = match plain {
+        "press" | "tick" => if named.is_empty() { return "Press it" } else { .Touch { spot: 0i32, what: named, sure: true } }
+        "fill" if secret(what) => return "Write in $what"
+        "fill" | "type" => .Write { text: text_at(a, "text") }
+        "choose" => .Touch { spot: 0i32, what: text_at(a, "option"), sure: true }
+        "key" | "keys" => .Keys { keys: text_at(a, "keys").lower().replace("+", " ") }
+        "open" => if op == "app_open" { .Open { name: what } } else { .Web { address: text_at(a, "url") } }
+        "at" => return "Press there"
+        "draw" => return "Draw"
+        "play" => return "Play"
+        "scroll" => .Scroll { n: if number_at(a, "by") < 0.0 { -1i32 } else { 1i32 } }
+        "hand" => return match text_at(a, "how") { "drag" => "Drag it", "right" => "Right click", "double" => "Double click", "hover" => "Point at it", "hold" => "Hold it", "wheel" => "Scroll", _ => "Press there" }
+        "back" => return "Go back"
+        "reload" => return "Load it again"
+        "download" => return "Download $named"
+        "upload" => return "Upload $path"
+        "file" => return "Open $path"
+        "read" => return "Read $path"
+        "write" => return "Write $path"
+        "move" => return "Move $path"
+        "copy" => return "Copy $path"
+        "remove" => return "Delete $path"
+        _ => return ""
+    }
+    control.state.in_words(step, control.mind.Sight {})
+}

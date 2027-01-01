@@ -1,0 +1,69 @@
+/// What Windows is asked here. Only the windows of this program are ever changed.
+namespace pointer
+
+@target(os: "windows")
+pub extern service User32 {
+    fn screen_at(at: u64, how: u32) -> u64 = "MonitorFromPoint"
+    fn screen_info(screen: u64, @ptr mut info: [u32]) -> i32 = "GetMonitorInfoW"
+    fn dots(screen: u64, kind: u32, mut x: u32, mut y: u32) -> i32 = "GetDpiForMonitor"
+    fn window_at(at: u64) -> u64 = "WindowFromPoint"
+    fn owner(window: u64, mut program: u32) -> u32 = "GetWindowThreadProcessId"
+    fn find(class: u64, @ptr title: [u16]) -> u64 = "FindWindowW"
+    fn cursor(@ptr mut at: [i32]) -> i32 = "GetCursorPos"
+    fn rect(window: u64, @ptr mut at: [i32]) -> i32 = "GetWindowRect"
+    fn style(window: u64, which: i32) -> i64 = "GetWindowLongPtrW"
+    fn set_style(window: u64, which: i32, to: i64) -> i64 = "SetWindowLongPtrW"
+}
+
+/// One screen, in points from the main screen's corner, and how many pixels a point has. `foot` is where it ends above the taskbar.
+@derive(Copy, Eq, Show)
+pub struct Screen { pub x: f32 = 0.0, pub y: f32 = 0.0, pub w: f32 = 0.0, pub h: f32 = 0.0, pub foot: f32 = 0.0, pub k: f32 = 1.0 }
+
+/// A place in pixels, in points.
+pub fn Screen.points(s: Screen, x: i32, y: i32) -> (f32, f32) { (s.x + (x.to_f32() - s.x) / s.k, s.y + (y.to_f32() - s.y) / s.k) }
+
+/// Two numbers of Windows' POINT, which goes from hand to hand as one.
+fn packed(x: i32, y: i32) -> u64 { (x.to_i64() & 0xFFFF_FFFFi64).to_u64() | ((y.to_i64() & 0xFFFF_FFFFi64).to_u64() << 32u64) }
+
+fn signed(x: u32) -> f32 { if x > 0x7FFF_FFFFu32 { (x.to_i64() - 0x1_0000_0000i64).to_f32() } else { x.to_f32() } }
+
+/// The screen that has this place. `.None` on systems where the window itself has to say it.
+pub fn screen_of(x: i32, y: i32) -> Option<Screen> needs { User32 } {
+    if std.os.target() is .Windows {
+        let at = User32.screen_at(packed(x, y), 2u32)
+        let info: [u32; 10] = [0u32; 10]
+        info[0] = 40u32
+        if User32.screen_info(at, mut info) == 0i32 { return .None }
+        let (dpi, same) = (0u32, 0u32)
+        let k: f32 = if User32.dots(at, 0u32, mut dpi, mut same) == 0i32 && dpi > 0u32 { dpi.to_f32() / 96.0 } else { 1.0 }
+        let (left, top) = (signed(info[1]), signed(info[2]))
+        .Some(Screen { x: left, y: top, w: (signed(info[3]) - left) / k, h: (signed(info[4]) - top) / k, foot: top + (signed(info[8]) - top) / k, k })
+    } else { .None }
+}
+
+/// Whether this program's window is what people see at this place.
+pub fn shows(program: u32, x: i32, y: i32) -> bool needs { User32 } {
+    if std.os.target() is .Windows {
+        let owner = 0u32
+        let _ = User32.owner(User32.window_at(packed(x, y)), mut owner)
+        owner == program
+    } else { true }
+}
+
+/// Lets the bar's window take presses only while the mouse is on the bar itself: `w` by `h` at `x`, `y` in the window, in points.
+pub fn hold(title: str, x: f32, y: f32, w: f32, h: f32, k: f32) needs { User32 } {
+    if std.os.target() is .Windows {
+        let name: Vec<u16> = []
+        for b in std.bytes.of_str(title) { name.push(b.to_u16()) }
+        name.push(0u16)
+        let window = User32.find(0u64, name)
+        let (at, room): ([i32; 2], [i32; 4]) = ([0i32; 2], [0i32; 4])
+        if window == 0u64 || User32.rect(window, mut room) == 0i32 || User32.cursor(mut at) == 0i32 { return }
+        let (px, py) = ((at[0] - room[0]).to_f32() / k, (at[1] - room[1]).to_f32() / k)
+        let on = px >= x && px < x + w && py >= y && py < y + h
+        // GWL_EXSTYLE and WS_EX_TRANSPARENT.
+        let was = User32.style(window, -20i32)
+        let now = if on { was & ~0x20i64 } else { was | 0x20i64 }
+        if now != was { let _ = User32.set_style(window, -20i32, now) }
+    }
+}

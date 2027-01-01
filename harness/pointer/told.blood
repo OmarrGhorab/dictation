@@ -1,0 +1,33 @@
+/// What the engine tells this program: a line for each thing, its parts divided by tabs.
+namespace pointer
+
+@derive(Eq, Show)
+pub enum Told {
+    /// `go press 640 360 4242`: something is about to be done there, in pixels of the screen. The last number is the program it has to belong to, or 0.
+    /// Where another window lies over that one there is nothing to point at.
+    Go { x: i32, y: i32, hand: control.platform.Hand, of: u32 }
+    /// `along 640 360`: it is there now, while something is drawn or dragged.
+    Along { x: i32, y: i32 }
+    /// `say`: what is done now.
+    Say { words: str }
+    /// `thinks`: a script is over, and the agent thinks about the next one.
+    Thinks
+    /// `ends`: all of it is done, and how long it took.
+    Ends { words: str, took: str }
+}
+
+pub fn read(line: str) -> Option<Told> {
+    let parts = line.trim_end().split("\t")
+    match parts[0] {
+        "go" => {
+            if parts.len() < 5u64 { return .None }
+            let hand: control.platform.Hand = match parts[1] { "press" => .Press, "write" => .Write, _ => .Window }
+            .Some(.Go { x: std.num.parse_i32(parts[2]) ?? return .None, y: std.num.parse_i32(parts[3]) ?? return .None, hand, of: std.num.parse_u32(parts[4]) ?? 0u32 })
+        }
+        "along" => if parts.len() < 3u64 { .None } else { .Some(.Along { x: std.num.parse_i32(parts[1]) ?? return .None, y: std.num.parse_i32(parts[2]) ?? return .None }) }
+        "say" => if parts.len() < 2u64 { .None } else { .Some(.Say { words: parts[1].clone() }) }
+        "thinks" => .Some(.Thinks)
+        "ends" => if parts.len() < 3u64 { .None } else { .Some(.Ends { words: parts[1].clone(), took: parts[2].clone() }) }
+        _ => .None
+    }
+}

@@ -4,27 +4,6 @@ namespace dictation
 @derive(Copy, Eq, Show)
 pub enum Win { Main, Bar, Menu, Layer, Write }
 
-/// A small window that comes and goes softly: it is still there for a moment after it is closed.
-@derive(Copy)
-struct Visit {
-    open: bool = false
-    /// When it was opened or closed.
-    since: u64 = 0u64
-}
-
-const LEAVING_MS: u64 = 260u64
-
-/// True while there is something to draw because of it.
-fn Visit.turn(mut p: dictation.Visit, open: bool, ms: u64) -> bool {
-    if open != p.open { p.open = open; p.since = ms }
-    p.since != 0u64 && ms - p.since < dictation.LEAVING_MS
-}
-
-fn Visit.there(p: dictation.Visit, ms: u64) -> bool { p.open || (p.since != 0u64 && ms - p.since < dictation.LEAVING_MS) }
-
-/// Its first frame shows it closed, so that it can be seen opening.
-fn Visit.lit(p: dictation.Visit, ms: u64) -> bool { p.open && ms > p.since }
-
 /// What the windows need besides the state: loaded pictures, and how large the main screen is.
 struct Stage {
     state: dictation.state.State = dictation.state.State {}
@@ -43,7 +22,7 @@ struct Stage {
     frame: u64 = 0u64
     /// The main window has drawn its first frame, and what comes after that can be seen arriving.
     lit: bool = false
-    menu: dictation.Visit = dictation.Visit {}
+    menu: dictation.kit.Visit = dictation.kit.Visit {}
     /// Where the menu's window is. It is decided when the menu opens, and stays.
     menu_x: f32 = 0.0
     menu_y: f32 = 0.0
@@ -52,12 +31,12 @@ struct Stage {
     /// The menu belongs to the bar, not to the tray icon. The bar stays as it is under the pointer until the menu closes.
     menu_of_bar: bool = false
     /// The window for typing a request, where it is, and the one that has its cursor.
-    write: dictation.Visit = dictation.Visit {}
+    write: dictation.kit.Visit = dictation.kit.Visit {}
     write_x: f32 = 0.0
     write_y: f32 = 0.0
     write_window: u64 = 0u64
-    bar: dictation.Visit = dictation.Visit {}
-    layer: dictation.Visit = dictation.Visit {}
+    bar: dictation.kit.Visit = dictation.kit.Visit {}
+    layer: dictation.kit.Visit = dictation.kit.Visit {}
     /// A new answer waits for its place, and the pictures for a model leave out our words.
     seeks: bool = false
     words_over: bool = false

@@ -1,0 +1,44 @@
+/// Small windows that float, such as the bar: how they come and go.
+namespace dictation.kit
+
+/// A small window that comes and goes softly: it is still there for a moment after it is closed.
+@derive(Copy)
+pub struct Visit {
+    pub open: bool = false
+    /// When it was opened or closed.
+    pub since: u64 = 0u64
+}
+
+const LEAVING_MS: u64 = 260u64
+
+/// True while there is something to draw because of it.
+pub fn Visit.turn(mut p: dictation.kit.Visit, open: bool, ms: u64) -> bool {
+    if open != p.open { p.open = open; p.since = ms }
+    p.since != 0u64 && ms - p.since < dictation.kit.LEAVING_MS
+}
+
+pub fn Visit.there(p: dictation.kit.Visit, ms: u64) -> bool { p.open || (p.since != 0u64 && ms - p.since < dictation.kit.LEAVING_MS) }
+
+/// Its first frame shows it closed, so that it can be seen opening.
+pub fn Visit.lit(p: dictation.kit.Visit, ms: u64) -> bool { p.open && ms > p.since }
+
+/// Leaves a window out of every picture and recording of the screen, or puts it back in. People see it either way.
+pub fn hide_from_pictures<WinId: std.Eq, Msg>(mut r: ui.app.Runner<WinId, Msg>, win: WinId, hidden: bool) needs { ui.WindowHost } {
+    let _ = r.with_window(win) { mut w =>
+        let _ = w.set_screen_share_private(hidden)
+        ()
+    }
+}
+
+/// The screen a window is on, in points: where it begins on the left, how wide and how tall it is, and where the part ends that the system leaves free.
+pub fn screen_of<WinId: std.Eq, Msg>(mut r: ui.app.Runner<WinId, Msg>, win: WinId) -> Option<(f32, f32, f32, f32)> needs { ui.WindowHost } {
+    let got: Option<ui.DisplayMetrics> = .None
+    let _ = r.with_window(win) { mut w =>
+        got = w.window_display()
+        ()
+    }
+    let d = got?
+    let (all, free) = (d.frame.to_array(), d.visible.to_array())
+    // macOS counts from the lower end.
+    .Some((all[0], all[2], all[3], if std.os.target() is .MacOs { all[3] - free[1] } else { free[1] + free[3] }))
+}

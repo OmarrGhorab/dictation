@@ -13,7 +13,7 @@ const say = (ok, name, more = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  
 const home = mkdtempSync(join(tmpdir(), 'hands-home-')), folder = mkdtempSync(join(tmpdir(), 'hands-')), exe = join(home, 'desk.exe')
 execFileSync(`${process.env.WINDIR}\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe`, ['/nologo', '/target:winexe', `/out:${exe}`, fileURLToPath(new URL('desk.cs', import.meta.url))], { stdio: 'inherit' })
 const shots = process.env.SHOTS
-const h = await hands(['--fresh', '--folder', folder, '--limit', '60', '--app', `Larkfield Desk=${exe}`, '--app', 'Notepad=notepad.exe', '--app', 'Paint=mspaint.exe'], { HARNESS_HOME: home })
+const h = await hands(['--fresh', ...(process.env.WATCH ? [] : ['--hidden']), '--folder', folder, '--limit', '60', '--app', `Larkfield Desk=${exe}`, '--app', 'Notepad=notepad.exe', '--app', 'Paint=mspaint.exe'], { HARNESS_HOME: home })
 let taken = 0
 const keep = r => { if (shots) for (const p of r.pictures) writeFileSync(join(shots, `${++taken}.jpg`), Buffer.from(p, 'base64')) }
 const does = async (name, script, words) => { const began = Date.now(), r = await h.run(script), ok = !r.failed && words.test(r.text); keep(r); say(ok, name, `${Date.now() - began} ms${ok ? '' : `\n${r.text}`}`); return r }

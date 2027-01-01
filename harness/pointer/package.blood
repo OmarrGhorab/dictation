@@ -1,0 +1,18 @@
+/// `harness-pointer`: what people see while an agent works, in voice control's look. The engine (`harness`) starts it beside itself.
+Package {
+    name: "pointer"
+    version: "0.1.0"
+    entry: "pointer.main"
+    deps: [
+        Dep { name: "dictation.kit", allow_ffi: true }
+        Dep { name: "control", allow_ffi: true }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+    ]
+    windows: Windows { product: "Dictation", description: "Shows what an agent does" }
+    ffi: .Some { value: Ffi {
+        symbols: ["MonitorFromPoint", "GetMonitorInfoW", "GetDpiForMonitor", "WindowFromPoint", "GetWindowThreadProcessId", "FindWindowW", "GetCursorPos", "GetWindowRect", "GetWindowLongPtrW", "SetWindowLongPtrW"]
+        // Without the first of these, Windows opens a console for it.
+        windows: Link { libs: ["user32", "shcore"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
+    } }
+}

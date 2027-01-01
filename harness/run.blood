@@ -17,6 +17,8 @@ pub struct Engine {
     chrome: Option<Chrome>
     desk: Desk = Desk {}
     goals: Vec<Goal>
+    /// When the person's goals came, or the first script when there are none.
+    since: u64 = 0
     /// Which goals were proven the last time.
     met: Vec<bool>
     /// Downloads and throwaway profiles lie here, and are gone at the end.
@@ -57,12 +59,14 @@ priv fn Engine.begin(e: Engine, profile: str, brief: bool) -> Chrome needs { Mac
 pub fn Engine.end(move e0: Engine) needs { Machine } {
     let e = move e0
     e.desk.sleep()
-    let Engine { chrome, temp, .. } = move e
+    let Engine { chrome, temp, desk, .. } = move e
     if move chrome is .Some(c) { c.close() }
+    let Desk { watch, .. } = move desk
+    watch.end()
     let _ = try std.sys.Fs.remove_tree(temp)
 }
 
-priv fn Engine.note(e: Engine, line: str) needs { Machine } {
+pub fn Engine.note(e: Engine, line: str) needs { Machine } {
     let path = "${e.home}/log.txt"
     let fd = std.sys.Fs.open(path, .Append) ?? return
     defer std.sys.Fs.close_quiet(move fd)
@@ -113,6 +117,11 @@ pub fn Engine.run(mut e: Engine, script: str) -> Reply needs { Machine } {
         if !seen.is_null() && !text_at(seen, "text").is_empty() { out.push("\nThe page now, “${text_at(seen, "title")}” ${text_at(seen, "url")}:\n${text_at(seen, "text")}") }
     }
     if gone { c.close() } else { e.hold(move c) }
+    // Done is only what has been proven. Everybody else may still be at it.
+    let all = !e.met.is_empty()
+    for m in e.met { if !m { all = false } }
+    let tenths = (std.sys.Clock.now() - e.since) / (SECOND / 10)
+    e.desk.watch.rest(if all { "${tenths / 10}.${tenths % 10} s" } else { "" })
     e.note("run ${(std.sys.Clock.now() - began) / 1_000_000} ms, ${turn.steps.len()} steps, ${if failed { "stopped" } else { "done" }}")
     Reply { text: out.trim(), pictures: std.mem.take(mut turn.pictures), failed }
 }
@@ -176,7 +185,12 @@ let back = std.json.Value.parse(text_at(got, "value")) ?? .Null
         if did is .Err(_) { turn.steps.truncate(before) }
         let back = match move did {
             .Ok(text) => "__back($n,true,$text)",
-            .Err(why) => { if why.gone { fail why }; "__back($n,false,${quoted(why.why)})" }
+            .Err(why) => {
+                // A script may go on after a step that failed, but not after the person stopped it.
+                if why.over { c.ready_hand()? }
+                if why.gone || why.over { fail why }
+                "__back($n,false,${quoted(why.why)})"
+            }
         }
         let _ = c.tell(hand, "Runtime.evaluate", "{\"expression\":${quoted(back)}}")?
     }
@@ -190,6 +204,7 @@ priv fn Engine.step(mut e: Engine, mut c: Chrome, mut turn: Turn, a: std.json.Va
     let what = text_at(a, "what")
     let path = text_at(a, "path")
     let o = match a.get_view("o") { .Some(x) => if x.is_object() { x.encode() } else { "{}" }, .None => "{}" }
+    if e.desk.watch.stops() { fail Stop { why: STOPPED, over: true } }
     let looks = false
     for l in LOOKS { if l == op { looks = true } }
     if turn.proving && !looks { fail stop("A proof only looks. It can't use $op.") }
@@ -197,10 +212,21 @@ priv fn Engine.step(mut e: Engine, mut c: Chrome, mut turn: Turn, a: std.json.Va
         let name = if op.starts_with("app_") && !what.is_empty() { "“$what” in “${e.desk.app}”" } else if !what.is_empty() { what.clone() } else if !path.is_empty() { path.clone() } else if op == "open" { text_at(a, "url") } else { text_at(a, "keys") }
         let line = "$op ${short(name, 80)}"
         e.note(line)
-        if !turn.proving { turn.steps.push(line) }
+        if !turn.proving { turn.steps.push(line); e.desk.watch.say(if op == "fill" && e.desk.watch.on() && flag_at(c.page("spot(${quoted(what)}, $o, true)")?, "secret") { "Write a password" } else { in_words(op, a) }) }
     }
     if op.starts_with("app_") { return e.app_step(mut turn, op, a, what)? }
+    // The window of the browser comes back to the front after work in a program.
+    if c.watched && e.desk.last && !e.desk.app.is_empty() { c.in_front()? }
     e.desk.last = false
+    let lead = match op {
+        "press" | "tick" | "download" => "spot(${quoted(what)}, $o)"
+        "fill" | "choose" | "upload" => "spot(${quoted(what)}, $o, true)"
+        "at" => "point(${number_at(a, "x")}, ${number_at(a, "y")})"
+        "hand" => { let from = a.get("from") ?? .Null; if text_at(from, "what").is_empty() { "point(${number_at(from, "x")}, ${number_at(from, "y")})" } else { "spot(${quoted(text_at(from, "what"))}, $o)" } }
+        "draw" => "point(${match a.get("points") ?? .Null { .List { items } if items.len() > 0 => "${number_at(items[0], "x")}, ${number_at(items[0], "y")}", _ => "0, 0" }})"
+        _ => ""
+    }
+    if !lead.is_empty() { c.lead(mut e.desk.watch, lead, if op == "fill" { .Write } else if op == "hand" && text_at(a, "how") == "hover" { .Window } else { .Press })? }
     if op == "open" { c.open_page(text_at(a, "url"))?; return "null" }
     if op == "press" { c.press(what, o)?; return "null" }
     if op == "fill" { c.fill(what, text_at(a, "text"), o)?; return "null" }
@@ -219,10 +245,10 @@ priv fn Engine.step(mut e: Engine, mut c: Chrome, mut turn: Turn, a: std.json.Va
         return "null"
     }
     if op == "hand" {
-        c.hand_at(text_at(a, "how"), a.get("from") ?? .Null, a.get("to") ?? .Null, number_at(a, "much"), o)?
+        c.hand_at(mut e.desk.watch, text_at(a, "how"), a.get("from") ?? .Null, a.get("to") ?? .Null, number_at(a, "much"), o)?
         return "null"
     }
-    if op == "draw" { c.draw(a.get("points") ?? .Null)?; return "null" }
+    if op == "draw" { c.draw(mut e.desk.watch, a.get("points") ?? .Null)?; return "null" }
     if op == "view" {
         let (data, x, y) = c.view(a.get("box") ?? .Null)?
         return "{\"data\":\"$data\",\"x\":$x,\"y\":$y}"

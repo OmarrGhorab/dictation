@@ -5,7 +5,8 @@ namespace harness
 pub layer Machine = { std.sys.Host, tls.Disabled, http.LiteralLookup, control.platform.Computer }
 
 /// Why something couldn't be done, in words for the agent. `wait` means it may still become possible in a moment.
-pub struct Stop { why: str, wait: bool = false, gone: bool = false }
+/// `over`: the person ended it, so the script may not go on either.
+pub struct Stop { why: str, wait: bool = false, gone: bool = false, over: bool = false }
 
 pub fn stop(move why: str) -> Stop { Stop { why } }
 
@@ -42,6 +43,8 @@ pub struct Chrome {
     /// Downloads: what Chrome calls it, the name it came with, and how it stands.
     downloads: Vec<Download>
     gate: Gate
+    /// Somebody can watch: there is a window.
+    watched: bool = false
 }
 
 pub struct Download { guid: str, name: str, done: bool, failed: bool }
@@ -80,11 +83,12 @@ priv fn found_chrome() -> str needs { Machine } fails { Stop } {
 /// Starts Chrome and waits until it can be worked.
 pub fn Chrome.start(profile: str, brief: bool, shown: bool, downloads: str, gate: Gate) -> Chrome needs { Machine } fails { Stop } {
     let cmd = std.sys.command(found_chrome()?)
-    for arg in ["--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-sync", "--disable-features=Translate,DialMediaRouteProvider", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--window-size=1280,900", "--force-device-scale-factor=1"] { cmd.args.push(arg.clone()) }
+    for arg in ["--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--disable-sync", "--disable-features=Translate,DialMediaRouteProvider", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--window-size=1280,900", "--force-device-scale-factor=1", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"] { cmd.args.push(arg.clone()) }
     cmd.args.push("--user-data-dir=$profile")
     if !shown { cmd.args.push("--headless=new") }
     if std.sys.Env.var("HARNESS_CHROME_ARGS") is .Some(more) { for arg in more.split(" ") { if !arg.is_empty() { cmd.args.push(arg.clone()) } } }
-    cmd.args.push("about:blank")
+    // The window comes with the first page. Work in programs needs none.
+    cmd.args.push(if shown { "--no-startup-window" } else { "about:blank" })
     let port_file = "$profile/DevToolsActivePort"
     let _ = try { std.sys.Fs.make_dir_all(profile)? } catch { e => fail stop("The browser's folder can't be made: ${e.path}") }
     let _ = try std.sys.Fs.remove(port_file)
@@ -100,7 +104,7 @@ pub fn Chrome.start(profile: str, brief: bool, shown: bool, downloads: str, gate
     }
     let dial = http.WsDialConfig { allow_insecure: true, allow_private_ips: true, client: http.WsClientConfig { max_frame_bytes: 100_000_000, max_message_bytes: 100_000_000 } }
     let conn = try { http.WsConn.connect(url, [], .None, dial)? } catch { e => { child.abort(); fail stop("Chrome can't be reached: $e") } }
-    let c = Chrome { conn, child, profile: profile.clone(), brief, answers: [], tabs: [], hand: "", hand_target: "", asked: [], notes: [], downloads: [], gate: gate.clone() }
+    let c = Chrome { conn, child, profile: profile.clone(), brief, answers: [], tabs: [], hand: "", hand_target: "", asked: [], notes: [], downloads: [], gate: gate.clone(), watched: shown }
     try {
         c.call("", "Browser.setDownloadBehavior", "{\"behavior\":\"allowAndName\",\"downloadPath\":${quoted(downloads)},\"eventsEnabled\":true}")?
         let _ = c.call("", "Target.setAutoAttach", "{\"autoAttach\":true,\"waitForDebuggerOnStart\":true,\"flatten\":true}")?

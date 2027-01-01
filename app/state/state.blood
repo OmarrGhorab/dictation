@@ -314,7 +314,7 @@ pub struct State {
     /// Voice control is on: it listens without a key until it is turned off. It never is when the app opens.
     pub awake: bool = false
     pub control: control.state.State = control.state.State {}
-    pub pointer: dictation.state.Pointer = dictation.state.Pointer {}
+    pub pointer: control.state.Pointer = control.state.Pointer {}
     pub live: dictation.state.Live = dictation.state.Live {}
     /// The words being said are for voice control, and how long they have stood still.
     pub commanding: bool = false

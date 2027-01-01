@@ -1,0 +1,35 @@
+# For a few runs only: an agent's engine at work on Windows with somebody watching, filmed. Taken out again right after.
+name: Film the engine on Windows
+on:
+  push:
+    paths: [scripts/try-watch/**, .github/workflows/try-watch.yml]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - shell: bash
+        run: |
+          mkdir -p dist/harness/assets seen && cp -r app/assets/fonts dist/harness/assets/
+          blood build harness.main -o dist/harness/harness.exe
+          blood build pointer.main -o dist/harness/harness-pointer.exe
+          pip install -q imageio-ffmpeg
+      - shell: pwsh
+        timeout-minutes: 6
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          python scripts/try-watch/film.py
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: seen
+          path: |
+            seen
+            dist/harness
+          retention-days: 1

@@ -1,6 +1,6 @@
 /// `app` is the dictation app, which draws with `app/kit`. `control` is the part of it that works the computer by voice. `harness` lets an agent work a browser, a folder and programs. `tools/*` are the repo's own checks.
 Workspace {
-    members: ["app", "app/kit", "app/platform/chords", "app/platform/ear", "control", "harness", "tools/*"]
+    members: ["app", "app/kit", "app/platform/chords", "app/platform/ear", "control", "harness", "harness/pointer", "tools/*"]
     toolchain: "0.0.30"
     grants: [
         Grant { via: ["http", "schedule"], source: .Blood, caps: [.Clock] }
