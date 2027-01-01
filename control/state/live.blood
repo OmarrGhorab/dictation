@@ -49,6 +49,8 @@ pub struct Live {
     pub hearing: str = ""
     /// What it is doing, in a few words. Empty when there is nothing to say.
     pub doing: str = ""
+    /// What they asked for, one thing after the other, when it was several (`todo.blood`). It stays for a moment after the last one.
+    pub todo: Vec<control.state.Bit> = []
     /// Everything that is known of the request so far. More steps may come while it runs.
     pub steps: Vec<control.state.Bit> = []
     pub target: Option<control.state.Target> = .None
@@ -124,6 +126,7 @@ pub fn State.live(s: control.state.State) -> control.state.Live {
     if s.talking || !s.waits.is_empty() { l.heard = s.heard_so.clone(); l.hearing = s.hears_so.clone() }
     l.doing = if s.asking() { s.question() } else { s.doing() }
     l.watches = s.watching == .Looks || s.watching == .Notes
+    l.todo = s.todo.seen(!s.todo.over, if s.last_ended() is .Some(e) { s.ms - e.ended_at < control.state.SHOWN_MS } else { false })
     if s.errand is .Some(e) {
         l.steps = e.past.clone()
         if e.phase == .Acting || e.phase == .Looking || e.phase == .Pointing || e.phase == .Asking {
@@ -201,7 +204,7 @@ fn in_words(step: control.mind.Step, s: control.mind.Sight) -> str {
         }
         .Numbers => "Number everything"
         .Play { what } => if what.is_empty() { "Play" } else { "Play ${control.state.short(what)}" }
-        .Look | .See | .Done | .Ask { .. } | .Say { .. } | .Answer { .. } => ""
+        .Look | .See | .Done | .Check { .. } | .Ask { .. } | .Say { .. } | .Answer { .. } => ""
         .Show { name, .. } => "Show ${control.state.short(name)}"
         .Insert { text } => "Write “${control.state.short(text.replace("\n", " "))}”"
     }

@@ -1,0 +1,88 @@
+namespace control.state
+
+fn listing(text: str) -> str { let s = control.state.for_goals(); std.text.join(s.to_do(text), " | ") }
+
+test "a request with several things becomes a list, with or without commas, in English and Arabic" {
+    for (said, want) in [
+        ("Go to YouTube, search for cats, open the second video, like it and subscribe.", "Go to YouTube | Search for cats | Open the second video | Like it | Subscribe"),
+        ("open youtube search for despacito click the first result and play it", "Open youtube | Search for despacito | Click the first result | Play it"),
+        ("I want you to open Notepad. After that, type hello there. Finally, save it.", "Open Notepad | Type hello there | Save it"),
+        ("open notepad and write open the door and close the window", "Open notepad | Write open the door and close the window"),
+        ("search for black and white photos, then download the first one and rename it to cat", "Search for black and white photos | Download the first one | Rename it to cat"),
+        ("open a shop like Amazon and find a lamp", "Open a shop like Amazon | Find a lamp"),
+        ("افتح يوتيوب ودور على اغاني وشغل اول فيديو واعمل لايك", "افتح يوتيوب | دور على اغاني | شغل اول فيديو | اعمل لايك"),
+        ("scroll down", "Scroll down"),
+    ] { assert control.state.listing(said) == want }
+}
+
+fn with_list() -> control.state.State {
+    let s = control.state.for_goals()
+    s.ask("sort the orders, close the blinds, start the kettle and check the camera")
+    s
+}
+
+fn stands(s: control.state.State) -> str { let out = ""; for one in s.todo.items { out.push(match one.stand { .Done => "x", .Failed => "-", _ => "." }) }; out }
+
+test "the model gets the list, checks things off, and can't be done while one is open" {
+    let s = control.state.with_list()
+    let q = s.at(control.state.FORM)
+    assert q.contains("1. Sort the orders\n2. Close the blinds\n3. Start the kettle\n4. Check the camera") && q.contains(control.mind.LIST_RULES)
+    s.answers("goal \"Look after things\"\nclick \"Sort\" 2\ncheck 1\ndone")
+    assert s.does() == "Press 2 Sort" && control.state.stands(s) == "...."
+    s.finish(.Done)
+    let next = s.at(control.state.FORM)
+    assert control.state.stands(s) == "x..." && s.busy()
+    assert next.contains("1. (done) Sort the orders") && next.contains("Not checked off yet: 2. Close the blinds; 3. Start the kettle; 4. Check the camera")
+    s.answers("goal \"Look after things\"\ncheck 2\nskip 3 \"there is no kettle\"\nsay \"The camera is off\"")
+    // An answer in the middle doesn't end it either.
+    let more = s.at(control.state.FORM)
+    assert control.state.stands(s) == "xx-." && more.contains("3. (left out) Start the kettle") && more.contains("Not checked off yet: 4. Check the camera")
+    s.answers("goal \"Look after things\"\ncheck 4\ndone")
+    assert s.at(control.state.FORM).contains(control.mind.LOOK_OVER)
+    s.answers("done")
+    assert s.does() == "nothing"
+    assert !s.busy()
+    assert s.note() == "Did 3 of 4. Not done: Start the kettle"
+}
+
+test "it says what it couldn't do when telling it doesn't help, and doesn't go on for ever" {
+    let s = control.state.with_list()
+    let asked = 0u64
+    for _ in 0..12 { if s.looks(control.state.FORM) { asked += 1u64; s.answers("goal \"Look after things\"\ndone") } }
+    assert !s.busy() && asked <= 5u64 && s.note().starts_with("Did 0 of 4. Not done: Sort the orders")
+}
+
+test "what is said while it works goes on the end, and a correction doesn't" {
+    let s = control.state.with_list()
+    let _ = s.at(control.state.FORM)
+    s.ask("and then lock the door")
+    s.ask("turn off the fan")
+    assert s.todo.items.len() == 6u64 && s.list.len() == 1u64
+    s.ask("no, close the curtains instead")
+    assert s.todo.items.len() == 6u64 && s.busy()
+}
+
+test "stop ends all of it, also while it asks, and a no only leaves that one out" {
+    for (says, goes) in [("stop", false), ("no", true)] {
+        let s = control.state.for_goals()
+        s.ask("sort the orders, delete the old list, start the kettle and check the camera")
+        let _ = s.at(control.state.FORM)
+        s.answers("goal \"Delete the old list\"\ncheck 1\nask \"Delete the old list\"")
+        let _ = s.does()
+        assert s.asking()
+        s.ask(says)
+        assert s.busy() == goes
+        if goes { assert s.at(control.state.FORM).contains("They did not say yes to") }
+    }
+}
+
+test "a sentence after a pause doesn't push out what still waits from the one before" {
+    let s = control.state.for_goals()
+    s.ms = 1000u64
+    s.talk()
+    s.listen("Open YouTube, search for Despacito", .Last)
+    assert s.does().starts_with("Page")
+    s.talk()
+    s.listen("Click the first result and play it", .Last)
+    assert s.later.contains("Despacito") && s.later.contains("first result")
+}

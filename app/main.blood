@@ -198,6 +198,7 @@ fn lay_answers(mut g: dictation.Stage) -> bool needs { dictation.platform.System
     dictation.platform.System.pointer(mut px, mut py)
     let (x, y) = (px.to_f32(), py.to_f32())
     let changed = g.state.mind_said(x, y)
+    if g.state.mind_list(x, y) { changed = true }
     let some = !g.state.live.said.is_empty() || !g.state.live.now.marks.is_empty()
     g.state.control.words_up = !g.state.live.said.is_empty()
     if some != g.words_over { g.words_over = some; control.platform.Computer.words_over(if some { 1u32 } else { 0u32 }) }
@@ -216,6 +217,7 @@ fn lay_answers(mut g: dictation.Stage) -> bool needs { dictation.platform.System
     // The bar needs room to open, with the drop above it, and so do the labels of what is pointed out.
     let keep: Vec<dictation.state.Area> = [dictation.state.Area { x: g.state.bar_x - 230.0, y: g.state.bar_y - 110.0, w: 460.0, h: 170.0 }]
     for one in g.state.live.now.marks { let a = dictation.in_points(one.place); keep.push(dictation.state.Area { x: a.x - 6.0, y: a.y - 38.0, w: std.num.max(a.w + 12.0, 300.0), h: a.h + 44.0 }) }
+    if g.state.list_place() is .Some(a) { keep.push(a) }
     g.state.live.lay_said(i, room.parts, screen, area, about, x, y, move keep)
     if !g.state.control.busy() || !g.layer.there(ms) { g.state.live.area = dictation.monitor_at(near_x, near_y) }
     true

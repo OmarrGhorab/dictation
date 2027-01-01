@@ -79,6 +79,18 @@ With a ChatGPT or Claude account, goals are understood without anything to choos
 - **What it gets to know:** the window, what was asked in the last two minutes (four requests at most), the answer that is still there, and for something that was chosen from a list what stood beside it (`Errand.chooses`), because the list may be gone when "the other one" is asked for. Names only, never the numbers of an older screen.
 - **What is checked:** when it says that it's done right after its steps, it has to look at the screen once more. An answer to an older question is dropped (`State.still_asked`).
 
+## A list for several things
+
+"Open YouTube, search for lofi, click the first result, make it full screen, turn it down" is a list of five things. From three things on, `control/state/todo.blood` writes them down and checks each one off when it is done:
+
+- A thing that the program does itself is checked off when its result was seen. The model gets the list with every question and says `check 3` when the third thing is done, or `skip 3 "why"` when it can't be done.
+- A model that says it is done while something is open is told what is open, and goes on. It is told at most three times in a row without anything being checked off. Then the request ends and says "Did 8 of 10. Not done: …", so nothing is lost silently.
+- A thing that fails doesn't end the others. A "no" to a risky thing leaves out only that thing.
+- What is said while it works is put at the end of the list. "Stop" still ends everything, and "no, open Spotify instead" still replaces it.
+- It waits while the person is in another window, and goes on when they are back.
+
+The list is in `Live.todo`, for the interface. What was said stays in memory and isn't written to the log.
+
 ## Which window a request is about
 
 The one in front when the person began to speak, and then the one that its own steps led to (`state/where.blood`). `ctl_front` gives every window a number, because two of them can have the same title.
