@@ -276,6 +276,14 @@ uint32_t ctl_picture_place(int32_t place[4]) {
     return 1;
 }
 
+uint32_t ctl_picture_room(int32_t place[4]) {
+    lock();
+    bool there = g_file;
+    if (there) { place[0] = g_room.left; place[1] = g_room.top; place[2] = g_room.right - g_room.left; place[3] = g_room.bottom - g_room.top; }
+    LeaveCriticalSection(&g_lock);
+    return there;
+}
+
 uint32_t ctl_picture_size(void) {
     BITMAPINFOHEADER i = { 0 };
     lock();

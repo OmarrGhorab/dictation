@@ -12,6 +12,10 @@ pub struct Desk {
     window: u64 = 0
     /// Something was done since the last look.
     stirred: bool = false
+    /// What was read last, when, and in which window.
+    sight: control.mind.Sight = control.mind.Sight {}
+    read_at: u64 = 0
+    read_in: u64 = 0
     /// What the agent saw last. Its #numbers mean these.
     shown: Vec<control.mind.Thing> = []
     /// The window that the last picture shows.
@@ -324,6 +328,8 @@ priv fn Desk.after(mut d: Desk, g: Gate) needs { Machine } {
 
 pub fn Desk.see(mut d: Desk, g: Gate) -> control.mind.Sight needs { Machine } fails { Stop } {
     d.ready(g)?
+    // It was read a moment ago, and nothing was done since.
+    if !d.stirred && d.read_in == d.window && std.sys.Clock.now() - d.read_at < SECOND / 5 { return d.sight.clone() }
     d.must(.Look, if d.stirred { 3 } else { 0 }, "", "")?
     d.stirred = false
     // A step may have brought another window while nobody looked.
@@ -332,6 +338,9 @@ pub fn Desk.see(mut d: Desk, g: Gate) -> control.mind.Sight needs { Machine } fa
     let s = control.mind.sight(control.platform.sight())
     s.things.retain() { t => t.kind != "taskbar" }
     once(mut s)
+    d.sight = s.clone()
+    d.read_at = std.sys.Clock.now()
+    d.read_in = d.window
     s
 }
 
@@ -550,6 +559,24 @@ pub fn Desk.hand(mut d: Desk, g: Gate, how: str, from: std.json.Value, to: std.j
     d.after(g)
 }
 
+/// Whether a rule could press this thing: its box, in pixels of the picture, covers a part of it. Without a box it could be anywhere.
+pub fn reaches(line: str, thing: control.mind.Place, room: control.mind.Place, wide: i32) -> bool {
+    if thing.w == 0i32 { return false }
+    let words = line.replace(",", " ").split(" ").filter() { w => !w.is_empty() }
+    if room.w == 0i32 || wide == 0i32 { return true }
+    let by = room.w.to_f64() / wide.to_f64()
+    let boxed = false
+    for i in 0..words.len() {
+        if words[i] != "in" || i + 4 >= words.len() { continue }
+        let box: Vec<f64> = []
+        for k in 1..5u64 { box.push((std.num.parse_f64(words[i + k]) ?? -1.0) * by) }
+        boxed = true
+        let (x, y) = (box[0] + room.x.to_f64(), box[1] + room.y.to_f64())
+        if x < (thing.x + thing.w).to_f64() && x + box[2] > thing.x.to_f64() && y < (thing.y + thing.h).to_f64() && y + box[3] > thing.y.to_f64() { return true }
+    }
+    !boxed
+}
+
 /// The places that lines for a game press by themselves, as x and y.
 pub fn pressed_by(line: str) -> Vec<(f64, f64)> {
     let out: Vec<(f64, f64)> = []
@@ -569,12 +596,14 @@ pub fn Desk.play(mut d: Desk, g: Gate, moves: str, ms: i64) -> str needs { Machi
     let s = d.see(g)?
     if d.pictured != d.window { let _ = d.picture(g)? }
     let low = moves.lower()
-    if low.contains("click it") || low.contains("hold it") {
-        // Where that will be isn't known before.
-        for t in s.things { g.pass(t.name, if t.kind == "button" || t.kind == "link" { risk(t.name, false) } else { "" })? }
-    }
+    let size = control.platform.Computer.picture_size()
+    let room = control.platform.picture_room()
     let seen: Vec<i32> = []
     for line in low.split("\n") {
+        // Where that will be isn't known before, only that it will be inside the rule's box.
+        if line.contains("click it") || line.contains("hold it") {
+            for t in s.things { if reaches(line, t.place, room, (size >> 16).to_i32()) { g.pass(t.name, app_risk(s, t.name, t.kind))? } }
+        }
         for (x, y) in pressed_by(line) {
             let spot = d.spot(g, x, y)?
             if !seen.contains(spot) { seen.push(spot); d.safe_at(g, s, spot)? }

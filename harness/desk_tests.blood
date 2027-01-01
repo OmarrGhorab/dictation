@@ -125,6 +125,14 @@ test "knows every place that a game would press" {
     assert pressed_by("key left x3").is_empty()
 }
 
+test "a rule reaches only what its box covers" {
+    let (button, room) = (control.mind.Place { x: 200i32, y: 140i32, w: 100i32, h: 30i32 }, control.mind.Place { x: 100i32, y: 100i32, w: 1000i32, h: 600i32 })
+    // The picture is half as large as the window.
+    assert reaches("when like 9 9 in 40 10 50 50 then click it", button, room, 500i32)
+    assert !reaches("when like 9 9 in 0 100 500 200 then click it", button, room, 500i32)
+    assert reaches("when like 9 9 then click it", button, room, 500i32)
+}
+
 test "cuts long texts between letters" {
     let parts = portions("aéaéaé", 4)
     assert std.text.join(parts, "") == "aéaéaé"

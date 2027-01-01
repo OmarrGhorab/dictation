@@ -152,6 +152,7 @@ uint32_t ctl_picture_size(void);                      // of the last picture: it
 
 // The part of the screen that the last picture shows, when it shows a whole one: left, top, width and height. 0 when it doesn't.
 uint32_t ctl_picture_place(int32_t place[4]);
+uint32_t ctl_picture_room(int32_t place[4]); // the same for a picture of a window too: where that was when it was taken
 
 // Where on a screen there is room for a few words. ctl_room_ask takes a picture of the screen that has this place, or with `at` 0 of
 // the one with the person's pointer. ctl_room gives which part of the desktop that was, in pixels, and how much is drawn in each of

@@ -99,6 +99,8 @@ pub fn main() -> u8 {
         let e = engine_of(args, own, temp) catch { why => { std.sys.Stdio.eprintln("harness: ${why.why}"); return 2 } }
         let _ = try std.sys.Fs.make_dir_all(own)
         let _ = try std.sys.Fs.make_dir_all("$temp/downloads")
+        // Windows takes a few seconds to say which programs there are. Elsewhere this does nothing.
+        if !e.gate.apps.is_empty() { let _ = try e.desk.wake() }
         defer Engine.end(move e)
         try {
             let tools: Vec<mcp.Tool> = [mcp.Tool.new("run", RUN.clone(), mcp.Schema.parse(RUN_TAKES)?), mcp.Tool.new("look", LOOK.clone(), mcp.Schema.parse(LOOK_TAKES)?)]
