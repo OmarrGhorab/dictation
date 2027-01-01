@@ -1,0 +1,92 @@
+namespace pointer
+
+const SCREEN: pointer.Screen = pointer.Screen { w: 1920.0, h: 1080.0, foot: 1040.0 }
+
+fn stage() -> pointer.Stage {
+    let g = pointer.Stage {}
+    g.stand_on(SCREEN)
+    let _ = g.turn(1000u64)
+    g
+}
+
+fn goes(x: i32, y: i32) -> pointer.Told { .Go { x, y, hand: .Press, of: 0u32 } }
+
+test "it understands every line of the engine and nothing else" {
+    assert pointer.read("go\tpress\t640\t-20\t4242") == .Some(.Go { x: 640i32, y: -20i32, hand: .Press, of: 4242u32 })
+    assert pointer.read("go\twrite\t1\t2\t0\r") == .Some(.Go { x: 1i32, y: 2i32, hand: .Write, of: 0u32 })
+    assert pointer.read("along\t3\t4") == .Some(.Along { x: 3i32, y: 4i32 })
+    assert pointer.read("say\tPress “حفظ”") == .Some(.Say { words: "Press “حفظ”" })
+    assert pointer.read("thinks") == .Some(.Thinks)
+    assert pointer.read("ends\tDone\t4.2 s") == .Some(.Ends { words: "Done", took: "4.2 s" })
+    for line in ["", "go", "go\tpress\tx\t2\t0", "say", "ends\tDone", "along\t1", "else"] { assert pointer.read(line) is .None }
+}
+
+test "nothing is there until something is done, and it all goes again after the end" {
+    let g = stage()
+    assert !g.bar.there(1000u64) && !g.layer.there(1000u64)
+    g.told(.Say { words: "Press Save" }, true)
+    g.told(goes(600i32, 400i32), true)
+    assert g.turn(1010u64) && g.bar.there(1010u64) && g.layer.there(1010u64)
+    assert g.bar_info().does.title == "Press Save" && g.bar_info().look.mood == .Working
+    let _ = g.turn(2000u64)
+    let over = g.over()
+    assert over.points && over.x == 600.0 && over.y == 400.0
+    g.told(.Ends { words: "Done", took: "1 s" }, true)
+    assert g.bar_info().state == .Did
+    for i in 0u64..500u64 { let _ = g.turn(2000u64 + i * 16u64) }
+    assert !g.bar.there(g.ms) && !g.layer.there(g.ms) && !g.arrow.there
+}
+
+test "while the agent thinks the pointer goes back into the flower, and the steps count anew" {
+    let g = stage()
+    for words in ["a", "b", "c"] { g.told(.Say { words: words.clone() }, true) }
+    assert g.does.done == 2u64
+    g.told(goes(600i32, 400i32), true)
+    g.told(.Thinks, true)
+    for i in 0u64..150u64 { let _ = g.turn(1000u64 + i * 16u64) }
+    assert !g.arrow.there && g.bar.there(g.ms) && g.bar_info().look.mood == .Thinking
+    g.told(.Say { words: "d" }, true)
+    assert g.does.done == 0u64 && g.bar_info().look.mood == .Working
+}
+
+test "the pill makes way for what lies under it" {
+    let g = stage()
+    let low = g.y
+    g.told(goes(960i32, low.to_i32() - 20i32), true)
+    for i in 0u64..120u64 { let _ = g.turn(1000u64 + i * 16u64) }
+    assert g.high && g.y < 200.0
+    // Something else doesn't make it move.
+    g.told(goes(100i32, 600i32), true)
+    assert g.high
+}
+
+test "it stays away from what is hidden behind another window" {
+    let g = stage()
+    g.told(goes(600i32, 400i32), false)
+    let _ = g.turn(1010u64)
+    assert !g.arrow.there && g.bar.there(1010u64)
+}
+
+test "pixels become points on a screen with larger letters, also beside the main one" {
+    let s = pointer.Screen { x: -2560.0, y: 0.0, w: 1706.0, h: 960.0, foot: 930.0, k: 1.5 }
+    assert s.points(-1060i32, 750i32) == (-1560.0, 500.0)
+}
+
+test "both windows can be drawn in every state" {
+    let g = stage()
+    for what in [pointer.Told.Say { words: "Write “a long text that goes on for a while, so that it has to end in dots somewhere before the end of the pill”" }, .Thinks, .Ends { words: "Done", took: "12.3 s" }] {
+        g.told(what.clone(), true)
+        g.told(goes(600i32, 400i32), true)
+        let _ = g.turn(g.ms + 300u64)
+        for win in [pointer.Win.Bar, .Layer] {
+            let (w, h) = if win == .Bar { (pointer.BAR_W, pointer.BAR_H) } else { (1920.0f32, 1079.0f32) }
+            let scene = ui.Scene.open<pointer.Msg>(1024, w, h)
+            let shell = ui.Window.headless(.Dark)
+            let _ = scene.step_with(g, mut shell, ui.OutlineText {}) { g, mut v => pointer.draw(win, g, mut v) }
+            if win == .Bar {
+                let .Some(r) = scene.rect_of(ui.key("bar-window").child("at").child("bar")) else { assert false; return }
+                assert r.x >= 24.0 && r.y >= 0.0 && r.x + r.w <= w - 24.0 && r.y + r.h <= h - 24.0
+            }
+        }
+    }
+}

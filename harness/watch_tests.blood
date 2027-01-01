@@ -1,0 +1,21 @@
+namespace harness
+
+priv fn words(op: str, rest: str) -> str { in_words(op, std.json.Value.parse("{$rest}") ?? .Null) }
+
+test "the pill says a step in the words of voice control" {
+    assert words("press", "\"what\":\"Save\"") == "Press Save"
+    assert words("app_press", "\"what\":\"#12\"") == "Press it"
+    assert words("fill", "\"what\":\"Full name\",\"text\":\"Lena\"") == "Write “Lena”"
+    assert words("app_open", "\"what\":\"Notepad\"") == "Open Notepad"
+    assert words("remove", "\"path\":\"old.txt\"") == "Delete old.txt"
+    for op in ["has", "see", "view", "list", "app_see", "say", "picture"] { assert words(op, "\"what\":\"x\"").is_empty() }
+}
+
+test "and never a password" {
+    for what in ["Password", "New passphrase", "API key", "CVV", "كلمة السر"] { assert !words("fill", "\"what\":\"$what\",\"text\":\"hunter2\"").contains("hunter2") }
+}
+
+test "the other program is looked for beside this one" {
+    assert folder_of("C:/Tools/harness.exe") == "C:/Tools/"
+    assert folder_of("harness") == ""
+}

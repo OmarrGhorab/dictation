@@ -31,6 +31,8 @@ priv fn own_folder() -> str needs { Machine } {
 /// Opens the other program. False when it isn't there: an agent can do its work all the same.
 pub fn Watch.start(mut w: Watch) -> bool needs { Machine } {
     if w.child is .Some(_) { return true }
+    // A window over everything can't let the mouse through on Linux. So it is only for films there, where nobody needs it.
+    if std.os.target() is .Linux && std.sys.Env.var("HARNESS_FILMED") is .None { return false }
     let here = own_folder()
     let program = std.sys.Env.var("HARNESS_POINTER") ?? "${here}harness-pointer${std.os.EXE_SUFFIX}"
     if !(std.sys.Fs.exists(program) ?? false) { return false }

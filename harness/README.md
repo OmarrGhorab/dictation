@@ -15,11 +15,15 @@ It is an MCP server with two tools:
 
 **What is only drawn.** A chart, a map, a game or a drawing program has no names. There the agent looks at one picture to learn what it is, and the script does the rest: `view()` and `app.view()` give it the pixels, with `find` for everything of one colour, and it clicks, drags, draws and looks again by itself, several times a second and without asking the agent. For what is quicker than that, `app.play` takes moves and rules that are followed sixty times a second. It is the language that voice control plays games with.
 
+**You can watch.** Voice control's black pointer glides to each button and field before it is used, in programs and in the browser, and its pill with the blue flower says what is done. Your own mouse stays free, except while something is dragged or drawn in a program. Stop on the pill ends the script, and the agent is told to ask you. With `--hidden` the browser works without a window and nothing waits for the pointer, which is quickest.
+
 ## Use
 
 ```shell
-blood build harness.main -o dist/harness
-claude mcp add hands -- "$PWD/dist/harness" --folder ~/Documents/work --site example.com --app Notepad --app Paint
+mkdir -p dist/harness/assets && cp -r app/assets/fonts dist/harness/assets/
+blood build harness.main -o dist/harness/harness
+blood build pointer.main -o dist/harness/harness-pointer   # what people watch, beside the engine
+claude mcp add hands -- "$PWD/dist/harness/harness" --folder ~/Documents/work --site example.com --app Notepad --app Paint
 ```
 
 | Option | |
@@ -28,11 +32,11 @@ claude mcp add hands -- "$PWD/dist/harness" --folder ~/Documents/work --site exa
 | `--site HOST` | A site it may open, subdomains included. Repeat it for more, or give `*` for all. |
 | `--app NAME` | A program of Windows it may work in, for example `Notepad`. `NAME=COMMAND` also says how to start it. `*` is all programs but terminals, browsers, File Explorer, code editors, password managers and the agents' own apps, which each need their name. |
 | `--allow send`, `buy`, `delete` | What it may do that can't be taken back |
-| `--show` | Shows the browser, for example to sign in |
+| `--hidden` | Works without showing it: no window of the browser, no pointer and no pill |
 | `--fresh` | An empty browser profile that is deleted at the end |
 | `--limit SECONDS` | How long one script may take, 180 when not given |
 
-It uses the Chrome, Edge or Chromium on the computer with a profile of its own, in `%LOCALAPPDATA%\DictationHarness` or `~/.dictation-harness` (`HARNESS_HOME`). `HARNESS_CHROME` names another browser, `HARNESS_CHROME_ARGS` gives it more options.
+It uses the Chrome, Edge or Chromium on the computer with a profile of its own, in `%LOCALAPPDATA%\DictationHarness` or `~/.dictation-harness` (`HARNESS_HOME`). `HARNESS_CHROME` names another browser, `HARNESS_CHROME_ARGS` gives it more options. To sign in to a site for the agent, do it in its browser window.
 
 ## What holds it back
 
@@ -51,6 +55,9 @@ Its limits:
 
 - A program that was allowed can do there whatever it can do for the person: save anywhere, open any file, use the accounts it is signed in to. The folder and the sites only hold for the steps of the harness itself.
 - A program is worked in front, on the person's own screen. They can't do something else on it at the same time.
+- The pointer and the pill show on Windows, and on a Mac on its main screen. On Linux only the browser window does, because a window over everything would swallow the mouse there.
+- The pill shows what is written into a field, except for fields whose name says password, card number or the like.
+- Recordings and shared screens leave the pointer and the pill out, so that they never end up in the agent's own pictures. `HARNESS_FILMED=1` puts them in.
 - It can't work windows that run as administrator.
 - A picture is at most about 1280 by 720, so small print in a large window may not be readable.
 - Rules for games that click wherever a colour turns up can't be checked before each click. They are refused in windows with a button that sends, buys or deletes.
@@ -70,5 +77,7 @@ Its limits:
 | `desk.blood` | Programs of Windows: finding, pressing, pictures, games |
 | `web.blood` | Steps in the page: pressing, filling, waiting |
 | `chrome.blood` | Starts Chrome and talks to it |
+| `watch.blood` | Tells the pointer and the pill what is done |
+| `pointer/` | The program that draws them, with the components of `app/kit/` |
 | `files.blood`, `gate.blood` | Files, and what may be done |
 | `bench/` | 20 tasks to measure it with. See [bench/README.md](bench/README.md) |

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { hands } from '../../harness/bench/hands.mjs'
 import { serve } from '../../harness/bench/pages.mjs'
 const home = mkdtempSync(join(tmpdir(), 'hands-home-')), folder = mkdtempSync(join(tmpdir(), 'hands-')), exe = join(home, 'desk.exe'), site = await serve()
-execFileSync(`${process.env.WINDIR}\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe`, ['/nologo', '/target:winexe', `/out:${exe}`, 'harness/bench/desk.cs'], { stdio: 'inherit' })
+execFileSync(`${process.env.WINDIR}\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe`, ['/nologo', '/target:winexe', `/out:${exe}`, 'harness\\bench\\desk.cs'], { stdio: 'inherit' })
 const h = await hands(['--fresh', '--folder', folder, '--limit', '60', '--allow', 'send', '--site', new URL(site.url).host, '--app', `Larkfield Desk=${exe}`, '--app', 'Notepad=notepad.exe'], { HARNESS_HOME: home })
 const rest = ms => new Promise(ok => setTimeout(ok, ms))
 const did = async (name, script, goals) => { const began = Date.now(), r = await h.run(script, goals); console.log(`${r.failed ? 'FAIL' : 'ok  '} ${name} ${Date.now() - began} ms\n${r.text}`) }

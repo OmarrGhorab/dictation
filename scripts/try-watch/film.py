@@ -23,6 +23,8 @@ def press_stop():
 threading.Thread(target=press_stop, daemon=True).start()
 env = dict(os.environ, HARNESS_FILMED='1')
 p = subprocess.Popen(['node', 'scripts/try-watch/show.mjs'], env=env)
-try: p.wait(200)
+code = 1
+try: code = p.wait(200)
 except subprocess.TimeoutExpired: p.kill(); print('too long')
 film.communicate(b'q', timeout=30)
+sys.exit(code)
