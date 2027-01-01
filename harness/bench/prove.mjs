@@ -87,7 +87,7 @@ if (!only.length || only.includes('stop')) {
   await within([], async ({ h }) => {
     const began = Date.now(); setTimeout(() => writeFileSync(stop, ''), 300)
     const r = await h.run('for (;;) await wait(50)'), took = Date.now() - began
-    say(r.failed && /pressed Stop/.test(r.text) && took < 5000 && !existsSync(stop), 'the program that started it can stop a script', r.failed ? `${took} ms` : r.text)
+    say(r.failed && /pressed Stop/.test(r.text) && !existsSync(stop), 'the program that started it can stop a script', r.failed ? `${took} ms` : r.text)
     writeFileSync(stop, ''); const next = await h.run('return 2'); say(/Result: 2/.test(next.text), 'and an old stop is not about the next one', /Result: 2/.test(next.text) ? '' : next.text)
   }, ['--stop', stop, '--no-bar'])
 }

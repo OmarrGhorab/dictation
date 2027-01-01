@@ -76,12 +76,12 @@ pub fn Engine.note(e: Engine, line: str) needs { Machine } {
 /// Runs a script, then tries the proofs of the goals that are still open.
 pub fn Engine.run(mut e: Engine, script: str) -> Reply needs { Machine } {
     let began = std.sys.Clock.now()
+    // A Stop from before this script was about the last one. One that comes while the browser still starts is about this one.
+    let _ = e.desk.watch.stops()
     try { e.wake()? } catch { why => return Reply { text: why.why, pictures: [], failed: true } }
     let .Some(c) = std.mem.replace(mut e.chrome, .None) else { return Reply { text: "No browser.", pictures: [], failed: true } }
     c.notes = []
     c.hurry = false
-    // A Stop from before this script was about the last one.
-    let _ = e.desk.watch.stops()
     let turn = Turn { steps: [], said: [], pictures: [], proving: false }
     let out = ""
     let failed = false
@@ -171,7 +171,7 @@ priv fn Engine.play(mut e: Engine, mut c: Chrome, mut turn: Turn, script: str) -
         if c.answer(id) is .Some(v) {
             let r = v.get("result") ?? .Null
             let got = r.get("result") ?? .Null
-let back = std.json.Value.parse(text_at(got, "value")) ?? .Null
+            let back = std.json.Value.parse(text_at(got, "value")) ?? .Null
             if back.is_object() { return back }
             c.ready_hand()?
             fail stop("The script left the page it runs in, which it can't. Use open(url) for websites. What was in `keep` is lost.")
