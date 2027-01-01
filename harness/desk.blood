@@ -4,6 +4,8 @@ namespace harness
 
 pub struct Desk {
     on: bool = false
+    /// Windows has said which programs are installed.
+    listed: bool = false
     asked: u32 = 0
     /// The program the script works in, and its window.
     app: str = ""
@@ -241,10 +243,13 @@ pub fn Desk.wake(mut d: Desk) needs { Machine } fails { Stop } {
     if control.platform.Computer.start() != 0 { fail stop("The hands for programs can't start.") }
     d.on = true
     let _ = control.platform.Computer.person(1)
-    // The list of installed programs comes after a moment.
-    let until = std.sys.Clock.now() + 5 * SECOND
-    while std.sys.Clock.now() < until {
-        match control.platform.next_event() { .Some(.Apps) => return, .Some(_) => {}, .None => std.time.sleep(std.time.millis(5)) }
+}
+
+/// The list of installed programs comes after a moment.
+priv fn Desk.list_apps(mut d: Desk) needs { Machine } {
+    let until = std.sys.Clock.now() + 10 * SECOND
+    while !d.listed && std.sys.Clock.now() < until {
+        match control.platform.next_event() { .Some(.Apps) => { d.listed = true }, .Some(_) => {}, .None => std.time.sleep(std.time.millis(5)) }
     }
 }
 
@@ -265,6 +270,7 @@ priv fn Desk.ask(mut d: Desk, job: control.platform.Job, n: i32, a: str, b: str)
     loop {
         match control.platform.next_event() {
             .Some(.Finished { number: which, answer, app, .. }) => if which == number { return (answer, app) }
+            .Some(.Apps) => { d.listed = true }
             .Some(_) => {}
             .None => {
                 if std.sys.Clock.now() > d.until { control.platform.Computer.halt(); fail stop("The time for this script is over.") }
@@ -325,7 +331,24 @@ pub fn Desk.see(mut d: Desk, g: Gate) -> control.mind.Sight needs { Machine } fa
     if now.window != d.window { d.after(g); d.ready(g)?; d.must(.Look, 0, "", "")?; d.stirred = false }
     let s = control.mind.sight(control.platform.sight())
     s.things.retain() { t => t.kind != "taskbar" }
+    once(mut s)
     s
+}
+
+priv fn read(t: control.mind.Thing) -> bool { t.kind == "words" || t.kind == "icon" }
+
+/// Words that were read from a picture of a button are the button.
+pub fn once(mut s: control.mind.Sight) {
+    let known: Vec<control.mind.Place> = []
+    for t in s.things { if t.number > 0i32 && !read(t) && t.kind != "row" && t.kind != "list item" && t.kind != "tree item" { known.push(t.place) } }
+    s.things.retain() { t =>
+        let double = false
+        if read(t) {
+            let (x, y) = (t.place.x + t.place.w / 2i32, t.place.y + t.place.h / 2i32)
+            for p in known { if x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h { double = true } }
+        }
+        !double
+    }
 }
 
 priv fn Desk.find(mut d: Desk, g: Gate, what: str, w: Want, field: bool) -> (control.mind.Sight, control.mind.Thing) needs { Machine } fails { Stop } {
@@ -366,6 +389,7 @@ pub fn Desk.open(mut d: Desk, g: Gate, name: str) needs { Machine } fails { Stop
         d.stirred = true
         return
     }
+    if run.is_empty() { d.list_apps() }
     let (answer, _) = d.ask(.App, 0, name, run)?
     if answer != .Done { fail stop("“$name” couldn't be opened. ${why_not(answer, name)}") }
     d.arrived(g, name)?

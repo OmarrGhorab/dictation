@@ -61,6 +61,13 @@ test "of two with one name inside each other the inner one is meant" {
     assert picked(pick(s, [], "File name", Want {}, true)) == 1
 }
 
+test "words read from a button are the button" {
+    let s = control.mind.sight("Orders\t0\t1\nOrders\nbutton\tDelete all\t\t\nwords\tDe ete all\t\t\nwords\tTotal 12\t\t\nplaces\t10 10 100 20\t20 12 60 14\t10 50 60 14")
+    once(mut s)
+    assert s.things.len() == 2
+    assert picked(pick(s, [], "Total 12", Want {}, false)) == 1
+}
+
 test "a number means what was seen with it, also when that stands elsewhere now" {
     let (then, now) = (orders(), orders())
     let _ = now.things.remove(3)?
@@ -83,7 +90,7 @@ test "knows what can't be taken back in a program" {
     assert app_risk(asked("About", "Version 2", ["OK"]), "OK", "button") == ""
 }
 
-priv fn keys_risk(s: control.mind.Sight, keys: str) -> str { key_risk(s, plain_keys(keys)) catch { why => "never" } }
+priv fn keys_risk(s: control.mind.Sight, keys: str) -> str { key_risk(s, plain_keys(keys)) catch { Stop { .. } => "never" } }
 
 test "keys are held to the same" {
     let s = orders()
