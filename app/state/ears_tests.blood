@@ -210,7 +210,34 @@ test "while ChatGPT listens there is no language to choose, and wrong words stay
     assert !s.any_language() && s.bar() == .Some(.LiveWords) && !s.bar_info(.Held).language.is_empty()
     let c = ui.Cmds.new<dictation.state.Msg>()
     dictation.state.on(mut s, .WhoListens, mut c)
-    assert s.open && s.page == .Control && s.how_it_works
+    assert s.open && s.page == .Languages
+}
+
+test "ChatGPT can write for somebody whose voice control stays on this computer, or who has none" {
+    let s = dictation.state.with_ears(.Hold)
+    s.settings.chatgpt = false
+    s.settings.control = false
+    s.settings.languages = ["en", "ar"]
+    s.follow_far()
+    assert !s.ears_on() && !s.control.cloud.wanted && !s.control.cloud.fresh
+    dictation.state.send(mut s, .Ears)
+    assert s.settings.here_ears && !s.settings.claude_ears && s.control.cloud.wanted && s.control.cloud.listens && s.control.cloud.fresh
+    assert s.any_language() && s.bar_info(.Held).language.is_empty() && s.thinker_note().contains("OpenAI") && !s.thinks_far()
+    dictation.state.let_go(mut s)
+    s.heard("a foot tea her")
+    s.control.wrote_down = dictation.state.said_in("ابعت الـ report النهارده.")
+    s.later(20u64)
+    assert s.written() == "[ابعت الـ report النهارده.]" && s.heard_by == .ChatGPT
+    // What is said to the computer isn't sent, and nobody is told that ChatGPT should have heard it.
+    let t = dictation.state.with_ears(.Command)
+    t.settings.chatgpt = false
+    t.settings.here_ears = true
+    t.settings.languages = ["en", "ar"]
+    t.follow_far()
+    assert !t.bar_info(.Held).language.is_empty()
+    dictation.state.let_go(mut t)
+    t.heard("read the last mail from Sarah")
+    assert t.sent_to_ears() == 0u64 && t.sent_ahead() == 0u64 && t.heard_by == .Here
 }
 
 fn State.sent_ahead(s: dictation.state.State) -> u64 { let n = 0u64; for job in s.jobs { if job is .AskAhead { .. } { n += 1u64 } }; n }

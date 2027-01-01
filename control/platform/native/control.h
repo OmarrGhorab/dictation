@@ -131,6 +131,12 @@ uint32_t ctl_cloud_state(uint32_t way);
 void ctl_cloud_say(uint32_t way, const uint8_t *line, size_t len); // one message, without a line break. The last picture takes the place of "(the picture)"
 uint64_t ctl_cloud_said(uint32_t way, uint8_t *out, size_t cap);   // the next message from it, which is gone from here once it fits
 
+// Keeps Codex and Claude Code on their newest version. Nothing waits for it: first it looks whether there is a newer one, and then it
+// puts that in, for which Codex mustn't run.
+enum { CTL_UPDATE_NOTHING = 0, CTL_UPDATE_WORKS, CTL_UPDATE_CURRENT, CTL_UPDATE_NEWER, CTL_UPDATE_NO, CTL_UPDATE_IN_USE };
+void ctl_update(uint32_t who, uint32_t install);      // CTL_CODEX or CTL_CLAUDE. 0 only looks
+uint32_t ctl_update_state(uint32_t who);              // what came of it: up to date, there is a newer one, it isn't here or didn't work, or it runs elsewhere
+
 // The person's Claude API key. The app never gets to see it: it goes from the clipboard to where Windows keeps passwords, and from
 // there to Claude Code. A key in ANTHROPIC_API_KEY counts when none was given here.
 enum { CTL_KEY_NONE = 0, CTL_KEY_KEPT, CTL_KEY_SET };

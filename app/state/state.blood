@@ -482,7 +482,7 @@ pub fn State.bar_info(s: dictation.state.State, state: dictation.kit.BarState) -
         modes: s.can_command() && s.step == .Done
         note: dictation.words.beginning(match state { .Asking => s.control.question(), .Working => s.control.doing(), _ => s.news.clone() }, 72u64)
         target: if s.away { dictation.words.beginning(s.app, 18u64) } else { "" }
-        language: if s.settings.languages.len() > 1u64 && !s.any_language() { dictation.speech.LANGUAGES[s.language()].name.clone() } else { "" }
+        language: if s.settings.languages.len() > 1u64 && !(s.ears_now() && s.any_language()) { dictation.speech.LANGUAGES[s.language()].name.clone() } else { "" }
         settled: s.settled.clone()
         open: s.unsettled.clone()
         by: match s.heard_by { .Here => "", .ChatGPT => "ChatGPT wrote it", .Instead => "ChatGPT couldn’t listen, so I wrote it" }

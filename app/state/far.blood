@@ -26,13 +26,20 @@ pub fn State.follow_far(mut s: dictation.state.State) {
     let looks = s.controls && s.open && s.step == .Done && s.page == .Control
     if s.thinks_far() { s.control.think_far(if s.settings.claude { .Anthropic } else { .OpenAI }) }
     s.control.far = s.asks_out()
-    s.control.cloud.looked_at = looks
-    s.control.cloud.wanted = looks || (s.asks_out() && s.settings.control) || (s.ears_on() && !s.settings.claude)
-    s.control.cloud.listens = s.ears_on() && !s.settings.claude
-    s.control.other.listens = s.ears_on() && s.settings.claude
-    s.control.other.looked_at = looks
-    // ChatGPT may listen while Claude thinks.
-    s.control.other.wanted = looks || (s.ears_on() && s.settings.claude)
+    // ChatGPT may listen while Claude or the model on this computer thinks.
+    let codex = s.control.cloud.maker == .OpenAI
+    let listens = s.ears_on()
+    let thinks = looks || (s.asks_out() && s.settings.control)
+    let waits = listens && s.open && s.step == .Done && s.page == .Languages
+    let fresh = s.asks_out() || listens
+    s.control.cloud.looked_at = looks || (codex && waits)
+    s.control.cloud.wanted = thinks || (codex && listens)
+    s.control.cloud.listens = codex && listens
+    s.control.cloud.fresh = fresh
+    s.control.other.looked_at = looks || (!codex && waits)
+    s.control.other.wanted = looks || (!codex && listens)
+    s.control.other.listens = !codex && listens
+    s.control.other.fresh = fresh
 }
 
 /// Lets the model on this computer, ChatGPT or Claude do the thinking.
@@ -77,16 +84,18 @@ fn State.choose_model(mut s: dictation.state.State, ix: u64) {
 /// What the person should know about their choice: who gets to see and hear what.
 pub fn State.thinker_note(s: dictation.state.State) -> str {
     if !s.thinks_far() {
+        if s.ears_on() { return "Voice control stays on this ${s.computer()}. Recordings of what you dictate go to OpenAI." }
         let ready = if s.control.of(.OpenAI).stage == .Ready { " Codex is signed in, so ChatGPT works too." } else if s.control.of(.Anthropic).stage == .Ready { " Claude Code is ready, so Claude works too." } else { "" }
         return "Nothing you say or see leaves this ${s.computer()}, except what you search for.$ready"
     }
+    let keeps = " I keep Codex and Claude Code up to date in the background."
     let to = if s.settings.claude { "Anthropic" } else { "OpenAI" }
     if s.ears_on() {
         let sees = if s.settings.claude { " What’s on your screen goes to Anthropic, and so do your words." } else { " So does what’s on your screen, sometimes as a picture of all of it." }
-        return "Recordings of what you say go to OpenAI: when you dictate, when you ask me something, and what I hear while voice control is on.$sees"
+        return "Recordings of what you say go to OpenAI: when you dictate, when you ask me something, and what I hear while voice control is on.$sees$keeps"
     }
-    if s.settings.control && s.control.shares_talk() { return "While voice control is on, what I hear and what’s on your screen go to $to, sometimes as a picture of all of it." }
-    "Your request and what’s on your screen go to $to, sometimes as a picture of all of it."
+    if s.settings.control && s.control.shares_talk() { return "While voice control is on, what I hear and what’s on your screen go to $to, sometimes as a picture of all of it.$keeps" }
+    "Your request and what’s on your screen go to $to, sometimes as a picture of all of it.$keeps"
 }
 
 /// What there is to say about the account, below that, and whether it is about something that is wrong.

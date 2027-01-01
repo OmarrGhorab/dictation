@@ -1,0 +1,55 @@
+/// When Codex and Claude Code are brought up to date. Nobody has to do anything for it or wait for it: what is newer is looked for now
+/// and then, and put in while nobody talks.
+namespace control.cloud
+
+/// How looking or updating went, numbered as in `control.h`.
+@derive(Copy, Eq, Show)
+pub enum Update { Nothing, Works, Current, Newer, No, InUse }
+
+@derive(Copy, Eq, Show)
+pub enum Keeps { Rests, Looks, Waits, Updates }
+
+/// What is to be done for it now.
+@derive(Copy, Eq, Show)
+pub enum Upkeep { Nothing, Look, Update }
+
+/// It looks half a minute after the app began, and then every four hours. What runs in the person's own terminal is left alone for a while.
+const LOOK_FIRST_MS: u64 = 30000u64
+const LOOK_AGAIN_MS: u64 = 14400000u64
+const IN_USE_MS: u64 = 600000u64
+/// Nobody asked anything for this long.
+const QUIET_MS: u64 = 120000u64
+
+/// Goes on with it. `how`: what came of what it did last.
+pub fn Cloud.upkeep(mut c: control.cloud.Cloud, how: control.cloud.Update) -> control.cloud.Upkeep {
+    if c.keep_at == 0u64 { c.keep_at = c.ms + control.cloud.LOOK_FIRST_MS }
+    match c.keeps {
+        .Rests => if c.fresh && c.ms >= c.keep_at { c.keeps = .Looks; return .Look }
+        .Looks => match how {
+            .Works => {}
+            .Newer => { c.keeps = .Waits; c.keep_at = c.ms }
+            _ => { c.keeps = .Rests; c.keep_at = c.ms + control.cloud.LOOK_AGAIN_MS }
+        }
+        .Waits => if !c.fresh { c.keeps = .Rests } else if c.ms >= c.keep_at && c.can_update() { c.keeps = .Updates; return .Update }
+        .Updates => match how {
+            .Works => {}
+            .InUse => { c.keeps = .Waits; c.keep_at = c.ms + control.cloud.IN_USE_MS; if c.asleep { c.wakes = true } }
+            // The new one is there when somebody talks.
+            _ => { c.keeps = .Rests; c.keep_at = c.ms + control.cloud.LOOK_AGAIN_MS; if c.asleep { c.wakes = true } }
+        }
+    }
+    .Nothing
+}
+
+/// Whether it is being replaced, so that it can't be started. The Codex inside the ChatGPT app is another one.
+pub fn Cloud.is_replaced(c: control.cloud.Cloud) -> bool { c.keeps == .Updates && !c.in_app }
+
+/// Whether what runs of it can end for that.
+pub fn Cloud.has_to_end(c: control.cloud.Cloud) -> bool { c.runs && !c.in_app }
+
+fn Cloud.can_update(c: control.cloud.Cloud) -> bool {
+    if !c.has_to_end() { return true }
+    if c.stage == .SigningIn || c.stage == .Starting || c.ms - c.used_at < control.cloud.QUIET_MS { return false }
+    for t in c.talks { if t.busy { return false } }
+    true
+}

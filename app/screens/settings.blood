@@ -2,6 +2,7 @@ namespace dictation.screens
 
 /// How tall the sheet with the shortcuts is. The one with the habits gets the rest of the window.
 const KEYS_H: f32 = 360.0
+const HABIT_H: f32 = 32.0
 
 fn settings(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: dictation.kit.Pictures, dx: f32, dy: f32) {
     let t = dictation.screens.theme(s)
@@ -36,6 +37,7 @@ fn settings(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, p: di
     dictation.screens.at(mut v, "habits", 224.0, 156.0 + KEYS_H + 16.0) { mut v =>
         dictation.kit.sheet(mut v, t, "sheet", 440.0, 744.0 - 156.0 - KEYS_H - 16.0, ui.Insets { left: 28.0, right: 28.0, top: 11.0 }) { mut v =>
             let start = match s.os { .Windows => "Start with Windows", .Mac => "Start with this Mac", .Linux => "Start when I log in" }
+            if s.controls { dictation.screens.habit(mut v, t, "gpt", if s.ears_on() && !s.ears_lack().is_empty() { "ChatGPT can’t write now. See Languages" } else { "Write with ChatGPT, more accurate" }, s.ears_on(), .Ears) }
             dictation.screens.habit(mut v, t, "start", start, set.autostart, .Autostart)
             dictation.screens.habit(mut v, t, "live", "Show words as I speak", set.live, .Live)
             dictation.screens.habit(mut v, t, "keep", "Keep what I said for 30 days", set.keep, .Keep)
@@ -73,5 +75,5 @@ fn shortcut(mut v: ui.View<dictation.state.Msg>, s: dictation.state.State, t: di
 }
 
 fn habit(mut v: ui.View<dictation.state.Msg>, t: dictation.kit.Theme, key: str, label: str, on: bool, move msg: dictation.state.Msg) {
-    dictation.kit.setting(mut v, t, key, label, "", 38.0, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", label, on, msg.clone()) }
+    dictation.kit.setting(mut v, t, key, label, "", HABIT_H, .Primary) { mut v => dictation.kit.toggle(mut v, t, "switch", label, on, msg.clone()) }
 }

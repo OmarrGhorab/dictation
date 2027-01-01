@@ -5,6 +5,7 @@
 // Code take the key and leave its sign-in alone.
 #include "control.h"
 #include "threads.h"
+#include "far.h"
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
@@ -23,7 +24,7 @@ extern char **environ;
 
 typedef struct Text { struct Text *next; size_t size; char bytes[]; } Text;
 typedef struct { Text *first, *last; } Queue;
-enum { PATH = 2048 };
+enum { PATH = FAR_PATH };
 
 #ifdef _WIN32
 typedef HANDLE Pipe;
@@ -469,6 +470,25 @@ THREAD_FN(talk_to_it) {
     return 0;
 }
 
+void far_ready(void) {
+    if (!g_made) { locks_init(&g_lock, &g_wake); locks_init(&g_starts, &g_unused); g_made = true; }
+}
+
+#ifdef _WIN32
+bool far_find(uint32_t who, wchar_t out[FAR_PATH], bool *script) {
+    if (GetEnvironmentVariableW(PROGRAMS[who].test, out, PATH)) return false;
+    lock(&g_starts);
+    bool found = find(who, out, script);
+#else
+bool far_find(uint32_t who, char out[FAR_PATH]) {
+    if (getenv(who == CTL_CODEX ? "DICTATION_CODEX" : "DICTATION_CLAUDE")) return false;
+    lock(&g_starts);
+    bool found = find(who, out);
+#endif
+    unlock(&g_starts);
+    return found;
+}
+
 // Asks the program to end. Its threads see to that, and nobody waits for them here.
 void ctl_cloud_quit(uint32_t way) {
     if (way >= CTL_WAYS || !g_ways[way].writes) return;
@@ -483,7 +503,7 @@ void ctl_cloud(uint32_t way, uint32_t who, const uint8_t *folder, size_t size, c
     if (way >= CTL_WAYS || who > CTL_CODEX_APP || size >= PATH || model_size >= sizeof g_ways->model) return;
     // The model's name stands in a command line, where nothing but a name may come from outside.
     for (size_t i = 0; i < model_size; i++) if (!strchr("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._[]", model[i]) || !model[i] || (!i && model[i] == '-')) return;
-    if (!g_made) { locks_init(&g_lock, &g_wake); locks_init(&g_starts, &g_unused); g_made = true; }
+    far_ready();
     Way *w = &g_ways[way];
     if (w->writes) { ctl_cloud_quit(way); THREAD_JOIN(w->writer); w->writes = false; }
     empty(&w->in);

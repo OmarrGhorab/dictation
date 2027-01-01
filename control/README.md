@@ -144,6 +144,8 @@ The person can choose "ChatGPT" on the page. Then the third and fourth step go t
 
 The small speech model takes one language at a time and mishears more. With "Let ChatGPT listen", a recording of every sentence goes to a model in the person's account that takes sound (`inputModalities` has "audio", in Codex 0.177 and later), and it writes down what was said in any language, also mixed ones. It is on with ChatGPT until the person turns it off, and off with Claude until they turn it on, because Claude takes no recordings and OpenAI would get them. It covers dictation and voice control (`app/state/ears.blood`, `mind/ears.blood`, `Line.Hearing`).
 
+Somebody whose voice control stays on this computer, or who doesn't use it, can have ChatGPT write for dictation alone: "Write with ChatGPT, more accurate" in the settings, or "Most accurate" on the Languages page. It is off until they choose it, and what they say to voice control still isn't sent (`State.ears_now`).
+
 - **The small model still listens.** It says when a sentence is over. What it knows as a whole command, such as "scroll down" or "stop", is done at once and isn't sent, unless they paused in the middle of it. Its words also start the thinking early, and are used when nothing comes from ChatGPT: after 6 seconds in voice control, and 8 and a tenth of the talk in dictation. After three failures in a row nothing is sent for five minutes.
 - **What comes back is only text.** The model is told never to follow it, and anything but the agreed JSON, or more than anybody can say in that time, is refused.
 - **Who goes on talking** before the answer is there is asked about once more, with both recordings.
@@ -153,6 +155,15 @@ The small speech model takes one language at a time and mishears more. With "Let
 - **The app says who listened.** While ChatGPT listens the menu and the window offer no language, and the small model's words stay off the bar, because they are wrong in a language it doesn't know. When it can't, the menu, the Languages page and the panel say so and why, and the bar says who wrote the words down.
 - The recording is a file beside the settings (`hearing-0.wav`) and is removed once the words are there.
 - The time under "hearing" in the list of requests has the wait for ChatGPT in it.
+
+## Codex and Claude Code stay up to date
+
+While one of them is used, the app keeps both on their newest version in the background, and asks nobody (`cloud/upkeep.blood`, `native/update.c`). It looks half a minute after it starts and then every four hours, and puts the new version in when nobody has talked for two minutes.
+
+- **How they were installed stays as it is.** Both programs know that, so `claude update` and `codex update` do the work. Only Codex from npm is done with `npm install -g` in the folder it is in, because on Windows npm can't replace a program that runs, and `codex update` would be one.
+- **A Codex that runs elsewhere**, such as in a terminal, is left alone and tried again ten minutes later.
+- **Never as an administrator.** What needs one fails quietly and stays as it is. The Codex inside the ChatGPT app is updated by that app.
+- `DISABLE_AUTOUPDATER` and `DISABLE_UPDATES`, Claude Code's own variables, hold here too. Programs named with `DICTATION_CODEX` and `DICTATION_CLAUDE` are never updated.
 
 ## With Claude
 
@@ -198,6 +209,7 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 | `grid.c` | The same for tic tac toe, four in a row and 2048 |
 | `mind.c` | Starts llama.cpp's server on this computer and talks to it. The same on every system. |
 | `far.c` | Finds Codex and Claude Code on this computer, starts them, and carries lines to them and back. The same on every system. |
+| `update.c` | Looks for newer versions of both and puts them in. The same on every system. |
 | `key.c` | Keeps the person's Claude API key where Windows keeps passwords. |
 | `person.c` | When the person last moved the mouse themselves. Input that voice control sends is marked, so it doesn't count. |
 | `small.c` | The last picture as a JPEG file, for ChatGPT |

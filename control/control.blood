@@ -37,6 +37,7 @@ fn keep_cloud(mut c: control.cloud.Cloud, ms: u64, folder: str, talks: bool) -> 
     if c.should_switch() || c.should_return() { c.switch(!c.in_app); control.platform.Computer.cloud_quit(0u32); control.start_codex(mut c, folder) }
     if talks { c.wake() }
     if c.can_sleep() { if codex { control.platform.Computer.cloud_quit(0u32) }; c.sleep() }
+    control.keep_fresh(mut c)
     control.act(mut c, folder)
     if codex {
         let how = control.platform.far(0u32)
@@ -54,6 +55,20 @@ fn keep_cloud(mut c: control.cloud.Cloud, ms: u64, folder: str, talks: bool) -> 
         }
     }
     before != c.stage
+}
+
+/// Brings Codex or Claude Code up to date when there is something newer.
+fn keep_fresh(mut c: control.cloud.Cloud) needs { control.platform.Computer } {
+    let who = if c.maker == .OpenAI { 0u32 } else { 1u32 }
+    let how: control.cloud.Update = match control.platform.Computer.update_state(who) { 1u32 => .Works, 2u32 => .Current, 3u32 => .Newer, 4u32 => .No, 5u32 => .InUse, _ => .Nothing }
+    match c.upkeep(how) {
+        .Look => control.platform.Computer.update(who, 0u32)
+        .Update => {
+            if c.has_to_end() { if who == 0u32 { control.platform.Computer.cloud_quit(0u32) }; c.sleep() }
+            control.platform.Computer.update(who, 1u32)
+        }
+        .Nothing => {}
+    }
 }
 
 fn start_codex(mut c: control.cloud.Cloud, folder: str) needs { control.platform.Computer } {
