@@ -138,6 +138,8 @@ pub struct Errand {
     yeses: u64 = 0u64
     /// What kind of thing they said yes to last. The program may ask whether that is sure, and that is the same question.
     agreed: Vec<u64> = []
+    /// It works through the list of what was asked for (`todo.blood`).
+    listed: bool = false
 }
 
 /// The language model on this computer.
@@ -164,6 +166,7 @@ fn State.wish(mut s: control.state.State, said: str, done: Vec<str>) {
     let contextual = s.needs_context(said)
     let e = control.state.Errand { number: s.last_number, words: words.clone(), done: done.clone(), began: s.ms, auto, contextual, on: s.said_on.clone() }
     // Numbers are for one press. What comes after it may be somewhere else.
+    if !s.todo.over && s.todo.said == said { e.listed = true; e.contextual = true; contextual = true }
     let picked = s.by_number(words)
     s.hide_numbers()
     if picked is .Some(t) { e.goal = t.goal.clone(); e.steps = t.steps.clone(); e.phase = .Acting }
@@ -306,6 +309,7 @@ fn State.end(mut s: control.state.State, number: u32, well: bool, note: str) {
     }
     if s.plays() { s.halt = true } // or its rules would go on
     if s.errand is .Some(e) { if e.phase == .Thinking { s.ask_mind = .Some(""); s.read = "" }; if e.phase == .Pointing { s.ask_eyes = .Some(""); s.look_away() }; if e.phase == .Showing { s.look_away() } }
+    if s.errand is .Some(e) { if e.listed && e.number == number { s.todo.over = true } }
     s.errand = .None
     s.now = .None
     s.used_at = .Some(s.ms)
@@ -432,7 +436,7 @@ pub fn State.see(mut s: control.state.State, text: str) {
                 s.trail.push("${s.ms - e.began} ms | player visible")
             } else if s.ms - since > 7000u64 || e.still >= 8u64 {
                 s.errand = .Some(move e)
-                s.end(number, false, "I couldn’t verify playback on YouTube")
+                s.comes_to(number, false, "I couldn’t verify playback on YouTube")
                 return
             } else { e.phase = .Looking }
             s.errand = .Some(move e)
@@ -443,7 +447,7 @@ pub fn State.see(mut s: control.state.State, text: str) {
                 let number = e.number
                 if s.ms - e.began > 9000u64 || e.still >= 10u64 {
                     s.errand = .Some(move e)
-                    s.end(number, false, "The YouTube results didn’t match the search")
+                    s.comes_to(number, false, "The YouTube results didn’t match the search")
                 } else {
                     e.calmly = true
                     e.hopes = true
@@ -635,11 +639,12 @@ fn Errand.made_of(e: control.state.Errand, move steps: Vec<control.mind.Step>, s
 /// Asks for the next steps of a request, on this computer or in the person's ChatGPT account.
 pub fn State.put(mut s: control.state.State, words: str, done: [str]) {
     s.went_far = s.asks_far()
+    let listed = s.list_for(words)
     control.state.once(mut s.times.asked, s.ms)
     s.times.calls += 1u64
     s.start = ""
     s.shows = s.went_far && s.worth_showing(words) && s.picture_new()
-    s.ask_mind = .Some(if s.went_far { control.mind.asked(s.sight, words, done, s.recent_context(), s.manner()) } else { control.mind.question(s.sight, s.going_on(words), done, s.eyes != .None, s.manner()) })
+    s.ask_mind = .Some(if s.went_far { control.mind.asked(s.sight, words, done, s.recent_context(), "${if listed.is_empty() { "" } else { "\n\n$listed" }}${s.manner()}") } else { control.mind.question(s.sight, s.going_on(words), done, s.eyes != .None, s.manner()) })
     s.read = s.saw.clone()
     s.read_sight = s.sight.clone()
     s.read_at = s.ms
@@ -722,7 +727,7 @@ pub fn State.think(mut s: control.state.State, body: Option<str>) {
                 // What it did so far worked, and only the person can tell whether it is enough.
                 let stuck = if e.pressed_what.is_empty() { "I got stuck there" } else { "I pressed “${control.state.short(e.pressed_what)}”, but that didn’t help" }
                 let far = again == "look" && !e.done.is_empty() && e.slips == 0u64
-                if e.stuck && !(e.auto && e.nudges < control.state.NUDGES) { s.errand = .Some(move e); s.end(number, far, if far { "That’s as far as I got" } else { stuck }); return }
+                if e.stuck && !(e.auto && e.nudges < control.state.NUDGES) { s.errand = .Some(move e); s.comes_to(number, far, if far { "That’s as far as I got" } else { stuck }); return }
                 if e.stuck { e.nudges += 1u64; e.wants = true }
                 e.stuck = true
                 e.done.push(control.mind.NOTHING_CHANGED.clone())
@@ -731,7 +736,7 @@ pub fn State.think(mut s: control.state.State, body: Option<str>) {
             } else { e.plan = move again; e.saw = s.saw.clone() }
             if s.entry(number) is .Some(i) { s.list[i].note = if e.goal.is_empty() { "Working on it" } else { e.goal.clone() } }
             s.errand = .Some(move e)
-        } else { s.errand = .Some(move e); s.end(number, false, if body is .None && s.went_far { s.far_trouble() } else { "I couldn’t work that out" }) }
+        } else { s.errand = .Some(move e); if body is .None { s.end(number, false, if s.went_far { s.far_trouble() } else { "I couldn’t work that out" }) } else { s.comes_to(number, false, "I couldn’t work that out") } }
     }
 }
 
@@ -845,7 +850,7 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
             }
             .Look => {
                 if e.auto && s.ms - e.began > control.state.PLAYS_MS { s.errand = .Some(move e); s.end(number, false, "I’ve been at it for an hour. Say it again for more"); return .None }
-                if e.thoughts >= (if e.auto { control.state.AUTO_LOOKS } else { control.state.LOOKS }) { s.errand = .Some(move e); s.end(number, false, "That takes more steps than I can do"); return .None }
+                if e.thoughts >= (if e.auto { control.state.AUTO_LOOKS } else if e.listed { control.state.LOOKS + control.state.LOOKS_EACH * s.todo.items.len() } else { control.state.LOOKS }) { s.errand = .Some(move e); s.comes_to(number, false, "That takes more steps than I can do"); return .None }
                 e.phase = .Looking
                 .None
             }
@@ -856,14 +861,20 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
                 e.phase = .Looking
                 .None
             }
+            .Check { n, done, why } => {
+                s.checks(n, done, why)
+                s.errand = .Some(move e)
+                return s.errand_next()
+            }
             .Done => {
                 if e.goes_further { e.goes_further = false; e.steps = [.Look]; e.at = 0u64; e.more = false; s.errand = .Some(move e); return s.errand_next() }
+                if e.listed && s.todo.left() > 0u64 { s.errand = .Some(move e); s.comes_to(number, true, ""); return .None }
                 if !e.clause && e.unsure() { e.checks += 1u64; e.tell(control.mind.LOOK_OVER); s.errand = .Some(move e); return .None }
                 let plan = e.goal.clone()
                 s.learn = .Some(.Right)
                 s.remember(e)
                 s.errand = .Some(move e)
-                s.end(number, true, "Done")
+                s.comes_to(number, true, "Done")
                 if s.entry(number) is .Some(i) { s.list[i].plan = move plan }
                 return .None
             }
@@ -872,14 +883,14 @@ fn State.errand_next(mut s: control.state.State) -> Option<control.state.Task> {
                 if !control.mind.gives_up(text) { s.answer(number, e.words, text, .Card) }
                 e.done.push("you answered")
                 s.errand = .Some(move e)
-                s.end(number, true, text)
+                s.comes_to(number, true, text)
                 return .None
             }
             .Answer { text } => {
                 s.answer(number, e.words, text, .Card)
                 e.done.push("you answered: ${control.mind.cut_to(text, control.state.TOLD_LONG)}")
                 s.errand = .Some(move e)
-                s.end(number, true, control.state.short(text.split("\n")[0u64]))
+                s.comes_to(number, true, control.state.short(text.split("\n")[0u64]))
                 return .None
             }
             .Show { n, spot, name, words } => {
@@ -981,18 +992,18 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
             if answer != .Stopped { s.errand = .Some(move e); return }
         }
         if e.at > 0u64 && answer == .Done { if e.steps[e.at - 1u64] is .Touch { sure, .. } | .Grip { sure, .. } { if !sure { e.sure(app); s.errand = .Some(move e); return } } }
-        if answer == .Protected || answer == .Unsupported || answer == .Stopped { s.errand = .Some(move e); s.end(number, false, control.state.failed(.Wish { words: "" }, answer, app)); return }
+        if answer == .Protected || answer == .Unsupported || answer == .Stopped { s.errand = .Some(move e); let why = control.state.failed(.Wish { words: "" }, answer, app); if answer == .Stopped { s.end(number, false, why) } else { s.comes_to(number, false, why) }; return }
         // There was nothing to close, and nobody has to think about that.
         if answer == .NotThere && e.at > 0u64 {
             let shut = if e.steps[e.at - 1u64] is .Open { name } { if name.starts_with(control.state.CLOSE) { name[control.state.CLOSE.len()..name.len()].clone() } else { "" } } else { "" }
-            if !shut.is_empty() { s.errand = .Some(move e); s.end(number, false, "$shut isn’t open"); return }
+            if !shut.is_empty() { s.errand = .Some(move e); s.comes_to(number, false, "$shut isn’t open"); return }
             // What was copied before must not be taken for this.
-            if e.steps[e.at - 1u64] is .Keys { .. } && !e.quick { s.errand = .Some(move e); s.end(number, false, "There was nothing to copy"); return }
+            if e.steps[e.at - 1u64] is .Keys { .. } && !e.quick { s.errand = .Some(move e); s.comes_to(number, false, "There was nothing to copy"); return }
         }
         // A computer without a speaker.
         if answer == .Failed && !e.quick && e.at > 0u64 {
             let loud = if e.steps[e.at - 1u64] is .Open { name } { (control.mind.switch_named(name) ?? "").starts_with("volume:") } else { false }
-            if loud { s.errand = .Some(move e); s.end(number, false, "I can’t find a speaker to set"); return }
+            if loud { s.errand = .Some(move e); s.comes_to(number, false, "I can’t find a speaker to set"); return }
         }
         // The page changed just before the press, so it is looked for on the one that is there now.
         if answer == .Gone && !e.quick && !e.again && e.at > 0u64 {
@@ -1027,7 +1038,7 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
                     e.look = 1i32
                 }
                 e.keep(step, s.sight)
-                if e.auto { e.slips = 0u64 }
+                if e.auto || e.listed { e.slips = 0u64 }
                 e.used_yes(s.sight)
             }
         }
@@ -1045,7 +1056,7 @@ fn State.stepped(mut s: control.state.State, answer: control.platform.Answer, ap
         if answer != .Done {
             e.slips += 1u64
             e.streams = false
-            if e.slips >= (if e.auto { control.state.AUTO_SLIPS } else { control.state.SLIPS }) || !s.thinks() { s.errand = .Some(move e); s.end(number, false, "I tried, but it didn’t work"); return }
+            if e.slips >= (if e.auto { control.state.AUTO_SLIPS } else { control.state.SLIPS }) || !s.thinks() { s.errand = .Some(move e); s.comes_to(number, false, "I tried, but it didn’t work"); return }
             e.steps = [.Look]
             e.at = 0u64
             e.more = false

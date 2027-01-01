@@ -9,16 +9,23 @@ test "every case can be read, has a name of its own, and enough of them are kept
     assert cases.len() >= 60u64 && unseen >= 20u64
 }
 
-test "every request comes out right as it was said, and nothing is done in the wrong window" {
+/// Plays every fourth request, beginning with `first`. All of them in one test take longer than a test may on a slow computer.
+fn quarter(first: u64) {
     let (cases, _) = replay.read(replay.CASES)
     let bad: Vec<str> = []
-    for c in cases {
-        let (said, heard) = replay.both(c)
-        if said.cause != .Fine { bad.push("${c.name}: ${said.why}") }
+    for i in 0..cases.len() {
+        if i % 4u64 != first { continue }
+        let (said, heard) = replay.both(cases[i])
+        if said.cause != .Fine { bad.push("${cases[i].name}: ${said.why}") }
         assert said.wrong + heard.wrong == 0u64
     }
     assert std.text.join(bad, "; ") == ""
 }
+
+test "every request comes out right as it was said, and nothing is done in the wrong window (1 of 4)" { replay.quarter(0u64) }
+test "every request comes out right as it was said, and nothing is done in the wrong window (2 of 4)" { replay.quarter(1u64) }
+test "every request comes out right as it was said, and nothing is done in the wrong window (3 of 4)" { replay.quarter(2u64) }
+test "every request comes out right as it was said, and nothing is done in the wrong window (4 of 4)" { replay.quarter(3u64) }
 
 const ONE: str = "# one; goals\nscreen a = A - P | P | 1\n  button Go\nscreen b = B - P | P | 2\n  button Go\nplan a\n  goal \"Go\"\n  click \"Go\"\n  done\n"
 

@@ -8,7 +8,7 @@ scripts/build.sh     # writes dist/
 npm run serve        # http://127.0.0.1:4173
 ```
 
-It needs Blood 0.0.27, Clang with `wasm-ld` (`clang` and `lld`), and Node 22.19 or newer.
+It needs Blood 0.0.30, Clang with `wasm-ld` (`clang` and `lld`), and Node 22.19 or newer.
 
 | Folder    | What it holds                                                                                                  |
 | --------- | -------------------------------------------------------------------------------------------------------------- |

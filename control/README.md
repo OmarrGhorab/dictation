@@ -28,7 +28,7 @@ Typing works while voice control listens to nothing. The list on the page says â
 
 The window in front can also be one of Windows' own: the Start menu, the search, the quick settings, the notifications or the overview of all windows (`is_panel` in `platform/native/windows.c`). They count only while they are open. Keys that open one, such as `win+s`, wait until it is there, because what is written next would go to the window before it.
 
-5. **A game** (`mind/play.blood`): the model gets a picture of the window, writes moves, and gets the next picture, until it is over or they say stop. No model answers in time for a jump, so it also writes rules, such as `when something in 170 480 70 45 then key space`. This computer follows them at every new picture of the screen by itself, also while the model thinks (`native/game.c`).
+5. **A game** (`mind/play.blood`): the model gets a picture of the window, writes moves, and gets the next picture, until it is over or they say stop. No model answers in time for a jump, so it also writes rules, such as `when something in 170 480 70 45 then key space`. This computer follows them at every new picture of the screen by itself, also while the model thinks (`play/game.blood`).
    Chess, tic tac toe, four in a row and 2048 need no model once one has said which it is (`chess`, `three`, `four`, `2048`): this computer reads the board from the live picture and plays to the end. Nobody has to know the look of the pieces before, because at the start of a game it is known where everything stands. It plays on the current board without checking the opponent for permission. Use only where assistance is allowed. "Play chess" with no game in front opens a page where only the computer is on the other side (`TABLES` in `mind/play.blood`), and plays there. The page may take its time, and the board is scrolled to and looked for again. When a picture was read wrongly, the board on the screen counts, and a move that didn't show is made once more, by dragging if a click doesn't do it.
    Who the game is against is decided in code (`mind/rival.blood`) from the page's address and what it says, and not from what the person or a model says about it. On a site where people meet, all but its pages with bots counts as a person: nothing is pressed there for a game, and the computer is offered instead. It is looked at again before a board game begins, and after every answer that clicked something on a page.
    Only where it is known that the other side is the computer it takes its time: it thinks for between 0.4 and about 4 seconds, depending on the move, and the mouse travels to the piece. "As fast as you can" leaves that out. Elsewhere it plays without either.
@@ -78,6 +78,18 @@ With a ChatGPT or Claude account, goals are understood without anything to choos
 
 - **What it gets to know:** the window, what was asked in the last two minutes (four requests at most), the answer that is still there, and for something that was chosen from a list what stood beside it (`Errand.chooses`), because the list may be gone when "the other one" is asked for. Names only, never the numbers of an older screen.
 - **What is checked:** when it says that it's done right after its steps, it has to look at the screen once more. An answer to an older question is dropped (`State.still_asked`).
+
+## A list for several things
+
+"Open YouTube, search for lofi, click the first result, make it full screen, turn it down" is a list of five things. From three things on, `control/state/todo.blood` writes them down and checks each one off when it is done:
+
+- A thing that the program does itself is checked off when its result was seen. The model gets the list with every question and says `check 3` when the third thing is done, or `skip 3 "why"` when it can't be done.
+- A model that says it is done while something is open is told what is open, and goes on. It is told at most three times in a row without anything being checked off. Then the request ends and says "Did 8 of 10. Not done: â€¦", so nothing is lost silently.
+- A thing that fails doesn't end the others. A "no" to a risky thing leaves out only that thing.
+- What is said while it works is put at the end of the list. "Stop" still ends everything, and "no, open Spotify instead" still replaces it.
+- It waits while the person is in another window, and goes on when they are back.
+
+The list is in `Live.todo`, for the interface. What was said stays in memory and isn't written to the log.
 
 ## Which window a request is about
 
@@ -193,6 +205,7 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 | `mind/` | What the model is told, the only shape its answers can have, and what is made of them. |
 | `cloud/` | What is said to Codex and to Claude Code, and what their answers mean. Touches nothing either. |
 | `state/` | What was asked, what waits and what came of it. Touches nothing, so tests can follow every step. |
+| `play/` | Finds what stands out in a picture (`shapes.blood`), follows the moves and rules a model writes for a game (`game.blood`), and plays chess (`chess.blood`, `board.blood`), tic tac toe, four in a row and 2048 (`grid.blood`) to their end (`table.blood`). It gets pictures and a clock and says what to do, so it runs the same everywhere. |
 | `platform/` | The computer, in C behind one interface, `native/control.h`. Only Windows can be worked today; on macOS and Linux every command answers that it can't. |
 
 | Windows file | What it does |
@@ -202,11 +215,7 @@ dist/trycontrol.exe "open youtube" "until: YouTube" "search for red pandas" "scr
 | `live.c` | The newest picture of the screen, straight from the graphics card |
 | `picture.c`, `words.c`, `icons.c` | Pictures of a window, the words in them, and the icons that were found in them |
 | `hands.c` | The mouse: clicks where it is, moving it, right and double clicks, dragging, holding, the wheel |
-| `shapes.c` | Finds what stands out in a picture and what colour it has, and moves a click that lies beside a small thing onto it. The same on every system. |
-| `game.c`, `play.c` | Follows the moves and rules of a game, and gives it eyes and hands on a thread of its own |
-| `table.c` | Plays a board game to its end: finds the board, thinks, clicks or presses keys, watches what the other side does |
-| `chess.c` | The rules of chess, the best move in a moment, and which piece stands where in a picture, on boards of wood too |
-| `grid.c` | The same for tic tac toe, four in a row and 2048 |
+| `play.c` | Gives a game that is played by `play/` its eyes and hands, on a thread of its own. `play.h` is what the C code sees of that folder |
 | `mind.c` | Starts llama.cpp's server on this computer and talks to it. The same on every system. |
 | `far.c` | Finds Codex and Claude Code on this computer, starts them, and carries lines to them and back. The same on every system. |
 | `update.c` | Looks for newer versions of both and puts them in. The same on every system. |

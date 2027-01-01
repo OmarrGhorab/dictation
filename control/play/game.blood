@@ -1,0 +1,737 @@
+/// Plays: does the moves a model wrote, one after the other, and watches parts of the screen for what it wrote to answer at once.
+/// Nothing here touches the computer or waits. `Game.step` is called for every picture, and says through `Hands` what to do.
+/// `native/play.h` is what the C code sees of it.
+namespace control.play
+
+@repr(C) @derive(Copy, Eq)
+pub struct Box { x: i32 = 0, y: i32 = 0, w: i32 = 0, h: i32 = 0 }
+
+/// What the game does to the computer. `button`: 0 left, 1 right, 2 middle.
+pub service Hands {
+    fn key(name: str, down: bool)
+    fn button(which: i32, down: bool)
+    fn go(x: i32, y: i32)
+    fn turn(dx: i32, dy: i32)
+    fn wheel(notches: i32)
+}
+
+const MOST_RULES: u64 = 8
+const MOST_MOVES_WRITTEN: u64 = 512
+const MOST_DOES: u64 = 24
+const MOST_HELD: u64 = 8
+const LONGEST_NAME: u64 = 12 // with the zero that C puts behind it
+const MOST_WORDS: u64 = 72
+const TAP_MS: i32 = 45
+const BETWEEN_MS: i32 = 45
+const CLICK_MS: i32 = 25
+const AGAIN_LATER_MS: u32 = 350
+const AGAIN_IT_MS: u32 = 110
+const LONGEST_MS: i32 = 10000
+const CELL_OF: i32 = 16
+
+enum Deed { Down { keys: str }, Up { keys: str }, Press { which: i32 }, Let { which: i32 }, Go { x: i32, y: i32 }, GoToIt, Turn { dx: i32, dy: i32 }, Wheel { n: i32 }, Rest }
+/// `rest`: how long to wait after it.
+struct Step { deed: Deed, rest: u32 }
+struct Doing { steps: Vec<Step> = [], at: u64 = 0, next: u32 = 0 }
+
+/// `off`: how far a colour may be from it.
+@derive(Copy)
+struct Tint { r: i32 = 0, g: i32 = 0, b: i32 = 0, off: i32 = 0 }
+@derive(Copy, Eq)
+enum When { Thing, Change, Colour, Every, Follow, Steer }
+
+struct Rule {
+    when: When
+    none: bool = false        // it waits until nothing of that is there
+    was: bool = false
+    it: bool = false          // its moves go to the place it found
+    seen: bool = false
+    tint: Tint = .{}
+    mine: Tint = .{}
+    within: Box = .{}
+    home: Box = .{}
+    less: str = ""
+    more: str = ""
+    upright: bool = false
+    across: bool = false
+    along: bool = false
+    every: u32 = 0
+    fired: u32 = 0
+    last: u32 = 0
+    does: Doing = .{}
+    x: i32 = 0
+    y: i32 = 0
+    mx: i32 = 0
+    my: i32 = 0
+    leans: i32 = 0
+    before: Vec<u8> = []      // what was there, four bytes for each pixel
+}
+
+/// What is held down now, and where the mouse went last.
+struct Held { keys: Vec<str> = [], buttons: [bool; 3], x: i32 = 0, y: i32 = 0 }
+
+pub struct Game { moves: Doing = .{}, rules: Vec<Rule> = [], held: Held, wide: i32 = 0, high: i32 = 0, in_wide: i32 = 0, in_high: i32 = 0, skipped: i32 = 0 }
+pub fn Game.none() -> Game { .{ held: Held { buttons: [false; 3] } } }
+
+// ---- Keys and buttons ----
+
+fn Held.one_key(mut held: Held, name: str, down: bool) needs { Hands } {
+    while held.keys.len() < MOST_HELD { held.keys.push("") }
+    let free: Option<u64> = .None
+    for i in 0u64..MOST_HELD {
+        if held.keys[i] == name { if !down { held.keys[i] = ""; Hands.key(name, false) }; return }
+        if free == .None && held.keys[i].is_empty() { free = .Some(i) }
+    }
+    if !down { return }
+    let .Some(i) = free else { return }
+    held.keys[i] = name.clone()
+    Hands.key(name, true)
+}
+
+/// Several at once, as in "w+space".
+fn Held.press(mut held: Held, names: str, down: bool) needs { Hands } { for name in names.split("+") { held.one_key(name, down) } }
+
+fn Held.button(mut held: Held, which: i32, down: bool) needs { Hands } {
+    if held.buttons[which.to_u64()] == down { return }
+    held.buttons[which.to_u64()] = down
+    Hands.button(which, down)
+}
+
+fn Held.go(mut held: Held, x: i32, y: i32) needs { Hands } { held.x = x; held.y = y; Hands.go(x, y) }
+
+fn Rule.lean(mut r: Rule, mut held: Held, to: i32) needs { Hands } {
+    if r.leans == to { return }
+    if r.leans != 0 { held.one_key(if r.leans < 0 { r.less } else { r.more }, false) }
+    r.leans = to
+    if to != 0 { held.one_key(if to < 0 { r.less } else { r.more }, true) }
+}
+
+// ---- Reading ----
+
+struct Saying { words: Vec<str>, at: u64 = 0 }
+
+/// The words of a line in small letters.
+fn words_of(line: str) -> Saying {
+    let words: Vec<str> = []
+    for word in line.lower().replace(",", " ").replace("\r", " ").replace("\t", " ").split(" ") { if !word.is_empty() && words.len() < MOST_WORDS { words.push(word.clone()) } }
+    Saying { words: move words }
+}
+
+fn Saying.over(l: Saying) -> bool { l.at >= l.words.len() }
+fn Saying.is(l: Saying, w: str) -> bool { !l.over() && l.words[l.at] == w }
+fn Saying.take(mut l: Saying, w: str) -> bool { let yes = l.is(w); if yes { l.at += 1u64 }; yes }
+
+/// A number, also with "ms" or "px" behind it. What comes after the point doesn't count.
+fn number_in(word: str) -> Option<i32> {
+    let s = if word.ends_with("ms") || word.ends_with("px") { word[0u64..word.len() - 2u64].clone() } else { word.clone() }
+    let n = 0i32
+    let digits = 0u64
+    let point = false
+    let first = if s.starts_with("-") || s.starts_with("+") { 1u64 } else { 0u64 }
+    for i in first..s.len() {
+        let b = s.byte(i)
+        if b == 46u8 && !point { point = true; continue }
+        if b < 48u8 || b > 57u8 { return .None }
+        digits += 1u64
+        if point { continue }
+        n = n * 10 + (b - 48u8).to_i32()
+        if n >= 1000000 { return .None }
+    }
+    if digits == 0u64 { return .None }
+    if !s.starts_with("-") { return .Some(n) }
+    if n < 100000 { .Some(-n) } else { .None }
+}
+
+fn Saying.number(mut l: Saying) -> Option<i32> {
+    if l.over() { return .None }
+    let n = number_in(l.words[l.at])
+    if n != .None { l.at += 1u64 }
+    n
+}
+
+/// From pixels of the picture the model saw to those of another one.
+fn scaled(n: i32, to: i32, from: i32) -> i32 { ((2i64 * n.to_i64() + 1i64) * to.to_i64() / (2i64 * from.to_i64())).to_i32() }
+
+/// A place in the picture the model saw, in this window.
+fn Game.place(g: Game, mut l: Saying) -> Option<(i32, i32)> {
+    let .Some(a) = l.number() else { return .None }
+    let .Some(b) = l.number() else { return .None }
+    .Some((std.num.clamp(scaled(a, g.wide, g.in_wide), 0, g.wide - 1), std.num.clamp(scaled(b, g.high, g.in_high), 0, g.high - 1)))
+}
+
+fn Game.box(g: Game, mut l: Saying) -> Option<Box> {
+    let .Some((x, y)) = g.place(mut l) else { return .None }
+    let .Some(w) = l.number() else { return .None }
+    let .Some(h) = l.number() else { return .None }
+    if w < 1 || h < 1 || g.wide - x < 2 || g.high - y < 2 { return .None }
+    let across = (w.to_i64() * g.wide.to_i64() / g.in_wide.to_i64()).to_i32()
+    let down = (h.to_i64() * g.high.to_i64() / g.in_high.to_i64()).to_i32()
+    .Some(.{ x, y, w: std.num.clamp(across, 2, g.wide - x), h: std.num.clamp(down, 2, g.high - y) })
+}
+
+/// Keys that leave the game, or do something to the computer, are no keys to play with.
+fn playable(name: str) -> bool {
+    if name.is_empty() || name.len() >= LONGEST_NAME { return false }
+    for no in ["alt", "win", "windows", "printscreen", "delete", "del", "volumeup", "volumedown", "volumemute", "mute", "playpause", "nexttrack", "prevtrack"] { if name == no { return false } }
+    true
+}
+
+fn Saying.keys(mut l: Saying) -> Option<str> {
+    if l.over() || l.words[l.at].len() >= 24u64 { return .None }
+    let all = l.words[l.at].clone()
+    let names = all.split("+")
+    // Ctrl and a letter is a shortcut of the program, not a move.
+    for name in names { if !playable(name) || (names.len() > 1u64 && name == "ctrl") { return .None } }
+    l.at += 1u64
+    .Some(all)
+}
+
+/// Moves on their way to be done. `it`: one of them goes to the place the rule found.
+struct List { steps: Vec<Step>, most: u64, it: bool = false }
+fn List.add(mut s: List, deed: Deed, rest: i32) { s.steps.push(.{ deed: deed.clone(), rest: std.num.clamp(rest, 0, 60000).to_u32() }) }
+fn List.click(mut s: List, which: i32, ms: i32) { s.add(.Press { which }, ms); s.add(.Let { which }, 30) }
+
+fn List.go_to(mut s: List, g: Game, mut l: Saying) -> bool {
+    if l.take("it") { s.add(.GoToIt, 8); s.it = true; return true }
+    if l.over() || l.is("and") { return true } // where the mouse is
+    let .Some((x, y)) = g.place(mut l) else { return false }
+    s.add(.Go { x, y }, 12)
+    true
+}
+
+fn List.taps(mut s: List, mut l: Saying) -> bool {
+    let .Some(keys) = l.keys() else { return false }
+    let ms = TAP_MS
+    let times = 1
+    while !l.over() && !l.is("and") {
+        let many = 0i32 // "x3"
+        if l.words[l.at].starts_with("x") { for i in 1u64..l.words[l.at].len() { let b = l.words[l.at].byte(i); if b < 48u8 || b > 57u8 || many > 1000 { break }; many = many * 10 + (b - 48u8).to_i32() } }
+        if many > 0 { times = std.num.min(many, 50); l.at += 1u64; continue }
+        if l.take("for") { continue }
+        let .Some(n) = l.number() else { return false }
+        ms = std.num.clamp(n, 10, LONGEST_MS)
+    }
+    for i in 0..times { s.add(.Down { keys: keys.clone() }, ms); s.add(.Up { keys: keys.clone() }, if i + 1 < times { BETWEEN_MS } else { 10 }) }
+    true
+}
+
+/// One move. True when it was understood.
+fn List.read(mut s: List, g: Game, mut l: Saying) -> bool {
+    if l.take("key") || l.take("tap") || l.take("press") { return s.taps(mut l) }
+    if l.is("down") || l.is("up") {
+        let down = l.is("down")
+        l.at += 1u64
+        let .Some(keys) = l.keys() else { return false }
+        s.add(if down { .Down { keys } } else { .Up { keys } }, 5)
+        return true
+    }
+    if l.take("click") { if !s.go_to(g, mut l) { return false }; s.click(0, CLICK_MS); return true }
+    if l.take("right") { if !s.go_to(g, mut l) { return false }; s.click(1, CLICK_MS); return true }
+    if l.take("double") { if !s.go_to(g, mut l) { return false }; s.click(0, CLICK_MS); s.click(0, CLICK_MS); return true }
+    if l.take("hold") {
+        if !s.go_to(g, mut l) { return false }
+        l.take("for")
+        s.click(0, match l.number() { .Some(n) => std.num.clamp(n, 30, LONGEST_MS), .None => 600 })
+        return true
+    }
+    if l.take("move") { return s.go_to(g, mut l) }
+    if l.take("drag") {
+        let .Some((x, y)) = g.place(mut l) else { return false }
+        l.take("to")
+        let .Some((to_x, to_y)) = g.place(mut l) else { return false }
+        let steps = std.num.clamp((size_of(to_x - x) + size_of(to_y - y)) / 25, 6, 30)
+        s.add(.Go { x, y }, 25)
+        s.add(.Press { which: 0 }, 30)
+        for i in 1..steps + 1 { s.add(.Go { x: x + (to_x - x) * i / steps, y: y + (to_y - y) * i / steps }, if i < steps { 8 } else { 45 }) }
+        s.add(.Let { which: 0 }, 40)
+        return true
+    }
+    if l.take("turn") {
+        let .Some(a) = l.number() else { return false }
+        let .Some(b) = l.number() else { return false }
+        let x = std.num.clamp(a, -4000, 4000)
+        let y = std.num.clamp(b, -4000, 4000)
+        let steps = std.num.clamp((size_of(x) + size_of(y)) / 40, 1, 12)
+        for i in 1..steps + 1 { s.add(.Turn { dx: x * i / steps - x * (i - 1) / steps, dy: y * i / steps - y * (i - 1) / steps }, 8) }
+        return true
+    }
+    if l.take("wheel") {
+        let up = l.take("up")
+        if !up { l.take("down") }
+        if !s.go_to(g, mut l) { return false }
+        s.add(.Wheel { n: if up { 3 } else { -3 } }, 60)
+        return true
+    }
+    if l.take("wait") { let .Some(n) = l.number() else { return false }; s.add(.Rest, std.num.clamp(n, 0, LONGEST_MS)); return true }
+    false
+}
+
+/// All moves of a line, or false when one of them makes no sense or there are too many.
+fn List.read_all(mut s: List, g: Game, mut l: Saying) -> bool {
+    while true {
+        if !s.read(g, mut l) { return false }
+        if !(l.take("and") || l.take("then")) { break }
+    }
+    l.over() && s.steps.len() <= s.most
+}
+
+/// The picture the model saw: three bytes for each pixel, blue first, from the bottom left, each line filled up to four bytes.
+pub struct Seen { pixels: view [u8], wide: i32, high: i32 }
+
+/// `#RRGGBB`, or `like X Y`: what is there in the picture the model saw. A model points better than it names a colour.
+fn Game.colour(g: Game, mut l: Saying, seen: Seen) -> Option<Tint> {
+    if l.take("like") {
+        let .Some(a) = l.number() else { return .None }
+        let .Some(b) = l.number() else { return .None }
+        if seen.pixels.is_empty() || seen.wide < 3 || seen.high < 3 { return .None }
+        let x = std.num.clamp(scaled(a, seen.wide, g.in_wide), 1, seen.wide - 2)
+        let y = seen.high - 1 - std.num.clamp(scaled(b, seen.high, g.in_high), 1, seen.high - 2)
+        let line = (seen.wide * 3 + 3) / 4 * 4
+        let mid = (y * line + x * 3).to_u64()
+        let sum = [0i32; 3]
+        let n = 0i32
+        for dy in -1i32..2 {
+            for dx in -1i32..2 {
+                let at = ((y - dy) * line + (x + dx) * 3).to_u64()
+                if differ(seen.pixels, at, mid) > 40 { continue }
+                for k in 0u64..3u64 { sum[k] += seen.pixels[at + k].to_i32() }
+                n += 1
+            }
+        }
+        return .Some(.{ r: sum[2] / n, g: sum[1] / n, b: sum[0] / n, off: 30 })
+    }
+    if l.over() || l.words[l.at].len() != 7u64 || !l.words[l.at].starts_with("#") { return .None }
+    let area = 0i32
+    for i in 1u64..7u64 {
+        let b = l.words[l.at].byte(i)
+        let digit = if b >= 48u8 && b <= 57u8 { b - 48u8 } else if b >= 97u8 && b <= 102u8 { b - 87u8 } else { return .None }
+        area = area * 16 + digit.to_i32()
+    }
+    l.at += 1u64
+    .Some(.{ r: area >> 16i32, g: area >> 8i32 & 255, b: area & 255, off: 42 })
+}
+
+fn Saying.steer_key(mut l: Saying) -> Option<str> {
+    if l.over() || !playable(l.words[l.at]) { return .None }
+    l.at += 1u64
+    .Some(l.words[l.at - 1u64].clone())
+}
+
+/// "in" and a box.
+fn Game.within(g: Game, mut l: Saying) -> Option<Box> { l.take("in"); g.box(mut l) }
+
+fn Game.read_rule(g: Game, mut l: Saying, seen: Seen) -> Option<Rule> {
+    let r = Rule { when: .Every }
+    if l.take("every") {
+        let .Some(ms) = l.number() else { return .None }
+        r.every = std.num.clamp(ms, 15, 60000).to_u32()
+    } else if l.take("when") {
+        r.none = l.take("no")
+        if l.take("something") { r.when = .Thing }
+        else if l.take("nothing") { r.when = .Thing; r.none = true }
+        else if l.take("change") { r.when = .Change }
+        else { let .Some(t) = g.colour(mut l, seen) else { return .None }; r.tint = t; r.when = .Colour }
+        let .Some(b) = g.within(mut l) else { return .None }
+        r.within = b
+    } else if l.take("follow") {
+        r.when = .Follow
+        let .Some(t) = g.colour(mut l, seen) else { return .None }
+        let .Some(b) = g.within(mut l) else { return .None }
+        r.tint = t
+        r.within = b
+        r.across = !l.take("down")
+        r.along = !r.across || !l.take("across")
+        l.take("both")
+        return if l.over() { .Some(move r) } else { .None }
+    } else if l.take("steer") {
+        r.when = .Steer
+        let .Some(mine) = g.colour(mut l, seen) else { return .None }
+        let .Some(home) = g.within(mut l) else { return .None }
+        if !l.take("to") { return .None }
+        let .Some(tint) = g.colour(mut l, seen) else { return .None }
+        let .Some(within) = g.within(mut l) else { return .None }
+        if !l.take("with") { return .None }
+        let .Some(less) = l.steer_key() else { return .None }
+        let .Some(more) = l.steer_key() else { return .None }
+        r.mine = mine
+        r.home = home
+        r.tint = tint
+        r.within = within
+        r.upright = less == "up" || less == "w"
+        r.less = less
+        r.more = more
+        return if l.over() { .Some(move r) } else { .None }
+    } else { return .None }
+    l.take("then")
+    let does = List { steps: [], most: MOST_DOES }
+    if !does.read_all(g, mut l) || does.steps.is_empty() || (does.it && r.when == .Every) { return .None }
+    r.it = does.it
+    r.does = .{ at: does.steps.len(), steps: does.steps }
+    if r.when != .Every { r.every = if r.it { AGAIN_IT_MS } else { AGAIN_LATER_MS } }
+    .Some(move r)
+}
+
+/// What a rule holds down is let go of.
+fn Rule.stop(mut r: Rule, mut held: Held) needs { Hands } {
+    for i in r.does.at..r.does.steps.len() {
+        match r.does.steps[i].deed { .Up { keys } => held.press(keys, false), .Let { which } => held.button(which, false), _ => {} }
+    }
+    r.does.at = r.does.steps.len()
+    r.lean(mut held, 0)
+}
+
+/// Takes in what the model wrote, for a window of this size. Without `keep` in it the rules from before are gone. What is held stays held.
+pub fn Game.read(mut g: Game, text: str, wide: i32, high: i32, seen: Seen, now: u32) needs { Hands } {
+    let fresh: Vec<Rule> = []
+    let keep = false
+    let steps: Vec<Step> = []
+    g.wide = wide
+    g.high = high
+    if g.in_wide < 1 || g.in_high < 1 { g.in_wide = wide; g.in_high = high }
+    g.skipped = 0
+    for line in text.split("\n") {
+        let l = words_of(line)
+        if l.over() { continue }
+        if l.take("picture") {
+            match (l.number(), l.number()) { (.Some(w), .Some(t)) => { if w > 0 && t > 0 { g.in_wide = w; g.in_high = t } }, _ => {} }
+            continue
+        }
+        if l.take("keep") { keep = true; continue }
+        if l.is("when") || l.is("every") || l.is("follow") || l.is("steer") {
+            if fresh.len() == MOST_RULES { g.skipped += 1; continue }
+            match g.read_rule(mut l, seen) { .Some(r) => fresh.push(move r), .None => { g.skipped += 1 } }
+            continue
+        }
+        let all = List { steps: [], most: MOST_MOVES_WRITTEN - steps.len() }
+        if !all.read_all(g, mut l) || all.it { g.skipped += 1; continue }
+        for s in move all.steps { steps.push(move s) }
+    }
+    g.moves = .{ steps: move steps, next: now }
+    if !keep || !fresh.is_empty() {
+        for r in mut g.rules { r.stop(mut g.held) }
+        if !keep { g.rules.clear() }
+        for r in move fresh { if g.rules.len() < MOST_RULES { g.rules.push(move r) } }
+    }
+    for r in mut g.rules { r.fired = 0u32 }
+}
+
+// ---- Seeing ----
+
+/// Which part of the window a picture shows; four bytes for each pixel, blue first.
+pub struct Frame { pixels: view [u8], box: Box }
+/// A part of that: how many bytes come before it, and from one line to the next.
+@derive(Copy)
+struct Patch { at: u64, line: u64, w: i32, h: i32, x: i32, y: i32 }
+
+/// The part of the picture that shows this box, or nothing when it isn't in it.
+fn Frame.part(f: Frame, b: Box) -> Option<Patch> {
+    if f.pixels.is_empty() || b.x < f.box.x || b.y < f.box.y || b.x + b.w > f.box.x + f.box.w || b.y + b.h > f.box.y + f.box.h { return .None }
+    let line = f.box.w.to_u64() * 4u64
+    .Some(.{ at: (b.y - f.box.y).to_u64() * line + (b.x - f.box.x).to_u64() * 4u64, line, w: b.w, h: b.h, x: b.x, y: b.y })
+}
+
+@inline(always)
+fn Tint.like(t: Tint, p: [u8], at: u64) -> bool {
+    let q = p[at..at + 3u64]
+    size_of(q[2].to_i32() - t.r) <= t.off && size_of(q[1].to_i32() - t.g) <= t.off && size_of(q[0].to_i32() - t.b) <= t.off
+}
+
+/// The same for eight pixels: one hexadecimal digit for each, 1 where it is like the colour.
+@inline(always)
+fn eight_like(p: [u8], at: u64, colour: simd<u8, 32>, off: u8) -> u32 {
+    let here = std.simd.u8x32.load_slice(p, at)
+    let far_off = std.simd.u8x32.max(std.simd.u8x32.sat_sub(here, colour), std.simd.u8x32.sat_sub(colour, here))
+    let near = std.simd.boolx32.bitmask(std.simd.u8x32.in_range(far_off, 0u8, off))
+    near & near >> 1u32 & near >> 2u32 & 0x1111_1111u32
+}
+
+/// How many pixels of each cell count: those that are like the colour, or `unlike` it. Of a large part only every second one is looked at.
+fn cells_like(p: [u8], area: Patch, t: Tint, unlike: bool, step: i32, across: i32, down: i32) -> Vec<i32> {
+    let cells = Vec.filled<i32>((across * down).to_u64(), 0i32)
+    let colour = std.simd.u32x8.to_u8_bits(std.simd.u32x8.splat(t.r.to_u32() << 16u32 | t.g.to_u32() << 8u32 | t.b.to_u32()))
+    let off = t.off.to_u8()
+    let mask = if step == 2 { 0x0101_0101u32 } else { 0x1111_1111u32 }
+    let flip = if unlike { mask } else { 0u32 }
+    let y = 0i32
+    while y < area.h {
+        let row = area.at + y.to_u64() * area.line
+        let first = (y / CELL_OF * across).to_u64()
+        let x = 0i32
+        while x + 8 <= area.w { cells[first + (x / CELL_OF).to_u64()] += (eight_like(p, row + x.to_u64() * 4u64, colour, off) & mask ^ flip).popcount().to_i32(); x += 8 }
+        while x < area.w { if t.like(p, row + x.to_u64() * 4u64) != unlike { cells[first + (x / CELL_OF).to_u64()] += 1 }; x += step }
+        y += step
+    }
+    cells
+}
+
+/// Where most of what counts lies together: first the fullest cell, then the middle of what is around it. And how many pixels count.
+/// Nothing when none does. Of several places it's the one next to `near`, so that it doesn't jump between them.
+fn thick(p: [u8], area: Patch, t: Tint, unlike: bool, near: Option<(i32, i32)>) -> Option<(i32, i32, i32)> {
+    let across = area.w / CELL_OF + 1
+    let down = area.h / CELL_OF + 1
+    let step = if area.w.to_i64() * area.h.to_i64() > 600000i64 { 2 } else { 1 }
+    let cells = cells_like(p, area, t, unlike, step, across, down)
+    let count = 0i32
+    let most = -1i64
+    let best = 0i32
+    for i in 0..across * down {
+        let n = cells[i.to_u64()]
+        if n == 0 { continue }
+        count += n
+        let away = match near { .Some((x, y)) => size_of(i % across * CELL_OF + CELL_OF / 2 + area.x - x) + size_of(i / across * CELL_OF + CELL_OF / 2 + area.y - y), .None => 0 }
+        let worth = n.to_i64() * 10000i64 / (100 + away).to_i64()
+        if worth > most { most = worth; best = i }
+    }
+    if count == 0 { return .None }
+    let mx = best % across * CELL_OF + CELL_OF / 2
+    let my = best / across * CELL_OF + CELL_OF / 2
+    for _ in 0..3 {
+        let sx = 0i64
+        let sy = 0i64
+        let n = 0i64
+        for py in std.num.clamp(my - 28, 0, area.h)..std.num.clamp(my + 28, 0, area.h) {
+            let row = area.at + py.to_u64() * area.line
+            for px in std.num.clamp(mx - 28, 0, area.w)..std.num.clamp(mx + 28, 0, area.w) {
+                if t.like(p, row + px.to_u64() * 4u64) != unlike { sx += px.to_i64(); sy += py.to_i64(); n += 1i64 }
+            }
+        }
+        if n == 0i64 { break }
+        mx = (sx / n).to_i32()
+        my = (sy / n).to_i32()
+    }
+    .Some((area.x + mx, area.y + my, count * step * step))
+}
+
+@inline(always)
+fn shade(p: [u8], at: u64) -> u64 { let q = p[at..at + 3u64]; (q[2] >> 4u8).to_u64() << 8u64 | (q[1] >> 4u8).to_u64() << 4u64 | (q[0] >> 4u8).to_u64() }
+
+/// The colour that most of it has.
+fn ground(p: [u8], area: Patch) -> Tint {
+    let much = Vec.filled<u32>(4096u64, 0u32)
+    let best = 0u32
+    let of = 0u64
+    let step = if area.w * area.h > 40000 { 3 } else { 1 }
+    let y = 0i32
+    while y < area.h {
+        let x = 0i32
+        while x < area.w {
+            let i = shade(p, area.at + y.to_u64() * area.line + x.to_u64() * 4u64)
+            much[i] += 1u32
+            if much[i] > best { best = much[i]; of = i }
+            x += step
+        }
+        y += step
+    }
+    let sum = [0i32; 3]
+    let n = 0i32
+    y = 0
+    while y < area.h && n < 256 {
+        let x = 0i32
+        while x < area.w && n < 256 {
+            let at = area.at + y.to_u64() * area.line + x.to_u64() * 4u64
+            if shade(p, at) == of { for k in 0u64..3u64 { sum[k] += p[at + k].to_i32() }; n += 1 }
+            x += step
+        }
+        y += step
+    }
+    Tint { r: sum[2] / n, g: sum[1] / n, b: sum[0] / n, off: 48 }
+}
+
+fn Rule.remember(mut r: Rule, p: [u8], area: Patch) {
+    let wide = area.w.to_u64() * 4u64
+    if r.before.len() != area.h.to_u64() * wide { r.before = Vec.filled<u8>(area.h.to_u64() * wide, 0u8) }
+    for y in 0u64..area.h.to_u64() { r.before.copy_from_slice(y * wide, p, area.at + y * area.line, wide) }
+}
+
+/// How many pixels aren't what they were, and the middle of them.
+fn Rule.changed(mut r: Rule, p: [u8], area: Patch) -> i32 {
+    let sx = 0i64
+    let sy = 0i64
+    let n = 0i64
+    let wide = area.w.to_u64() * 4u64
+    for y in 0u64..area.h.to_u64() {
+        let now = p[area.at + y * area.line..area.at + y * area.line + wide]
+        let was = r.before[y * wide..y * wide + wide]
+        for x in 0u64..area.w.to_u64() {
+            let at = x * 4u64
+            if apart(now[at], was[at]) + apart(now[at + 1u64], was[at + 1u64]) + apart(now[at + 2u64], was[at + 2u64]) > 60 { sx += x.to_i64(); sy += y.to_i64(); n += 1i64 }
+        }
+    }
+    if n > 0i64 { r.x = area.x + (sx / n).to_i32(); r.y = area.y + (sy / n).to_i32() }
+    n.to_i32()
+}
+
+/// Whether what the rule waits for is there.
+fn Rule.there(mut r: Rule, p: [u8], area: Patch) -> bool {
+    let enough = std.num.clamp(area.w * area.h / 60, 4, 60)
+    if r.when == .Change {
+        if r.before.len() != area.w.to_u64() * area.h.to_u64() * 4u64 { r.remember(p, area); return false }
+        return r.changed(p, area) >= enough
+    }
+    let t = if r.when == .Thing { ground(p, area) } else { r.tint }
+    r.seen = match thick(p, area, t, r.when == .Thing, if r.seen { .Some((r.x, r.y)) } else { .None }) { .Some((x, y, n)) => { r.x = x; r.y = y; n >= enough }, .None => false }
+    r.seen
+}
+
+/// The part of the window its rules need to see. Nothing when they need none.
+pub fn Game.watches(g: Game) -> Option<Box> {
+    let (left, top, right, bottom) = (std.i32.MAX, std.i32.MAX, 0i32, 0i32)
+    for r in g.rules {
+        if r.when == .Every { continue }
+        for b in [r.within, if r.when == .Steer { r.home } else { r.within }] {
+            left = std.num.min(left, b.x)
+            top = std.num.min(top, b.y)
+            right = std.num.max(right, b.x + b.w)
+            bottom = std.num.max(bottom, b.y + b.h)
+        }
+    }
+    if right <= left { .None } else { .Some(.{ x: left, y: top, w: right - left, h: bottom - top }) }
+}
+
+// ---- Playing ----
+
+/// Does what is due. A move that was late doesn't make the next one come sooner. `it`: the place the rule found.
+fn Doing.go_on(mut d: Doing, mut held: Held, it: Option<(i32, i32)>, now: u32) needs { Hands } {
+    while d.at < d.steps.len() && d.due(now) {
+        let s = d.steps[d.at].clone()
+        d.at += 1u64
+        match s.deed {
+            .Down { keys } => held.press(keys, true)
+            .Up { keys } => held.press(keys, false)
+            .Press { which } => held.button(which, true)
+            .Let { which } => held.button(which, false)
+            .Go { x, y } => held.go(x, y)
+            .GoToIt => { match it { .Some((x, y)) => held.go(x, y), .None => {} } }
+            .Turn { dx, dy } => Hands.turn(dx, dy)
+            .Wheel { n } => Hands.wheel(n)
+            .Rest => {}
+        }
+        d.next = now.wrapping_add(s.rest)
+    }
+}
+fn Doing.due(d: Doing, now: u32) -> bool { now.wrapping_sub(d.next) < 0x8000_0000u32 }
+
+/// The same for a thing that moves. What fills most of the box is what is behind it.
+fn thing(p: [u8], area: Patch, t: Tint, near: Option<(i32, i32)>) -> Option<(i32, i32)> {
+    let .Some((x, y, n)) = thick(p, area, t, false, near) else { return .None }
+    if n >= 4 && n < area.w * area.h / 2 { .Some((x, y)) } else { .None }
+}
+
+fn Rule.steer(mut r: Rule, mut held: Held, f: Frame) needs { Hands } {
+    let .Some(mine) = f.part(r.home) else { return }
+    let .Some(theirs) = f.part(r.within) else { return }
+    match thing(f.pixels, mine, r.mine, if r.seen { .Some((r.mx, r.my)) } else { .None }) { .Some((x, y)) => { r.mx = x; r.my = y }, .None => { if !r.seen { return } } }
+    let .Some((x, y)) = thing(f.pixels, theirs, r.tint, if r.seen { .Some((r.x, r.y)) } else { .None }) else { r.lean(mut held, 0); return }
+    r.x = x
+    r.y = y
+    r.seen = true
+    let away = if r.upright { r.y - r.my } else { r.x - r.mx }
+    let slack = if r.leans != 0 { 4 } else { 10 } // so that it doesn't tremble
+    r.lean(mut held, if away < -slack { -1 } else if away > slack { 1 } else { 0 })
+    r.fired += 1u32
+}
+
+/// The mouse goes where the thing is.
+fn Rule.follow(mut r: Rule, mut held: Held, f: Frame, wide: i32, high: i32) needs { Hands } {
+    let .Some(area) = f.part(r.within) else { return }
+    let .Some((x, y)) = thing(f.pixels, area, r.tint, if r.seen { .Some((r.x, r.y)) } else { .None }) else { return }
+    if held.x == 0 && held.y == 0 { held.x = wide / 2; held.y = high * 9 / 10 }
+    if !r.seen || size_of(x - r.x) + size_of(y - r.y) > 1 { held.go(if r.across { x } else { held.x }, if r.along { y } else { held.y }); r.fired += 1u32 }
+    r.x = x
+    r.y = y
+    r.seen = true
+}
+
+fn Rule.step(mut r: Rule, mut held: Held, f: Frame, now: u32) needs { Hands } {
+    if r.does.at < r.does.steps.len() { r.does.go_on(mut held, .Some((r.x, r.y)), now); return }
+    let part: Option<Patch> = .None
+    let yes = true
+    if r.when != .Every {
+        part = f.part(r.within)
+        let .Some(area) = part else { return }
+        yes = r.there(f.pixels, area) != r.none
+    }
+    if yes && (r.fired == 0u32 || now.wrapping_sub(r.last) >= r.every || (!r.was && r.when != .Every)) {
+        r.fired += 1u32
+        r.last = now
+        r.does.at = 0u64
+        r.does.next = now
+        if r.when == .Change { match part { .Some(area) => r.remember(f.pixels, area), .None => {} } }
+        r.does.go_on(mut held, .Some((r.x, r.y)), now)
+    }
+    r.was = yes
+}
+
+/// `f`: a new picture of what `watches` says, or an empty one.
+pub fn Game.step(mut g: Game, f: Frame, now: u32) needs { Hands } {
+    g.moves.go_on(mut g.held, .None, now)
+    for r in mut g.rules {
+        match r.when { .Steer => r.steer(mut g.held, f), .Follow => r.follow(mut g.held, f, g.wide, g.high), _ => r.step(mut g.held, f, now) }
+    }
+}
+
+/// Whether some of the moves are left.
+pub fn Game.goes_on(g: Game, now: u32) -> bool { g.moves.at < g.moves.steps.len() || (!g.moves.steps.is_empty() && !g.moves.due(now)) }
+
+/// Of every key and button.
+pub fn Game.let_go(mut g: Game) needs { Hands } {
+    for r in mut g.rules { r.leans = 0; r.does.at = r.does.steps.len() }
+    for i in 0u64..g.held.keys.len() { let name = g.held.keys[i].clone(); if !name.is_empty() { g.held.one_key(name, false) } }
+    for i in 0i32..3i32 { g.held.button(i, false) }
+}
+
+/// Which rules did something, and how often.
+pub fn Game.report(g: Game) -> str {
+    let all: Vec<str> = []
+    if g.skipped > 0 { all.push("${g.skipped} of your lines made no sense") }
+    for i in 0u64..g.rules.len() { if g.rules[i].when != .Follow && g.rules[i].when != .Steer { all.push("rule ${i + 1u64} acted ${g.rules[i].fired} times") } }
+    std.text.join(all, ", ")
+}
+
+// ---- For the C code ----
+
+/// C functions that do what `Hands` says. 
+@repr(C) @derive(Copy)
+pub struct HandsOfC { key: u64, button: u64, go: u64, turn: u64, wheel: u64 }
+pub layer Hands.FromC(h: HandsOfC): Hands needs { control.platform.CallsC, std.Unsafe } {
+    fn key(name: str, down: bool) { let all = std.bytes.of_str(name); all.push(0u8); control.platform.CallsC.key(h.key, all, down) }
+    fn button(which: i32, down: bool) { control.platform.CallsC.button(h.button, which, down) }
+    fn go(x: i32, y: i32) { control.platform.CallsC.two(h.go, x, y) }
+    fn turn(dx: i32, dy: i32) { control.platform.CallsC.two(h.turn, dx, dy) }
+    fn wheel(notches: i32) { control.platform.CallsC.one(h.wheel, notches) }
+}
+
+@export("game_new")
+pub fn game_new() -> u64 { std.hot.box_new_shared<Game>(Game.none()) }
+
+/// `seen` is empty when there was no picture.
+@export("game_read")
+pub fn game_read(game: u64, text: [u8], wide: i32, high: i32, seen: [u8], seen_wide: i32, seen_high: i32, now: u32, hands: HandsOfC) {
+    let said = std.text.from_utf8_lossy(text)
+    provide { std.Unsafe, control.platform.CallsC, Hands.FromC(hands) } { std.hot.with_box_mut<Game, ()>(game, |mut g| g.read(said, wide, high, .{ pixels: seen, wide: seen_wide, high: seen_high }, now)) }
+}
+
+@export("game_watches")
+pub fn game_watches(game: u64, mut all: Box) -> bool { match std.hot.with_box<Game, Option<Box>>(game, |g| g.watches()) { .Some(b) => { all = b; true }, .None => false } }
+
+@export("game_step")
+pub fn game_step(game: u64, pixels: [u8], part: Box, now: u32, hands: HandsOfC) {
+    provide { std.Unsafe, control.platform.CallsC, Hands.FromC(hands) } { std.hot.with_box_mut<Game, ()>(game, |mut g| g.step(.{ pixels, box: part }, now)) }
+}
+
+@export("game_moves")
+pub fn game_moves(game: u64, now: u32) -> bool { std.hot.with_box<Game, bool>(game, |g| g.goes_on(now)) }
+
+/// How many moves and rules it has.
+@export("game_has")
+pub fn game_has(game: u64, mut moves: i32, mut rules: i32) { std.hot.with_box<Game, ()>(game, |g| { moves = g.moves.steps.len().to_i32(); rules = g.rules.len().to_i32() }) }
+
+@export("game_let_go")
+pub fn game_let_go(game: u64, hands: HandsOfC) { provide { std.Unsafe, control.platform.CallsC, Hands.FromC(hands) } { std.hot.with_box_mut<Game, ()>(game, |mut g| g.let_go()) } }
+
+/// Forgets everything.
+@export("game_drop")
+pub fn game_drop(game: u64, hands: HandsOfC) { provide { std.Unsafe, control.platform.CallsC, Hands.FromC(hands) } { std.hot.with_box_mut<Game, ()>(game, |mut g| { g.let_go(); g = Game.none() }) } }
+
+@export("game_report")
+pub fn game_report(game: u64, mut out: [u8]) { put(std.hot.with_box<Game, str>(game, |g| g.report()), mut out) }

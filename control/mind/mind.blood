@@ -52,6 +52,8 @@ pub enum Step {
     /// It needs to see the screen, and not only what is on it by name.
     See
     Done
+    /// Number `n` on the list of what they asked for is done, or can't be (`state/todo.blood`).
+    Check { n: i32, done: bool, why: str }
     /// This has to be asked first. What comes after it is only done with a yes.
     Ask { what: str }
     Say { text: str }
@@ -355,6 +357,8 @@ fn step(line: str, s: control.mind.Sight) -> Option<control.mind.Step> {
         "look" => .Some(.Look)
         "see" => .Some(.See)
         "done" => .Some(.Done)
+        "check" => .Some(.Check { n: control.mind.number(rest.split(" ")[0u64]), done: true, why: "" })
+        "skip" => .Some(.Check { n: control.mind.number(rest.split(" ")[0u64]), done: false, why: if control.mind.quoted(rest[rest.find(" ") ?? rest.len()..rest.len()].trim()) is .Some((w, _)) { w } else { "" } })
         "ask" => .Some(.Ask { what: text })
         "say" => .Some(.Say { text })
         "show" => s.shown(rest)
@@ -694,6 +698,7 @@ pub fn mend(move t: control.mind.Thought, s: control.mind.Sight) -> control.mind
             .Touch { .. } => if !control.mind.only_places(out) { out.push(.Look); break }
             .Grip { at, to, .. } => if (at < 0i32 || to < 0i32) && !control.mind.only_places(out) { out.push(.Look); break }
             .Write { .. } | .Insert { .. } => if pressed { out.push(.Look); break }
+            .Check { .. } => {}
             .Search { site, words } => if out.is_empty() { if s.own_search(site) is .Some(n) { out.push(.Fill { n, text: words.clone() }); out.push(.Keys { keys: "enter" }); continue } }
             _ => pressed = false
         }
@@ -749,7 +754,7 @@ pub fn told(step: control.mind.Step, s: control.mind.Sight) -> str {
         .Scroll { n } => "scroll ${match n { -1i32 => "up", -2i32 => "top", 2i32 => "bottom", _ => "down" }}"
         .Act { act } => "$act"
         .Then { line } => line.clone()
-        .Look | .See | .Done => ""
+        .Look | .See | .Done | .Check { .. } => ""
         .Numbers => "show numbers"
         .Play { what } => "play “$what”"
         .Ask { what } => "ask “$what”"

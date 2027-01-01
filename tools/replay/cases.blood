@@ -2500,4 +2500,234 @@ say click the first result and play it
 want press Luis Fonsi*
 calls 1
 ends watch
+
+# ten things, and the model stops after four; long
+screen home = House - Panel | Panel | 1
+  button Lamp
+  button Blinds
+  button Kettle
+  button Radio
+  button Heating
+  button Oven timer
+  button Fan
+  button Camera
+  button Alarm
+  button Goodnight message
+  go press Lamp -> home
+  go press Blinds -> home
+  go press Kettle -> home
+  go press Radio -> home
+  go press Heating -> home
+  go press Oven timer -> home
+  go press Fan -> home
+  go press Camera -> home
+  go press Alarm -> home
+  go press Goodnight message -> home
+plan home needs click “Heating”; click “Goodnight message”
+  goal "See to the house"
+  done
+plan home needs click “Alarm”
+  goal "See to the house"
+  click "Goodnight message"
+  check 10
+  done
+plan home needs click “Fan”
+  goal "See to the house"
+  click "Camera"
+  check 8
+  click "Alarm"
+  check 9
+  done
+plan home needs click “Radio”
+  goal "See to the house"
+  click "Heating"
+  check 5
+  click "Oven timer"
+  check 6
+  click "Fan"
+  check 7
+  done
+plan home
+  goal "See to the house"
+  click "Lamp"
+  check 1
+  click "Blinds"
+  check 2
+  click "Kettle"
+  check 3
+  click "Radio"
+  check 4
+  done
+say turn on the lamp, close the blinds, start the kettle, play the radio, set the heating to twenty, start the oven timer, turn off the fan, check the camera, set the alarm for seven and then show the goodnight message
+want press Lamp; press Blinds; press Kettle; press Radio; press Heating; press Oven timer; press Fan; press Camera; press Alarm; press Goodnight message
+
+# ten things in one breath, without a single comma; long
+screen home = House - Panel | Panel | 1
+  button Lamp
+  button Blinds
+  button Kettle
+  button Radio
+  button Heating
+  button Oven timer
+  button Fan
+  button Camera
+  button Alarm
+  button Goodnight message
+  go press Lamp -> home
+  go press Blinds -> home
+  go press Kettle -> home
+  go press Radio -> home
+  go press Heating -> home
+  go press Oven timer -> home
+  go press Fan -> home
+  go press Camera -> home
+  go press Alarm -> home
+  go press Goodnight message -> home
+plan home needs click “Goodnight message”
+  goal "See to the house"
+  done
+plan home needs click “Heating”
+  goal "See to the house"
+  click "Oven timer"
+  check 6
+  click "Fan"
+  check 7
+  click "Camera"
+  check 8
+  click "Alarm"
+  check 9
+  click "Goodnight message"
+  check 10
+  done
+plan home
+  goal "See to the house"
+  click "Lamp"
+  check 1
+  click "Blinds"
+  check 2
+  click "Kettle"
+  check 3
+  click "Radio"
+  check 4
+  click "Heating"
+  check 5
+  done
+say turn on the lamp and close the blinds and start the kettle and play the radio and set the heating to twenty and start the oven timer and turn off the fan and check the camera and set the alarm for seven and show the goodnight message
+want press Lamp; press Blinds; press Kettle; press Radio; press Heating; press Oven timer; press Fan; press Camera; press Alarm; press Goodnight message
+
+# ten things with pauses, so it works on the first while the next are said; long
+screen home = House - Panel | Panel | 1
+  button Lamp
+  button Blinds
+  button Kettle
+  button Radio
+  button Heating
+  button Oven timer
+  button Fan
+  button Camera
+  button Alarm
+  button Goodnight message
+  go press Lamp -> home
+  go press Blinds -> home
+  go press Kettle -> home
+  go press Radio -> home
+  go press Heating -> home
+  go press Oven timer -> home
+  go press Fan -> home
+  go press Camera -> home
+  go press Alarm -> home
+  go press Goodnight message -> home
+plan home needs said: turn on; goodnight message; click “Goodnight message”
+  goal "See to the house"
+  done
+plan home needs goodnight message; click “Alarm”
+  goal "See to the house"
+  click "Goodnight message"
+  check 10
+  done
+plan home needs oven timer; click “Heating”
+  goal "See to the house"
+  click "Oven timer"
+  check 6
+  click "Fan"
+  check 7
+  click "Camera"
+  check 8
+  click "Alarm"
+  check 9
+  done
+plan home needs heating; click “Kettle”
+  goal "See to the house"
+  click "Radio"
+  check 4
+  click "Heating"
+  check 5
+  done
+plan home
+  goal "See to the house"
+  click "Lamp"
+  check 1
+  click "Blinds"
+  check 2
+  click "Kettle"
+  check 3
+  done
+say turn on the lamp, close the blinds, start the kettle
+says 1000 play the radio and set the heating to twenty
+says 2600 start the oven timer, turn off the fan, check the camera, set the alarm for seven
+says 5000 finally show the goodnight message
+want press Lamp; press Blinds; press Kettle; press Radio; press Heating; press Oven timer; press Fan; press Camera; press Alarm; press Goodnight message
+
+# the fourth of ten can't be done, and the six after it still are; long
+screen home = House - Panel | Panel | 1
+  button Lamp
+  button Blinds
+  button Kettle
+  button Heating
+  button Oven timer
+  button Fan
+  button Camera
+  button Alarm
+  button Goodnight message
+  go press Lamp -> home
+  go press Blinds -> home
+  go press Kettle -> home
+  go press Radio -> home
+  go press Heating -> home
+  go press Oven timer -> home
+  go press Fan -> home
+  go press Camera -> home
+  go press Alarm -> home
+  go press Goodnight message -> home
+plan home needs click “Goodnight message”
+  goal "See to the house"
+  done
+plan home needs 3. (done)
+  goal "See to the house"
+  skip 4 "there is no radio here"
+  click "Heating"
+  check 5
+  click "Oven timer"
+  check 6
+  click "Fan"
+  check 7
+  click "Camera"
+  check 8
+  click "Alarm"
+  check 9
+  click "Goodnight message"
+  check 10
+  done
+plan home
+  goal "See to the house"
+  click "Lamp"
+  check 1
+  click "Blinds"
+  check 2
+  click "Kettle"
+  check 3
+  say "I can't find the radio here"
+say turn on the lamp, close the blinds, start the kettle, play the radio, set the heating to twenty, start the oven timer, turn off the fan, check the camera, set the alarm for seven, show the goodnight message
+want press Lamp; press Blinds; press Kettle; press Heating; press Oven timer; press Fan; press Camera; press Alarm; press Goodnight message
+asks Did 9 of 10
 "#

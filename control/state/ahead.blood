@@ -6,7 +6,7 @@
 /// there: into the same request when that is still being worked on, and as the next one when it is done.
 namespace control.state
 
-/// So long a word has to stand, as in `app/platform/native/ear.c`.
+/// So long a word has to stand, as in `app/platform/ear/ear.blood`.
 const FIRM_MS: u64 = 320u64
 /// When the model has thought about the first part for longer than this, its answer is nearer than one to the whole sentence.
 const NEARER_MS: u64 = 700u64
@@ -56,7 +56,7 @@ fn State.may_begin(s: control.state.State, clause: str) -> bool {
 /// tried for these words.
 fn State.begin_clause(mut s: control.state.State, said: str, stood: bool = false) -> bool {
     let firm = s.firm(said)
-    if !s.plans() || (firm.is_empty() && !stood) || s.asking() || s.noting is .Some(_) || s.held() || s.flinched || s.follows || !s.early.is_empty() || !s.waits.is_empty() || !s.pending.is_empty() || !s.begun.is_empty() { return s.clause }
+    if !s.plans() || (firm.is_empty() && !stood) || s.asking() || s.noting is .Some(_) || s.held() || s.flinched || s.follows || (!s.later.is_empty() && !s.clause) || !s.early.is_empty() || !s.waits.is_empty() || !s.pending.is_empty() || !s.begun.is_empty() { return s.clause }
     if s.errand is .Some(_) || (s.busy() && !s.only_looks()) || s.plays() { return s.clause }
     let key = "$firm|${if stood { "" } else { said }}"
     if key == s.firm_seen { return s.clause }
@@ -107,6 +107,8 @@ fn State.goes_further(mut s: control.state.State, text: str) {
     s.clause = false
     let rest = std.text.join(parts, " and ")
     let running = s.errand is .Some(_)
+    s.lists(text)
+    for k in 0u64..std.num.min(same, s.chain.len()) { let (words, number) = (s.chain[k].words.clone(), s.chain[k].number); s.lists_link(words, number) }
     if control.state.has_any(rest, control.state.CORRECTS) {
         if running { let _ = s.redirect(text) } else { s.request(text, s.chain_did()) }
         return
@@ -130,6 +132,7 @@ fn State.goes_further(mut s: control.state.State, text: str) {
         if easy { s.later = rest; s.errand = .Some(move e); return }
         e.words = text.clone()
         e.contextual = true
+        if !s.todo.over { e.listed = true; for i in 0u64..s.todo.items.len() { if s.todo.items[i].number == e.number { s.todo.items[i].number = 0u32 } } }
         if s.entry(e.number) is .Some(i) { s.list[i].goal = .Wish { words: text.clone() } }
         let new = e.phase == .Thinking && !e.streams && s.start.is_empty() && s.ms - e.waits_from < control.state.NEARER_MS
         if new { e.anew = true } else { e.goes_further = true }

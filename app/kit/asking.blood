@@ -66,7 +66,8 @@ pub fn idea<Msg>(mut v: ui.View<Msg>, t: dictation.kit.Theme, ix: u64, icon: dic
 pub enum Going { Done, Now, Next, Failed }
 
 /// The small sign before a step.
-priv fn going<Msg>(mut v: ui.View<Msg>, key: str, how: dictation.kit.Going, beat: f32) {
+/// Figma: Live request
+fn going<Msg>(mut v: ui.View<Msg>, key: str, how: dictation.kit.Going, beat: f32) {
     let glow = 0.5 + 0.5 * std.f32.cos(beat * motion.TAU)
     let (fill, line): (ui.Color, f32) = match how { .Done => (dictation.kit.cobalt(), 0.0), .Now => (dictation.kit.sky(), 0.0), .Next => (ui.Color.clear(), 2.0), .Failed => (dictation.kit.bar_danger(), 0.0) }
     let skin = v.style(ui.Style { radius: 10.0, animate: true, bg: .Some(fill), border_w: line, border: .Some(dictation.kit.bar_border()), transition: .Curve(dictation.kit.SMALL) })
@@ -87,8 +88,16 @@ priv fn going<Msg>(mut v: ui.View<Msg>, key: str, how: dictation.kit.Going, beat
 /// How tall the card of the request that is being done is with this many steps.
 pub fn live_request_h(steps: u64) -> f32 { 74.0 + 30.0 * std.num.max(std.num.min(steps, dictation.kit.STEPS), 2u64).to_f32() }
 
-/// How many steps are listed. Of a longer request the last ones.
+/// How many steps are listed.
 const STEPS: u64 = 5u64
+
+/// Where a longer list begins, so that the step that is being done is on it, with a few before and after it.
+fn first_seen(steps: Vec<(str, dictation.kit.Going)>, most: u64) -> u64 {
+    if steps.len() <= most { return 0u64 }
+    let now = steps.len()
+    for i in 0..steps.len() { let (_, how) = steps[i]; if how == .Now || how == .Next { now = i; break } }
+    std.num.min(now - std.num.min(now, most / 2u64), steps.len() - most)
+}
 
 /// The request that is being done: what was asked, step by step what is done about it, and the button to stop.
 /// Figma: Live request
@@ -109,8 +118,8 @@ pub fn live_request<Msg>(mut v: ui.View<Msg>, key: str, asked: str, steps: Vec<(
                     dictation.kit.caption(mut v, "words", thinks, .Body, dictation.kit.bar_muted())
                 }
             }
-            let from = if steps.len() > dictation.kit.STEPS { steps.len() - dictation.kit.STEPS } else { 0u64 }
-            for i in from..steps.len() {
+            let from = dictation.kit.first_seen(steps, dictation.kit.STEPS)
+            for i in from..std.num.min(steps.len(), from + dictation.kit.STEPS) {
                 let (words, how) = steps[i]
                 let come = v.style(ui.Style { fade_enter: true, enter_dy: 6.0, transition: .Curve(dictation.kit.SMALL) })
                 v.row_ix(i, ui.Box { style: come, w: .Fill, h: dictation.kit.pt(30.0), gap: 12.0, align: .Center }) { mut v =>

@@ -1,0 +1,311 @@
+/// The list of a request that names several things: "open YouTube, search for …, open the second video, like it and subscribe". Every one
+/// of them stands on it until it is done. The model gets the list with every question and checks off what it finished, and a request
+/// isn't over while something on it is open. What is said meanwhile goes on the end of it. Whoever draws it finds it in `Live.todo`.
+namespace control.state
+
+/// One thing of the list. `number`: the request in the list of requests that does only this, when it was begun by itself (`chain.blood`).
+pub struct Item { pub words: str, pub stand: control.state.Stand = .Next, number: u32 = 0u32, pub why: str = "" }
+
+pub struct Todo {
+    pub items: Vec<control.state.Item> = []
+    /// All that was said for it.
+    said: str = ""
+    /// How many were open when it was last told that something is left, and how often in a row that didn't help.
+    open: u64 = 0u64
+    told: u64 = 0u64
+    /// Nothing more is done about it.
+    over: bool = true
+}
+
+/// From so many things on they get a list.
+const LISTED: u64 = 3u64
+/// So often in a row it is told what is left, without anything getting done, before it says so and ends.
+const REMINDS: u64 = 3u64
+/// How many looks more each thing on the list is worth.
+const LOOKS_EACH: u64 = 10u64
+
+/// Begins something to do as the words in `NEXT` do. They don't say when a sentence can be acted on early, only what stands on the list.
+const MORE: [str; 56] = ["like", "subscribe", "watch", "do", "take", "leave", "comment", "share", "skip", "start", "stop", "zoom", "rename", "move", "create", "log", "sign", "change", "rate", "bookmark", "follow", "enter", "visit", "look", "get", "give", "wait", "research", "come", "return", "use", "drag", "call", "book", "print", "upload", "install", "run", "answer", "keep", "hit", "tap", "join", "attach", "unsubscribe", "maximise", "hide", "insert", "replace", "draw", "ask", "say", "email", "message", "note", "restart"]
+const MORE_AR: [str; 19] = ["اعمل", "اعملي", "حط", "اشترك", "استني", "ارجع", "غير", "خد", "اتفرج", "سيب", "ضيف", "احفظ", "نزل", "ابدا", "شوف", "كمل", "اقفل", "وقف", "جيب"]
+/// Says that the next thing comes, and nothing more.
+const THEN_TOO: [str; 9] = ["after that", "after this", "finally", "lastly", "afterwards", "next", "بعد كده", "وبعد كده", "في الاخر"]
+/// "No, …" and "… instead" are about what was asked before, and nothing new.
+const REPLACES: [str; 10] = ["no", "actually", "sorry", "instead", "rather", "لا", "قصدي", "بدل", "اقصد", "بلاش"]
+
+fn begins_more(word: str) -> bool { control.mind.among(word, control.state.NEXT) || control.mind.among(word, control.state.MORE) || control.mind.among(word, control.state.NEXT_AR) || control.mind.among(word, control.state.MORE_AR) }
+
+/// A word without the "and" that Arabic writes together with it.
+fn without_and(word: str) -> str { if word.starts_with("و") && word.len() > "و".len() { let rest = word["و".len()..word.len()].clone(); if control.state.begins_more(rest) { return rest } }; word.clone() }
+
+/// "After that" as a "then", where it begins something.
+fn with_then(text: str) -> str {
+    let words: Vec<str> = []
+    for one in text.trim().split(" ") { if !one.is_empty() { words.push(one.clone()) } }
+    let out: Vec<str> = []
+    let i = 0u64
+    while i < words.len() {
+        let starts = i == 0u64 || control.state.ends_part(words[i - 1u64]) || control.mind.among(control.words.letters(words[i - 1u64]), ["and", "then"])
+        let took = 0u64
+        if starts { for lead in control.state.THEN_TOO {
+            let n = lead.split(" ").len()
+            if i + n < words.len() && control.words.letters(std.text.join(words[i..i + n].to_vec(), " ")) == lead { took = n }
+        } }
+        if took > 0u64 { if i > 0u64 { out.push("then") }; i += took } else { out.push(words[i].clone()); i += 1u64 }
+    }
+    std.text.join(out, " ")
+}
+
+/// Takes a clause apart where something else to do begins that nobody could have begun early: "like it and subscribe".
+fn finer(clause: str) -> Vec<str> {
+    let words: Vec<str> = []
+    let bare: Vec<str> = []
+    for one in clause.trim().split(" ") { if !one.is_empty() { words.push(one.clone()); bare.push(control.words.letters(one)) } }
+    let out: Vec<str> = []
+    let from = 0u64
+    for i in 1u64..words.len() {
+        let marked = control.state.ends_part(words[i - 1u64])
+        let linked = control.mind.among(bare[i - 1u64], ["and", "then"])
+        let word = control.state.without_and(bare[i])
+        if !(marked || linked || word != bare[i]) || !control.state.begins_more(word) { continue }
+        let verb = control.state.verb_of(bare[from..bare.len()])
+        // All of it may belong to what is to be written.
+        if control.mind.among(verb, control.state.TEXTS) { break }
+        let last = i + 1u64 == words.len()
+        let named = last || !word.is_ascii() || control.mind.among(bare[i + 1u64], control.state.WHICH_ONE) || control.mind.among(bare[i + 1u64], ["to", "a", "an", "your", "two", "five", "ten", "down", "up"])
+        // "A shop like Amazon", and "search for how to fish and watch birds".
+        if !named && (word == "like" || (!marked && control.mind.among(verb, control.state.ANY_WORDS))) { continue }
+        let end = if linked { i - 1u64 } else { i }
+        if end > from { out.push(std.text.join(words[from..end].to_vec(), " ")) }
+        from = i
+    }
+    out.push(std.text.join(words[from..words.len()].to_vec(), " "))
+    out
+}
+
+/// Without "can you please" and without what stands at the end of a sentence.
+fn plain_item(part: str) -> str {
+    let words: Vec<str> = part.trim().split(" ")
+    let from = 0u64
+    while from + 1u64 < words.len() && control.mind.among(control.words.letters(words[from]), control.state.POLITELY) { from += 1u64 }
+    let out = std.text.join(words[from..words.len()].to_vec(), " ")
+    for _ in 0..3 { for mark in [",", ".", ";", "!", "،"] { if out.ends_with(mark) { out = out[0u64..out.len() - mark.len()].trim().clone() } } }
+    control.mind.sentence(out)
+}
+
+/// The clauses of every sentence by itself. Where one ends, or a "then" comes, even words to write are over, when something to do follows.
+fn State.sentences(s: control.state.State, text: str) -> Vec<str> {
+    let whole: Vec<str> = []
+    for part in text.replace(". ", ".\n").replace("! ", "!\n").replace("? ", "?\n").replace(", and then ", " then ").replace(" and then ", " then ").replace(" then ", "\n").split("\n") {
+        let n = whole.len()
+        if part.trim().is_empty() { continue }
+        if n > 0u64 && !control.state.begins_more(control.state.without_and(control.state.verb_of(control.words.letters(part).split(" ")))) { whole[n - 1u64] = "${whole[n - 1u64]} then ${part.trim()}" } else { whole.push(part.trim().clone()) }
+    }
+    let out: Vec<str> = []
+    for one in whole { for clause in s.clauses(one) { out.push(clause.clone()) } }
+    out
+}
+
+/// Everything there is to do in these words, one after the other.
+fn State.to_do(s: control.state.State, text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for clause in s.sentences(control.state.with_then(text)) { for one in control.state.finer(clause) { let words = control.state.plain_item(one); if !words.is_empty() { out.push(words) } } }
+    out
+}
+
+fn Todo.left(t: control.state.Todo) -> u64 { let n = 0u64; for one in t.items { if one.stand == .Next || one.stand == .Now { n += 1u64 } }; n }
+fn Todo.did(t: control.state.Todo) -> u64 { let n = 0u64; for one in t.items { if one.stand == .Done { n += 1u64 } }; n }
+
+/// The list to look at: the first open thing is the one that is being done. `works`: it goes on, and `fresh`: it was over just now.
+fn Todo.seen(t: control.state.Todo, works: bool, fresh: bool) -> Vec<control.state.Bit> {
+    let out: Vec<control.state.Bit> = []
+    if !works && !fresh { return out }
+    let now = false
+    for one in t.items {
+        let stand = one.stand
+        if stand == .Next && works && !now { now = true; stand = .Now }
+        out.push(control.state.Bit { words: one.words.clone(), stand })
+    }
+    out
+}
+
+/// Makes the list for a new request, or none when it isn't worth one. The same words go on with the list that is there.
+fn State.lists(mut s: control.state.State, text: str) {
+    if !s.todo.over && s.todo.said == text { return }
+    s.todo = control.state.Todo {}
+    if !s.plans() || s.triggered(text) is .Some(_) { return }
+    let parts = s.to_do(text)
+    if parts.len() < control.state.LISTED { return }
+    s.todo.said = text.clone()
+    s.todo.over = false
+    for one in parts { s.todo.items.push(control.state.Item { words: one.clone() }) }
+}
+
+/// This part of it was begun by itself, as request `number`.
+fn State.lists_link(mut s: control.state.State, clause: str, number: u32) {
+    if s.todo.over { return }
+    let all = " ${control.state.core(clause)} "
+    let found = false
+    for i in 0u64..s.todo.items.len() {
+        if s.todo.items[i].number == number { return }
+        if s.todo.items[i].stand != .Next || s.todo.items[i].number != 0u32 { if found { return }; continue }
+        let same = all.contains(" ${control.state.core(s.todo.items[i].words)} ")
+        if found && !same { return }
+        s.todo.items[i].number = number
+        found = true
+        if !same { return }
+    }
+}
+
+/// Checks off what was begun by itself and is done by now. What came to nothing is open again.
+fn State.checks_links(mut s: control.state.State) {
+    if s.todo.over { return }
+    for i in 0u64..s.todo.items.len() {
+        let number = s.todo.items[i].number
+        if number == 0u32 || s.todo.items[i].stand != .Next { continue }
+        let stage: control.state.Stage = if s.entry(number) is .Some(k) { s.list[k].stage } else { .Failed }
+        match stage { .Done => s.todo.items[i].stand = .Done, .Failed => s.todo.items[i].number = 0u32, _ => {} }
+    }
+}
+
+/// The model says that one is done, or why it can't be.
+fn State.checks(mut s: control.state.State, n: i32, done: bool, why: str) {
+    if s.todo.over || n < 1i32 || n.to_u64() > s.todo.items.len() { return }
+    let i = n.to_u64() - 1u64
+    if s.todo.items[i].stand == .Done { return }
+    s.todo.items[i].stand = if done { .Done } else { .Failed }
+    s.todo.items[i].why = why.clone()
+}
+
+/// The list as the model gets it.
+fn Todo.shown(t: control.state.Todo) -> str {
+    let lines: Vec<str> = []
+    for i in 0u64..t.items.len() { lines.push("${i + 1u64}. ${match t.items[i].stand { .Done => "(done) ", .Failed => "(left out) ", _ => "" }}${t.items[i].words}") }
+    "${control.mind.THE_LIST}\n${std.text.join(lines, "\n")}\n${control.mind.LIST_RULES}"
+}
+
+/// What goes with these words to the model: the list of the request, or the one it will get when this is all of it.
+fn State.list_for(s: control.state.State, words: str) -> str {
+    if s.errand is .Some(e) { return if e.listed && !s.todo.over { s.todo.shown() } else { "" } }
+    if !s.plans() || s.draft_auto { return "" }
+    let parts = s.to_do(words)
+    if parts.len() < control.state.LISTED { return "" }
+    let t = control.state.Todo {}
+    for one in parts { t.items.push(control.state.Item { words: one.clone() }) }
+    t.shown()
+}
+
+/// Goes on with the same request although this is as far as it came, because something on its list is open. False when nothing is, or
+/// when being told didn't help any more.
+fn State.keeps_on(mut s: control.state.State, number: u32, note: str) -> bool {
+    if s.todo.over || !s.thinks() { return false }
+    if s.errand.take() is .Some(e) {
+        let left = s.todo.left()
+        let most = control.state.LOOKS + control.state.LOOKS_EACH * s.todo.items.len()
+        s.todo.told = if left == s.todo.open { s.todo.told + 1u64 } else { 1u64 }
+        s.todo.open = left
+        if !e.listed || e.number != number || left == 0u64 || s.todo.told > control.state.REMINDS || e.thoughts >= most { s.errand = .Some(move e); return false }
+        if e.phase == .Thinking { s.ask_mind = .Some(""); s.read = "" }
+        if e.phase == .Pointing { s.ask_eyes = .Some("") }
+        if e.phase == .Pointing || e.phase == .Showing { s.look_away() }
+        if e.play is .Some(_) { s.halt = true; e.play = .None; e.alone = false; e.anew = true }
+        e.video_query = ""
+        e.player_since = .None
+        e.hopes = false
+        e.calmly = false
+        e.peeks = false
+        e.resumes = false
+        e.quick = false
+        e.led = []
+        e.missing = []
+        e.slips = 0u64
+        e.same = 0u64
+        e.stuck = false
+        e.allowed = false
+        e.ask = ""
+        e.plan = ""
+        e.checks = 0u64
+        let open: Vec<str> = []
+        for i in 0u64..s.todo.items.len() { if s.todo.items[i].stand == .Next { open.push("${i + 1u64}. ${s.todo.items[i].words}") } }
+        e.tell("${if note.is_empty() { "" } else { "$note. " }}${control.mind.STILL_OPEN} ${std.text.join(open, "; ")}")
+        if s.todo.told > 1u64 { e.wants = true }
+        s.now = .None
+        s.trail.push("${s.ms - e.began} ms | $left still open")
+        if s.entry(number) is .Some(i) { s.list[i].note = if e.goal.is_empty() { "Working on it" } else { e.goal.clone() } }
+        s.errand = .Some(move e)
+        return true
+    }
+    false
+}
+
+/// What the request came to, unless something is left to do for it. Then that is done first.
+fn State.comes_to(mut s: control.state.State, number: u32, well: bool, note: str) {
+    if s.keeps_on(number, if well { "" } else { note }) { return }
+    let listed = if s.errand is .Some(e) { e.listed && e.number == number && !s.todo.over } else { false }
+    if !listed || s.todo.did() == s.todo.items.len() { s.end(number, well || listed, if listed && !well { "Done" } else { note }); return }
+    let not: Vec<str> = []
+    for one in s.todo.items { if one.stand != .Done { not.push(control.state.short(one.words)) } }
+    s.end(number, false, "Did ${s.todo.did()} of ${s.todo.items.len()}. Not done: ${std.text.join(not, ", ")}")
+}
+
+/// What was begun piece by piece stopped short of the end of the list, so the model does what is left. True when there is something.
+fn State.picks_up(mut s: control.state.State) -> bool {
+    s.checks_links()
+    if s.todo.over { return false }
+    for one in s.todo.items { if one.stand == .Next && one.number != 0u32 { return false } }
+    if s.todo.left() == 0u64 { s.todo.over = true; return false }
+    let (said, did) = (s.todo.said.clone(), s.chain_did())
+    s.said_on = .None
+    s.wish(said, did)
+    true
+}
+
+/// Whether these words ask for something more, and don't change what was asked.
+fn State.asks_more(s: control.state.State, text: str) -> bool {
+    if control.mind.wrong(text) || control.state.has_any(text, control.state.REPLACES) { return false }
+    let words = control.words.letters(control.state.with_then(text)).split(" ")
+    control.words.later(text) || control.state.begins_more(control.state.without_and(control.state.verb_of(words)))
+}
+
+/// Somebody who names many things takes a breath between them. What they say then comes after the rest, and replaces nothing. True when
+/// it was put there.
+fn State.adds(mut s: control.state.State, text: str) -> bool {
+    if !s.plans() || s.plays() || !s.asks_more(text) { return false }
+    let listed = if s.errand is .Some(e) { e.listed } else { false }
+    let link = if s.errand is .Some(e) { s.is_link(e.number) } else { false }
+    // Something is still to come from before, and a part of it may be running.
+    if !listed && (link || (s.errand is .None && !s.later.is_empty())) {
+        if !s.todo.over { s.grows(text) } else if !s.later.is_empty() || link {
+            // All of it together may be worth a list now.
+            let all: Vec<str> = []
+            for one in s.linked_words { all.push(one.clone()) }
+            if !s.later.is_empty() { all.push(s.later.clone()) }
+            all.push(text.clone())
+            let (words, numbers) = (s.linked_words.clone(), s.linked_numbers.clone())
+            s.lists(std.text.join(all, ", "))
+            for i in 0u64..words.len() { s.lists_link(words[i], numbers[i]) }
+            s.checks_links()
+        }
+        s.later = if s.later.is_empty() { text.clone() } else { "${s.later}, $text" }
+        return true
+    }
+    if s.errand.take() is .Some(e) {
+        let before = s.to_do(e.words).len()
+        if !listed && (s.strays() || e.auto || e.phase == .Asking || before + s.to_do(text).len() < control.state.LISTED) { s.errand = .Some(move e); return false }
+        if listed { s.grows(text) } else { s.lists("${e.words}, $text"); if s.todo.over { s.errand = .Some(move e); return false }; e.listed = true; e.contextual = true }
+        e.words = s.todo.said.clone()
+        e.turned = true
+        s.trail.push("${s.ms - e.began} ms | the person added “$text”")
+        if s.entry(e.number) is .Some(i) { s.list[i].goal = .Wish { words: e.words.clone() } }
+        s.used_at = .Some(s.ms)
+        s.errand = .Some(move e)
+        return true
+    }
+    false
+}
+
+fn State.grows(mut s: control.state.State, text: str) {
+    for one in s.to_do(text) { s.todo.items.push(control.state.Item { words: one.clone() }) }
+    s.todo.said = "${s.todo.said}, $text"
+}
+
+fn State.is_link(s: control.state.State, number: u32) -> bool { s.linked_numbers.contains(number) }

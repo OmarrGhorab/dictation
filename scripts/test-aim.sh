@@ -5,17 +5,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out="$(mktemp -d)/aim"
+export BLOOD_CC="${BLOOD_CC:-clang}"
 
 case "$(uname -s)" in
 Darwin)
   python=python3
-  clang -std=c23 -fobjc-arc -Wall -Wextra -Werror -O1 tests/aim/macos.m app/platform/native/{mac.m,unix.c,chords.c} -o "$out" \
+  blood build dictation.chords --emit staticlib -o "$out.a"
+  clang -std=c23 -fobjc-arc -Wall -Wextra -Werror -O1 tests/aim/macos.m app/platform/native/{mac.m,unix.c} "$out.a" -o "$out" \
     -framework AVFoundation -framework AppKit -framework ApplicationServices -framework AudioToolbox -framework Carbon -framework CoreAudio
   ;;
 MINGW* | MSYS*)
   python=python
   out="$out.exe"
-  clang -std=c23 -Wall -Werror -O1 tests/aim/windows.c app/platform/native/{win,chords}.c -o "$out" \
+  # On Windows Blood makes no static libraries. This one has to lie beside the program.
+  blood build dictation.chords --emit cdylib -o "$(cygpath -m "${out%aim.exe}chords.dll")"
+  clang -std=c23 -Wall -Werror -O1 tests/aim/windows.c app/platform/native/win.c "$(cygpath -m "${out%aim.exe}chords.lib")" -o "$out" \
     -lole32 -loleaut32 -luser32 -lshell32 -ladvapi32 -lversion -lwinmm -luiautomationcore
   out="$(cygpath -m "$out")"
   ;;

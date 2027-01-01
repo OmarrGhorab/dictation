@@ -109,7 +109,7 @@ pub fn State.put_done(mut s: control.state.State, how: control.state.Put, app: s
         // A reply that has to be sent isn't finished once it's written. Sending asks first.
         if ok && control.mind.goes_on_after("${e.words} ${e.goal}") { e.phase = .Acting; e.steps = [.Look]; e.at = 0u64; s.errand = .Some(move e); return }
         s.errand = .Some(move e)
-        s.end(number, true, if ok { "Written${if app.is_empty() { "" } else { " in $app" }}" } else if how == .Gone { "The box is gone, so I copied the text" } else { "I copied the text. Click where it belongs and paste it" })
+        s.comes_to(number, true, if ok { "Written${if app.is_empty() { "" } else { " in $app" }}" } else if how == .Gone { "The box is gone, so I copied the text" } else { "I copied the text. Click where it belongs and paste it" })
     }
 }
 

@@ -1,0 +1,525 @@
+/// Chess: the rules, and a player that thinks for as long as it is given. Nothing here touches the computer.
+namespace control.play
+
+const P: i32 = 1
+const N: i32 = 2
+const B: i32 = 3
+const R: i32 = 4
+const Q: i32 = 5
+const K: i32 = 6
+
+/// Squares are counted from a1 (0) over h1 (7) to h8 (63). Pieces are 1 to 6 for pawn, knight, bishop, rook, queen and king, and below
+/// zero for Black. `castles`: 1 K, 2 Q, 4 k, 8 q. `passed`: the square behind a pawn that went two, or -1.
+@derive(Copy, Eq)
+pub struct Chess { at: [i8; 64], black: bool = false, castles: u8 = 0, passed: i32 = -1, quiet: u8 = 0, key: u64 = 0 }
+/// `into`: what a pawn becomes, 2 to 5, or 0.
+@derive(Copy, Eq)
+pub struct Move { from: u8 = 0, to: u8 = 0, into: i8 = 0 }
+
+const MOST_MOVES: u64 = 256
+
+
+/// Numbers from which the key of a position is made: 64 for each of 13 pieces, 16 for who may castle, 9 for `passed`, and one for Black.
+const KEYS: [u64; 858] = make_keys()
+const CASTLE: u64 = 832
+const FILE: u64 = 848
+const SIDE: u64 = 857
+
+fn make_keys() -> [u64; 858] {
+    let out = [0u64; 858]
+    let s = 7u64
+    for i in 0u64..858u64 {
+        s = s.wrapping_add(0x9e37_79b9_7f4a_7c15u64)
+        let z = (s ^ s >> 30u64).wrapping_mul(0xbf58_476d_1ce4_e5b9u64)
+        let y = (z ^ z >> 27u64).wrapping_mul(0x94d0_49bb_1331_11ebu64)
+        out[i] = y ^ y >> 31u64
+    }
+    out
+}
+
+@inline
+fn Chess.piece(c: Chess, at: i32) -> i32 { c.at[at.to_u64()].to_i32() }
+@inline
+fn piece_key(what: i32, at: i32) -> u64 { KEYS[((what + 6) * 64 + at).to_u64()] }
+@inline
+fn Chess.rights_key(c: Chess) -> u64 { KEYS[CASTLE + c.castles.to_u64()] ^ KEYS[FILE + (if c.passed < 0 { 8u64 } else { (c.passed % 8).to_u64() })] }
+
+fn Chess.find_key(c: Chess) -> u64 {
+    let k = c.rights_key() ^ (if c.black { KEYS[SIDE] } else { 0u64 })
+    for i in 0i32..64i32 { if c.piece(i) != 0 { k = k ^ piece_key(c.piece(i), i) } }
+    k
+}
+
+/// Whoever has no king and rook at home can't castle.
+fn Chess.at_home(c: Chess) -> u8 {
+    let out = 0u8
+    if c.piece(4) == K { if c.piece(7) == R { out |= 1u8 }; if c.piece(0) == R { out |= 2u8 } }
+    if c.piece(60) == -K { if c.piece(63) == -R { out |= 4u8 }; if c.piece(56) == -R { out |= 8u8 } }
+    out
+}
+
+/// A position written down as FEN, of which the first two parts are enough. Nothing when there aren't two kings or it makes no sense.
+pub fn read_position(fen: [u8]) -> Option<Chess> {
+    let parts: Vec<(u64, u64)> = [] // where each of the four parts begins and ends
+    let i = 0u64
+    while i < fen.len() && parts.len() < 4u64 {
+        while i < fen.len() && fen[i] == 32u8 { i += 1u64 }
+        let from = i
+        while i < fen.len() && fen[i] != 32u8 { i += 1u64 }
+        if i > from { parts.push((from, i)) }
+    }
+    if parts.is_empty() { return .None }
+    let c = Chess { at: [0i8; 64] }
+    let (x, y, white, black) = (0i32, 7i32, 0i32, 0i32)
+    for b in fen[parts[0].0..parts[0].1] {
+        if b == 47u8 { if x != 8 || y == 0 { return .None }; x = 0; y -= 1; continue }
+        if b >= 49u8 && b <= 56u8 { x += b.to_i32() - 48; if x > 8 { return .None }; continue }
+        let what = match b | 32u8 { 112u8 => P, 110u8 => N, 98u8 => B, 114u8 => R, 113u8 => Q, 107u8 => K, _ => 0 }
+        if what == 0 || x > 7 || (what == P && (y == 0 || y == 7)) { return .None }
+        let small = b & 32u8 != 0u8
+        c.at[(y * 8 + x).to_u64()] = (if small { -what } else { what }).to_i8()
+        x += 1
+        if what == K { if small { black += 1 } else { white += 1 } }
+    }
+    if y != 0 || x != 8 || white != 1 || black != 1 { return .None }
+    if parts.len() > 1u64 { let b = fen[parts[1].0]; c.black = b == 98u8 || b == 66u8 }
+    // When nobody says who may castle, whoever has king and rook at home may.
+    c.castles = 15u8
+    if parts.len() > 2u64 {
+        c.castles = 0u8
+        for b in fen[parts[2].0..parts[2].1] { c.castles |= match b { 75u8 => 1u8, 81u8 => 2u8, 107u8 => 4u8, 113u8 => 8u8, _ => 0u8 } }
+    }
+    c.castles &= c.at_home()
+    if parts.len() > 3u64 && parts[3].1 > parts[3].0 + 1u64 {
+        let file = fen[parts[3].0]
+        let rank = fen[parts[3].0 + 1u64]
+        if file >= 97u8 && file <= 104u8 && (rank == 51u8 || rank == 54u8) { c.passed = (rank.to_i32() - 49) * 8 + file.to_i32() - 97 }
+    }
+    c.key = c.find_key()
+    .Some(c)
+}
+
+const BEGINS: str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"
+
+const HOPS: [(i32, i32); 8] = [(1, 2), (2, 1), (2, -1), (1, -2), (-1, -2), (-2, -1), (-2, 1), (-1, 2)]
+const WAYS: [(i32, i32); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)]
+
+@inline(always)
+fn on_board(a: i32, b: i32) -> bool { (a | b) & -8 == 0 }
+
+fn Chess.attacked(c: Chess, at: i32, by_black: bool) -> bool {
+    let x = at & 7
+    let y = at >> 3i32
+    let s = if by_black { -1 } else { 1 }
+    let pawn = y - s
+    if pawn >= 0 && pawn < 8 {
+        if x > 0 && c.piece(pawn * 8 + x - 1) == s * P { return true }
+        if x < 7 && c.piece(pawn * 8 + x + 1) == s * P { return true }
+    }
+    for (dx, dy) in HOPS { if on_board(x + dx, y + dy) && c.piece((y + dy) * 8 + x + dx) == s * N { return true } }
+    for i in 0u64..8u64 {
+        let (dx, dy) = WAYS[i]
+        let a = x + dx
+        let b = y + dy
+        let near = true
+        while on_board(a, b) {
+            let p = c.piece(b * 8 + a) * s
+            if p != 0 {
+                if p == Q || (p == K && near) || p == (if i < 4u64 { R } else { B }) { return true }
+                break
+            }
+            a += dx
+            b += dy
+            near = false
+        }
+    }
+    false
+}
+
+fn Chess.king(c: Chess, black: bool) -> i32 {
+    let k = (if black { -K } else { K }).to_i8()
+    for i in 0u64..64u64 { if c.at[i] == k { return i.to_i32() } }
+    0
+}
+
+/// Whether the king of who is to move is attacked.
+pub fn Chess.check(c: Chess) -> bool { c.attacked(c.king(c.black), !c.black) }
+/// Whether the last move left no king to be taken.
+fn Chess.safe(c: Chess) -> bool { !c.attacked(c.king(!c.black), c.black) }
+
+@inline
+fn Chess.put(mut c: Chess, at: i32, what: i32) {
+    let was = c.piece(at)
+    if was != 0 { c.key = c.key ^ piece_key(was, at) }
+    c.at[at.to_u64()] = what.to_i8()
+    if what != 0 { c.key = c.key ^ piece_key(what, at) }
+}
+
+/// Who may still castle when something moved from or to this square.
+fn keeps(at: u8) -> u8 { match at { 0u8 => 13u8, 4u8 => 12u8, 7u8 => 14u8, 56u8 => 7u8, 60u8 => 3u8, 63u8 => 11u8, _ => 15u8 } }
+
+pub fn Chess.make(mut c: Chess, m: Move) {
+    let from = m.from.to_i32()
+    let to = m.to.to_i32()
+    let what = c.piece(from)
+    let s = if c.black { -1 } else { 1 }
+    let kind = what * s
+    c.quiet = if kind == P || c.piece(to) != 0 { 0u8 } else { c.quiet.wrapping_add(1u8) }
+    c.key = c.key ^ c.rights_key()
+    if kind == P && to == c.passed { c.put(to - 8 * s, 0) }
+    if kind == K && (to - from == 2 || from - to == 2) {
+        let rook = if to > from { from + 3 } else { from - 4 }
+        let it = c.piece(rook)
+        c.put((from + to) / 2, it)
+        c.put(rook, 0)
+    }
+    c.put(from, 0)
+    c.put(to, if m.into != 0i8 { m.into.to_i32() * s } else { what })
+    c.castles = c.castles & keeps(m.from) & keeps(m.to)
+    c.passed = if kind == P && (to - from == 16 || from - to == 16) { (from + to) / 2 } else { -1 }
+    c.black = !c.black
+    c.key = c.key ^ c.rights_key() ^ KEYS[SIDE]
+}
+
+@inline
+fn add(mut out: [Move; 256], mut n: u64, from: i32, to: i32, into: i32) {
+    out[n] = .{ from: from.to_u8(), to: to.to_u8(), into: into.to_i8() }
+    n += 1u64
+}
+
+/// All moves, also those that leave the king to be taken. `takes`: only those that take something, or make a queen.
+fn Chess.all_moves(c: Chess, takes: bool, mut out: [Move; 256]) -> u64 {
+    let n = 0u64
+    let s = if c.black { -1 } else { 1 }
+    let least = if takes { Q } else { N }
+    for from in 0i32..64i32 {
+        let kind = c.piece(from) * s
+        if kind <= 0 { continue }
+        let x = from & 7
+        let y = from >> 3i32
+        if kind == P {
+            let to = from + 8 * s
+            let last = y + s == (if c.black { 0 } else { 7 })
+            if c.piece(to) == 0 {
+                if last { let i = Q; while i >= least { add(mut out, mut n, from, to, i); i -= 1 } }
+                else if !takes {
+                    add(mut out, mut n, from, to, 0)
+                    if y == (if c.black { 6 } else { 1 }) && c.piece(to + 8 * s) == 0 { add(mut out, mut n, from, to + 8 * s, 0) }
+                }
+            }
+            for side in 0i32..2i32 {
+                let d = side * 2 - 1
+                if x + d < 0 || x + d > 7 { continue }
+                if c.piece(to + d) * s < 0 {
+                    if last { let i = Q; while i >= least { add(mut out, mut n, from, to + d, i); i -= 1 } } else { add(mut out, mut n, from, to + d, 0) }
+                } else if to + d == c.passed { add(mut out, mut n, from, to + d, 0) }
+            }
+            continue
+        }
+        if kind == N {
+            for (dx, dy) in HOPS {
+                if !on_board(x + dx, y + dy) { continue }
+                let to = (y + dy) * 8 + x + dx
+                let there = c.piece(to) * s
+                if there < 0 || (there == 0 && !takes) { add(mut out, mut n, from, to, 0) }
+            }
+            continue
+        }
+        for i in (if kind == B { 4u64 } else { 0u64 })..(if kind == R { 4u64 } else { 8u64 }) {
+            let (dx, dy) = WAYS[i]
+            let a = x + dx
+            let b = y + dy
+            while on_board(a, b) {
+                let there = c.piece(b * 8 + a) * s
+                if there > 0 { break }
+                if there < 0 || !takes { add(mut out, mut n, from, b * 8 + a, 0) }
+                if there != 0 || kind == K { break }
+                a += dx
+                b += dy
+            }
+        }
+        if kind == K && !takes && from == (if c.black { 60 } else { 4 }) {
+            let mine = if c.black { c.castles >> 2u8 } else { c.castles & 3u8 }
+            if mine & 1u8 != 0u8 && c.piece(from + 1) == 0 && c.piece(from + 2) == 0 && !c.attacked(from, !c.black) && !c.attacked(from + 1, !c.black) { add(mut out, mut n, from, from + 2, 0) }
+            if mine & 2u8 != 0u8 && c.piece(from - 1) == 0 && c.piece(from - 2) == 0 && c.piece(from - 3) == 0 && !c.attacked(from, !c.black) && !c.attacked(from - 1, !c.black) { add(mut out, mut n, from, from - 2, 0) }
+        }
+    }
+    n
+}
+
+/// All that are allowed.
+pub fn Chess.moves(c: Chess) -> Vec<Move> {
+    let all: [Move; 256] = [Move {}; 256]
+    let n = c.all_moves(false, mut all)
+    let out: Vec<Move> = Vec.with_capacity(n)
+    for m in all[0u64..n] { let t = c; t.make(m); if t.safe() { out.push(m) } }
+    out
+}
+
+/// Counts all ways to go on for so many moves, to test the rules with.
+pub fn Chess.count(c: Chess, deep: i32) -> u64 {
+    let all = c.moves()
+    if deep <= 1 { return all.len() }
+    let sum = 0u64
+    for m in all { let t = c; t.make(m); sum += t.count(deep - 1) }
+    sum
+}
+
+/// Nobody can win any more.
+pub fn Chess.dead(c: Chess) -> bool {
+    let light = 0i32
+    for p in c.at {
+        let k = size_of(p.to_i32())
+        if k == P || k == R || k == Q { return false }
+        if k == N || k == B { light += 1 }
+    }
+    light < 2
+}
+
+/// The positions of a game so far, because the third time is a draw. Only so many are kept.
+const PAST: u64 = 512
+pub fn note(mut past: Vec<u64>, c: Chess) { if past.len() < PAST { past.push(c.key) } }
+
+// ---- The player ----
+
+const WORTH: [i32; 7] = [0, 100, 320, 330, 500, 900, 0]
+/// What a place is worth to each piece, from White's side with the eighth rank first. (The "simplified evaluation function".)
+const PLACES: [[i8; 64]; 8] = [
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], // nothing
+    [0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 10, 10, 20, 30, 30, 20, 10, 10, 5, 5, 10, 25, 25, 10, 5, 5, 0, 0, 0, 20, 20, 0, 0, 0, 5, -5, -10, 0, 0, -10, -5, 5, 5, 10, 10, -20, -20, 10, 10, 5, 0, 0, 0, 0, 0, 0, 0, 0], // pawn
+    [-50, -40, -30, -30, -30, -30, -40, -50, -40, -20, 0, 0, 0, 0, -20, -40, -30, 0, 10, 15, 15, 10, 0, -30, -30, 5, 15, 20, 20, 15, 5, -30, -30, 0, 15, 20, 20, 15, 0, -30, -30, 5, 10, 15, 15, 10, 5, -30, -40, -20, 0, 5, 5, 0, -20, -40, -50, -40, -30, -30, -30, -30, -40, -50], // knight
+    [-20, -10, -10, -10, -10, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 10, 10, 5, 0, -10, -10, 5, 5, 10, 10, 5, 5, -10, -10, 0, 10, 10, 10, 10, 0, -10, -10, 10, 10, 10, 10, 10, 10, -10, -10, 5, 0, 0, 0, 0, 5, -10, -20, -10, -10, -10, -10, -10, -10, -20], // bishop
+    [0, 0, 0, 0, 0, 0, 0, 0, 5, 10, 10, 10, 10, 10, 10, 5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, 0, 0, 0, 5, 5, 0, 0, 0], // rook
+    [-20, -10, -10, -5, -5, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 5, 5, 5, 0, -10, -5, 0, 5, 5, 5, 5, 0, -5, 0, 0, 5, 5, 5, 5, 0, -5, -10, 5, 5, 5, 5, 5, 0, -10, -10, 0, 5, 0, 0, 0, 0, -10, -20, -10, -10, -5, -5, -10, -10, -20], // queen
+    [-30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -20, -30, -30, -40, -40, -30, -30, -20, -10, -20, -20, -20, -20, -20, -20, -10, 20, 20, 0, 0, 0, 0, 20, 20, 20, 30, 10, 0, 0, 10, 30, 20], // the king while there is much to fear
+    [-50, -40, -30, -20, -20, -30, -40, -50, -30, -20, -10, 0, 0, -10, -20, -30, -30, -10, 20, 30, 30, 20, -10, -30, -30, -10, 30, 40, 40, 30, -10, -30, -30, -10, 30, 40, 40, 30, -10, -30, -30, -10, 20, 30, 30, 20, -10, -30, -30, -30, 0, 0, 0, 0, -30, -30, -50, -30, -30, -30, -30, -30, -30, -50], // and towards the end
+]
+
+const FAR: i32 = 30000
+const MATE: i32 = 20000
+const DEEPEST: i32 = 40
+const KNOWN: u64 = 131072
+
+/// A position that was thought about. `kind`: 0 that is what it's worth, 1 at least that, 2 at most.
+@derive(Copy)
+struct Known { key: u64 = 0, worth: i32 = 0, deep: u8 = 0, kind: u8 = 0, best: Move = .{} }
+struct Search { known: Vec<Known>, killers: Vec<(Move, Move)>, tried: Vec<i32>, line: Vec<u64>, past: Vec<u64>, from: u32, ms: u32, nodes: u32, over: bool }
+
+/// How good it is for whoever is to move, in hundredths of a pawn.
+fn Chess.judge(c: Chess) -> i32 {
+    let (sum, big) = (0i32, 0i32)
+    let bishops = [0i32; 2]
+    let pawns = [[0i32; 10]; 2]
+    let kings = [0i32; 2]
+    let ends = [0i32; 2]
+    for i in 0u64..64u64 { let p = c.at[i].to_i32(); if p == P { pawns[0][(i & 7u64) + 1u64] += 1 } else if p == -P { pawns[1][(i & 7u64) + 1u64] += 1 } }
+    for i in 0u64..64u64 {
+        let what = c.at[i].to_i32()
+        if what == 0 { continue }
+        let side = if what < 0 { 1u64 } else { 0u64 }
+        let kind = size_of(what)
+        let from = if side == 1u64 { i } else { i ^ 56u64 }
+        let x = (i & 7u64).to_i32()
+        let y = (i >> 3u64).to_i32()
+        if kind == K { kings[side] = PLACES[6][from].to_i32(); ends[side] = PLACES[7][from].to_i32(); continue }
+        let v = WORTH[kind.to_u64()] + PLACES[kind.to_u64()][from].to_i32()
+        let file = (i & 7u64) + 1u64
+        if kind != P { big += WORTH[kind.to_u64()] }
+        if kind == B { bishops[side] += 1 }
+        if kind == P {
+            if pawns[side][file] > 1 { v -= 12 }
+            if pawns[side][file - 1u64] == 0 && pawns[side][file + 1u64] == 0 { v -= 12 }
+            let on = if side == 1u64 { -1 } else { 1 }
+            let theirs = -on * P
+            let passed = true
+            let to = y + on
+            while to > 0 && to < 7 && passed {
+                for a in x - 1..x + 2 { if a >= 0 && a < 8 && c.piece(to * 8 + a) == theirs { passed = false } }
+                to += on
+            }
+            let up = if side == 1u64 { 7 - y } else { y }
+            if passed { v += 6 * up * up / 2 }
+        }
+        if kind == R && pawns[side][file] == 0 { v += if pawns[1u64 - side][file] != 0 { 10 } else { 20 } }
+        if kind == B || kind == R || kind == Q {
+            let free = 0i32
+            for w in (if kind == B { 4u64 } else { 0u64 })..(if kind == R { 4u64 } else { 8u64 }) {
+                let (dx, dy) = WAYS[w]
+                let a = x + dx
+                let b = y + dy
+                while on_board(a, b) {
+                    free += 1
+                    if c.piece(b * 8 + a) != 0 { break }
+                    a += dx
+                    b += dy
+                }
+            }
+            v += if kind == Q { free } else { 3 * free }
+        }
+        sum += if side == 1u64 { -v } else { v }
+    }
+    let full = std.num.min(big, 6000)
+    for s in 0u64..2u64 {
+        let v = (kings[s] * full + ends[s] * (6000 - full)) / 6000 + (if bishops[s] > 1 { 30 } else { 0 })
+        sum += if s == 1u64 { -v } else { v }
+    }
+    // With enough to win, the other king is driven to the edge and ours goes near it.
+    if size_of(sum) > 300 && big < 2600 {
+        let win = c.king(sum < 0)
+        let lose = c.king(sum > 0)
+        let far_off = size_of((lose & 7) * 2 - 7) + size_of((lose >> 3i32) * 2 - 7)
+        let near = size_of((win & 7) - (lose & 7)) + size_of((win >> 3i32) - (lose >> 3i32))
+        let v = 5 * far_off + 4 * (14 - near)
+        sum += if sum > 0 { v } else { -v }
+    }
+    (if c.black { -sum } else { sum }) + 8
+}
+
+@inline
+fn Search.late(mut s: Search) -> bool needs { Time } {
+    s.nodes += 1u32
+    if s.nodes & 1023u32 == 0u32 && Time.now().wrapping_sub(s.from) >= s.ms { s.over = true }
+    s.over
+}
+
+@inline
+fn tried_at(c: Chess, m: Move) -> u64 { (if c.black { 4096u64 } else { 0u64 }) + m.from.to_u64() * 64u64 + m.to.to_u64() }
+
+/// The most promising moves first.
+fn Search.order(s: Search, c: Chess, mut all: [Move; 256], n: u64, first: Move, ply: i32) {
+    let worth = [0i32; 256]
+    let (good, fair) = s.killers[ply.to_u64()]
+    for i in 0u64..n {
+        let m = all[i]
+        let taken = size_of(c.piece(m.to.to_i32()))
+        let w = if m == first { 1i32 << 30i32 }
+            else if taken != 0 || m.into.to_i32() == Q { (1i32 << 28i32) + WORTH[taken.to_u64()] * 16 + (if m.into != 0i8 { 9000 } else { 0 }) - size_of(c.piece(m.from.to_i32())) }
+            else if m == good { 1i32 << 27i32 }
+            else if m == fair { 1i32 << 26i32 }
+            else { s.tried[tried_at(c, m)] }
+        let k = i
+        while k > 0u64 && worth[k - 1u64] < w { all[k] = all[k - 1u64]; worth[k] = worth[k - 1u64]; k -= 1u64 }
+        all[k] = m
+        worth[k] = w
+    }
+}
+
+/// Only what is taken, until nothing hangs any more.
+fn Search.settle(mut s: Search, c: Chess, from_low: i32, high: i32, ply: i32) -> i32 needs { Time } {
+    if s.late() { return 0 }
+    let low = from_low
+    let now = c.judge()
+    if now >= high || ply >= DEEPEST + 6 { return now }
+    low = std.num.max(low, now)
+    let all: [Move; 256] = [Move {}; 256]
+    let n = c.all_moves(true, mut all)
+    s.order(c, mut all, n, .{}, ply)
+    for i in 0u64..n {
+        let m = all[i]
+        if now + WORTH[size_of(c.piece(m.to.to_i32())).to_u64()] + (if m.into != 0i8 { 800 } else { 0 }) + 180 < low { continue }
+        let t = c
+        t.make(m)
+        if !t.safe() { continue }
+        let v = -s.settle(t, -high, -low, ply + 1)
+        if s.over { return 0 }
+        now = std.num.max(now, v)
+        low = std.num.max(low, v)
+        if low >= high { break }
+    }
+    now
+}
+
+fn Search.think(mut s: Search, c: Chess, for_deep: i32, from_low: i32, high: i32, ply: i32, may_pass: bool) -> i32 needs { Time } {
+    if s.late() { return 0 }
+    s.line[ply.to_u64()] = c.key
+    if ply > 0 {
+        if c.quiet >= 100u8 { return 0 }
+        let i = ply - 2
+        while i >= 0 && i >= ply - c.quiet.to_i32() { if s.line[i.to_u64()] == c.key { return 0 }; i -= 2 }
+        for k in s.past { if k == c.key { return 0 } }
+    }
+    let low = from_low
+    let check = c.check()
+    let deep = if check { for_deep + 1 } else { for_deep }
+    if deep <= 0 || ply >= DEEPEST { return s.settle(c, low, high, ply) }
+    let slot = c.key & (KNOWN - 1u64)
+    let k = s.known[slot]
+    let first = Move {}
+    if k.key == c.key {
+        first = k.best
+        let v = if k.worth > MATE - 200 { k.worth - ply } else if k.worth < 200 - MATE { k.worth + ply } else { k.worth }
+        if ply > 0 && k.deep.to_i32() >= deep && (k.kind == 0u8 || (k.kind == 1u8 && v >= high) || (k.kind == 2u8 && v <= low)) { return v }
+    }
+    if may_pass && ply > 0 && deep >= 3 && !check && high < MATE - 200 && c.has_more() && c.judge() >= high {
+        let t = c
+        t.key = t.key ^ KEYS[SIDE] ^ KEYS[FILE + (if t.passed < 0 { 8u64 } else { (t.passed % 8).to_u64() })] ^ KEYS[FILE + 8u64]
+        t.black = !t.black
+        t.passed = -1
+        let v = -s.think(t, deep - 3 - deep / 6, -high, 1 - high, ply + 1, false)
+        if s.over { return 0 }
+        if v >= high { return high }
+    }
+    let all: [Move; 256] = [Move {}; 256]
+    let n = c.all_moves(false, mut all)
+    let best = Move {}
+    let done = 0i32
+    let was = low
+    let most = -FAR
+    s.order(c, mut all, n, first, ply)
+    for i in 0u64..n {
+        let m = all[i]
+        let t = c
+        let calm = c.piece(m.to.to_i32()) == 0 && m.into == 0i8
+        t.make(m)
+        if !t.safe() { continue }
+        let less = if done > 3 && deep > 2 && calm && !check { if done > 12 { 2 } else { 1 } } else { 0 }
+        let v = 0
+        if done == 0 { v = -s.think(t, deep - 1, -high, -low, ply + 1, true) }
+        else {
+            v = -s.think(t, deep - 1 - less, -low - 1, -low, ply + 1, true)
+            if v > low && (less > 0 || v < high) { v = -s.think(t, deep - 1, -high, -low, ply + 1, true) }
+        }
+        if s.over { return 0 }
+        done += 1
+        if v > most { most = v; best = m }
+        low = std.num.max(low, v)
+        if low >= high {
+            if calm {
+                let (good, _) = s.killers[ply.to_u64()]
+                if good != m { s.killers[ply.to_u64()] = (m, good) }
+                s.tried[tried_at(c, m)] += deep * deep
+            }
+            break
+        }
+    }
+    if done == 0 { return if check { ply - MATE } else { 0 } }
+    let worth = if most > MATE - 200 { most + ply } else if most < 200 - MATE { most - ply } else { most }
+    s.known[slot] = .{ key: c.key, worth, deep: deep.to_u8(), kind: if most >= high { 1u8 } else if most <= was { 2u8 } else { 0u8 }, best }
+    most
+}
+
+/// Whoever is to move has more than pawns.
+fn Chess.has_more(c: Chess) -> bool {
+    for p in c.at { let what = if c.black { -p.to_i32() } else { p.to_i32() }; if what >= N && what <= Q { return true } }
+    false
+}
+
+/// The best move found within `ms`. None when there is no move.
+pub fn Chess.best(c: Chess, past: [u64], ms: u32) -> Option<Move> needs { Time } {
+    let all = c.moves()
+    if all.is_empty() { return .None }
+    let best = all[0]
+    if all.len() == 1u64 { return .Some(best) }
+    let s = Search {
+        known: Vec.filled<Known>(KNOWN, Known {}), killers: Vec.filled<(Move, Move)>(48u64, (Move {}, Move {})), tried: Vec.filled<i32>(8192u64, 0i32),
+        line: Vec.filled<u64>(48u64, 0u64), past: past.to_vec(), from: Time.now(), ms, nodes: 0u32, over: false
+    }
+    for deep in 1i32..DEEPEST {
+        let v = s.think(c, deep, -FAR, FAR, 0, false)
+        if s.over { break }
+        let k = s.known[c.key & (KNOWN - 1u64)]
+        if k.key == c.key { for m in all { if m == k.best { best = m } } }
+        if size_of(v) > MATE - 200 || Time.now().wrapping_sub(s.from) > ms / 2u32 { break } // the next step wouldn't be done in time
+    }
+    .Some(best)
+}

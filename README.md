@@ -20,7 +20,7 @@ Speech is turned into text on the computer itself. Nothing you dictate is sent a
 
 ## Run it
 
-Install [Blood 0.0.27](https://github.com/anomalyco/blood#get-started) and [what its interface library needs](https://github.com/anomalyco/blood/tree/v0.0.27/pkg/ui#add-it-to-a-project) on your system, then:
+Install [Blood 0.0.30](https://github.com/anomalyco/blood#get-started) and [what its interface library needs](https://github.com/anomalyco/blood/tree/v0.0.30/pkg/ui#add-it-to-a-project) on your system, then:
 
 ```shell
 scripts/build-tinyasr.sh   # needs Rust
@@ -35,6 +35,8 @@ blood run dictation.main
 | `app/screens/` | Screens, built only from `app/kit/` |
 | `app/state/` | What the app knows, and what each key and click does. No files, no windows, so it is easy to test |
 | `app/work/` | Carries out what the state asks for: recording, typing, saving, downloading |
+| `app/platform/ear/` | One sentence, from sound to words, and when it is over |
+| `app/platform/chords/` | Which shortcut a key belongs to |
 | `app/platform/` | The microphone, keys, typing and tray icon of each system, in C behind one interface |
 | `app/speech/`, `app/clips/` | Languages, and the character's moving scenes |
 | `app/main.blood` | The windows and the loop |

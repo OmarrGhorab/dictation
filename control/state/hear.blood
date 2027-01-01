@@ -138,6 +138,7 @@ fn State.puts_off(mut s: control.state.State, text: str) -> bool {
 /// for afterwards, or can be done at once.
 fn State.request(mut s: control.state.State, text: str, did: Vec<str>) {
     if s.triggered(text) is .Some(_) { s.wish(text, did); return }
+    if did.is_empty() && s.adds(text) { return }
     // Something else than an answer lets go of what was asked.
     if s.errand is .Some(_) && !s.asking() {
         // They are somewhere else by now, so it's about something else, unless they say that the last one was wrong.
@@ -152,6 +153,7 @@ fn State.request(mut s: control.state.State, text: str, did: Vec<str>) {
             return
         }
     }
+    s.lists(text)
     s.wish(text, did)
 }
 

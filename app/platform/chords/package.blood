@@ -1,0 +1,7 @@
+/// `dictation.chords`: what a key means for the app's shortcuts. The C code that sees the keys calls it, and so does scripts/test-aim.sh,
+/// which is why it is a package of its own that needs nothing else.
+Package {
+    name: "dictation.chords"
+    version: "0.1.0"
+    ffi: .Some { value: Ffi { symbols: ["chords_*"] } }
+}

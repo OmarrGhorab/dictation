@@ -142,7 +142,7 @@ fn State.missed(mut s: control.state.State) {
         e.at = 0u64
         let enough = e.slips >= control.state.SLIPS
         s.errand = .Some(move e)
-        if enough { s.end(number, false, "I can’t see that on the screen") }
+        if enough { s.comes_to(number, false, "I can’t see that on the screen") }
     }
 }
 

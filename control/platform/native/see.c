@@ -12,7 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "control.h"
-#include "shapes.h"
+#include "play.h"
 
 static const GUID MAKE_AUTOMATION = { 0xe22ad333, 0xb25f, 0x460c, { 0x83, 0xd0, 0x05, 0x81, 0x10, 0x73, 0x95, 0xc9 } }; // CLSID_CUIAutomation8
 static const GUID IS_AUTOMATION = { 0x34723aff, 0x0c9d, 0x49d0, { 0x98, 0x96, 0x7a, 0xb5, 0x2d, 0xf8, 0xcd, 0x8a } }; // IID_IUIAutomation2
@@ -1109,7 +1109,7 @@ static void add_shapes(HWND w) {
     Shot s;
     Shape *all = malloc(NUMBERS * 4 * sizeof *all);
     if (!all || !picture_shot(w, &s)) { free(all); return; }
-    int n = shapes_find(s.pixels, s.wide, s.high, false, all, NUMBERS * 4), named = g_numbers_count;
+    int n = shapes_find(s.pixels, (size_t)s.wide * (size_t)s.high * 4, s.wide, s.high, false, all, NUMBERS * 4), named = g_numbers_count;
     for (int i = 0; i < n; i++) {
         RECT r = { s.room.left + all[i].left, s.room.top + all[i].top, s.room.left + all[i].right, s.room.top + all[i].bottom }, part;
         LONG wide = r.right - r.left, high = r.bottom - r.top;
@@ -1149,7 +1149,7 @@ uint32_t see_numbers(void) {
         for (int i = 0; i < found; i++) {
             RECT r = g_numbers[i].where;
             bool in = i < in_window && r.left >= s.room.left && r.top >= s.room.top && r.right <= s.room.right && r.bottom <= s.room.bottom;
-            g_numbers[i].colour = in ? (int32_t)shapes_colour(s.pixels, s.wide, s.high, (Shape){ r.left - s.room.left, r.top - s.room.top, r.right - s.room.left, r.bottom - s.room.top }) : -1;
+            g_numbers[i].colour = in ? (int32_t)shapes_colour(s.pixels, (size_t)s.wide * (size_t)s.high * 4, s.wide, s.high, &(Shape){ r.left - s.room.left, r.top - s.room.top, r.right - s.room.left, r.bottom - s.room.top }) : -1;
         }
         picture_drop(&s);
     } else for (int i = 0; i < found; i++) g_numbers[i].colour = -1;
@@ -1190,7 +1190,7 @@ static POINT aimed(POINT at) {
     if (!GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &m) || !IntersectRect(&r, &r, &m.rcMonitor)) return at;
     int wide = r.right - r.left, high = r.bottom - r.top, x = at.x - r.left, y = at.y - r.top;
     uint8_t *p = malloc((size_t)wide * (size_t)high * 4);
-    if (p && live_copy(r, p, 0, NULL) && shapes_aim(p, wide, high, REACH, LARGEST, &x, &y)) at = (POINT){ r.left + x, r.top + y };
+    if (p && live_copy(r, p, 0, NULL) && shapes_aim(p, (size_t)wide * (size_t)high * 4, wide, high, REACH, LARGEST, &x, &y)) at = (POINT){ r.left + x, r.top + y };
     free(p);
     return at;
 }
