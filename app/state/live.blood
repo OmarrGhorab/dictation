@@ -10,6 +10,10 @@ pub struct Live {
     pub now: control.state.Live = control.state.Live { mode: .Watching }
     /// The list of what was asked for, as it was seen last. It is still there while it goes.
     todo: Vec<control.state.Bit> = []
+    /// How many of its letters are written so far, when that was worked out, and whether the person's pointer is on it.
+    list_told: f32 = 0.0
+    list_at: u64 = 0u64
+    list_under: bool = false
     /// It asked something on the way, and the time went on while the person thought about it.
     asked: bool = false
     /// When the request began.
@@ -136,6 +140,8 @@ fn State.follow_reply(mut s: dictation.state.State, asked: bool) -> bool {
 
 /// Takes in what voice control says about itself.
 pub fn State.shows_live(mut s: dictation.state.State, move now: control.state.Live) -> bool {
+    // A new list is written from its first letter on, a moment after its box began to open.
+    if s.live.now.todo.is_empty() && !now.todo.is_empty() { s.live.list_told = -dictation.state.LIST_WAITS; s.live.list_at = s.ms }
     let changed = now.mode != s.live.now.mode || now.steps != s.live.now.steps || now.target != s.live.now.target || now.marks != s.live.now.marks || now.todo != s.live.now.todo || now.leaves != s.live.now.leaves
     s.live.now = move now
     if !s.live.now.todo.is_empty() { s.live.todo = s.live.now.todo.clone() }
@@ -318,6 +324,24 @@ pub fn State.list_place(s: dictation.state.State) -> Option<dictation.state.Area
     .Some(dictation.state.Area { x: if s.list_aside() { area.x + edge } else { area.x + area.w - dictation.kit.LIST_W - edge }, y: area.y + area.h - tall - dictation.kit.LIST_FOOT, w: dictation.kit.LIST_W, h: tall })
 }
 
+/// How many letters a list waits while its box opens, and how long it takes at most until all of it is written, in seconds.
+const LIST_WAITS: f32 = 12.0
+const LIST_SECONDS: f32 = 2.4
+
+/// Writes on at the list, at an even pace. `x` and `y` are where the person's pointer is. True when there is something new to see.
+pub fn State.mind_list(mut s: dictation.state.State, x: f32, y: f32) -> bool {
+    let passed = std.num.min(s.ms - std.num.min(s.live.list_at, s.ms), 100u64).to_f32() / 1000.0
+    s.live.list_at = s.ms
+    let under = if s.list_place() is .Some(a) { a.meets(dictation.state.Area { x, y, w: 0.0, h: 0.0 }, 4.0) } else { false }
+    let changed = under != s.live.list_under
+    s.live.list_under = under
+    let most = 0.0f32
+    for one in s.live.todo { most += dictation.kit.signs(one.words).to_f32() }
+    if s.live.list_told >= most { return changed }
+    s.live.list_told = std.num.min(s.live.list_told + passed * std.num.max(dictation.state.SAID_PACE, most / dictation.state.LIST_SECONDS), most)
+    true
+}
+
 /// What lies over the screen now. `there` is false in its first moment and its last.
 pub fn State.layer(s: dictation.state.State, there: bool) -> dictation.kit.Layer {
     let (x, y) = s.pointer.at(s.ms)
@@ -332,9 +356,7 @@ pub fn State.layer(s: dictation.state.State, there: bool) -> dictation.kit.Layer
         to_y: s.live.to_y
         notes: s.live.notes.clone()
         answers: s.live.shown_said()
-        todo: s.live.listed()
-        lists: !s.live.now.todo.is_empty()
-        aside: s.list_aside()
+        todo: dictation.kit.StepList { steps: s.live.listed(), there: !s.live.now.todo.is_empty(), told: std.num.max(s.live.list_told, 0.0), aside: s.list_aside(), under: s.live.list_under }
         points: s.pointer.is_out(s.ms)
         x: x - s.live.area.x
         y: y - s.live.area.y

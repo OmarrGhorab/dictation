@@ -303,13 +303,18 @@ test "a list of what was asked for stands on the page and the screen, and counts
     assert does.title == "Press Play" && does.done == 5u64 && does.left == 2u64
     assert s.steps().len() == 8u64 && s.has_layer()
     let l = s.layer(true)
-    assert l.lists && l.todo.len() == 8u64 && !l.aside
+    assert l.todo.there && l.todo.steps.len() == 8u64 && !l.todo.aside && l.todo.told == 0.0
+    // It is written at an even pace, all of it within a few seconds.
+    s.ms += 50u64
+    assert s.mind_list(0.0, 0.0)
+    for _ in 0..40u64 { s.ms += 50u64; let _ = s.mind_list(0.0, 0.0) }
+    assert !s.mind_list(0.0, 0.0) && s.layer(true).todo.told == 56.0
     if s.list_place() is .Some(a) { assert a.x + a.w < 1920.0 && a.x > 960.0 && a.y + a.h < 1080.0 } else { assert false }
     s.bar_x = 1800.0
     if s.list_place() is .Some(a) { assert a.x + a.w < 960.0 } else { assert false }
     // It is still drawn while it slides out.
     let _ = s.shows_live(control.state.Live { mode: .Watching })
-    assert !s.layer(true).lists && s.layer(true).todo.len() == 8u64
+    assert !s.layer(true).todo.there && s.layer(true).todo.steps.len() == 8u64
 }
 
 test "a longer list shows the step that is being done" {

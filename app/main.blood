@@ -198,6 +198,7 @@ fn lay_answers(mut g: dictation.Stage) -> bool needs { dictation.platform.System
     dictation.platform.System.pointer(mut px, mut py)
     let (x, y) = (px.to_f32(), py.to_f32())
     let changed = g.state.mind_said(x, y)
+    if g.state.mind_list(x, y) { changed = true }
     let some = !g.state.live.said.is_empty() || !g.state.live.now.marks.is_empty()
     g.state.control.words_up = !g.state.live.said.is_empty()
     if some != g.words_over { g.words_over = some; control.platform.Computer.words_over(if some { 1u32 } else { 0u32 }) }

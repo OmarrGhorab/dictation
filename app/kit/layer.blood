@@ -29,10 +29,8 @@ pub struct Layer {
     pub to_y: f32 = 0.0
     pub notes: Vec<dictation.kit.Note> = []
     pub answers: Vec<dictation.kit.AnswerNote> = []
-    /// The list of what was asked for, whether it is there, and whether the bar is where it would lie.
-    pub todo: Vec<(str, dictation.kit.Going)> = []
-    pub lists: bool = false
-    pub aside: bool = false
+    /// What was asked for, when it was several things.
+    pub todo: dictation.kit.StepList = dictation.kit.StepList {}
     /// The pointer: whether there is one, its tip, and how far it is with a press.
     pub points: bool = false
     pub x: f32 = 0.0
@@ -133,6 +131,30 @@ const NOTE_SOFT: f32 = 44.0
 /// So many letters before a line begins, the box grows for it.
 const NOTE_AHEAD: f32 = 9.0
 
+/// A line that is being written: how wide it is, how far it is written, how far the softness of its last letters reaches and how strong that is,
+/// and whether the mark is behind it. `turned`: it runs from right to left.
+struct Written { line: str, wide: f32, end: f32, edge: f32, veil: f32, mark: bool, turned: bool }
+
+/// Draws it, on a box that has the color `back` there.
+priv fn written<Msg>(mut v: ui.View<Msg>, one: dictation.kit.Written, color: ui.Color, back: ui.Color, bar: ui.StyleId) {
+    let (end, turned) = (one.end, one.turned)
+    let cut = v.style(ui.Style { clip_children: true })
+    if one.mark && turned { dictation.kit.words_end(mut v, bar, 0.0, dictation.kit.CARET_GAP) }
+    if end >= 1.0 { v.stack("words", ui.Box { style: cut, w: dictation.kit.pt(std.f32.ceil(end)), h: dictation.kit.pt(dictation.kit.NOTE_LINE) }) { mut v =>
+        v.row("line", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: if turned { .End } else { .Start } }) { mut v =>
+            v.row("whole", ui.Box { w: dictation.kit.pt(one.wide + 1.0), h: .Fill, align: .Center }) { mut v => dictation.kit.caption(mut v, "is", one.line, .Said, color) }
+        }
+        let from = one.edge - dictation.kit.NOTE_SOFT
+        if one.veil > 0.01 && from < end {
+            let start = std.num.max(from, 0.0)
+            let (least, full_up) = (back.with_alpha(one.veil * (start - from) / dictation.kit.NOTE_SOFT), back.with_alpha(one.veil * std.num.min((end - from) / dictation.kit.NOTE_SOFT, 1.0)))
+            let soft = v.style(ui.Style { bg: .Some(least), gradient: .Some(ui.Gradient { from: if turned { full_up } else { least }, to: if turned { least } else { full_up }, vertical: false, rim_alpha: 0.0 }) })
+            v.row("soft", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: if turned { 0.0 } else { start } } }) { mut v => v.row("is", ui.Box { style: soft, w: dictation.kit.pt(std.num.max(std.f32.ceil(end) - start + 1.0, 1.0)), h: .Fill }) { mut _v => () } }
+        }
+    } }
+    if one.mark && !turned { dictation.kit.words_end(mut v, bar, dictation.kit.CARET_GAP, 0.0) }
+}
+
 /// A short answer, written on the screen. It opens out of a dot and grows with its words, which are written from the first letter to the last, each one
 /// softly. It closes into the dot again. `wide` and `high`: the size of the layer, and `lit` whether that is there.
 /// Figma: Answer on the screen
@@ -180,7 +202,6 @@ pub fn answer_note<Msg>(mut v: ui.View<Msg>, key: str, one: dictation.kit.Answer
     // The words are gone before the box closes over them.
     let ink = v.style(ui.Style { opacity: if one.there && lit { dictation.kit.smooth(0.3, 0.75, open) } else { dictation.kit.smooth(0.78, 1.0, open) } })
     let bar = v.style(ui.Style { bg: .Some(dictation.kit.sky().with_alpha(writes * dictation.kit.smooth(0.7, 1.0, open))), radius: 1.5 })
-    let cut = v.style(ui.Style { clip_children: true })
     // It stays where its words begin: on its left side, or on its right one in Arabic.
     let hold = if turned { std.num.max(full, one.room) } else { full }
     let x = v.spring("$key-x", std.num.max(std.num.min(one.x, wide - hold - 8.0), 8.0) + (if turned { hold } else { 0.0 }), motion.MORPH)
@@ -197,77 +218,99 @@ pub fn answer_note<Msg>(mut v: ui.View<Msg>, key: str, one: dictation.kit.Answer
                 let edge = end + (if last { 0.0 } else { std.num.max(one.told - befores[i] - dictation.kit.signs(one.lines[i]).to_f32(), 0.0) * 9.0 })
                 let veil = if last { writes } else { 1.0 }
                 v.row_ix(i, ui.Box { style: ink, w: .Fill, h: .Hug, justify: if turned { .End } else { .Start }, pad: ui.Insets { left: if turned { 0.0 } else { dictation.kit.NOTE_SIDE }, right: if turned { dictation.kit.NOTE_SIDE } else { 0.0 }, top } }) { mut v =>
-                    let mark = i + 1u64 == count && writes > 0.01
-                    if mark && turned { dictation.kit.words_end(mut v, bar, 0.0, dictation.kit.CARET_GAP) }
-                    if end >= 1.0 { v.stack("words", ui.Box { style: cut, w: dictation.kit.pt(std.f32.ceil(end)), h: dictation.kit.pt(dictation.kit.NOTE_LINE) }) { mut v =>
-                        v.row("line", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: if turned { .End } else { .Start } }) { mut v =>
-                            v.row("whole", ui.Box { w: dictation.kit.pt(wides[i] + 1.0), h: .Fill, align: .Center }) { mut v => dictation.kit.caption(mut v, "is", one.lines[i], .Said, dictation.kit.bar_text()) }
-                        }
-                        let from = edge - dictation.kit.NOTE_SOFT
-                        if veil > 0.01 && from < end {
-                            let back = ui.Color.mix_srgb(dictation.kit.note_head(), dictation.kit.note_foot(), std.num.min((top + dictation.kit.NOTE_LINE / 2.0) / h, 1.0))
-                            let start = std.num.max(from, 0.0)
-                            let (least, full_up) = (back.with_alpha(veil * (start - from) / dictation.kit.NOTE_SOFT), back.with_alpha(veil * std.num.min((end - from) / dictation.kit.NOTE_SOFT, 1.0)))
-                            let soft = v.style(ui.Style { bg: .Some(least), gradient: .Some(ui.Gradient { from: if turned { full_up } else { least }, to: if turned { least } else { full_up }, vertical: false, rim_alpha: 0.0 }) })
-                            v.row("soft", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: if turned { 0.0 } else { start } } }) { mut v => v.row("is", ui.Box { style: soft, w: dictation.kit.pt(std.num.max(std.f32.ceil(end) - start + 1.0, 1.0)), h: .Fill }) { mut _v => () } }
-                        }
-                    } }
-                    if mark && !turned { dictation.kit.words_end(mut v, bar, dictation.kit.CARET_GAP, 0.0) }
+                    let back = ui.Color.mix_srgb(dictation.kit.note_head(), dictation.kit.note_foot(), std.num.min((top + dictation.kit.NOTE_LINE / 2.0) / h, 1.0))
+                    dictation.kit.written(mut v, dictation.kit.Written { line: one.lines[i].clone(), wide: wides[i], end, edge, veil, mark: i + 1u64 == count && writes > 0.01, turned }, dictation.kit.bar_text(), back, bar)
                 }
             }
         } }
     }
 }
 
-/// The list: how wide it is, one of its lines, its head, and how many lines it has at most.
-const LIST_W: f32 = 296.0
-const LIST_LINE: f32 = 30.0
-const LIST_HEAD: f32 = 42.0
+/// The list: how wide the words of a step are at most, its sign with the room behind it, how far a step is from the next one, and how many there are at most.
+const LIST_WORDS: f32 = 300.0
+const LIST_SIGN: f32 = 32.0
+const LIST_LINE: f32 = 33.0
 const LIST_MOST: u64 = 10u64
+/// Its corners. Rounder ones would cut into the signs.
+const LIST_ROUND: f32 = 32.0
 /// Between it and the edges of the screen. The taskbar stays free.
 const LIST_EDGE: f32 = 20.0
 const LIST_FOOT: f32 = 68.0
+/// The widest it gets.
+const LIST_W: f32 = dictation.kit.LIST_WORDS + dictation.kit.LIST_SIGN + 2.0 * dictation.kit.NOTE_SIDE
 
 /// How high the list is with `n` steps.
-fn list_tall(n: u64) -> f32 { dictation.kit.LIST_HEAD + std.num.min(n, dictation.kit.LIST_MOST).to_f32() * dictation.kit.LIST_LINE + 10.0 }
+fn list_tall(n: u64) -> f32 { std.num.max(std.num.min(n, dictation.kit.LIST_MOST), 1u64).to_f32() * dictation.kit.LIST_LINE + 2.0 * dictation.kit.NOTE_TOP }
 
-/// What was asked for, one thing after the other, each with its sign: done, being done, to come, or left out. It lies in the lower corner of the
-/// screen that is away from the bar, and slides out when everything is done.
+/// The list of what was asked for. `told` is how many of its letters are written so far. `aside`: the bar is where it would lie, so it is at the left.
+pub struct StepList { pub steps: Vec<(str, dictation.kit.Going)> = [], pub there: bool = false, pub told: f32 = 1000000.0, pub aside: bool = false, pub under: bool = false }
+
+/// What was asked for, one thing after the other, each with its sign: done, being done, to come, or left out. It is written as the answers are, letter
+/// by letter in a box that opens out of a dot and grows with the words. It lies in the lower corner of the screen that is away from the bar, and closes
+/// into its dot when everything is done.
 /// Figma: Step list
-pub fn step_list<Msg>(mut v: ui.View<Msg>, key: str, steps: Vec<(str, dictation.kit.Going)>, there: bool, beat: f32, left: bool, wide: f32, high: f32) {
-    let open = v.spring("$key-open", if there { 1.0 } else { 0.0 }, motion.SETTLE)
-    let count = std.num.min(steps.len(), dictation.kit.LIST_MOST)
-    let tall = v.spring("$key-tall", dictation.kit.list_tall(steps.len()), motion.REFLOW)
-    if open <= 0.01 || steps.is_empty() { return }
-    let part = std.num.min(open, 1.0)
+pub fn step_list<Msg>(mut v: ui.View<Msg>, key: str, one: dictation.kit.StepList, lit: bool, beat: f32, wide: f32, high: f32) {
+    let there = one.there && lit
+    let open = v.spring("$key-open", if there { 1.0 } else { 0.0 }, dictation.kit.OPENS)
+    let through = v.spring("$key-through", if one.under { 0.1 } else { 1.0 }, motion.SNAP)
+    let from = dictation.kit.first_seen(one.steps, dictation.kit.LIST_MOST)
+    let font = dictation.kit.Type.Said.font()
+    let all = 0.0f32
+    for (words, _) in one.steps { all += dictation.kit.signs(words).to_f32() }
+    let writes = v.spring("$key-writes", if one.told < all { 1.0 } else { 0.0 }, motion.SETTLE)
+    // How wide the steps are, and how wide what is written of them is.
+    let (whole, most, rows) = (0.0f32, 0.0f32, 0u64)
+    let before = 0.0f32
+    let lines: Vec<dictation.kit.Written> = []
+    for i in 0..one.steps.len() {
+        let (words, _) = one.steps[i]
+        let n = dictation.kit.signs(words).to_f32()
+        let told = one.told - before
+        before = before + n
+        if i < from || i >= from + dictation.kit.LIST_MOST { continue }
+        let line = dictation.kit.fitted(mut v, words, font, dictation.kit.LIST_WORDS)
+        let width = v.measure_text(dictation.kit.seen(line), font)
+        let kept = dictation.kit.signs(line).to_f32()
+        let end = if told <= 0.0 { 0.0 } else if told >= kept { width } else { std.num.min(dictation.kit.reach(mut v, line, told, font), width) }
+        whole = std.num.max(whole, width)
+        // There is room for a step a moment before its first letter.
+        if told > -dictation.kit.NOTE_AHEAD || rows == 0u64 { rows += 1u64 }
+        let now = told > 0.0 && (told < n || before >= all)
+        most = std.num.max(most, end + (if now { (dictation.kit.CARET_GAP + dictation.kit.CARET_W) * writes } else { 0.0 }))
+        lines.push(dictation.kit.Written { line, wide: width, end, edge: end + std.num.max(told - kept, 0.0) * 9.0, veil: if before >= all { writes } else { 1.0 }, mark: now && writes > 0.01, turned: dictation.kit.script.right_to_left(words) })
+    }
+    let tall = v.spring("$key-tall", dictation.kit.list_tall(rows), motion.SNAP)
+    let sides = dictation.kit.LIST_SIGN + 2.0 * dictation.kit.NOTE_SIDE
+    let full = v.spring("$key-full", std.f32.ceil(whole) + sides, motion.MORPH)
+    let y = v.spring("$key-y", std.num.max(high - dictation.kit.list_tall(one.steps.len()) - dictation.kit.LIST_FOOT, 0.0), motion.MORPH)
+    if open <= 0.01 || lines.is_empty() { return }
+    let dot = dictation.kit.note_h(1u64)
+    let w = std.num.max(dot + (std.num.max(most + sides, dot) - dot) * std.num.min(open, 1.0), 1.0)
+    let h = std.num.max(dot + (tall - dot) * open, 1.0)
     let skin = v.style(ui.Style {
         bg: .Some(dictation.kit.note_foot()), gradient: .Some(ui.Gradient { from: dictation.kit.note_head(), to: dictation.kit.note_foot(), vertical: true, rim_alpha: 0.0 })
-        border_w: 1.0, border: .Some(dictation.kit.white().with_alpha(0.16)), radius: 20.0, shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.34, opacity: part, group_opacity: true, clip_children: true
+        border_w: 1.0, border: .Some(dictation.kit.white().with_alpha(0.16)), radius: std.num.min(std.num.min(w, h) / 2.0, dictation.kit.LIST_ROUND), shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.34
+        opacity: std.num.min(open * 5.0, 1.0) * through, group_opacity: true, scale: dictation.kit.NOTE_DOT + (1.0 - dictation.kit.NOTE_DOT) * std.num.min(open, 1.0), clip_children: true
     })
-    let away = (1.0 - part) * 24.0
-    let x = if left { dictation.kit.LIST_EDGE - std.num.min(away, dictation.kit.LIST_EDGE) } else { wide - dictation.kit.LIST_W - dictation.kit.LIST_EDGE + std.num.min(away, dictation.kit.LIST_EDGE) }
-    let done = 0u64
-    for (_, how) in steps { if how == .Done { done += 1u64 } }
-    v.row(key, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: std.num.max(x, 0.0), top: std.num.max(high - tall - dictation.kit.LIST_FOOT, 0.0) } }) { mut v =>
-        v.col("card", ui.Box { style: skin, w: dictation.kit.pt(dictation.kit.LIST_W), h: dictation.kit.pt(tall), pad: ui.Insets { left: 16.0, right: 16.0 } }) { mut v =>
-            v.describe_live_polite()
-            v.row("top", ui.Box { w: .Fill, h: dictation.kit.pt(dictation.kit.LIST_HEAD), align: .Center }) { mut v =>
-                dictation.kit.caption(mut v, "title", "Your steps", .Label, dictation.kit.bar_text())
-                v.spacer("gap", .Fill, dictation.kit.pt(1.0))
-                dictation.kit.caption(mut v, "count", "$done of ${steps.len()}", .Mono, dictation.kit.sky())
-            }
-            let from = dictation.kit.first_seen(steps, dictation.kit.LIST_MOST)
-            for i in from..from + count {
-                let (words, how) = steps[i]
-                let come = v.style(ui.Style { fade_enter: true, enter_dy: 6.0, transition: .Curve(dictation.kit.SMALL) })
-                let kind: dictation.kit.Type = if how == .Now { .Label } else { .Body }
-                v.row_ix(i, ui.Box { style: come, w: .Fill, h: dictation.kit.pt(dictation.kit.LIST_LINE), gap: 12.0, align: .Center }) { mut v =>
-                    dictation.kit.going(mut v, "sign", how, beat)
-                    dictation.kit.caption(mut v, "words", dictation.kit.fitted(mut v, words, kind.font(), dictation.kit.LIST_W - 66.0), kind, if how == .Now { dictation.kit.bar_text() } else { dictation.kit.bar_muted() })
-                }
+    let ink = v.style(ui.Style { opacity: if there { dictation.kit.smooth(0.3, 0.75, open) } else { dictation.kit.smooth(0.78, 1.0, open) } })
+    let bar = v.style(ui.Style { bg: .Some(dictation.kit.sky().with_alpha(writes * dictation.kit.smooth(0.7, 1.0, open))), radius: 1.5 })
+    let x = if one.aside { dictation.kit.LIST_EDGE } else { std.num.max(wide - full - dictation.kit.LIST_EDGE, 0.0) }
+    v.row(key, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: x, top: y } }) { mut v => v.stack("box", ui.Box { style: skin, w: dictation.kit.pt(w), h: dictation.kit.pt(h) }) { mut v =>
+        v.describe_live_polite()
+        for k in 0..std.num.min(rows, lines.len()) {
+            let (_, how) = one.steps[from + k]
+            let top = dictation.kit.NOTE_TOP + k.to_f32() * dictation.kit.LIST_LINE + (dictation.kit.LIST_LINE - dictation.kit.NOTE_LINE) / 2.0
+            let back = ui.Color.mix_srgb(dictation.kit.note_head(), dictation.kit.note_foot(), std.num.min((top + dictation.kit.NOTE_LINE / 2.0) / h, 1.0))
+            // What is done steps back, and so does what is still to come.
+            let bright = v.spring("$key-bright-${from + k}", if how == .Now { 1.0 } else { 0.0 }, motion.SETTLE)
+            let color = ui.Color.mix_srgb(dictation.kit.bar_muted(), dictation.kit.bar_text(), bright)
+            v.row_ix(from + k, ui.Box { style: ink, w: .Fill, h: .Hug, pad: ui.Insets { left: dictation.kit.NOTE_SIDE, top } }) { mut v =>
+                let come = v.style(ui.Style { fade_enter: true, transition: .Curve(dictation.kit.SMALL) })
+                v.row("sign", ui.Box { style: come, w: dictation.kit.pt(dictation.kit.LIST_SIGN), h: dictation.kit.pt(dictation.kit.NOTE_LINE), align: .Center }) { mut v => dictation.kit.going(mut v, "is", how, beat) }
+                dictation.kit.written(mut v, lines[k], color, back, bar)
             }
         }
-    }
+    } }
 }
 
 /// The mark behind the last word.
@@ -324,7 +367,7 @@ pub fn layer<Msg>(mut v: ui.View<Msg>, l: dictation.kit.Layer, w: f32, h: f32) {
         let numbered = l.is_numbered()
         for i in 0..l.notes.len() { if numbered { dictation.kit.number(mut v, "number-$i", l.notes[i], w) } else { dictation.kit.note(mut v, "note-$i", l.notes[i], w) } }
         for one in l.answers { dictation.kit.answer_note(mut v, "answer-${one.key}", one, l.there, w, h) }
-        dictation.kit.step_list(mut v, "todo", l.todo, l.lists && l.there, l.beat, l.aside, w, h)
+        dictation.kit.step_list(mut v, "todo", l.todo, l.there, l.beat, w, h)
         if l.drags && l.framed { dictation.kit.trail(mut v, l, w, h) }
         dictation.kit.working_pointer(mut v, l.x, l.y, l.press, l.points && l.there)
     }
