@@ -1,15 +1,11 @@
 /// Where voice control's own pointer is, and what it shows. The worker can time a press to its arrival.
 namespace dictation.state
 
-/// How long the ring of a press takes, one round of the dots, and how long the pointer stays when nothing is left to do.
+/// How long a press takes to see, and how long the pointer stays when nothing is left to do.
 const PRESS_MS: u64 = 420u64
-const ROUND_MS: u64 = 900u64
 const STAYS_MS: u64 = 800u64
 /// How long it takes back into the drop it came from.
 const HOME_MS: u64 = 380u64
-/// How much of what it does fits beside it.
-const LABEL: u64 = 32u64
-
 /// Places are in points, from the main screen's corner.
 pub struct Pointer {
     /// There is one to see.
@@ -22,18 +18,14 @@ pub struct Pointer {
     since: u64 = 0u64
     pub way: u64 = 0u64
     hand: control.platform.Hand = .Window
-    pub words: str = ""
-    /// There is no room for the label on the right of it, or below it.
-    pub left: bool = false
-    pub above: bool = false
     /// Since when there is nothing to do.
     idle: u64 = 0u64
     /// It is on its way back.
     home: bool = false
 }
 
-/// Sends it to a place in `area`, the usable part of that screen. When it isn't there yet it comes from `(x0, y0)`.
-pub fn Pointer.go(mut p: dictation.state.Pointer, x: f32, y: f32, hand: control.platform.Hand, words: str, area: dictation.state.Area, x0: f32, y0: f32, ms: u64) {
+/// Sends it to a place. When it isn't there yet it comes from `(x0, y0)`.
+pub fn Pointer.go(mut p: dictation.state.Pointer, x: f32, y: f32, hand: control.platform.Hand, x0: f32, y0: f32, ms: u64) {
     let (from_x, from_y) = if p.there { p.at(ms) } else { (x0, y0) }
     p.from_x = from_x
     p.from_y = from_y
@@ -43,9 +35,6 @@ pub fn Pointer.go(mut p: dictation.state.Pointer, x: f32, y: f32, hand: control.
     p.since = ms
     p.way = if far < 2.0 { 0u64 } else { 180u64 + std.num.min(far * 0.15, 150.0).to_u64() }
     p.hand = hand
-    p.words = dictation.words.beginning(words, dictation.state.LABEL)
-    p.left = x + 300.0 > area.x + area.w && x - 300.0 > area.x
-    p.above = y + 70.0 > area.y + area.h
     p.idle = 0u64
     p.home = false
     p.there = true
@@ -82,18 +71,15 @@ pub fn Pointer.turn(mut p: dictation.state.Pointer, busy: bool, x0: f32, y0: f32
     true
 }
 
-/// What it shows, and how far that is along.
-pub fn Pointer.shows(p: dictation.state.Pointer, ms: u64) -> (dictation.kit.PointerState, f32) {
-    if p.home { return (.Home, 0.0) }
+/// How far it is with a press, from 0 to 1, and 0 when there is none.
+pub fn Pointer.press(p: dictation.state.Pointer, ms: u64) -> f32 {
     let arrives = p.since + p.way
-    if ms < arrives { return (.OnItsWay, 0.0) }
-    let here = ms - arrives
-    if p.hand == .Press && here < dictation.state.PRESS_MS { return (.Pressing, here.to_f32() / dictation.state.PRESS_MS.to_f32()) }
-    if p.hand == .Write && (here < 1200u64 || p.idle != 0u64) { return (.Typing, 0.0) }
-    // What was done can be read for a moment before the dots of the next thought.
-    if p.idle != 0u64 || here < 900u64 { return (.OnItsWay, 0.0) }
-    (.Thinking, (here % dictation.state.ROUND_MS).to_f32() / dictation.state.ROUND_MS.to_f32())
+    if p.home || p.hand != .Press || ms < arrives || ms >= arrives + dictation.state.PRESS_MS { return 0.0 }
+    (ms - arrives + 1u64).to_f32() / dictation.state.PRESS_MS.to_f32()
 }
+
+/// Whether it is on the screen. On its way home it is gone just before it reaches the drop, which has a pointer of its own.
+pub fn Pointer.is_out(p: dictation.state.Pointer, ms: u64) -> bool { p.there && !(p.home && ms * 3u64 > p.since * 3u64 + p.way * 2u64) }
 
 /// How long it can be left alone, in milliseconds.
 pub fn Pointer.pause(p: dictation.state.Pointer, ms: u64) -> u64 { if ms < p.since + p.way + dictation.state.PRESS_MS { 8u64 } else { 33u64 } }

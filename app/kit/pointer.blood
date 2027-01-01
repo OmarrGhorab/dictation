@@ -1,41 +1,22 @@
-/// Voice control's own pointer: a small drop with an arrow in it that goes to the place where something is done, and says what. It is drawn over every
-/// program and never takes a press, and the person's own pointer stays free.
+/// Voice control's own pointer: a small black arrow with a white edge that goes to the place where something is done. It is drawn over every program and
+/// never takes a press, and the person's own pointer stays free. What it does is said in the pill under the drop.
 namespace dictation.kit
 
-@derive(Copy, Eq, Show)
-pub enum PointerState { Thinking, OnItsWay, Pressing, Typing, Home }
+/// The corners of the working pointer, which is rounder and smaller, how thick it is drawn around them, and how wide its white edge is.
+const POINTER: [(f32, f32); 4] = [(2.3, 2.3), (5.6, 16.2), (9.2, 9.6), (15.8, 6.5)]
+const POINTER_ROUND: f32 = 4.4
+const POINTER_EDGE: f32 = 1.5
+/// The room around it in its picture, and how large that is.
+const POINTER_PAD: f32 = 6.0
+const POINTER_SIDE: f32 = 36.0
 
-/// How far the label is from the tip, and how tall it is.
-const LABEL_X: f32 = 26.0
-const LABEL_Y: f32 = 27.0
-const LABEL_H: f32 = 30.0
-
-/// The arrow's corners from its tip, and the room the ring needs around it.
-const ARROW: [(f32, f32); 4] = [(0.0, 0.0), (8.3, 26.0), (13.0, 15.1), (24.2, 10.9)]
-const ARROW_PAD: f32 = 30.0
-
-fn arrow_corner(i: u64, k: f32, tip: ui.canvas.Pt, down: f32) -> ui.canvas.Pt {
-    let (x, y) = dictation.kit.ARROW[i % 4u64]
-    ui.canvas.Pt.new(tip.x + x * k, tip.y + y * k + down)
-}
-
-/// The arrow in one color with its tip at `tip`, `thick` around its edge and `down` from its place.
-fn arrow_layer(mut c: ui.canvas.Ctx, ink: ui.Color, k: f32, tip: ui.canvas.Pt, thick: f32, down: f32) {
+/// An arrow in one color with its tip at `tip`, `thick` around its edge.
+fn arrow_layer(mut c: ui.canvas.Ctx, ink: ui.Color, k: f32, tip: ui.canvas.Pt, thick: f32) {
     let pen = ui.canvas.StrokeStyle { width: thick, ink, caps: ui.CAP_ROUND }
-    for i in 0..4u64 { c.line(dictation.kit.arrow_corner(i, k, tip, down), dictation.kit.arrow_corner(i + 1u64, k, tip, down), pen) }
-    for i in 1..3u64 { c.tri(dictation.kit.arrow_corner(0u64, k, tip, down), dictation.kit.arrow_corner(i, k, tip, down), dictation.kit.arrow_corner(i + 1u64, k, tip, down), ink, ink, ink, 0u32) }
-}
-
-/// The ring that a press sends out from (`x`, `y`). `part` is how far it has come, from 0 to 1.
-priv fn press_ring<Msg>(mut v: ui.View<Msg>, x: f32, y: f32, part: f32) {
-    if part <= 0.0 || part >= 1.0 { return }
-    let pad = dictation.kit.ARROW_PAD + dictation.kit.CARRIER_R
-    v.col("ring-at", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: std.num.max(x - pad, 0.0), top: std.num.max(y - pad, 0.0) } }) { mut v =>
-        v.canvas_static("ring", ui.Size.new(2.0 * pad, 2.0 * pad)) { mut c =>
-            let pen = ui.canvas.StrokeStyle { width: 3.0, ink: dictation.kit.cobalt().with_alpha(0.75 * (1.0 - part)), caps: ui.CAP_ROUND }
-            c.arc(ui.canvas.Pt.new(std.num.min(x, pad), std.num.min(y, pad)), dictation.kit.CARRIER_R + 24.0 * part, 0.0, motion.TAU, pen)
-        }
-    }
+    let at: [ui.canvas.Pt; 4] = [tip; 4]
+    for i in 0..4u64 { let (x, y) = dictation.kit.POINTER[i]; at[i] = ui.canvas.Pt.new(tip.x + x * k, tip.y + y * k) }
+    for i in 0..4u64 { c.line(at[i], at[(i + 1u64) % 4u64], pen) }
+    for i in 1..3u64 { c.tri(at[0u64], at[i], at[i + 1u64], ink, ink, ink, 0u32) }
 }
 
 /// Three dots that light up one after the other.
@@ -50,37 +31,27 @@ fn thinking_dots<Msg>(mut v: ui.View<Msg>, color: ui.Color, beat: f32) {
     }
 }
 
-/// What the arrow does, beside it: `words`, or three dots while there is nothing to say yet.
-priv fn pointer_label<Msg>(mut v: ui.View<Msg>, state: dictation.kit.PointerState, words: str, beat: f32) {
-    let skin = v.style(ui.Style {
-        bg: .Some(dictation.kit.pill_foot()), gradient: .Some(ui.Gradient { from: dictation.kit.pill_top(), to: dictation.kit.pill_foot(), vertical: true, rim_alpha: 0.0 })
-        border_w: 1.0, border: .Some(dictation.kit.bar_border()), radius: dictation.kit.LABEL_H / 2.0, shadow_blur: 10.0, shadow_dy: 3.0, shadow_alpha: 0.3, pad: ui.Insets.xy(13.0, 0.0)
-    })
-    v.row("label", ui.Box { style: skin, w: .Hug, h: dictation.kit.pt(dictation.kit.LABEL_H), gap: 4.0, align: .Center }) { mut v =>
-        if state == .Thinking || words.is_empty() {
-            dictation.kit.thinking_dots(mut v, dictation.kit.white(), beat)
-            return
-        }
-        dictation.kit.caption(mut v, "words", words, .Label, dictation.kit.white())
-        if state == .Typing {
-            let caret = v.style(ui.Style { radius: 1.0, bg: .Some(dictation.kit.white()) })
-            v.rect("caret", ui.Box { style: caret, w: dictation.kit.pt(2.0), h: dictation.kit.pt(16.0) })
+/// The pointer with its tip at `x`, `y`. `press` is how far it is with a press, from 0 to 1, and it gives way for that moment. `there` is false in its
+/// first moment and its last, when it is about to be in the drop.
+/// Figma: Working pointer
+pub fn working_pointer<Msg>(mut v: ui.View<Msg>, x: f32, y: f32, press: f32, there: bool) {
+    let seen = v.spring("seen", if there { 1.0 } else { 0.0 }, motion.SNAP)
+    let pressed = v.spring("press", if press > 0.0 && press < 0.5 { 1.0 } else { 0.0 }, motion.SNAP)
+    if seen <= 0.01 { return }
+    let k = (1.0 - 0.2 * pressed) * (0.5 + 0.5 * std.num.min(seen, 1.0))
+    let pad = dictation.kit.POINTER_PAD
+    // On the upper and left edge of the screen there is no room before it, so the picture begins there and the arrow lies further in.
+    let tip = ui.canvas.Pt.new(std.num.min(std.num.max(x, 0.0), pad), std.num.min(std.num.max(y, 0.0), pad))
+    let style = v.style(ui.Style { opacity: std.num.min(seen * 3.0, 1.0), group_opacity: true })
+    v.col("pointer", ui.Box { style, w: .Fill, h: .Fill, pad: ui.Insets { left: std.num.max(x - pad, 0.0), top: std.num.max(y - pad, 0.0) } }) { mut v =>
+        v.stack("in", ui.Box { w: .Hug, h: .Hug }) { mut v =>
+            let size = ui.Size.new(dictation.kit.POINTER_SIDE, dictation.kit.POINTER_SIDE)
+            let round = dictation.kit.POINTER_ROUND * k
+            v.canvas_static("edge", size) { mut c => dictation.kit.arrow_layer(mut c, dictation.kit.white(), k, tip, round + 2.0 * dictation.kit.POINTER_EDGE) }
+            v.canvas_static("arrow", size) { mut c => dictation.kit.arrow_layer(mut c, dictation.kit.pointer_ink(), k, tip, round) }
         }
     }
 }
 
-/// The pointer with its tip at `x`, `y`. `left` and `above` say on which side of the tip there is room for the label, `beat` goes
-/// from 0 to 1 again and again while it thinks, and once while it presses. `flow` is the liquid's slow round. `there` is false in its first moment and its last.
-/// Figma: Working pointer
-pub fn working_pointer<Msg>(mut v: ui.View<Msg>, state: dictation.kit.PointerState, words: str, x: f32, y: f32, left: bool, above: bool, beat: f32, flow: f32, there: bool) {
-    let seen = v.spring("seen", if there { 1.0 } else { 0.0 }, motion.SNAP)
-    let pressed = v.spring("press", if state == .Pressing && beat < 0.5 { 1.0 } else { 0.0 }, motion.SNAP)
-    if seen <= 0.01 { return }
-    if state == .Pressing { dictation.kit.press_ring(mut v, x + dictation.kit.CARRIES_X, y + dictation.kit.CARRIES_Y, beat) }
-    v.stack("pointer", ui.Box { w: .Fill, h: .Fill }) { mut v => dictation.kit.carrier(mut v, x, y, flow, pressed, std.num.min(seen, 1.0)) }
-    if state == .Home { return }
-    let label = v.style(ui.Style { opacity: std.num.min(seen, 1.0) })
-    let top = std.num.max(if above { y - dictation.kit.LABEL_H - 14.0 } else { y + dictation.kit.LABEL_Y }, 0.0)
-    let side = if left { ui.Box { style: label, w: dictation.kit.pt(std.num.max(x - 12.0, 1.0)), h: .Hug, justify: .End, pad: ui.Insets { top } } } else { ui.Box { style: label, w: .Fill, h: .Hug, pad: ui.Insets { left: x + dictation.kit.LABEL_X, top } } }
-    v.row("side", side) { mut v => dictation.kit.pointer_label(mut v, state, words, beat) }
-}
+/// The black of the pointer. It is the same in a light and in a dark room, as it lies on other programs.
+fn pointer_ink() -> ui.Color { ui.Color.from_rgb(0x000000u32, 1.0) }

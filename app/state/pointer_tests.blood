@@ -1,17 +1,15 @@
 namespace dictation.state
 
-const DESK: dictation.state.Area = dictation.state.Area { x: 0.0, y: 0.0, w: 1920.0, h: 1040.0 }
-
 test "the pointer comes from the bar, goes on from where it is, and leaves when nothing is left to do" {
     let p = dictation.state.Pointer {}
     assert !p.turn(true, 0.0, 0.0, 900u64)
-    p.go(400.0, 300.0, .Press, "Add to basket", DESK, 960.0, 1000.0, 1000u64)
+    p.go(400.0, 300.0, .Press, 960.0, 1000.0, 1000u64)
     assert p.at(1000u64) == (960.0, 1000.0)
-    assert p.shows(1000u64) == (.OnItsWay, 0.0)
+    assert p.press(1000u64) == 0.0
     assert p.at(2000u64) == (400.0, 300.0)
     // Another place while it is on its way: it turns there and doesn't jump.
     let half = p.at(1080u64)
-    p.go(1000.0, 500.0, .Write, "Milk", DESK, 0.0, 0.0, 1080u64)
+    p.go(1000.0, 500.0, .Write, 0.0, 0.0, 1080u64)
     assert p.at(1080u64) == half
     assert p.turn(true, 960.0, 1000.0, 5000u64)
     assert p.there
@@ -20,52 +18,41 @@ test "the pointer comes from the bar, goes on from where it is, and leaves when 
     // It goes back into the drop, also when that has moved in the meantime.
     let leaves = 5010u64 + STAYS_MS + 1u64
     assert p.turn(false, 960.0, 1000.0, leaves) && p.there && p.at(leaves) == (1000.0, 500.0)
-    let (state, _) = p.shows(leaves + 50u64)
-    assert state == .Home
+    assert p.press(leaves + 50u64) == 0.0
+    assert p.is_out(leaves + 50u64) && !p.is_out(leaves + HOME_MS - 50u64)
     assert p.turn(false, 900.0, 990.0, leaves + HOME_MS) && !p.there && p.at(leaves + HOME_MS) == (900.0, 990.0)
 }
 
 test "it turns around when there is more to do" {
     let p = dictation.state.Pointer {}
-    p.go(400.0, 300.0, .Press, "Play", DESK, 960.0, 1000.0, 1000u64)
+    p.go(400.0, 300.0, .Press, 960.0, 1000.0, 1000u64)
     let _ = p.turn(false, 960.0, 1000.0, 2000u64)
     let _ = p.turn(false, 960.0, 1000.0, 2001u64 + STAYS_MS)
     let _ = p.turn(false, 960.0, 1000.0, 2100u64 + STAYS_MS)
     let half = p.at(2100u64 + STAYS_MS)
-    p.go(500.0, 500.0, .Press, "Next", DESK, 960.0, 1000.0, 2100u64 + STAYS_MS)
+    p.go(500.0, 500.0, .Press, 960.0, 1000.0, 2100u64 + STAYS_MS)
     assert p.at(2100u64 + STAYS_MS) == half && p.at(3500u64 + STAYS_MS) == (500.0, 500.0)
 }
 
 test "it never takes longer than a third of a second to get anywhere" {
     let p = dictation.state.Pointer {}
-    p.go(1900.0, 1000.0, .Press, "", DESK, 0.0, 0.0, 1000u64)
+    p.go(1900.0, 1000.0, .Press, 0.0, 0.0, 1000u64)
     assert p.at(1330u64) == (1900.0, 1000.0)
 }
 
-test "a press sends out one ring, and after a while it thinks" {
+test "it gives way for the moment of a press" {
     let p = dictation.state.Pointer {}
-    p.go(400.0, 300.0, .Press, "Mute", DESK, 400.0, 300.0, 1000u64)
-    let (state, beat) = p.shows(1210u64)
-    assert state == .Pressing && beat > 0.4 && beat < 0.6
-    assert p.shows(1500u64) == (.OnItsWay, 0.0)
-    let (later, _) = p.shows(2500u64)
-    assert later == .Thinking
-}
-
-test "the label stays on the screen" {
-    let p = dictation.state.Pointer {}
-    p.go(400.0, 300.0, .Press, "Close", DESK, 0.0, 0.0, 1000u64)
-    assert !p.left && !p.above
-    p.go(1890.0, 1030.0, .Press, "Close", DESK, 0.0, 0.0, 1000u64)
-    assert p.left && p.above
-    // On a second screen to the left, places are below zero.
-    p.go(-1500.0, 20.0, .Press, "Close", dictation.state.Area { x: -1920.0, y: 0.0, w: 1920.0, h: 1080.0 }, 0.0, 0.0, 1000u64)
-    assert !p.left && !p.above
+    p.go(400.0, 300.0, .Press, 400.0, 300.0, 1000u64)
+    assert p.press(999u64) == 0.0 && p.press(1000u64) > 0.0
+    assert p.press(1210u64) > 0.4 && p.press(1210u64) < 0.6
+    assert p.press(1500u64) == 0.0
+    p.go(400.0, 300.0, .Write, 400.0, 300.0, 2000u64)
+    assert p.press(2100u64) == 0.0
 }
 
 test "the pointer accelerates gently and eases to a stop" {
     let p = dictation.state.Pointer {}
-    p.go(800.0, 0.0, .Press, "Open", DESK, 0.0, 0.0, 1000u64)
+    p.go(800.0, 0.0, .Press, 0.0, 0.0, 1000u64)
     assert p.way == 300u64
     let (a, _) = p.at(1075u64)
     let (b, _) = p.at(1150u64)
