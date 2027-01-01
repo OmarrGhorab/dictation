@@ -40,7 +40,7 @@ test "a short answer is written on the screen, and the bar doesn't repeat it" {
     s.control.reply = dictation.state.said("What's my rating?", "Your blitz rating is 1,791\nWell above average", 1u32, false)
     assert s.follow_live() && s.live.said.len() == 1u64
     let one = s.layer(true).answers
-    assert one.len() == 1u64 && one[0u64].lines.len() == 2u64 && !one[0u64].writing && one[0u64].x == place.x && one[0u64].y == place.y
+    assert one.len() == 1u64 && one[0u64].lines.len() == 2u64 && !s.live.said[0u64].writing && one[0u64].x == place.x && one[0u64].y == place.y
     let code = dictation.state.said("Write it", "def twice(x):\n    return 2 * x", 2u32, false)
     assert !dictation.state.is_said(code ?? control.state.Reply { words: "", text: "" })
     assert s.is_on_screen("Your blitz rating is 1,791") && !s.is_on_screen("Opened Notepad") && !s.is_on_screen("")
@@ -57,6 +57,33 @@ test "an answer is closed in its first picture, so that it opens" {
     // It only opens once, also when it moves.
     s.live.lay_said(0u64, [], SCREEN, SCREEN, .None, 900.0, 500.0, [])
     assert !s.live.opens()
+}
+
+test "an answer is written evenly, however its words come" {
+    let s = dictation.state.with_control()
+    s.ms = 1000u64
+    let text = "Yes, third parties advertise them\nThey may violate the rules"
+    s.control.reply = dictation.state.said("Are bots allowed?", "Yes, third par", 1u32, true)
+    let _ = s.follow_live()
+    s.live.lay_said(0u64, [], SCREEN, SCREEN, .None, 900.0, 500.0, [])
+    assert s.layer(true).answers[0u64].told == 0.0
+    for _ in 0u64..100u64 { s.ms += 12u64; let _ = s.mind_said(0.0, 0.0) }
+    // The word that isn't whole yet waits.
+    assert s.layer(true).answers[0u64].told == 11.0 && !s.live.tells()
+    // The rest comes all at once, and is still written letter by letter, in less than two seconds.
+    s.control.reply = dictation.state.said("Are bots allowed?", text, 1u32, false)
+    let _ = s.follow_live()
+    let before: f32 = 11.0
+    let steps = 0u64
+    while s.live.tells() && steps < 160u64 {
+        s.ms += 12u64
+        assert s.mind_said(0.0, 0.0) && s.layer(true).answers[0u64].writing || !s.live.tells()
+        let now = s.layer(true).answers[0u64].told
+        assert now > before && now < before + 3.0
+        before = now
+        steps += 1u64
+    }
+    assert !s.live.tells() && before == 59.0 && !s.layer(true).answers[0u64].writing
 }
 
 test "answers go when they were there long enough, are closed, or are in the way" {

@@ -481,6 +481,7 @@ fn pause(g: dictation.Stage) -> u64 {
     if s.menu || s.writes || s.phase == .Held || s.phase == .HandsFree || s.measuring || s.step == .Keys { return 40u64 }
     if s.pointer.there { return s.pointer.pause(s.ms) }
     if s.live.opens() { return 8u64 }
+    if s.live.tells() { return 12u64 }
     if s.control.busy() || s.face_works() || g.seeks { return 15u64 }
     if s.face_moves() { return 30u64 }
     if !s.live.said.is_empty() { return 50u64 }

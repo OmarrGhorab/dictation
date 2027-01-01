@@ -22,6 +22,9 @@ pub struct Said {
     asked_at: u64 = 0u64
     until: u64 = 0u64
     going: u64 = 0u64
+    /// How many of its letters are written so far, and when that was worked out. Before the first one the box has a moment to open.
+    told: f32 = -12.0
+    told_at: u64 = 0u64
     /// The person's pointer is on it, so it can be seen through.
     under: bool = false
 }
@@ -38,6 +41,9 @@ const SAID_GOES_MS: u64 = 480u64
 /// How long one stays once it is finished, and how much longer for each letter.
 const SAID_STAYS_MS: u64 = 22000u64
 const SAID_READ_MS: u64 = 90u64
+/// How many letters are written in a second. When more of them wait, it goes faster, so that it never falls far behind.
+const SAID_PACE: f32 = 52.0
+const SAID_HURRY: f32 = 2.2
 /// Nobody knows where there is room after this long, so it is laid down anyway.
 const SAID_WAITS_MS: u64 = 350u64
 /// How far it stays from everything else, and from the edges of the screen.
@@ -121,6 +127,32 @@ fn said_size(lines: Vec<str>) -> (f32, f32) {
     (most + dictation.kit.NOTE_SIDE * 2.0, dictation.kit.note_h(lines.len()))
 }
 
+/// How many letters can be written now. The last word waits while more may come, because it isn't whole yet and may still go to the next line.
+fn Said.ready(one: dictation.state.Said) -> f32 {
+    let n = 0u64
+    for line in one.lines { n += dictation.kit.signs(line) }
+    if one.writing && one.lines.len() > 0u64 {
+        let last = one.lines[one.lines.len() - 1u64]
+        let at = last.len()
+        let wide = false
+        while at > 0u64 && last.byte(at - 1u64) != 32u8 { at -= 1u64; if last.byte(at) >= 227u8 { wide = true } }
+        // Languages without spaces have no such word.
+        if !wide { n -= dictation.kit.signs(last[at..last.len()]) }
+    }
+    n.to_f32()
+}
+
+/// Whether there are letters to write.
+fn Said.streams(one: dictation.state.Said) -> bool { one.laid && one.going == 0u64 && one.told < one.ready() }
+
+/// Writes on, letter by letter. However the words come from the model, in lumps or all at once, they appear evenly.
+fn Said.tell(mut one: dictation.state.Said, ms: u64) {
+    let passed = if one.told_at == 0u64 || ms <= one.told_at { 0.0 } else { std.num.min(ms - one.told_at, 100u64).to_f32() / 1000.0 }
+    one.told_at = ms
+    let most = one.ready()
+    if one.told < most { one.told = std.num.min(one.told + passed * std.num.max(dictation.state.SAID_PACE, (most - one.told) * dictation.state.SAID_HURRY), most) }
+}
+
 /// Writes an answer on the screen, or more of the one that is there. `again`: it was asked for once more, so it is a new one.
 fn Live.say(mut l: dictation.state.Live, r: control.state.Reply, again: bool, ms: u64) {
     let lines = dictation.state.said_lines(r.text)
@@ -175,7 +207,8 @@ pub fn State.mind_said(mut s: dictation.state.State, x: f32, y: f32) -> bool {
         if one.going != 0u64 && ms >= one.going + dictation.state.SAID_GOES_MS { changed = true; continue }
         if one.going == 0u64 && !one.writing && ms > one.until && !(shown && i + 1u64 == count) { one.going = ms; changed = true }
         let under = one.laid && dictation.state.Area { x, y, w: 0.0, h: 0.0 }.meets(one.at, 4.0)
-        if one.fresh { one.fresh = false; changed = true }
+        if one.fresh { one.fresh = false; one.told_at = ms; changed = true }
+        if one.streams() { one.tell(ms); changed = true } else { one.told_at = ms }
         if under != one.under { one.under = under; changed = true }
         left.push(move one)
     }
@@ -304,12 +337,18 @@ pub fn Live.opens(l: dictation.state.Live) -> bool {
     false
 }
 
+/// Whether one is being written.
+pub fn Live.tells(l: dictation.state.Live) -> bool {
+    for one in l.said { if one.streams() { return true } }
+    false
+}
+
 /// The answers for the layer, in points from its corner.
 fn Live.shown_said(l: dictation.state.Live) -> Vec<dictation.kit.AnswerNote> {
     let out: Vec<dictation.kit.AnswerNote> = []
     for one in l.said { if one.laid {
         let at = l.on_layer(one.at)
-        out.push(dictation.kit.AnswerNote { key: one.key, lines: one.lines.clone(), x: at.x, y: at.y, writing: one.writing, there: one.going == 0u64 && !one.fresh, under: one.under })
+        out.push(dictation.kit.AnswerNote { key: one.key, lines: one.lines.clone(), x: at.x, y: at.y, room: one.for_w, writing: one.writing || one.streams(), told: std.num.max(one.told, 0.0), there: one.going == 0u64 && !one.fresh, under: one.under })
     } }
     out
 }
