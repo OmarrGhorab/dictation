@@ -14,7 +14,7 @@ const BESIDE: u64 = 3u64
 /// Whether a step is about the window in front. What opens something isn't, and neither is what only says something.
 fn needs_front(step: control.mind.Step) -> bool {
     match step {
-        .Open { .. } | .Web { .. } | .Search { .. } | .Done | .Say { .. } | .Answer { .. } | .Ask { .. } | .Show { .. } | .Play { .. } | .Insert { .. } => false
+        .Open { .. } | .Web { .. } | .Search { .. } | .Done | .Check { .. } | .Say { .. } | .Answer { .. } | .Ask { .. } | .Show { .. } | .Play { .. } | .Insert { .. } => false
         .Keys { keys } => !keys.starts_with("win+")
         .Act { act } => !control.state.sounds(.Act { act })
         _ => true
@@ -73,8 +73,8 @@ fn State.waits_for_window(mut s: control.state.State) {
         if s.errand is .Some(e) { s.trail.push("${s.ms - e.began} ms | the person is in another window") }
     }
     if s.errand is .Some(e) {
-        if e.checks > 0u64 && !e.auto && s.ms - since > control.state.GLANCE_MS { s.end(e.number, true, "Done, but I couldn’t check it, because you’re in another window"); s.strayed_at = .None }
-        else if !e.auto && s.ms - since > control.state.AWAY_MS { s.end(e.number, false, "You’re in another window now, so I stopped"); s.strayed_at = .None }
+        if e.checks > 0u64 && !e.auto && !e.listed && s.ms - since > control.state.GLANCE_MS { s.end(e.number, true, "Done, but I couldn’t check it, because you’re in another window"); s.strayed_at = .None }
+        else if !e.auto && !e.listed && s.ms - since > control.state.AWAY_MS { s.end(e.number, false, "You’re in another window now, so I stopped"); s.strayed_at = .None }
     }
 }
 

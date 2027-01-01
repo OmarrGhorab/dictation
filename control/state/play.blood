@@ -274,7 +274,7 @@ fn State.play_next(mut s: control.state.State) -> Option<control.state.Task> {
         s.errand = .Some(move e)
     }
     if task is .Some(_) { s.now = .Some(number); s.untouched = false; s.shot_at = 0u64; return task }
-    if over is .Some(text) { s.end(number, true, text); return .None }
+    if over is .Some(text) { s.comes_to(number, true, text); return .None }
     if looks { s.play_look() } else { .None }
 }
 
@@ -311,7 +311,7 @@ fn State.played(mut s: control.state.State, answer: control.platform.Answer, app
         s.errand = .Some(move e)
     }
     if !trouble.is_empty() { s.end(number, false, trouble) }
-    if !over.is_empty() && !s.after_game(over) { s.end(number, true, over) }
+    if !over.is_empty() && !s.after_game(over) { s.comes_to(number, true, over) }
 }
 
 /// They said yes to what it asked.

@@ -95,6 +95,10 @@ pub struct State {
     pub relative_ms: Option<i64> = .None
     /// "And then …": begun once this is done.
     later: str = ""
+    /// What they asked for, when that is several things (`todo.blood`), and the parts that were begun by themselves since it was last idle.
+    pub todo: control.state.Todo = control.state.Todo {}
+    linked_words: Vec<str> = []
+    linked_numbers: Vec<u32> = []
     /// What was said last without a key when more may belong to it, when that was, and whether what is said now came right after.
     half: str = ""
     /// What was asked for last, and when, for "do that again".
@@ -481,7 +485,7 @@ fn State.surely_known(s: control.state.State, text: str) -> bool { s.certain(s.b
 fn State.answered(mut s: control.state.State, text: str) -> bool {
     if !s.asking() || text.trim().is_empty() { return false }
     // "No" only leaves out that one thing there. "Stop" is about all of it.
-    if s.on_autopilot() && control.words.halts(text) { s.stop("Stopped"); return true }
+    if (s.on_autopilot() || !s.todo.over) && control.words.halts(text) { s.stop("Stopped"); return true }
     if control.mind.agrees(text, s.asks_about()) is .Some(yes) { s.agree(yes); return true }
     false
 }
@@ -579,7 +583,7 @@ pub fn State.listen(mut s: control.state.State, said: str, how: control.platform
     if s.carries(text) {
         if !last { return }
         s.meant = .Some(true)
-        if s.errand is .Some(_) || s.busy() && !s.only_looks() { s.later = text } else { let _ = s.next_link(text) }
+        if s.errand is .Some(_) || s.busy() && !s.only_looks() || !s.later.is_empty() { if !s.adds(text) { s.later = if s.later.is_empty() { text } else { "${s.later}, $text" } } } else { s.lists(text); let _ = s.next_link(text) }
         s.half = ""
         s.drop()
         return
@@ -844,12 +848,15 @@ pub fn State.take_up(mut s: control.state.State) -> bool {
         let next = s.later.clone()
         s.later = ""
         s.said_on = .None // it is for wherever the first request led
+        s.checks_links()
         if s.next_link(next) { return true }
+        if s.picks_up() { return true }
         if s.by_hand(next, true) { return true }
         let read = s.book.read(next, true)
         if s.certain(read, next) { for step in read.steps { s.take(step.goal.clone()) } } else { s.wish(next, []) }
         return true
     }
+    if s.waits.is_empty() && !s.todo.over && !s.talking && !s.busy() { if s.picks_up() { return true } }
     if s.waits.is_empty() && !s.pending.is_empty() && !s.talking && !s.busy() {
         let p = s.pending[0u64].clone()
         let _ = try s.pending.remove(0u64)
@@ -874,7 +881,7 @@ pub fn State.take_up(mut s: control.state.State) -> bool {
     s.used_at = .Some(s.ms)
     let two = s.half_two.clone()
     s.half_two = ""
-    if s.puts_off(words) { return false }
+    if s.adds(words) || s.puts_off(words) { return false }
     // Both halves in one, or what the second one says to the first, when that is already being done.
     let did = s.completed(s.waits_ids)
     s.waits_ids = []
@@ -893,6 +900,7 @@ pub fn State.stop(mut s: control.state.State, note: str) {
     for i in 0..s.list.len() {
         if s.list[i].stage == .Waiting || s.list[i].stage == .Working { s.list[i].stage = .Failed; s.list[i].note = note.clone() }
     }
+    s.todo = control.state.Todo {}
     if s.errand is .Some(e) { s.end(e.number, false, note) }
     s.now = .None
     s.waits = ""
