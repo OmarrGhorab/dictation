@@ -64,7 +64,7 @@ Its limits:
 - Risky buttons are known by their English and Arabic words. In other languages, or behind a name that says nothing, they aren't recognized.
 - A site that was allowed gets whatever the agent writes into it, and may load things from elsewhere, like in any browser.
 - It doesn't see into frames from other sites other than as a picture.
-- Websites that refuse automated browsers refuse this one too.
+- Websites that refuse automated browsers refuse this one too. When a page checks whether a person is there, the agent is told to leave that to the person, who can answer it in the browser's window.
 
 ## The code
 

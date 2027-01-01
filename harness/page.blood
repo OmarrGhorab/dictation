@@ -94,7 +94,7 @@ priv const PAGE: str = r#"// Runs inside every page, in a world of its own that 
   /// Whether pressing this sends a form, and with what words on its button.
   H.sends = el => { const f = el.form ?? el.closest?.('form'); if (!f) return {}; const b = f.querySelector('button:not([type=button]):not([type=reset]),input[type=submit]'); return { form: [b ? name(b) : '', clean(f.getAttribute('aria-label')), f.action && new URL(f.action, location).pathname].filter(Boolean).join(' ') } }
   const asks = el => { const d = el.closest?.('dialog,[role=dialog],[role=alertdialog]'); return d ? { dialog: clean(d.innerText).slice(0, 400) } : {} }
-  H.focused = () => { let el = document.activeElement; while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement; return !el || el === document.body ? {} : { name: name(el), kind: kind(el), button: ['button', 'link', 'menuitem', 'tab'].includes(kind(el)), many: el.tagName === 'TEXTAREA' || el.isContentEditable, ...H.sends(el), ...asks(el) } }
+  H.focused = () => { let el = document.activeElement; while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement; return !el || el === document.body ? {} : { name: name(el), kind: kind(el), button: ['button', 'link', 'menuitem', 'tab'].includes(kind(el)), many: el.tagName === 'TEXTAREA' || el.isContentEditable, search: kind(el) === 'searchbox' || (kind(el) === 'combobox' || !!el.closest('search,[role=search]')) && /search|find|بحث/i.test(name(el)), ...H.sends(el), ...asks(el) } }
   H.under = (x, y) => { const el = document.elementFromPoint(x, y)?.closest(PRESS); return el ? { name: name(el), kind: kind(el), href: el.href ?? '', ...asks(el) } : {} }
 
   const changed = el => { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })) }
@@ -192,6 +192,8 @@ priv const PAGE: str = r#"// Runs inside every page, in a world of its own that 
     return { title: document.title, url: location.href, text: lines.slice(0, n).join('\n'), more: lines.length > n ? part + n : 0, dialog: top() !== document }
   }
   /// Waits until nothing in the page has changed for a moment.
+  // A page that only asks whether somebody is a person. It has no business with pages that carry such a box among other things.
+  H.robots = () => ({ asks: /^(just a moment|attention required)/i.test(document.title) || /\/sorry\//.test(location.pathname) && /(^|\.)google\./.test(location.hostname) || !!document.querySelector('#challenge-form,#challenge-running,[src*="challenges.cloudflare.com"]') && (document.body?.innerText ?? '').length < 400 })
   H.calm = (quiet, most) => new Promise(ok => { const t0 = performance.now(); let last = t0; const m = new MutationObserver(() => last = performance.now()); m.observe(document, { subtree: true, childList: true, attributes: true, characterData: true }); const go = () => { const t = performance.now(); if ((t - last >= quiet && document.readyState !== 'loading' && !document.querySelector('[aria-busy=true]')) || t - t0 > most) { m.disconnect(); ok({ ready: document.readyState }) } else setTimeout(go, 15) }; setTimeout(go, 15) })
 })()
 "#

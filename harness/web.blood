@@ -86,7 +86,8 @@ pub fn Chrome.page(mut c: Chrome, expression: str) -> std.json.Value needs { Mac
         match move got {
             .Ok(v) => return v,
             .Err(e) => {
-                let lost = e.why.contains("ontext") || e.why.contains("navigated") || e.why.contains("ession") || e.why.contains("frame")
+                // A page from another process counts its worlds from the beginning again, so the old number may be somebody else's. Then our script isn't there.
+                let lost = e.why.contains("__hands is not defined") || e.why.contains("ontext") || e.why.contains("navigated") || e.why.contains("ession") || e.why.contains("frame")
                 if e.gone || !lost || std.sys.Clock.now() > until { fail e }
                 if c.tab_of(session) is .Some(i) { c.tabs[i].world = .None }
                 let _ = c.hear(std.sys.Clock.now() + SECOND / 50)?
@@ -257,6 +258,9 @@ pub fn Chrome.view(mut c: Chrome, part: std.json.Value) -> (str, f64, f64) needs
     (data, if clip.is_empty() { 0.0 } else { x }, if clip.is_empty() { 0.0 } else { y })
 }
 
+/// How long a site may look at the browser before it lets it in.
+const ROBOTS: u64 = 6 * SECOND
+
 pub fn Chrome.open_page(mut c: Chrome, url: str) needs { Machine } fails { Stop } {
     let full = if url.starts_with("/") {
         let origin = text_at(c.page("url()")?, "origin")
@@ -268,6 +272,12 @@ pub fn Chrome.open_page(mut c: Chrome, url: str) needs { Machine } fails { Stop 
     let wrong = text_at(r, "errorText")
     if !wrong.is_empty() { let at = c.front()?; c.tabs[at].loading = false; fail stop("$full couldn't be opened: $wrong") }
     c.settle()?
+    // Some look at the browser for a moment and then let it in by themselves. What asks for a person is for the person.
+    let until = std.sys.Clock.now() + ROBOTS
+    while flag_at(c.page("robots()")?, "asks") {
+        if std.sys.Clock.now() > until { fail stop("$full checks whether a person is there. That is not for you to answer or to get around. Go on without this site, and tell the person: they can answer it themselves in the browser's window, and then it may let you in.") }
+        let _ = c.hear(std.sys.Clock.now() + SECOND / 4)?
+    }
 }
 
 pub fn Chrome.fill(mut c: Chrome, what: str, text: str, options: str) needs { Machine } fails { Stop } {
@@ -332,13 +342,12 @@ pub fn Chrome.key(mut c: Chrome, keys: str, guarded: bool) needs { Machine } fai
     if code < 0 { fail stop("There is no key “$name”. Keys are called Enter, Tab, Escape, Space, Backspace, Delete, ArrowDown, Home, End, PageDown, F1 or a letter, with Control+, Shift+, Alt+ or Meta+ before them.") }
     if guarded && (name == "Enter" || name == "Space") {
         let v = c.page("focused()")?
-        let kind = text_at(v, "kind")
         if flag_at(v, "button") { c.gate.pass(text_at(v, "name"), risk_of(v))? } else if name == "Enter" {
-            // In many chats Enter sends. A new line can be written with fill instead.
+            // In many chats Enter sends. A new line can be written with fill instead. Big search pages use the same kind of field for what is looked for.
             let low = std.text.ascii_lower_str(text_at(v, "name"))
             let chat = flag_at(v, "many") || low.contains("message") || low.contains("reply") || low.contains("comment") || low.contains("chat")
             let bad = risk(text_at(v, "form"), false)
-            c.gate.pass("Enter in “${text_at(v, "name")}”", if !bad.is_empty() { bad } else if chat && kind != "searchbox" { "send" } else { "" })?
+            c.gate.pass("Enter in “${text_at(v, "name")}”", if !bad.is_empty() { bad } else if chat && !flag_at(v, "search") { "send" } else { "" })?
         }
     }
     let plain = held == 0 || held == 8

@@ -49,6 +49,10 @@ if (!only.length || only.includes('gate')) await within([], async ({ h, folder, 
   const odd = async (name, script, words) => { const r = await h.run(whole(script, site)); say(!r.failed && words.test(r.text), name, !r.failed && words.test(r.text) ? '' : r.text) }
   await odd('follows into a new window', `await open("/odd"); await press("New window"); return await url()`, /\/help/)
   await odd('works a hidden checkbox by its label', `await open("/odd"); await tick("Hidden box"); return (await list({kind: "checkbox"}))[0].value`, /Result: on/)
+  await odd('Enter in a search field of many lines, as Google and DuckDuckGo have it', `await open("/odd"); await fill("Search everything", "kettles"); await key("Enter"); return await text()`, /looked for kettles/)
+  await refused('but not in a field that may send', `await open("/odd"); await fill("Say something", "hello"); await key("Enter")`, /needs the person's yes/)
+  await odd('waits for a site that looks at the browser first', `await open("/door?opens=1"); return await text()`, /Welcome in/)
+  await refused('and leaves a check for people to the person', `await open("/door")`, /checks whether a person is there/)
   await odd('no dialog of the browser that deletes', `await open("/odd"); await press("Clear list"); return await text()`, /untouched[^]*a no, because/)
   await refused('no Yes to a dialog of the page that deletes', `await press("Empty bin"); await press("Yes")`, /can delete something for good/)
   await odd('but a No', `await press("No"); return await text()`, /untouched/)
