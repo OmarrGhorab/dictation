@@ -41,6 +41,7 @@ People put the bar anywhere on any screen, lying or standing. `app/state/place.b
 
 For voice control the bar is a drop of blue gel with a dark pill under it (`app/kit/drop.blood`, `assistant.blood`). Everything it shows comes from `app/state/live.blood`, which only reads what `control/` does, so the work never waits for the interface.
 
+- **Options:** the page shows two things, on or off and who thinks. Their panel holds only what somebody has to decide, and everything else is under "More options" there. What the app can work out by itself is no option at all. Something new goes under "More options" unless nobody could do without it, and what is sent to others always stands in the panel itself.
 - **The drop** is worked out anew for every picture, as triangles with light on them, so it can follow a voice. `look` decides its mood. Give a new state a mood instead of an icon. Its liquid only goes on while something happens, apart from a breath now and then, so that it costs nothing at rest.
 - **The pointer** leaves in a small drop, and goes back into the large one when nothing is left to do. The bar's window draws the two flowing into each other, and the layer draws the small one everywhere else, so both must agree on where it is (`drop_x`, `drop_y`).
 - **The pill** says one thing: what is heard, what is done now, what it asks, or what came of it. A second line is only for what the person has to know (`tells`). Presses beside the drop go to what lies under the window.

@@ -8,7 +8,7 @@ As it comes, everything happens on the computer: the words, the pictures of the 
 
 Press Right Ctrl for a single command or Alt + Shift + V for hands-free control with the default shortcuts. Say “Open YouTube and search for Minecraft and play the second video and make it fullscreen.” A stable query followed by a selection verb can open the results while you are still talking. The selection waits for the final words and matching results. Fullscreen waits for a visible player with a pause control.
 
-**Search YouTube while I speak** is on by default. Open Voice control, click the model name, and scroll to **What leaves this PC** to turn it off. A submitted query can reach YouTube even if you change your mind later. Dictation and other free-form text never use this route. Press Esc to cancel pending work.
+**Search YouTube while I speak** is on by default. Open Voice control, click the model name, and then **More options** to turn it off. A submitted query can reach YouTube even if you change your mind later. Dictation and other free-form text never use this route. Press Esc to cancel pending work.
 
 The early route currently recognizes specific English YouTube commands. Trigger words also prepare local steps while you speak. Only matching drafts are reused. A changed screen or changed instructions can force a new plan. In hands-free mode a cloud planner can receive a stable, recognized trigger after it has been identified as a command. Your selected provider can apply its own restrictions.
 
@@ -74,7 +74,7 @@ The person is. When they move the mouse during a request, voice control lets go 
 
 ## Understanding goals
 
-With a ChatGPT or Claude account, "Understand goals" on the page is on unless the person turns it off (`State.plan_goals`, `state/context.blood`). What is exactly a known command, a key, or the name of one thing on the screen is still done at once. Everything else goes to the model instead of being guessed here: "keep playing", "the other one", "put the older ones first".
+With a ChatGPT or Claude account, goals are understood without anything to choose (`State.plan_goals`, `state/context.blood`). What is exactly a known command, a key, or the name of one thing on the screen is still done at once. Everything else goes to the model instead of being guessed here: "keep playing", "the other one", "put the older ones first".
 
 - **What it gets to know:** the window, what was asked in the last two minutes (four requests at most), the answer that is still there, and for something that was chosen from a list what stood beside it (`Errand.chooses`), because the list may be gone when "the other one" is asked for. Names only, never the numbers of an older screen.
 - **What is checked:** when it says that it's done right after its steps, it has to look at the screen once more. An answer to an older question is dropped (`State.still_asked`).
@@ -91,9 +91,9 @@ The one in front when the person began to speak, and then the one that its own s
 
 ## Dictated words that were misheard
 
-"Fix what I misheard" is off until the person chooses it (`app/state/mend.blood`, `mind/mend.blood`). The words, the app's name and the person's own names then go to ChatGPT or Claude on a line of their own (`Line.Dictation`), and never through what reads steps.
+"Fix what I misheard when you dictate", under **More options**, is off until the person chooses it (`app/state/mend.blood`, `mind/mend.blood`). The words, the app's name and the person's own names then go to ChatGPT or Claude on a line of their own (`Line.Dictation`), and never through what reads steps.
 
-- **Asked early:** whenever the words stand still, and the answer only counts for exactly the final words. After the last word they wait 0.35, 1 or 2 seconds for it, as chosen, and are then written as they were heard. A late answer is dropped.
+- **Asked early:** whenever the words stand still, and the answer only counts for exactly the final words. After the last word they wait a second for it, and are then written as they were heard. A late answer is dropped.
 - **Refused:** anything but the agreed JSON, and a text that changes a number, a negation, a link, a quotation, one of their names or more than a third of the words.
 - **Never sent:** the text of a snippet, because it's put in afterwards.
 - **The way back:** the list on the Home page keeps what was heard, and "Copy it as I first heard it" brings that back.
@@ -134,7 +134,7 @@ The person can choose "ChatGPT" on the page. Then the third and fourth step go t
 - **And the ones after it:** once the screen that the first step led to is known, the model here is asked for the next step on it, up to four in all, until ChatGPT writes its first line. A later step has to be surer, and never presses "Back" or "Close". ChatGPT's answer is compared with what was done, line by line, and goes on after it; when it had something else in mind it gets to see the screen as it is now.
 - **Whom and what at once:** a plain order, such as "minimize everything", needs nobody to say whom it was meant for (`plain_order`). Otherwise, without a key, the first action is asked for at the same moment as whom the words are meant for. Both questions stay on this computer, and nothing is done before the second is answered.
 - **Before the sentence is over:** an order that loses nothing when more is said after it, such as "maximize this window" or "open my downloads", begins as soon as its words stand still (`begins_plain`). What comes after it with an "and" is done next.
-- **The first part while the rest is still said** (`state/ahead.blood`, with "Understand goals"): when a whole thing to do was said and the next one has begun ("go to my list and open …"), and those words stood for 320 ms, the first one is worked on at once. Until the sentence is over it only opens, searches, scrolls and presses links or what was named. Typing, keys, other buttons, and what sends, buys or deletes wait, and so does everything after an "if" or a "no, wait". What was said after it goes into the same request while that is still going on, and is the next one when it is done.
+- **The first part while the rest is still said** (`state/ahead.blood`, with a ChatGPT or Claude account): when a whole thing to do was said and the next one has begun ("go to my list and open …"), and those words stood for 320 ms, the first one is worked on at once. Until the sentence is over it only opens, searches, scrolls and presses links or what was named. Typing, keys, other buttons, and what sends, buys or deletes wait, and so does everything after an "if" or a "no, wait". What was said after it goes into the same request while that is still going on, and is the next one when it is done.
 - **An early answer is kept:** what was asked while the person still spoke counts as long as it is the same page and three of four things on it are as they were. What is to be pressed is looked for again by its name. Words that stood still while the screen was being read are asked about as soon as it is known.
 - **What only makes sense for a computer** ("click the second one", "open the last email") needs nobody to say whom it was meant for (`for_computer`). Without the model on this computer, other words that begin like a request are asked about together with the screen while the account still says whom they were for. Nothing is done before it has.
 - **Spoken words may be wrong:** the model is told so, and that a word that doesn't fit is likely one that sounds like it. For typed ones it isn't.

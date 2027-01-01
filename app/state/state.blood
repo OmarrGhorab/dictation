@@ -115,7 +115,6 @@ pub enum Msg {
     FixClose
     // Voice control
     Control
-    SwitchTo { control: bool }
     GetMind
     StopMind
     ThinkWith { who: dictation.state.Thinker }
@@ -145,8 +144,10 @@ pub enum Msg {
     AskThis { ix: u64 }
     /// Asks for something in the list once more.
     AskAgain { ix: u64 }
-    /// Opens or closes the panel that says how voice control works.
+    /// Opens or closes the panel that sets voice control up.
     HowItWorks { on: bool }
+    /// Shows or hides the options that few people need.
+    MoreOptions
     /// Shows who listens, from the menu.
     WhoListens
     /// Opens or closes the panel with their own trigger words.
@@ -175,10 +176,8 @@ pub enum Msg {
     ScrollBy { ix: u64 }
     EarlySearch
     Ears
-    PlanGoals
-    /// Dictated words may be put right, and how long that may take.
+    /// Dictated words may be put right.
     Mend
-    MendWait { ix: u64 }
     /// The words of this dictation as they were first heard.
     AsHeard { at: i64 }
     MouseBy { ix: u64 }
@@ -377,8 +376,10 @@ pub struct State {
     pub choosing_model: bool = false
     /// The page asks whether Claude Code may use its plan, and says what could come of it.
     pub asks_plan: bool = false
-    /// The panel that says how voice control works is open.
+    /// The panel that sets voice control up is open.
     pub how_it_works: bool = false
+    /// It shows the options that few people need, too.
+    pub more_options: bool = false
     /// The panel with the trigger words is open, and the ones that are being written there.
     pub shows_triggers: bool = false
     pub pilot: dictation.state.Draft = dictation.state.Draft {}

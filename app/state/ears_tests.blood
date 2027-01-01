@@ -202,7 +202,9 @@ test "while ChatGPT listens there is no language to choose, and wrong words stay
     assert !s.any_language() && s.bar() == .Some(.LiveWords) && !s.bar_info(.Held).language.is_empty()
     let c = ui.Cmds.new<dictation.state.Msg>()
     dictation.state.on(mut s, .WhoListens, mut c)
-    assert s.open && s.page == .Control && s.how_it_works
+    assert s.open && s.page == .Control && s.how_it_works && s.more_options
+    dictation.state.on(mut s, .HowItWorks { on: false }, mut c)
+    assert !s.more_options
 }
 
 fn State.sent_ahead(s: dictation.state.State) -> u64 { let n = 0u64; for job in s.jobs { if job is .AskAhead { .. } { n += 1u64 } }; n }

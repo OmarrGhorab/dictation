@@ -60,6 +60,8 @@ fn State.show_ears(mut s: dictation.state.State) {
     s.show()
     s.go(.Control)
     s.how_it_works = true
+    // The switch for it is there.
+    s.more_options = true
 }
 
 /// Why it can't listen although the person wants that, or nothing.

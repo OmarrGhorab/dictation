@@ -32,6 +32,8 @@ test "the voice control page can be drawn however far it is, and its field takes
     assert dictation.width_of(g, dictation.focus_of(.Ask)) > 0.0
     g.state.settings.chatgpt = true
     g.state.how_it_works = true
+    g.state.more_options = true
+    g.state.choosing_model = true
     for stage in [control.cloud.Stage.Missing, .SignedOut, .SigningIn, .Lost, .Ready] { g.state.control.cloud.stage = stage; assert dictation.width_of(g, title) > 0.0 }
     g.state.settings.chatgpt = false
     g.state.settings.claude = true

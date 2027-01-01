@@ -44,7 +44,7 @@ test "late, missing and bad answers leave the words as they were heard" {
         dictation.state.let_go(mut s)
         s.heard("delete this file and send it")
         if answer != "late" { s.control.mended = .Some(answer.clone()) }
-        s.later(if answer == "late" { 360u64 } else { 20u64 })
+        s.later(if answer == "late" { 1010u64 } else { 20u64 })
         assert s.written() == "[delete this file and send it]"
         s.control.mended = .Some(dictation.state.corrected("Delete this file, and send it."))
         s.later(500u64)
@@ -68,7 +68,7 @@ test "what was asked while they still spoke is used for exactly the same words" 
     dictation.state.let_go(mut t)
     t.heard("see you at the airport to morrow at nine")
     assert t.written() == ""
-    t.later(400u64)
+    t.later(1010u64)
     assert t.written() == "[see you at the airport to morrow at nine]"
 }
 
