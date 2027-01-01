@@ -47,6 +47,9 @@ static size_t voice_end(const float *p, size_t n) {
     return n;
 }
 
+// One of the ear's texts, or nothing when it is too long.
+static void copy_text(uint64_t ear, uint32_t which, char *out, size_t cap) { size_t n = ear_text(ear, which, (uint8_t *)out, cap - 1); out[n < cap ? n : 0] = 0; }
+
 int main(int argc, char **argv) {
     if (argc < 5) return 2;
     char err[512], vad[1024], line[4096];
@@ -71,46 +74,50 @@ int main(int argc, char **argv) {
         for (size_t i = 0; i < all; i++) { seed = seed * 1664525u + 1013904223u; pcm[i] += hiss * ((float)(seed >> 8) / 8388608.0f - 1.0f); }
         // one line for each sentence it took it for: file, what was said, what was heard, and when, in ms after the voice ended:
         // the voice was noticed, the words stood still the first time and the last time, the person was done, the text was there
-        Room room;
-        Ear ear = { 0 };
-        room_clear(&room);
+        Room room = room_clear();
+        uint64_t ear = ear_new(), fed = 0;
         uint64_t taken = 0;
         bool found = false;
         for (size_t at = 0; at + BIT <= all; at += BIT) {
-            for (size_t i = 0; i < BIT; i++) room_hear(&room, pcm[at + i]);
+            room_hear(&room, pcm + at, BIT);
             if (!room_voice(&room)) continue;
             uint64_t from = room_from(&room);
             if (from < taken) from = taken;
             size_t have = at + BIT, noticed = have;
             double steady = -1, first = -1;
-            char early[1024] = "";
+            char early[2048] = "";
             g_sound = (double)have / DICT_RATE;
             g_behind = 0;
             g_from = real();
-            ear_begin(&ear, m, argv[3], NULL, argc > 5 ? argv[5] : NULL, true, room.db, clock_now);
+            ear_begin(ear, m, argv[3], NULL, argc > 5 ? argv[5] : NULL, true, room.db, (uint64_t)(uintptr_t)clock_now);
+            fed = 0;
             g_behind = real() - g_from;
             bool over = false;
-            while (!over && from + ear.fed + EAR_QUICK_STEP <= all) {
-                size_t to = from + ear.fed + EAR_QUICK_STEP;
-                while (have < to) { room_hear(&room, pcm[have]); have++; }
+            while (!over && from + fed + EAR_QUICK_STEP <= all) {
+                size_t to = from + fed + EAR_QUICK_STEP;
+                if (have < to) { room_hear(&room, pcm + have, to - have); have = to; }
                 double came = (double)(to > noticed ? to : noticed) / DICT_RATE, free_at = g_sound + g_behind;
                 g_sound = came;
                 g_behind = free_at > came ? free_at - came : 0;
                 g_from = real();
-                if (ear_push(&ear, pcm + from + ear.fed, EAR_QUICK_STEP)) {
-                    if (whole) ear_whole(&ear, DICT_ENOUGH);
+                if (ear_push(ear, pcm + from + fed, EAR_QUICK_STEP)) {
+                    if (whole) ear_whole(ear, DICT_ENOUGH);
                     steady = clock_now();
-                    if (first < 0) { first = steady; snprintf(early, sizeof early, "%s %s", ear.settled.n ? ear.settled.p : "", ear.open.n ? ear.open.p : ""); }
+                    if (first < 0) { first = steady; copy_text(ear, 0, early, sizeof early); strcat(early, " "); copy_text(ear, 1, early + strlen(early), sizeof early - strlen(early)); }
                 }
-                over = ear_over(&ear);
+                EarState e = ear_state(ear);
+                over = e.over;
+                fed = e.fed;
                 g_behind = clock_now() - g_sound;
             }
             double done = g_sound + g_behind;
             g_from = real();
-            ear_finish(&ear);
+            ear_finish(ear);
             double text = done + real() - g_from, zero = (double)end / DICT_RATE;
-            for (char *c = ear.settled.p; c && *c; c++) if (*c == '\n' || *c == '\t') *c = ' ';
-            printf("%s\t%s\t%s\t%.0f\t%.0f\t%.0f\t%.0f\t%.0f\t%s\n", line, said, ear.settled.n ? ear.settled.p : "", ((double)noticed / DICT_RATE - zero) * 1000, first < 0 ? 99999 : (first - zero) * 1000,
+            char heard[4096];
+            copy_text(ear, 0, heard, sizeof heard);
+            for (char *c = heard; *c; c++) if (*c == '\n' || *c == '\t') *c = ' ';
+            printf("%s\t%s\t%s\t%.0f\t%.0f\t%.0f\t%.0f\t%.0f\t%s\n", line, said, heard, ((double)noticed / DICT_RATE - zero) * 1000, first < 0 ? 99999 : (first - zero) * 1000,
                    steady < 0 ? 99999 : (steady - zero) * 1000, (done - zero) * 1000, (text - zero) * 1000, early);
             found = true;
             // Real time goes on while it thinks.
@@ -120,7 +127,7 @@ int main(int argc, char **argv) {
         }
         if (!found) printf("%s\t%s\t\t99999\t99999\t99999\t99999\t99999\t\n", line, said);
         fflush(stdout);
-        ear_free(&ear);
+        ear_free(ear);
     }
     return 0;
 }

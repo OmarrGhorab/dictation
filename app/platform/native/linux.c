@@ -22,6 +22,9 @@
 #include "dict.h"
 #include "unix.h"
 
+struct dict_chord g_chords[DICT_KEYS];
+volatile uint32_t g_keys_on = 1;
+
 #define APP_TITLE "Dictation"
 
 #define X_FNS(F) F(XOpenDisplay) F(XCloseDisplay) F(XQueryKeymap) F(XKeysymToKeycode) F(XSync) F(XFlush) F(XCreateSimpleWindow) \

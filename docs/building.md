@@ -1,6 +1,6 @@
 # What breaks builds, and how not to
 
-The app's C and Objective-C code is in `app/platform/native/`, and voice control's is in `control/platform/native/`. You write it on one system, and it has to build and start on four kinds of computers. Nearly every build that broke did so for one of the reasons below, and each time the code was fine on the computer where it was written.
+The app's C and Objective-C code is in `app/platform/native/`, and voice control's is in `control/platform/native/`. It is there for what only the system can do. What needs nothing from the system is written in Blood. You write it on one system, and it has to build and start on four kinds of computers. Nearly every build that broke did so for one of the reasons below, and each time the code was fine on the computer where it was written.
 
 ## Before you push native code
 
@@ -27,6 +27,8 @@ On a Windows PC or a Mac, `scripts/test-aim.sh` compiles that system's code and 
 | ✔ | The Windows app crashed when it opened with voice control off: it asked for news of it, and the lock for that was only made when voice control starts. Every check had it switched on. | Make a lock where it is first taken, with `InitOnceExecuteOnce`. Open the app once with every feature off. |
 | ✔ | `IN` or `OUT` was the name of a variable. Windows' headers define both as nothing. | Call it something else. The check compiles every file of `control/` that all systems share; add a new one to `compile_all`. |
 | ✔ | A Windows file of voice control used a function without including its header. The check only compiled some of those files. | List every new file of `control/platform/native/` in `compile_all` of the check. |
+| ✔ | C and Blood call each other in `control/play/`, `app/platform/ear/` and `app/platform/chords/`, and neither sees the other's types. A parameter too few or a field in another place builds, and then gives nonsense. | Change `play.h`, `ear.h` or `dict.h` together with the `@export`. The check compares parameters, results and the fields of structs. |
+| | A struct that C handed to Blood had a `bool` in it that nobody had set. Blood stops the program when a `bool` is neither 0 nor 1. | Begin every such struct with `{ 0 }`. |
 | | The Windows app needs Microsoft's C++ runtime. The build machines have it and people's PCs may not. | `packaging/windows/package.ps1` ships it. If the app needs another DLL, ship that too. |
 | | Libraries were listed after `--` in a call of `clang`, which took them for files. | Put `--` nowhere before `-l` or `-o`. Write `./*.c` if a file's name could look like an option. |
 | | A program with Rust in it got two C libraries on Windows. Clang links the static one, Rust uses the shared one. | Compile with `-fms-runtime-lib=dll`, link with `-Xlinker -nodefaultlib:libcmt`, and add `-lsynchronization`. |

@@ -1,4 +1,4 @@
-// Windows: plays in the window that was in the last picture. What to do is in game.c. This is its eyes and hands, on a thread of
+// Windows: plays in the window that was in the last picture. What to do is in control/play/game.blood. This is its eyes and hands, on a thread of
 // its own, so that it answers what it sees while a model still thinks about the picture before.
 #define WIN32_LEAN_AND_MEAN
 #ifndef UNICODE
@@ -11,29 +11,27 @@
 #include <stdlib.h>
 #include <string.h>
 #include "control.h"
-#include "game.h"
-#include "table.h"
+#include "play.h"
 
 enum { FRAME_MS = 8, IDLE_MS = 20000, STILL_MS = 60, SETTLES_MS = 1000, RULES_MS = 1200, SAME_MS = 100, HEAD = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER) };
 
 static INIT_ONCE g_once = INIT_ONCE_STATIC_INIT;
 static CRITICAL_SECTION g_lock; // guards all of the following
 static HANDLE g_thread, g_wake;
-static Game g_game;
+static uint64_t g_game;       // from game_new
 static HWND g_window;
 static bool g_plays, g_lost;    // `g_lost`: another window came to the front
 static ULONGLONG g_told_at, g_showed_at;
 static volatile LONG g_hid;     // what this program draws is kept out of pictures now
 static RECT g_room;
-static BOOL CALLBACK make_lock(PINIT_ONCE once, PVOID p, PVOID *q) { (void)once, (void)p, (void)q; InitializeCriticalSection(&g_lock); g_wake = CreateEventW(NULL, FALSE, FALSE, NULL); return TRUE; }
+static BOOL CALLBACK make_lock(PINIT_ONCE once, PVOID p, PVOID *q) { (void)once, (void)p, (void)q; InitializeCriticalSection(&g_lock); g_wake = CreateEventW(NULL, FALSE, FALSE, NULL); g_game = game_new(); return TRUE; }
 static void lock(void) { InitOnceExecuteOnce(&g_once, make_lock, NULL, NULL); EnterCriticalSection(&g_lock); }
 
 // Games look at where a key is on the keyboard and not only at what it is called.
-static void send_key(void *to, const char *name, bool down) {
-    (void)to;
-    wchar_t wide[GAME_NAME];
+static void send_key(const uint8_t *name, bool down) {
+    wchar_t wide[12];
     size_t n = 0;
-    for (; name[n] && n + 1 < GAME_NAME; n++) wide[n] = (wchar_t)(unsigned char)name[n];
+    for (; name[n] && n + 1 < sizeof wide / sizeof *wide; n++) wide[n] = name[n];
     wide[n] = 0;
     WORD vk = desk_key(wide);
     UINT scan = vk ? MapVirtualKeyW(vk, MAPVK_VK_TO_VSC) : 0;
@@ -44,8 +42,7 @@ static void send_key(void *to, const char *name, bool down) {
     SendInput(1, &in, sizeof in);
 }
 
-static void send_button(void *to, int which, bool down) {
-    (void)to;
+static void send_button(int32_t which, bool down) {
     POINT at;
     hands_button(which, down);
     if (!down || GetTickCount64() - g_showed_at < 200 || !GetCursorPos(&at)) return;
@@ -53,10 +50,14 @@ static void send_button(void *to, int which, bool down) {
     desk_spot(at.x, at.y, CTL_SPOT_PRESS);
 }
 
-static void send_move(void *to, int x, int y) { (void)to; hands_move((POINT){ g_room.left + x, g_room.top + y }); }
-static void send_turn(void *to, int dx, int dy) { (void)to; hands_turn(dx, dy); }
-static void send_wheel(void *to, int notches) { (void)to; hands_wheel(notches); }
-static const Hands HANDS = { NULL, send_key, send_button, send_move, send_turn, send_wheel };
+static void send_move(int32_t x, int32_t y) { hands_move((POINT){ g_room.left + x, g_room.top + y }); }
+static void send_turn(int32_t dx, int32_t dy) { hands_turn(dx, dy); }
+static void send_wheel(int32_t notches) { hands_wheel(notches); }
+static const Hands *hands(void) {
+    static Hands all;
+    all = (Hands){ (uintptr_t)send_key, (uintptr_t)send_button, (uintptr_t)send_move, (uintptr_t)send_turn, (uintptr_t)send_wheel };
+    return &all;
+}
 
 // Whether the game's window, or another one of the same program, is in front.
 static bool in_front(void) {
@@ -94,20 +95,22 @@ static DWORD WINAPI plays(void *arg) {
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
     for (;;) {
         lock();
-        if (g_plays && GetTickCount64() - g_told_at > IDLE_MS) { game_drop(&g_game, &HANDS); g_plays = false; } // whoever wrote the rules is gone
-        bool on = g_plays, all_done = !g_game.rule_count && !game_moves(&g_game, (uint32_t)GetTickCount64());
+        if (g_plays && GetTickCount64() - g_told_at > IDLE_MS) { game_drop(g_game, hands()); g_plays = false; } // whoever wrote the rules is gone
+        int32_t moves = 0, rules = 0;
+        game_has(g_game, &moves, &rules);
+        bool on = g_plays, all_done = !rules && !game_moves(g_game, (uint32_t)GetTickCount64());
         Box part = { 0 };
-        bool looks = on && game_watches(&g_game, &part);
+        bool looks = on && game_watches(g_game, &part);
         RECT r = { g_room.left + part.x, g_room.top + part.y, g_room.left + part.x + part.w, g_room.top + part.y + part.h };
         LeaveCriticalSection(&g_lock);
         if (!on || all_done) { WaitForSingleObject(g_wake, on ? 1000 : INFINITE); continue; }
-        Frame f = { .box = part };
+        bool fresh = false;
         if (looks) {
             size_t size = (size_t)part.w * (size_t)part.h * 4;
             if (size > room_for) { free(pixels); pixels = malloc(size); room_for = pixels ? size : 0; }
             bool live = pixels && live_copy(r, pixels, FRAME_MS, &count), slow = pixels && !live && copy_slowly(r, pixels);
             // The same picture says nothing new. Now and then it is looked at all the same, for what has to be done again.
-            if (slow || (live && (count != seen || GetTickCount64() - fed > SAME_MS))) { f.pixels = pixels; seen = count; fed = GetTickCount64(); }
+            if (slow || (live && (count != seen || GetTickCount64() - fed > SAME_MS))) { fresh = true; seen = count; fed = GetTickCount64(); }
             if (!live) looks = false;
         }
         if (!looks) {
@@ -117,8 +120,8 @@ static DWORD WINAPI plays(void *arg) {
         lock();
         if (g_plays) {
             g_lost = !in_front();
-            if (g_lost || person_ago() < 900) game_let_go(&g_game, &HANDS); // it goes on when they let go of the mouse
-            else game_step(&g_game, f.pixels ? &f : NULL, (uint32_t)GetTickCount64(), &HANDS);
+            if (g_lost || person_ago() < 900) game_let_go(g_game, hands()); // it goes on when they let go of the mouse
+            else game_step(g_game, fresh ? pixels : NULL, fresh ? (size_t)part.w * (size_t)part.h * 4 : 0, &part, (uint32_t)GetTickCount64(), hands());
         }
         LeaveCriticalSection(&g_lock);
     }
@@ -173,16 +176,16 @@ static bool thinks_for(uint32_t ms) {
 // To a place in the window: at once, or on a slightly bent way that begins and ends slowly.
 static bool glide(int x, int y) {
     POINT from;
-    if (!g_calm || !GetCursorPos(&from)) { HANDS.move(NULL, x, y); return true; }
+    if (!g_calm || !GetCursorPos(&from)) { send_move(x, y); return true; }
     float dx = (float)(g_room.left + x - from.x), dy = (float)(g_room.top + y - from.y), far_off = sqrtf(dx * dx + dy * dy);
-    if (far_off < 3) { HANDS.move(NULL, x, y); return true; }
+    if (far_off < 3) { send_move(x, y); return true; }
     ULONGLONG begun = GetTickCount64();
     float ms = fminf(620, 170 + far_off * 0.55f), bend = (from.x + from.y) % 2 ? 0.06f : -0.06f;
     bool ok = true;
     for (float at = 0; ok && at < 1;) {
         at = fminf(1, (float)(GetTickCount64() - begun) / ms);
         float s = at * at * at * (10 + at * (6 * at - 15)), side = bend * 4 * s * (1 - s);
-        HANDS.move(NULL, (int)lroundf((float)(from.x - g_room.left) + dx * s - dy * side), (int)lroundf((float)(from.y - g_room.top) + dy * s + dx * side));
+        send_move((int)lroundf((float)(from.x - g_room.left) + dx * s - dy * side), (int)lroundf((float)(from.y - g_room.top) + dy * s + dx * side));
         ok = desk_rest(6) && person_ago() >= 900;
     }
     g_slept += (uint32_t)(GetTickCount64() - begun);
@@ -192,17 +195,17 @@ static bool glide(int x, int y) {
 static bool click_there(int x, int y) {
     if (!glide(x, y)) return false;
     if (!desk_rest(12)) return false;
-    HANDS.button(NULL, 0, true);
+    send_button(0, true);
     bool ok = desk_rest(12);
-    HANDS.button(NULL, 0, false);
+    send_button(0, false);
     return ok && desk_rest(12);
 }
 
 static bool key_there(int key) {
     static const char *const NAMES[4] = { "left", "right", "up", "down" };
-    HANDS.key(NULL, NAMES[key - 1], true);
+    send_key((const uint8_t *)NAMES[key - 1], true);
     bool ok = desk_rest(15);
-    HANDS.key(NULL, NAMES[key - 1], false);
+    send_key((const uint8_t *)NAMES[key - 1], false);
     return ok;
 }
 
@@ -210,10 +213,10 @@ static bool drag_there(const TableMove *m) {
     enum { STEPS = 8 };
     if (!glide(m->x, m->y)) return false;
     if (!desk_rest(15)) return false;
-    HANDS.button(NULL, 0, true);
+    send_button(0, true);
     bool ok = desk_rest(30);
-    if (g_calm) ok = ok && glide(m->to_x, m->to_y) && desk_rest(20); else for (int i = 1; ok && i <= STEPS; i++) { HANDS.move(NULL, m->x + (m->to_x - m->x) * i / STEPS, m->y + (m->to_y - m->y) * i / STEPS); ok = desk_rest(10); }
-    HANDS.button(NULL, 0, false);
+    if (g_calm) ok = ok && glide(m->to_x, m->to_y) && desk_rest(20); else for (int i = 1; ok && i <= STEPS; i++) { send_move(m->x + (m->to_x - m->x) * i / STEPS, m->y + (m->to_y - m->y) * i / STEPS); ok = desk_rest(10); }
+    send_button(0, false);
     return ok;
 }
 
@@ -230,44 +233,47 @@ static bool is_blank(const uint8_t *pixels, int wide, int high) {
 
 // Plays a board game to its end, on the thread of the jobs: nothing else has to be done meanwhile, and stopping ends it.
 static uint32_t play_table(const char *what, char *told, size_t cap) {
-    static Table t;
     size_t size = (size_t)(g_room.right - g_room.left) * (size_t)(g_room.bottom - g_room.top) * 4;
     uint8_t *pixels = malloc(size);
     uint32_t ok = pixels ? CTL_OK : CTL_FAILED;
     g_slept = 0;
-    if (!table_begin(&t, what, milliseconds())) ok = CTL_FAILED;
+    uint64_t table = table_begin((const uint8_t *)what, strlen(what), milliseconds());
+    if (!table) ok = CTL_FAILED;
+    TableState t = { 0 };
+    if (table) t = table_state(table);
     g_calm = t.calm;
     uint32_t came = 0; // when there was something on the page
     int lower = 0, edge = 0;
     // Around a window is a frame that can't be seen, and through which what lies below it shows. A board that reaches into it is cut off.
     RECT seen;
     if (SUCCEEDED(DwmGetWindowAttribute(g_window, DWMWA_EXTENDED_FRAME_BOUNDS, &seen, sizeof seen)) && seen.bottom < g_room.bottom && g_room.bottom - seen.bottom < 40) edge = g_room.bottom - seen.bottom + 1;
-    while (ok == CTL_OK && !t.over) {
+    for (; ok == CTL_OK && !t.over; t = table_state(table)) {
         if (!desk_rest(10)) { ok = CTL_STOPPED; break; }
         RECT now;
         if (picture_window(&now) != g_window || now.right - now.left != g_room.right - g_room.left || now.bottom - now.top != g_room.bottom - g_room.top) { ok = CTL_GONE; break; }
         g_room = now;
         if (!in_front()) { ok = CTL_GONE; break; }
-        if (person_ago() < 900) { table_rests(&t, milliseconds()); continue; } // it goes on when they let go of the mouse
+        if (person_ago() < 900) { table_rests(table, milliseconds()); continue; } // it goes on when they let go of the mouse
         // On a small screen the page may begin above the board and end below it. It has had time to appear by now.
         // The pieces may come later than the board, so when there is none farther down either, it goes back up and begins again.
         if (!t.found && !t.bare && came && milliseconds() - came > 1300u * (uint32_t)(lower + 1) && desk_browser(g_window)) {
-            HANDS.move(NULL, (g_room.right - g_room.left) / 2, (g_room.bottom - g_room.top) * 2 / 3);
-            HANDS.wheel(NULL, lower < 2 ? -2 : 4);
+            send_move((g_room.right - g_room.left) / 2, (g_room.bottom - g_room.top) * 2 / 3);
+            send_wheel(lower < 2 ? -2 : 4);
             if (!desk_rest(350)) { ok = CTL_STOPPED; break; }
             if (++lower > 2) { lower = 0; came = milliseconds(); }
         }
-        TableMove m;
+        TableMove m = { 0 };
         if (!live_copy(g_room, pixels, 10, NULL) && !copy_slowly(g_room, pixels)) { ok = CTL_FAILED; break; }
         if (!came && !is_blank(pixels, g_room.right - g_room.left, g_room.bottom - g_room.top)) came = milliseconds();
-        if (!table_step(&t, pixels, g_room.right - g_room.left, g_room.bottom - g_room.top - edge, milliseconds, &m)) continue;
-        if (m.pause && !thinks_for(m.pause)) { table_waits(&t); continue; }
+        if (!table_step(table, pixels, size, g_room.right - g_room.left, g_room.bottom - g_room.top - edge, (uintptr_t)milliseconds, &m)) continue;
+        if (m.pause && !thinks_for(m.pause)) { table_waits(table); continue; }
         bool done = m.key ? key_there(m.key) : m.away ? click_there(m.x, m.y) && glide(m.to_x, m.to_y) : m.drag ? drag_there(&m) : click_there(m.x, m.y) && (m.x == m.to_x && m.y == m.to_y ? true : click_there(m.to_x, m.to_y));
         // A hand on the mouse is no wish to stop.
         if (!done && (person_ago() >= 900 || !desk_rest(1))) ok = CTL_STOPPED;
     }
     free(pixels);
-    snprintf(told, cap, "%s", t.says);
+    told[0] = 0;
+    if (table) table_end(table, (uint8_t *)told, cap);
     return ok;
 }
 
@@ -281,8 +287,8 @@ uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap) {
     if (g_window != w || !g_plays) if (!desk_front(w) || !desk_hands_off()) return CTL_FAILED;
     desk_narrow(what, text, sizeof text);
     uint8_t *file = ctl_picture(&size);
-    Seen seen = { 0 };
-    if (file) { BITMAPINFOHEADER i; memcpy(&i, file + sizeof(BITMAPFILEHEADER), sizeof i); seen = (Seen){ file + HEAD, i.biWidth, i.biHeight }; }
+    BITMAPINFOHEADER about = { 0 };
+    if (file) memcpy(&about, file + sizeof(BITMAPFILEHEADER), sizeof about);
     InterlockedExchange(&g_hid, 1);
     picture_hide_ours(true);
     uint8_t *before = look(r), *after = NULL;
@@ -292,20 +298,21 @@ uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap) {
     g_plays = true;
     g_lost = false;
     g_told_at = GetTickCount64();
-    game_read(&g_game, text, strlen(text), g_room.right - g_room.left, g_room.bottom - g_room.top, &seen, (uint32_t)g_told_at, &HANDS);
-    bool rules = g_game.rule_count > 0, moves = true, moved = g_game.count > 0;
+    game_read(g_game, (const uint8_t *)text, strlen(text), g_room.right - g_room.left, g_room.bottom - g_room.top, file ? file + HEAD : NULL, file ? size - HEAD : 0, about.biWidth, about.biHeight, (uint32_t)g_told_at, hands());
+    int32_t had = 0, ruled = 0;
+    game_has(g_game, &had, &ruled);
+    bool rules = ruled > 0, moves = true, moved = had > 0;
     if (!g_thread) g_thread = CreateThread(NULL, 0, plays, NULL, 0, NULL);
     LeaveCriticalSection(&g_lock);
     free(file);
-    static Table some;
     const char *table = NULL;
-    for (const char *l = text; l && !table; l = strchr(l, '\n')) { l += *l == '\n'; if (table_begin(&some, l, 0)) table = l; }
+    for (const char *l = text; l && !table; l = strchr(l, '\n')) { l += *l == '\n'; if (table_named((const uint8_t *)l, strlen(l))) table = l; }
     if (table) {
         SetEvent(g_wake); // the moves before it start the game
         while (moves) {
             if (!desk_rest(4)) { free(before); return CTL_STOPPED; }
             lock();
-            moves = g_plays && !g_lost && game_moves(&g_game, (uint32_t)GetTickCount64());
+            moves = g_plays && !g_lost && game_moves(g_game, (uint32_t)GetTickCount64());
             LeaveCriticalSection(&g_lock);
         }
         free(before);
@@ -320,7 +327,7 @@ uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap) {
     while (moves) {
         if (!desk_rest(4)) { free(before); return CTL_STOPPED; }
         lock();
-        moves = g_plays && !g_lost && game_moves(&g_game, (uint32_t)GetTickCount64());
+        moves = g_plays && !g_lost && game_moves(g_game, (uint32_t)GetTickCount64());
         LeaveCriticalSection(&g_lock);
     }
     bool ok = true;
@@ -333,7 +340,7 @@ uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap) {
     lock();
     size_t n = nothing ? (size_t)snprintf(told, sizeof told, "%s", "Your moves changed nothing. Make other ones") : 0;
     if (n) n += (size_t)snprintf(told + n, sizeof told - n, ". ");
-    game_report(&g_game, told + n, sizeof told - n);
+    game_report(g_game, (uint8_t *)told + n, sizeof told - n);
     bool lost = g_lost;
     LeaveCriticalSection(&g_lock);
     MultiByteToWideChar(CP_UTF8, 0, told, -1, report, cap);
@@ -342,7 +349,7 @@ uint32_t play_go(const wchar_t *what, int32_t ms, wchar_t *report, int cap) {
 
 void play_stop(void) {
     lock();
-    if (g_plays) game_drop(&g_game, &HANDS);
+    if (g_plays) game_drop(g_game, hands());
     g_plays = false;
     LeaveCriticalSection(&g_lock);
     if (InterlockedExchange(&g_hid, 0)) picture_hide_ours(false);

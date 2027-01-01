@@ -6,7 +6,7 @@
 #define UNICODE
 #endif
 #include "desk.h"
-#include "shapes.h"
+#include "play.h"
 #include <dwmapi.h>
 #include <math.h>
 #include <stdlib.h>
@@ -305,7 +305,7 @@ static void CALLBACK look_for_room(PTP_CALLBACK_INSTANCE i, void *p) {
     ok = ok && wide >= CTL_ROOM_COLS && high >= CTL_ROOM_ROWS && begin(&all, screen, wide, high) && BitBlt(all.dc, 0, 0, wide, high, screen, r.left, r.top, SRCCOPY);
     GdiFlush();
     layer_back(away);
-    if (ok) shapes_drawn(all.pixels, wide, high, CTL_ROOM_COLS, CTL_ROOM_ROWS, cells);
+    if (ok) shapes_drawn(all.pixels, (size_t)wide * (size_t)high * 4, wide, high, CTL_ROOM_COLS, CTL_ROOM_ROWS, cells, sizeof cells);
     end(&all);
     if (screen) ReleaseDC(NULL, screen);
     lock();

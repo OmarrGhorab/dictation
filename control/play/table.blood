@@ -1,0 +1,761 @@
+/// Plays a whole board game by itself, from pictures of the window to clicks. A model only says which game it is, once. Nothing here
+/// touches the computer. `native/play.h` is what the C code sees of it.
+namespace control.play
+
+const FIND_MS: u32 = 4000
+const COMES_MS: u32 = 25000
+const NUMBERS_MS: u32 = 60000
+const GROWS_MS: u32 = 10000
+const STILL_MS: u32 = 45
+const STRANGE_MS: u32 = 250
+const AGAIN_MS: u32 = 1100
+const TOOK_MOST: u32 = 2500
+const PICK_MS: u32 = 280
+const GUESS_MS: u32 = 2500
+const LOST_MS: u32 = 6000
+const MANY_MS: u32 = 1200
+const COVERED_MS: u32 = 1200
+const LONELY_MS: u32 = 120000
+const DOUBT_MS: u32 = 3000
+const SECOND_MS: u32 = 700
+const TRIES: i32 = 5
+const THINK_MS: u32 = 150
+const TILES_MS: u32 = 12
+const TAKEN_MS: u32 = 1300
+const ALONE_MS: u32 = 5000
+
+/// From one place to the other, by two clicks or by dragging. The same place twice is one click. Or an arrow key, 1 to 4 for left,
+/// right, up and down. `away`: then the mouse has to leave the board, because what lies under it may look different.
+/// `pause`: how long to think about it before the hand moves, in milliseconds.
+@repr(C) @derive(Copy, Eq)
+pub struct TableMove { x: i32 = 0, y: i32 = 0, to_x: i32 = 0, to_y: i32 = 0, drag: bool = false, away: bool = false, key: i32 = 0, pause: u32 = 0 }
+
+pub struct Table {
+    game: Option<Small> = .None        // none is chess
+    over: bool = false
+    says: str = ""                     // how it ended, or why it stopped
+    moves: i32 = 0                     // own ones so far
+    found: bool = false
+    bare: bool = false                 // a board is there, and its pieces aren't yet
+    calm: bool = false                 // takes its time, as somebody who thinks about the moves and has a hand on the mouse
+    luck: u32 = 0
+    has_place: bool = false            // the line said how the game stands
+    began: u32
+    find_at: u32 = 0
+    sure_at: u32
+    moved_at: u32 = 0
+    done_at: u32
+    last_at: u32 = 0
+    find_ms: u32 = FIND_MS             // how long the board is looked for
+    grew_at: u32 = 0                   // when much of the window looked different last, before there was a board
+    spots: Vec<u32> = []
+    think_ms: u32 = THINK_MS
+    tries: i32 = 0
+    // Chess.
+    black: bool = false
+    asked_black: bool = false
+    now: Chess
+    prior: Chess                       // before the last move, which may have been read while the piece was still sliding
+    past: Vec<u64> = []
+    prior_count: u64 = 0               // of `past` then, or 0
+    thought: bool = false              // `mine` is found, and waits for one more look at the board
+    mine: Move = .{}
+    look: Look
+    board: Board = .{}
+    last: [i8; 64]
+    alike: i32 = 0
+    picks: i32 = 0                     // how often a queen was chosen without the pawn getting there
+    took: u32 = 500                    // how long the board needed at most to show a move
+    drags: bool = false                // it took the last move by dragging
+    covered: bool = false
+    // The small games.
+    grid: Grid = .{}
+    kinds: Vec<[u8; 192]> = []
+    cells: [i8; 42]                    // what each cell looked like last
+    own: [i8; 42]                      // whose it is, or how much
+    empty: i8 = 0                      // the kind of an empty cell
+    pressed: i32 = -1                  // the cell or column that waits to be taken
+    way: i32 = 0
+    rank: [i32; 48]                    // how much each kind is in 2048
+    begun: bool = false
+    second: bool = false
+    shaky: bool = false                // which of the first two kinds is the 2 isn't sure yet
+    mine_kind: i8 = -1
+    their_kind: i8 = -1
+    fresh_from: u64 = 0
+}
+
+/// The game that a line of a model's answer names: "chess", "three", "four" or "2048". What comes after it: "comes" when its page was
+/// opened just now, and "calm" for a player that takes its time. After "chess" also "white" or "black", and the position as FEN when the
+/// game is on already. After "2048": the sixteen numbers, when it's on already. Nothing when it names none.
+pub fn begin(line: str, now: u32) -> Option<Table> {
+    for (name, game) in [("chess", Option<Small>.None), ("three", .Some(.Three)), ("four", .Some(.Four)), ("2048", .Some(.Tiles))] {
+        if !line.starts_with(name) || (line.len() > name.len() && line.byte(name.len()) > 32u8) { continue }
+        let rest = line[name.len()..line.len()].trim().clone()
+        let t = Table { game, began: now, sure_at: now, done_at: now, now: Chess { at: [0i8; 64] }, prior: Chess { at: [0i8; 64] }, look: Look.none(), last: [0i8; 64], cells: [0i8; 42], own: [0i8; 42], rank: [0i32; 48] }
+        if game == .Some(.Tiles) { t.think_ms = TILES_MS }
+        // Its page was opened just now, and may take long to come.
+        if rest.starts_with("comes") { rest = rest[5u64..rest.len()].trim().clone(); t.find_ms = COMES_MS }
+        if rest == "calm" || rest.starts_with("calm ") { rest = rest[4u64..rest.len()].trim().clone(); t.calm = true; t.luck = now | 1u32 }
+        match game {
+            .None => {
+                if rest.starts_with("white") { rest = rest[5u64..rest.len()].clone() }
+                else if rest.starts_with("black") { rest = rest[5u64..rest.len()].clone(); t.asked_black = true }
+                while rest.starts_with(" ") || rest.starts_with(":") { rest = rest[1u64..rest.len()].clone() }
+                match read_position(std.bytes.of_str(rest)) { .Some(c) => { t.now = c; t.has_place = true }, .None => {} }
+            }
+            .Some(g) => { if g == .Tiles { t.read_numbers(rest) } }
+        }
+        return .Some(move t)
+    }
+    .None
+}
+
+fn Table.read_numbers(mut t: Table, s: str) {
+    let n = 0u64
+    let value = 0u64
+    let within = false
+    for i in 0u64..s.len() + 1u64 {
+        let b = if i < s.len() { s.byte(i) } else { 32u8 }
+        if b >= 48u8 && b <= 57u8 { value = std.num.min(value * 10u64 + (b - 48u8).to_u64(), 1u64 << 40u64); within = true; continue }
+        if !within { continue }
+        let r = 0i8
+        while value > 1u64 { r += 1i8; value = value / 2u64 }
+        t.own[n] = r
+        n += 1u64
+        value = 0u64
+        within = false
+        if n == 16u64 { t.has_place = true; return }
+    }
+}
+
+/// Nothing is done or waited for meanwhile: the person has the mouse.
+pub fn Table.rests(mut t: Table, now: u32) {
+    t.sure_at = now
+    t.done_at = now
+    t.moved_at = now
+    t.last_at = now
+    if !t.found { t.began = now }
+}
+
+/// The last move wasn't made, because something came between while it was thought about. It comes again.
+pub fn Table.waits(mut t: Table) {
+    if t.tries > 0 { t.tries -= 1 }
+    if t.game == .None && t.moves > 0 { t.moves -= 1 }
+}
+
+fn Table.ends(mut t: Table, says: str) -> Option<TableMove> { t.over = true; t.says = says.clone(); .None }
+
+@inline
+fn since(now: u32, then: u32) -> u32 { now.wrapping_sub(then) }
+
+/// Whether to look no longer for a board. A page that was opened just now gets more time for as long as more of it keeps coming. Small
+/// things that move all the time, like fireworks around the board, don't count.
+fn Table.late(mut t: Table, p: [u8], wide: i32, high: i32, now: u32) -> bool {
+    if t.find_ms != COMES_MS { return since(now, t.began) > t.find_ms }
+    if t.spots.is_empty() { t.spots = Vec.filled<u32>(576u64, 0u32) }
+    let others = 0i32
+    for i in 0i32..576i32 {
+        let at = (((i / 24 * 2 + 1) * high / 48).to_u64() * wide.to_u64() + ((i % 24 * 2 + 1) * wide / 48).to_u64()) * 4u64
+        let c = (p[at] >> 3u8).to_u32() | (p[at + 1u64] >> 3u8).to_u32() << 8u32 | (p[at + 2u64] >> 3u8).to_u32() << 16u32
+        if c != t.spots[i.to_u64()] { others += 1; t.spots[i.to_u64()] = c }
+    }
+    if others > 28 { t.grew_at = now }
+    since(now, t.began) > COMES_MS && (since(now, t.grew_at) > GROWS_MS || since(now, t.began) > NUMBERS_MS)
+}
+
+/// How long to think: from `least` to `most`, a different time for every move.
+@overflow(wrap)
+fn Table.ponder(mut t: Table, least: u32, most: u32) -> u32 {
+    if !t.calm { return 0u32 }
+    t.luck = t.luck ^ t.luck << 13u32
+    t.luck = t.luck ^ t.luck >> 17u32
+    t.luck = t.luck ^ t.luck << 5u32
+    least + t.luck % (most - least + 1u32)
+}
+
+/// The first moves and those that are clear are made soon, and a full board with many ways to go on takes a while.
+fn Table.ponder_chess(mut t: Table) -> u32 {
+    if !t.calm { return 0u32 }
+    let n = t.now.moves().len().to_u32()
+    if n < 4u32 { return t.ponder(400u32, 900u32) }
+    if t.moves < 5 { return t.ponder(600u32, 1500u32) }
+    if t.now.at[t.mine.to.to_u64()] != 0i8 { return t.ponder(700u32, 1800u32) }
+    t.ponder(900u32 + n * 15u32, 1600u32 + n * 70u32)
+}
+
+/// Whether it has tried long enough. A page that has only just been opened shows its board long before it listens on a busy computer,
+/// so the first move is worth more patience.
+fn Table.tired(t: Table, tries: i32, now: u32) -> bool { tries > TRIES && (t.moves > 1 || since(now, t.began) > t.find_ms) }
+
+// ---- Three and four in a row, and 2048 ----
+
+/// A click there, and then the mouse goes beside the board.
+fn Table.click_cell(t: Table, cell: i32, pause: u32) -> TableMove {
+    let (x, y) = t.grid.middle(cell)
+    let left = t.grid.x.to_i32() - 24
+    let top = t.grid.y.to_i32() - 10
+    TableMove { x, y, to_x: if left > 2 { left } else { (t.grid.x + t.grid.across * t.grid.cols.to_f32()).to_i32() + 12 }, to_y: std.num.max(top, 2), away: true, pause }
+}
+
+/// The same mark never looks quite the same where it is drawn by hand, or as if. So what counts is whose it looks like more.
+fn Table.not_mine(t: Table, kind: i8) -> bool {
+    if kind == t.mine_kind { return false }
+    if t.mine_kind < 0i8 || t.their_kind < 0i8 { return kind == t.their_kind || (t.mine_kind >= 0i8 && t.game == .Some(.Four)) }
+    t.apart(kind, t.their_kind) < t.apart(kind, t.mine_kind)
+}
+fn Table.apart(t: Table, a: i8, b: i8) -> i32 { apart_prints(t.kinds[a.to_u64()], t.kinds[b.to_u64()]) }
+
+fn Table.row_step(mut t: Table, is: [i8; 42], game: Small) -> Option<TableMove> needs { Time } {
+    let many = (t.grid.cols * t.grid.rows).to_u64()
+    let now = Time.now()
+    let four = game == .Four
+    let empty = t.empty
+    if four { for i in 0u64..35u64 { if is[i] != empty && is[i + 7u64] == empty { return .None } } } // it's still falling
+    let marks = 0i32
+    let fresh = false
+    let cell = -1i32
+    for i in 0u64..many {
+        if is[i] == empty { t.own[i] = 0i8; continue }
+        marks += 1
+        if t.own[i] != 0i8 { continue } // it may shine once it has won
+        fresh = true
+        let there = t.pressed >= 0 && (if four { (i % 7u64).to_i32() == t.pressed && (i / 7u64 == 5u64 || is[i + 7u64] != empty) } else { i.to_i32() == t.pressed })
+        if !there || t.tries == 0 || t.not_mine(is[i]) { continue }
+        cell = i.to_i32()
+        if t.mine_kind < 0i8 { t.mine_kind = is[i] }
+        if !four { continue }
+        // Of two that fell into one column, the lower one was the first.
+        if t.mine_kind == is[i] && t.moves == 0 { let k = i + 7u64; while k < 42u64 { if t.own[k] == 0i8 && is[k] != empty { cell = k.to_i32() }; k += 7u64 } }
+        t.mine_kind = is[cell.to_u64()]
+    }
+    if fresh {
+        for i in 0u64..many {
+            if is[i] == empty || t.own[i] != 0i8 { continue }
+            t.own[i] = if i.to_i32() == cell || is[i] == t.mine_kind { 1i8 } else { 2i8 }
+            if t.own[i] == 2i8 && t.their_kind < 0i8 { t.their_kind = is[i] }
+        }
+        t.done_at = now
+        if cell >= 0 { t.moves += 1 }
+        t.pressed = -1 // another board, another move
+        t.tries = 0
+    }
+    match ended(t.own, game) {
+        .Mine => { return t.ends("The game is over: you won") }
+        .Theirs => { return t.ends("The game is over: the other side won") }
+        .Full => { return t.ends("The game is over: a draw") }
+        .No => {}
+    }
+    let mine = 0i32
+    for i in 0u64..many { if t.own[i] == 1i8 { mine += 1 } }
+    // Long silence: a piece seen while it fell may have been taken for the wrong side. Count again by what they look like.
+    let first = if t.second { 1 } else { 0 }
+    if mine > marks - mine - first && since(now, t.done_at) > DOUBT_MS && t.mine_kind >= 0i8 && t.their_kind >= 0i8 {
+        let again = 0i32
+        for i in 0u64..many { if is[i] != empty && !t.not_mine(is[i]) { again += 1 } }
+        if again == marks - again - first {
+            for i in 0u64..many { t.own[i] = if is[i] == empty { 0i8 } else if t.not_mine(is[i]) { 2i8 } else { 1i8 } }
+            mine = again
+            t.pressed = -1
+            t.tries = 0
+        }
+    }
+    let theirs = marks - mine
+    // Nobody says who begins. An empty board is worth a try, and once they have one more than this side, they did.
+    // But a piece that falls past two places may look like two for a moment.
+    if theirs > mine && !t.second { if since(now, t.done_at) < SECOND_MS { return .None }; t.second = true }
+    if if t.second { theirs <= mine } else { mine > theirs } { return if since(now, t.done_at) > LONELY_MS { t.ends("The other side doesn't move any more") } else { .None } }
+    if t.pressed >= 0 && since(now, t.moved_at) < TAKEN_MS { return .None }
+    if t.pressed < 0 {
+        let to = if four { best_of_four(t.own, t.think_ms) } else { let nine = [0i8; 9]; for i in 0u64..9u64 { nine[i] = t.own[i] }; best_of_three(nine) }
+        let .Some(c) = to else { return .None }
+        t.pressed = c
+    }
+    let at = Time.now()
+    t.tries += 1
+    if t.tired(t.tries, at) { return t.ends("The board doesn't take my move") }
+    let pause = if t.tries > 1 { 0u32 } else if four { t.ponder(700u32, 2000u32) } else { t.ponder(400u32, 1100u32) }
+    t.moved_at = at
+    .Some(t.click_cell(t.pressed, pause))
+}
+
+fn Table.rank_of(t: Table, kind: i8) -> i32 { t.rank[kind.to_u64()] }
+
+/// The board of 2048, from what is known of the kinds. False when one of them isn't.
+fn Table.tiles_know(mut t: Table, is: [i8; 42]) -> bool {
+    for i in 0u64..16u64 { if is[i] != t.empty && t.rank_of(is[i]) == 0 { return false } }
+    for i in 0u64..16u64 { t.own[i] = if is[i] == t.empty { 0i8 } else { t.rank_of(is[i]).to_i8() } }
+    true
+}
+
+/// How much this kind looks like the nearest one of that rank.
+fn Table.unlike(t: Table, kind: i8, rank: i32) -> i32 {
+    let least = std.i32.MAX
+    for k in 0u64..t.kinds.len() { if k != kind.to_u64() && t.rank[k] == rank { least = std.num.min(least, t.apart(k.to_i8(), kind)) } }
+    least
+}
+
+const ALIKE: i32 = 45000
+
+/// The same number looks a little different where its place on the board begins between two dots of the screen, or where something lies
+/// over its edge. A kind that nobody knows yet and that is far nearer to one known kind than to every other is that one. `next`: what
+/// should be there now. A number that wasn't on the board before is a new one, whatever it looks like.
+fn Table.tiles_alike(mut t: Table, mut is: [i8; 42], next: Slid) {
+    for i in 0u64..16u64 {
+        let kind = is[i]
+        if kind == t.empty || t.rank_of(kind) != 0 { continue }
+        let fresh = next.joined[i]
+        for k in 0u64..t.kinds.len() { if t.rank[k] == next.at[i].to_i32() { fresh = false } }
+        if fresh { continue }
+        let best = -1i32
+        let least = std.i32.MAX
+        let other = std.i32.MAX
+        for k in 0u64..t.kinds.len() {
+            if k == kind.to_u64() || (k != t.empty.to_u64() && t.rank[k] == 0) { continue }
+            let d = t.apart(k.to_i8(), kind)
+            if best >= 0 && t.rank[k] == t.rank[best.to_u64()] { if d < least { least = d; best = k.to_i32() } }
+            else if d < least { other = least; least = d; best = k.to_i32() }
+            else if d < other { other = d }
+        }
+        if best < 0 || least > ALIKE || other / 3 < least { continue }
+        if best == t.empty.to_i32() { is[i] = t.empty } else { t.rank[kind.to_u64()] = t.rank[best.to_u64()] }
+    }
+}
+
+/// Several keys were taken at once, so nobody knows what became of what. A single kind that is new then is most likely the next number
+/// after the largest one, because that is how the largest one grows.
+fn Table.tiles_guess(mut t: Table, is: [i8; 42]) {
+    let fresh = -1i8
+    let most = 0i32
+    for i in 0u64..16u64 {
+        if is[i] == t.empty { continue }
+        if t.rank_of(is[i]) != 0 { most = std.num.max(most, t.rank_of(is[i])) }
+        else if fresh >= 0i8 && fresh != is[i] { return }
+        else { fresh = is[i] }
+    }
+    for i in 0u64..16u64 { most = std.num.max(most, t.own[i].to_i32()) }
+    if fresh < 0i8 || most == 0 { return }
+    t.rank[fresh.to_u64()] = most + 1
+    if most == 1 { t.shaky = true }
+}
+
+/// A new one came after a move that did what it should. Learns from it which kind is which number.
+fn Table.tiles_learn(mut t: Table, is: [i8; 42], next: Slid) {
+    for i in 0u64..16u64 {
+        if !t.shaky { break }
+        if !next.joined[i] || next.at[i] != 2u8 { continue }
+        // Two of the smaller kind make the other one. When they don't, it was the larger.
+        let less = -1i8
+        let large = -1i8
+        for k in 0u64..t.kinds.len() { if t.rank[k] == 1 { less = k.to_i8() } else if t.rank[k] == 2 { large = k.to_i8() } }
+        if large < 0i8 { continue }
+        if less >= 0i8 && is[i] != large { t.rank[less.to_u64()] = 2; t.rank[large.to_u64()] = 1; t.rank[is[i].to_u64()] = 3 }
+        t.shaky = false
+    }
+    for i in 0u64..16u64 { if next.at[i] != 0u8 && t.rank_of(is[i]) == 0 { t.rank[is[i].to_u64()] = next.at[i].to_i32() } }
+    for i in 0u64..16u64 {
+        if next.at[i] != 0u8 || is[i] == t.empty || t.rank_of(is[i]) != 0 { continue }
+        // The new one, a 2 or a 4.
+        let one = false
+        let two = false
+        for k in 0u64..t.kinds.len() { if t.rank[k] == 1 { one = true }; if t.rank[k] == 2 { two = true } }
+        let kind = is[i].to_u64()
+        if one && two && t.moves > 12 { t.rank[kind] = if t.unlike(is[i], 1) <= t.unlike(is[i], 2) { 1 } else { 2 }; continue } // it only looks a little different
+        if one && two { for k in 0u64..t.kinds.len() { if t.rank[k] != 0 { t.rank[k] += 1 } } } // so all the others are twice as much
+        t.rank[kind] = if one && !two { 2 } else { 1 }
+        if one && !two { t.shaky = true }
+    }
+}
+
+const CANT_FOLLOW: str = "I can't follow the board any more. Something may lie over it"
+
+fn Table.tiles_step(mut t: Table, seen: [i8; 42]) -> Option<TableMove> needs { Time } {
+    let now = Time.now()
+    let is = seen
+    let at = [0u8; 16]
+    if t.way != 0 {
+        let same = true
+        for i in 0u64..16u64 {
+            at[i] = t.own[i].to_u8()
+            let none = is[i] == t.empty
+            if none != (at[i] == 0u8) || !(none || t.rank_of(is[i]) == 0 || t.rank_of(is[i]) == at[i].to_i32()) { same = false }
+        }
+        let next = slide(at, t.way - 1)
+        t.tiles_alike(mut is, next)
+        let fits = true
+        let extra = 0i32
+        for i in 0u64..16u64 {
+            let r = if is[i] == t.empty { -1 } else { t.rank_of(is[i]) }
+            let want = next.at[i].to_i32()
+            if want != 0 && r != want && !(next.joined[i] && (r == 0 || (t.shaky && r > 0 && r != want - 1))) { fits = false }
+            if want == 0 && is[i] != t.empty { extra += 1 }
+        }
+        let waited = since(now, t.moved_at)
+        if fits && extra == 1 {
+            t.tiles_learn(is, next)
+            t.tiles_know(is)
+            t.way = 0
+            t.tries = 0
+            t.moves += 1
+            t.done_at = now
+        } else if same {
+            // A page that has only just been opened may take the first keys seconds later, and then all of them at once.
+            if waited < (if t.moves > 1 { 700u32 } else { 350u32 << std.num.min(t.tries, 3).to_u32() }) { return .None }
+            t.way = 0 // the key got lost
+        } else {
+            if waited < 900u32 { return .None }
+            if !t.tiles_know(is) && waited > MANY_MS { t.tiles_guess(is) }
+            if !t.tiles_know(is) { return if waited > LOST_MS / 2u32 { t.ends(CANT_FOLLOW) } else { .None } }
+            t.way = 0
+        }
+    }
+    let most = 0i32
+    for i in 0u64..16u64 { at[i] = t.own[i].to_u8(); most = std.num.max(most, at[i].to_i32()) }
+    if most >= 11 && !t.has_place { return t.ends("You reached 2048") }
+    let .Some(way) = best_slide(at, t.think_ms) else { return t.ends("The game is over: no move is left. The largest number is ${1u64 << most.to_u64()}") }
+    t.tries += 1
+    if t.tired(t.tries, now) { return t.ends("The game doesn't take the arrow keys") }
+    t.way = way + 1
+    t.moved_at = Time.now()
+    .Some(if t.tries % 3 == 0 { t.click_cell(5, 0u32) } else { TableMove { key: way + 1 } }) // it may not have the keyboard
+}
+
+/// The usual colours of 2048, for a game that is on already: 0 for an empty place, and nothing for any other colour.
+const USUAL: [(i32, i32, i32); 12] = [(0xcd, 0xc1, 0xb4), (0xee, 0xe4, 0xda), (0xed, 0xe0, 0xc8), (0xf2, 0xb1, 0x79), (0xf5, 0x95, 0x63), (0xf6, 0x7c, 0x5f), (0xf6, 0x5e, 0x3b), (0xed, 0xcf, 0x72), (0xed, 0xcc, 0x61), (0xed, 0xc8, 0x50), (0xed, 0xc5, 0x3f), (0xed, 0xc2, 0x2e)]
+fn usual(print: [u8; 192]) -> Option<i32> {
+    let best: Option<i32> = .None
+    let least = 22i32 // above the number there is nothing but the colour
+    for i in 0u64..12u64 {
+        let (r, g, b) = USUAL[i]
+        let d = size_of(print[2].to_i32() - r) + size_of(print[1].to_i32() - g) + size_of(print[0].to_i32() - b)
+        if d < least { least = d; best = .Some(i.to_i32()) }
+    }
+    best
+}
+
+const ON_ALREADY: str = "This game is on already. Write 2048 and the sixteen numbers, line by line, with 0 for an empty place"
+
+/// Says of each kind on the board how much it is, when it is seen for the first time.
+fn Table.tiles_begin(mut t: Table, is: [i8; 42], counts: [i32; 48]) -> bool {
+    if t.has_place {
+        for i in 0u64..16u64 { if t.own[i] == 0i8 { t.empty = is[i] } }
+        for i in 0u64..16u64 { if t.own[i] != 0i8 { t.rank[is[i].to_u64()] = t.own[i].to_i32() } }
+        return t.tiles_know(is)
+    }
+    let here: Vec<u64> = []
+    for k in 0u64..t.kinds.len() { if k != t.empty.to_u64() && counts[k] != 0 { here.push(k) } }
+    if here.len() <= 2u64 && counts[t.empty.to_u64()] > 11 {
+        // A new game: of two kinds, the one there is more of is the 2.
+        if here.len() == 2u64 && counts[here[1]] > counts[here[0]] { here = [here[1], here[0]] }
+        for i in 0u64..here.len() { t.rank[here[i]] = i.to_i32() + 1 }
+        t.shaky = true
+        return t.tiles_know(is)
+    }
+    for k in 0u64..t.kinds.len() {
+        if counts[k] == 0 { continue }
+        let .Some(n) = usual(t.kinds[k]) else { return false }
+        if n != 0 { t.rank[k] = n } else { t.empty = k.to_i8() }
+    }
+    t.tiles_know(is)
+}
+
+fn Table.grid_step(mut t: Table, p: [u8], wide: i32, high: i32, game: Small) -> Option<TableMove> needs { Time } {
+    let now = Time.now()
+    if !t.found {
+        if t.find_at != 0u32 && since(now, t.find_at) < 150u32 { return .None }
+        t.find_at = now
+        let .Some(g) = find_grid(p, wide, high, game) else { return if t.late(p, wide, high, now) { t.ends("I can't find the board of this game here") } else { .None } }
+        t.grid = g
+        t.found = true
+        t.began = now
+        t.last_at = now
+        t.cells = [-1i8; 42]
+    }
+    let before = t.kinds.len()
+    let many = (t.grid.cols * t.grid.rows).to_u64()
+    let .Some(is) = t.grid.see(p, wide, high, mut t.kinds) else {
+        if t.fresh_from >= t.kinds.len() || since(now, t.last_at) > LOST_MS { return t.ends("The board looks different all the time") }
+        t.kinds.truncate(t.fresh_from) // tiles on their way look like nothing that stays
+        return .None
+    }
+    if is != t.cells { t.cells = is; t.last_at = now; t.fresh_from = std.num.min(t.fresh_from, before); return .None }
+    let rested = since(now, t.last_at)
+    if rested < (if game == .Four { 90u32 } else { 35u32 }) { return .None }
+    // Something never seen before may be a tile that is still growing, or a mark that is still being drawn.
+    if rested < (if game == .Four { 250u32 } else { 160u32 }) { for i in 0u64..many { if is[i].to_u64() >= t.fresh_from { return .None } } }
+    // What was only there while something moved is no kind.
+    if t.fresh_from < t.kinds.len() {
+        let to = t.fresh_from
+        for k in t.fresh_from..t.kinds.len() {
+            let used = false
+            for i in 0u64..many { if is[i].to_u64() == k { used = true; is[i] = to.to_i8() } }
+            if !used { continue }
+            if to != k { let print = t.kinds[k]; t.kinds[to] = print }
+            to += 1u64
+        }
+        t.kinds.truncate(to)
+        t.cells = is
+    }
+    t.fresh_from = MOST_KINDS
+    if !t.begun {
+        let counts = [0i32; 48]
+        for i in 0u64..many { counts[is[i].to_u64()] += 1 }
+        for k in 0u64..t.kinds.len() { if counts[k] > counts[t.empty.to_u64()] { t.empty = k.to_i8() } }
+        if game == .Tiles {
+            // The page draws the board first and the numbers after it. A new game begins with two of them.
+            if !t.has_place && many.to_i32() - counts[t.empty.to_u64()] < 2 {
+                // On a slow connection it can take half a minute until the page itself runs.
+                if since(now, t.began) > (if t.find_ms == COMES_MS { NUMBERS_MS } else { t.find_ms }) { return t.ends("There are no numbers on this board") }
+                t.kinds.clear()
+                t.cells = [-1i8; 42]
+                return .None
+            }
+            if !t.tiles_begin(is, counts) { return t.ends(ON_ALREADY) }
+        }
+        t.begun = true
+        t.done_at = now
+    }
+    if game == .Tiles { t.tiles_step(is) } else { t.row_step(is, game) }
+}
+
+// ---- Chess ----
+
+fn Table.find(mut t: Table, p: [u8], wide: i32, high: i32) -> bool {
+    t.bare = false
+    let .Some(b) = find_board(p, wide, high) else { return false }
+    t.bare = true // until the pieces are there
+    match begins(p, wide, high, b) {
+        .Some(g) => { t.look = g.look; t.now = g.at; t.black = g.black }
+        .None => {
+            if !t.has_place { return false }
+            t.black = t.asked_black
+            t.look.learn(p, wide, high, b, t.now, t.black)
+        }
+    }
+    t.board = b
+    t.begin_past()
+    true
+}
+
+fn Table.begin_past(mut t: Table) { t.past.clear(); note(mut t.past, t.now) }
+fn Table.back(mut t: Table) { t.now = t.prior; t.past.truncate(t.prior_count); t.tries = 0 }
+
+fn Table.middle(t: Table, square: u8) -> (i32, i32) {
+    let x = square.to_i32() % 8
+    let y = square.to_i32() / 8
+    let sx = if t.black { 7 - x } else { x }
+    let sy = if t.black { y } else { 7 - y }
+    (t.board.x + ((sx.to_f32() + 0.5) * t.board.square).to_i32(), t.board.y + ((sy.to_f32() + 0.5) * t.board.square).to_i32())
+}
+
+fn name_of(square: u8) -> str { "${"abcdefgh"[(square % 8u8).to_u64()..(square % 8u8).to_u64() + 1u64]}${square / 8u8 + 1u8}" }
+
+fn a_click(x: i32, y: i32) -> Option<TableMove> { .Some(TableMove { x, y, to_x: x, to_y: y }) }
+
+/// Finds out which moves were made, and makes them here. How many, or -1 when what is seen can't come from any.
+fn Table.follows(mut t: Table, at: [i8; 64], now: u32) -> i32 {
+    let hope: Option<Move> = if t.tries > 0 { .Some(t.mine) } else { .None }
+    let went = t.now.follow(at, hope)
+    if went.count == 2 && t.tries == 0 { went.count = -1 } // this side has done nothing, so it can't have moved
+    let own = t.prior.black == t.black
+    let before: Option<Move> = if own { .Some(t.mine) } else { .None }
+    // What still slid over the board was taken to be there already: the last move was another one.
+    if went.count < 0 && t.prior_count > 0u64 {
+        went = t.prior.follow(at, before)
+        if went.count == 1 || (went.count == 2 && (own || t.tries > 0)) { t.back() } else { went.count = -1 }
+    }
+    // After a guess it may have been the other side's turn.
+    if went.count < 0 {
+        match t.now.guess(t.now.at, !t.now.black) {
+            .Some(turned) => { let w = turned.follow(at, .None); if w.count == 1 { went = w; t.now = turned; t.tries = 0 } }
+            .None => {}
+        }
+    }
+    if went.count >= 0 { t.covered = false }
+    else if (t.covered || since(now, t.sure_at) > 700u32) && since(now, t.last_at) > STRANGE_MS {
+        went = t.now.follow_covered(at, if t.tries > 0 { .Some(t.mine) } else { .None })
+        if t.prior_count > 0u64 {
+            let other = t.prior.follow_covered(at, before)
+            if (other.count == 1 || (other.count == 2 && own)) && (went.count < 0 || other.left / 4 < went.left / 4) { went = other; t.back() }
+        }
+        t.covered = went.count >= 0
+    }
+    if went.count > 0 && t.tries > 0 {
+        let waited = since(now, t.moved_at)
+        if t.tries == 1 && waited > t.took && waited < TOOK_MOST { t.took = waited }
+        if t.mine.into == 0i8 && t.tries % 2 == 0 { t.drags = !t.drags }
+    }
+    for i in 0..went.count {
+        t.prior = t.now
+        t.prior_count = t.past.len()
+        t.now.make(went.moves[i.to_u64()])
+        note(mut t.past, t.now)
+    }
+    went.count
+}
+
+fn Table.chess_step(mut t: Table, p: [u8], wide: i32, high: i32) -> Option<TableMove> needs { Time } {
+    let now = Time.now()
+    if !t.found {
+        if t.find_at != 0u32 && since(now, t.find_at) < 100u32 { return .None }
+        t.find_at = now
+        t.found = t.find(p, wide, high)
+        now = Time.now()
+        t.sure_at = now
+        t.done_at = now
+        if !t.found {
+            if !t.late(p, wide, high, now) { return .None }
+            return t.ends(if t.has_place { "There is no chess board here that I can read" } else { "This isn't the beginning of a game of chess. Write chess with the side and the position" })
+        }
+        t.began = now
+    }
+    let (at, odd) = t.look.see(p, wide, high, t.board, t.black)
+    if at != t.last || odd != 0 { t.last = at; t.last_at = now; t.alike = 0 } else { t.alike += 1 } // something moves, or not
+    // A piece that slides over a square looks like nothing that is known, and slow pictures can show it twice at the same place.
+    let strange = false
+    for what in at { if size_of(what.to_i32()) > K { strange = true } }
+    let still = odd == 0 && t.alike > 1 && since(now, t.last_at) >= (if strange { STRANGE_MS } else { STILL_MS })
+    if still {
+        let n = t.follows(at, now)
+        if n > 0 {
+            t.tries = 0
+            t.picks = 0
+            t.thought = false
+            t.done_at = now
+            if !t.covered { t.look.learn(p, wide, high, t.board, t.now, t.black) } // a new kind may have come
+        }
+        if n >= 0 { t.sure_at = now }
+        else if since(now, t.sure_at) > 700u32 {
+            match begins(p, wide, high, t.board) { .Some(g) => { t.look = g.look; t.found = false; t.tries = 0; return .None }, .None => {} } // a new game
+        }
+    }
+    let mine = t.now.black == t.black
+    let made = false // then it's the other side's turn
+    if t.tries > 0 { let to = at[t.mine.to.to_u64()]; made = at[t.mine.from.to_u64()] == 0i8 && to != 0i8 && (to < 0i8) == t.black }
+    if still && since(now, t.sure_at) > GUESS_MS {
+        match t.now.guess(at, t.black != made) {
+            .Some(c) => { t.now = c; t.sure_at = now; t.done_at = now; t.tries = 0; t.prior_count = 0u64; t.thought = false; t.begin_past(); return .None }
+            .None => {}
+        }
+    }
+    if t.tries > 0 && since(now, t.sure_at) > COVERED_MS { // many games show who won right over the board
+        let then = t.now
+        then.make(t.mine)
+        if then.moves().is_empty() { return t.ends(if then.check() { "The game is over: checkmate, you won" } else { "The game is over: a draw, because no move is left" }) }
+    }
+    if t.tries > 0 && t.mine.into != 0i8 && since(now, t.moved_at) > PICK_MS && since(now, t.sure_at) > PICK_MS / 2u32 { // which piece it shall be is asked right there, the queen first
+        t.moved_at = now
+        t.sure_at = now
+        t.tries += 1
+        if t.tries > TRIES { return t.ends("The board doesn't let me choose a queen") }
+        let (x, y) = t.board.choices(p, wide, high) ?? t.middle(t.mine.to)
+        return a_click(x, y)
+    }
+    if since(now, t.sure_at) > PICK_MS * 2u32 && since(now, t.moved_at) > PICK_MS * 2u32 && t.picks < TRIES { // it asks, whatever was read of the board
+        match t.board.choices(p, wide, high) { .Some((x, y)) => { t.moved_at = now; t.picks += 1; return a_click(x, y) }, .None => {} }
+    }
+    if since(now, t.sure_at) > LOST_MS {
+        match find_board(p, wide, high) {
+            .Some(b) => {
+                let wider = b.square - t.board.square
+                if size_of(b.x - t.board.x) > 3 || size_of(b.y - t.board.y) > 3 || wider > 0.8 || wider < -0.8 { t.board = b; t.sure_at = now; return .None } // it was moved
+            }
+            .None => {}
+        }
+        return t.ends(CANT_FOLLOW)
+    }
+    if !still || since(now, t.sure_at) > STILL_MS * 2u32 { return .None }
+    if t.now.moves().is_empty() { return t.ends(if !t.now.check() { "The game is over: a draw, because no move is left" } else if mine { "The game is over: checkmate, the other side won" } else { "The game is over: checkmate, you won" }) }
+    if t.now.dead() { return t.ends("The game is over: a draw, because nobody can win any more") }
+    let same = 0i32
+    for k in t.past { if k == t.now.key { same += 1 } }
+    let quiet = since(now, t.done_at)
+    if (same >= 3 || t.now.quiet >= 100u8) && quiet > 1500u32 { return t.ends("The game is over: a draw") }
+    if !mine {
+        // When all stands as at the beginning, the colours of the pieces may have been taken for each other.
+        if t.past.len() == 1u64 && quiet > ALONE_MS && t.moves == 0 {
+            t.black = !t.black
+            t.look = Look.none()
+            t.look.learn(p, wide, high, t.board, t.now, t.black)
+            t.done_at = now
+            return .None
+        }
+        return if quiet > LONELY_MS { t.ends("The other side doesn't move any more") } else { .None }
+    }
+    // A move that is only late must not be made again: the piece would go back.
+    if t.tries > 0 && since(now, t.moved_at) < AGAIN_MS + t.took * 2u32 { return .None }
+    if t.tired(t.tries + 1, now) { return t.ends("The board doesn't take my move ${name_of(t.mine.from)}${name_of(t.mine.to)}") }
+    // It takes a while to find a move. Only when the board looks the same after that is it done.
+    if t.tries == 0 && !t.thought {
+        match t.now.best(t.past, t.think_ms) { .Some(m) => { t.mine = m; t.thought = true }, .None => {} }
+        return .None
+    }
+    if t.tries == 0 { t.moves += 1 }
+    // Most boards take two clicks, and some only dragging.
+    let pause = if t.tries > 0 { 0u32 } else { t.ponder_chess() }
+    let drag = (t.tries & 1 == 1) != t.drags
+    t.tries += 1
+    let (x, y) = t.middle(t.mine.from)
+    let (to_x, to_y) = t.middle(t.mine.to)
+    t.moved_at = Time.now()
+    .Some(TableMove { x, y, to_x, to_y, drag, pause })
+}
+
+/// Takes in a picture of the whole window, and says what has to be done now. May take as long as `think_ms`.
+pub fn Table.step(mut t: Table, p: [u8], wide: i32, high: i32) -> Option<TableMove> needs { Time } {
+    if t.over { return .None }
+    match t.game { .Some(g) => t.grid_step(p, wide, high, g), .None => t.chess_step(p, wide, high) }
+}
+
+// ---- For the C code ----
+
+fn first_line(s: [u8]) -> str {
+    let n = 0u64
+    while n < s.len() && s[n] != 10u8 && s[n] != 0u8 { n += 1u64 }
+    std.text.from_utf8_lossy(s[0u64..n])
+}
+
+/// Whether the line names a game.
+@export("table_named")
+pub fn table_named(line: [u8]) -> bool { match begin(first_line(line), 0u32) { .Some(_) => true, .None => false } }
+
+/// A game to play, or 0 when the line names none. `table_end` gives it back.
+@export("table_begin")
+pub fn table_begin(line: [u8], now: u32) -> u64 { match begin(first_line(line), now) { .Some(t) => std.hot.box_new_shared<Table>(move t), .None => 0u64 } }
+
+/// How a game stands. `bare`: its board is there, and the pieces aren't yet.
+@repr(C) @derive(Copy)
+pub struct TableState { over: bool, calm: bool, found: bool, bare: bool }
+
+@export("table_state")
+pub fn table_state(table: u64) -> TableState { std.hot.with_box<Table, TableState>(table, |t| TableState { over: t.over, calm: t.calm, found: t.found, bare: t.bare }) }
+
+@export("table_rests")
+pub fn table_rests(table: u64, now: u32) { std.hot.with_box_mut<Table, ()>(table, |mut t| t.rests(now)) }
+
+@export("table_waits")
+pub fn table_waits(table: u64) { std.hot.with_box_mut<Table, ()>(table, |mut t| t.waits()) }
+
+/// `clock`: a C function that gives milliseconds. True when `m` has to be done now.
+@export("table_step")
+pub fn table_step(table: u64, pixels: [u8], wide: i32, high: i32, clock: u64, mut m: TableMove) -> bool {
+    provide { std.Unsafe, control.platform.CallsC, Time.FromC(clock) } {
+        match std.hot.with_box_mut<Table, Option<TableMove>>(table, |mut t| t.step(pixels, wide, high)) { .Some(it) => { m = it; true }, .None => false }
+    }
+}
+
+/// Forgets the game, and writes how it ended or why it stopped, with a zero behind it.
+@export("table_end")
+pub fn table_end(table: u64, mut says: [u8]) {
+    let t = std.hot.box_into_inner<Table>(table)
+    put(t.says, mut says)
+}
+
+/// As much of it as there is room for, and never half a letter.
+fn put(s: str, mut to: [u8]) {
+    if to.is_empty() { return }
+    let n = std.num.min(s.len(), to.len() - 1u64)
+    while n > 0u64 && n < s.len() && s.byte(n) & 0xc0u8 == 0x80u8 { n -= 1u64 }
+    for i in 0u64..n { to[i] = s.byte(i) }
+    to[n] = 0u8
+}

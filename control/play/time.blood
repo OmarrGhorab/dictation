@@ -1,0 +1,7 @@
+/// The clock that the players think by. C hands over a function of its own; tests bring one that says what they like.
+namespace control.play
+
+/// Milliseconds.
+pub service Time { fn now() -> u32; }
+
+pub layer Time.FromC(clock: u64): Time needs { control.platform.CallsC, std.Unsafe } { fn now() -> u32 { control.platform.CallsC.clock(clock) } }

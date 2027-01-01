@@ -1,0 +1,279 @@
+/// Listens to one sentence: sound goes in, and out come its words, whether they stand still, and whether the person is done.
+/// It knows nothing of threads or microphones. `native/ear.h` is what the C code sees of it.
+namespace dictation.ear
+
+const QUICK_STEP: u64 = RATE / 25      // how much sound a command gets at a time
+const QUIET: u64 = RATE * 4 / 5        // 0.8 s of quiet before it, or a short first word is lost
+// The model finishes phrases on its own: "scroll to" is "scroll down" for a moment. So while the person may still go on,
+// words only count once they paused and the model looked again, or once they stood unchanged for longer than that.
+const PAUSE: u64 = RATE * 2 / 25       // 80 ms
+const STOOD: u64 = RATE * 8 / 25       // 320 ms
+// Once it is quiet for a moment the model looks at all of it again and says whether the sentence is over. Asked again
+// when it stays quiet, because it gets surer.
+const ASK: u64 = RATE * 2 / 25         // 80 ms
+const ASK_AGAIN: u64 = RATE * 4 / 25   // 160 ms
+// They stopped once it is quiet this long: sooner the surer the model is.
+const CERTAIN: u64 = RATE * 3 / 25     // 120 ms
+const SURE: u64 = RATE * 4 / 25        // 160 ms
+const LIKELY: u64 = RATE * 8 / 25      // 320 ms
+const OPEN: u64 = RATE * 7 / 10        // 0.7 s
+const MORE: u64 = RATE                 // 1 s after "open the", where a word is missing
+const UNKNOWN: u64 = RATE * 2 / 5      // 0.4 s, for languages whose model can't say
+const NOTHING: u64 = RATE * 6 / 10     // no word in it, such as a door or a cough
+const NO_MORE: u64 = RATE * 5 / 2      // 2.5 s without a new word, for a room with music in it
+const RESTS: u64 = RATE * 3 / 10       // 0.3 s of voice, and then 0.3 s without: ChatGPT can begin with what there is
+const OTHER: u64 = RATE * 2 / 5        // 0.4 s without a voice, though it isn't quiet
+const FEW: u64 = RATE * 6 / 25         // 0.24 s after one of the few short words that say it all
+const BRIEF: u64 = RATE * 12 / 10      // a single short word is over in this time
+const FEW_MOST: u64 = 64               // so many short words at most
+
+/// What the app says about the words that stand still, as in dict.h.
+const IS_ENOUGH: u32 = 1
+const IS_MORE: u32 = 2
+
+pub struct Ear {
+    session: u64 = 0
+    settled: std.bytes.Bytes           // what the model wrote
+    open: std.bytes.Bytes              // and what of it may still change
+    command: bool = false              // it is for voice control, so it is quick and says when words stand still
+    fed: u64 = 0
+    words: std.bytes.Bytes
+    changed: u64 = 0                   // when the words changed last
+    voiced: u64 = 0                    // how much of it was voice
+    silent: u64 = 0                    // how long it is as good as silent
+    quiet: u64 = 0                     // how long nobody speaks
+    asked: u64 = 0                     // how long it was quiet when the model was asked last
+    loudest: f32 = -90.0
+    room: f32 = -90.0
+    ends: f32 = 0.0                    // how sure the model is that the sentence is over, or less than 0 where it can't say
+    told: bool = false
+    picked: bool = false
+    whole: u32 = 0                     // what the app says about the words, or 0
+    few: str = ""                      // short words that count as commands, one per line
+    why: str = ""                      // what went wrong when there is no session
+}
+
+fn Ear.none() -> Ear { .{ settled: std.bytes.Bytes.new(), open: std.bytes.Bytes.new(), words: std.bytes.Bytes.new() } }
+
+pub fn Ear.drop(mut e: Ear) needs { Model } {
+    if e.session != 0 { Model.close(e.session) }
+    e.session = 0
+}
+
+/// `few`: the model writes nothing for some short words, and is then asked which of these it was. `room`: how loud the room is, or -90
+/// when nobody measured it. Without a session nothing will be heard, and `why` may say what went wrong.
+pub fn Ear.begin(mut e: Ear, lang: Option<std.ffi.CStr>, names: Option<std.ffi.CStr>, move few: str, command: bool, room: f32) needs { Model } {
+    e.drop()
+    e = Ear.none()
+    e.command = command
+    e.room = room
+    e.few = few
+    e.session = Model.open(lang, names, mut e.why)
+    if e.session == 0 { return }
+    Model.quick(e.session, command)
+    if !command { return }
+    let quiet = [0.0f32; 640]
+    for _ in 0..QUIET / QUICK_STEP { let _ = Model.push(e.session, quiet) }
+}
+
+/// The person switched between writing and commands while they talk.
+pub fn Ear.quick(mut e: Ear, command: bool) needs { Model } {
+    if e.command == command { return }
+    e.command = command
+    if e.session != 0 { Model.quick(e.session, command) }
+}
+
+/// Whether the words that stand still are all there is to say.
+pub fn Ear.take_whole(mut e: Ear, whole: u32) { if e.told { e.whole = whole } }
+
+/// They said something and paused, though they may go on.
+pub fn Ear.rests(e: Ear) -> bool { e.voiced >= RESTS && e.quiet >= RESTS }
+
+/// The person is done, as far as one can hear.
+pub fn Ear.over(e: Ear) -> bool {
+    let stood = e.fed - e.changed
+    if e.whole == IS_ENOUGH { return e.quiet >= CERTAIN }
+    if e.whole == IS_MORE { return e.quiet >= MORE || stood >= NO_MORE }
+    if e.picked { return e.quiet >= FEW }
+    if !e.has_words() { return e.quiet >= NOTHING }
+    let wait = if e.ends < 0.0 { UNKNOWN } else if e.ends > 0.8 { CERTAIN } else if e.ends > 0.5 { SURE } else if e.ends > 0.35 { LIKELY } else { OPEN }
+    e.quiet >= wait || stood >= NO_MORE
+}
+
+/// `words` begins with a line, so that it isn't empty once something came.
+fn Ear.has_words(e: Ear) -> bool { e.words.len() >= 2 }
+
+fn Ear.one_word(e: Ear) -> bool {
+    let words = 0u64
+    let inside = false
+    for c in e.words.view_of() {
+        let gap = c == ' ' || c == '|'
+        if !gap && !inside { words += 1 }
+        inside = !gap
+    }
+    words < 2
+}
+
+/// Where a short word ends: at a space or a mark, also an Arabic one.
+fn first_word(words: [u8]) -> [u8] {
+    let marks = std.bytes.of_str(" .!?،؟")
+    let n = 0
+    while n < words.len() && !marks.contains(words[n]) { n += 1 }
+    words[0..n]
+}
+
+fn same_word(w: [u8], f: [u8]) -> bool {
+    if w.len() != f.len() { return false }
+    for i in 0..w.len() { if w[i] != f[i] && !(w[i] >= 'A' && w[i] <= 'Z' && w[i] + 32 == f[i]) { return false } }
+    true
+}
+
+/// Which of the few short commands was said, when there is little or nothing written down for a short sound.
+fn Ear.pick(mut e: Ear) needs { Model } {
+    let lines: Vec<str> = []
+    for l in e.few.split("\n") { lines.push(l.clone()) }
+    if e.words.len() > 1 {
+        let w = first_word(e.words.view_of()[1..e.words.len()])
+        if w.len() > 0 { for l in lines { if same_word(w, std.bytes.of_str(l)) { e.picked = true; return } } }
+    }
+    let p = [0.0f32; 65]
+    let n = Model.likely(e.session, e.few, mut p)
+    if n < 3 || n > 65 { return }
+    let none = p[n - 1]
+    let best = 0
+    for i in 1..n - 1 { if p[i] > p[best] { best = i } }
+    let next = -1.0e9f32
+    for i in 0..n - 1 { if i != best && p[i] > next { next = p[i] } }
+    // An odd sound fits all of them badly. One that fits far better than the others may fit less well itself.
+    let lead = p[best] - next
+    if p[best] < (if lead > 6.0 { -18.0f32 } else { -12.0f32 }) || lead < 2.0 || p[best] - none < -8.0 || best >= lines.len() { return }
+    e.settled.clear()
+    e.open.clear()
+    e.open.push_str(lines[best])
+    e.words.clear()
+    e.words.push_byte('|')
+    e.words.push_str(lines[best])
+    e.changed = e.fed
+    e.told = false
+    e.picked = true
+}
+
+/// Takes in what the model wrote, and notes when that is something else than before.
+fn Ear.read(mut e: Ear, events: str) {
+    let ends = -1.0f32 // only `ended` says that for commands
+    // Looking at a short word once more it sometimes finds nothing. It was a word all the same.
+    let had: Option<(std.bytes.Bytes, std.bytes.Bytes)> = if e.command && e.told && e.quiet > 0 { .Some((e.settled.clone(), e.open.clone())) } else { .None }
+    take_events(events, mut e.settled, mut e.open, mut ends)
+    if e.settled.is_empty() && e.open.is_empty() {
+        if had is .Some(was) { e.settled = was.0.clone(); e.open = was.1.clone() }
+    }
+    if !e.command { return }
+    // In a pause it puts dots behind a sentence that goes on.
+    while e.open.len() > 2 && e.open.view_of().ends_with(std.bytes.of_str("...")) { e.open.truncate(e.open.len() - 3) }
+    let all = std.bytes.Bytes.new()
+    all.push_byte('|')
+    all.push_bytes(e.settled.view_of())
+    if !e.settled.is_empty() && !e.open.is_empty() { all.push_byte(' ') }
+    all.push_bytes(e.open.view_of())
+    if all.view_of() == e.words.view_of() { return }
+    e.words = all
+    e.changed = e.fed
+    e.told = false
+    e.whole = 0
+}
+
+/// True once when a command's words stand still.
+pub fn Ear.push(mut e: Ear, pcm: [f32]) -> bool needs { Model } {
+    let n = pcm.len()
+    e.fed += n
+    if e.session == 0 || n == 0 { return false }
+    let db = decibels(power(pcm), n)
+    if db > e.loudest { e.loudest = db }
+    // In a quiet room the "s" of "lights" is heard, too, and that is 20 to 27 dB below the loudest sound.
+    let clear = e.room > -89.0 && e.room < e.loudest - 35.0
+    let quiet = db < e.loudest - (if clear { 27.0f32 } else { 20.0f32 }) || db < e.room + 6.0
+    e.silent = if quiet { e.silent + n } else { 0 }
+    e.read(Model.push(e.session, pcm))
+    // Where a fan or music plays it never gets as quiet as that. Another small model knows voices from other sounds.
+    let no_voice = Model.silent(e.session)
+    e.quiet = if no_voice > e.silent && (!clear || no_voice >= OTHER) { no_voice } else { e.silent }
+    if e.quiet == 0 { e.voiced += n; e.asked = 0; e.ends = 0.0 }
+    if !e.command { return false }
+    if e.voiced > 0 && e.quiet >= ASK && (e.asked == 0 || (e.quiet >= e.asked + ASK_AGAIN && e.ends <= 0.5 && e.ends >= 0.0)) {
+        e.asked = e.quiet
+        let ends = e.ends
+        let events = Model.ended(e.session, mut ends)
+        e.ends = ends
+        e.read(events)
+        if !e.few.is_empty() && e.voiced < BRIEF && e.one_word() && !e.picked { e.pick() }
+    }
+    let stood = e.fed - e.changed
+    let looked = e.asked > 0 || stood >= ASK_AGAIN
+    if e.told || !e.has_words() || !((e.quiet >= PAUSE && looked) || stood >= STOOD) { return false }
+    e.told = true
+    true
+}
+
+/// `settled` is then all of it.
+pub fn Ear.finish(mut e: Ear) needs { Model } {
+    if e.session != 0 && e.command && e.asked > 0 {
+        // A command was looked at in its last pause, and nothing came after it.
+        if !e.settled.is_empty() && !e.open.is_empty() { e.settled.push_byte(' ') }
+        e.settled.push_bytes(e.open.view_of())
+        e.open.clear()
+    } else if e.session != 0 {
+        let last = std.bytes.Bytes.new()
+        let ends = 0.0f32
+        take_events(Model.finish(e.session), mut e.settled, mut last, mut ends)
+        if e.settled.is_empty() { e.settled = last }
+    }
+    e.drop()
+    while !e.settled.is_empty() && (e.settled.byte(e.settled.len() - 1) == ' ' || e.settled.byte(e.settled.len() - 1) == '\n') { e.settled.truncate(e.settled.len() - 1) }
+}
+
+// ---- What C calls. See ear.h ----
+
+@repr(C) @derive(Copy, Eq)
+pub struct EarState { fed: u64, quiet: u64, open: bool, command: bool, words: bool, rests: bool, over: bool }
+
+@export("ear_new")
+pub fn ear_new() -> u64 { std.hot.box_new_shared<Ear>(Ear.none()) }
+
+@export("ear_begin")
+pub fn ear_begin(ear: u64, models: u64, lang: Option<std.ffi.CStr>, names: Option<std.ffi.CStr>, few: Option<std.ffi.CStr>, command: bool, room: f32, clock: u64) -> bool needs { Tinyasr } {
+    provide { Model.Tiny(models, clock) } { std.hot.with_box_mut<Ear, bool>(ear, |mut e| { e.begin(lang, names, said(few), command, room); e.session != 0 }) }
+}
+
+@export("ear_quick")
+pub fn ear_quick(ear: u64, command: bool) needs { Tinyasr } { provide { Model.Tiny(0, 0) } { std.hot.with_box_mut<Ear, ()>(ear, |mut e| e.quick(command)) } }
+
+@export("ear_push")
+pub fn ear_push(ear: u64, pcm: [f32]) -> bool needs { Tinyasr } { provide { Model.Tiny(0, 0) } { std.hot.with_box_mut<Ear, bool>(ear, |mut e| e.push(pcm)) } }
+
+@export("ear_whole")
+pub fn ear_whole(ear: u64, whole: u32) { std.hot.with_box_mut<Ear, ()>(ear, |mut e| e.take_whole(whole)) }
+
+@export("ear_finish")
+pub fn ear_finish(ear: u64) needs { Tinyasr } { provide { Model.Tiny(0, 0) } { std.hot.with_box_mut<Ear, ()>(ear, |mut e| e.finish()) } }
+
+@export("ear_drop")
+pub fn ear_drop(ear: u64) needs { Tinyasr } { provide { Model.Tiny(0, 0) } { std.hot.with_box_mut<Ear, ()>(ear, |mut e| e.drop()) } }
+
+@export("ear_free")
+pub fn ear_free(ear: u64) needs { Tinyasr } {
+    provide { Model.Tiny(0, 0) } { std.hot.with_box_mut<Ear, ()>(ear, |mut e| e.drop()) }
+    let _ = std.hot.box_into_inner<Ear>(ear)
+}
+
+@export("ear_state")
+pub fn ear_state(ear: u64) -> EarState {
+    std.hot.with_box<Ear, EarState>(ear, |e| .{ fed: e.fed, quiet: e.quiet, open: e.session != 0, command: e.command, words: e.has_words(), rests: e.rests(), over: e.over() })
+}
+
+/// How long a text is: 0 what was said, 1 what of it may still change, 2 why nothing will be heard. It is written when there is room for all of it.
+@export("ear_text")
+pub fn ear_text(ear: u64, which: u32, mut out: [u8]) -> u64 {
+    let t = std.hot.with_box<Ear, std.bytes.Bytes>(ear, |e| match which { 0 => e.settled.clone(), 1 => e.open.clone(), _ => { let b = std.bytes.Bytes.new(); b.push_str(e.why); b } })
+    if t.len() <= out.len() { for i in 0..t.len() { out[i] = t.byte(i) } }
+    t.len()
+}

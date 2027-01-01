@@ -18,7 +18,7 @@ const WORD: u64 = 300u64
 const QUIET: u64 = 320u64
 const ENOUGH: u64 = 120u64
 const MISSING: u64 = 1000u64
-/// Words stand still once nothing was said for this long, or once they stayed the same for that long (`app/platform/native/ear.c`).
+/// Words stand still once nothing was said for this long, or once they stayed the same for that long (`app/platform/ear/ear.blood`).
 const PAUSE: u64 = 80u64
 const STOOD: u64 = 320u64
 /// How long ChatGPT takes to write down what was said, counted from the pause after the last word. Measured on one PC for 2 s of talk.

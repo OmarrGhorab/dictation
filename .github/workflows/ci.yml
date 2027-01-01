@@ -68,7 +68,7 @@ jobs:
         with:
           node-version: 24
       # The same Blood commit as .github/actions/setup. The site needs none of the app's libraries.
-      - uses: anomalyco/blood/.github/actions/setup-blood@635fdfc3b31d20361847ba01d5da6d3fd8193937 # v0.0.27
+      - uses: anomalyco/blood/.github/actions/setup-blood@c28f09053cb2fdabfd3bd6ee6aa8222ad3614309 # v0.0.30
       - name: Install Clang, npm packages and a browser
         run: |
           sudo apt-get update -qq
@@ -141,6 +141,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/setup
       - shell: bash
         run: scripts/test-aim.sh
         env:

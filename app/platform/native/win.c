@@ -9,6 +9,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+struct dict_chord g_chords[DICT_KEYS];
+volatile uint32_t g_keys_on = 1;
+
 #define HIDDEN_CLASS L"DictationHidden"
 #define APP_TITLE L"Dictation"
 enum { TRAY_ID = 1, WM_TRAY = WM_APP + 1, WM_REOPEN = WM_APP + 2, WM_KEEP_KEYS = WM_APP + 3, WM_RECORD = WM_APP + 4 };

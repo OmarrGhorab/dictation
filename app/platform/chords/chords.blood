@@ -1,0 +1,67 @@
+/// What a key means for the app's shortcuts. The same on every system: win.c, mac.m and linux.c say which key moved, and dict.h
+/// has what they call. A shortcut is its place in the list, and -1 is none.
+namespace dictation.chords
+
+/// The modifiers it needs and the key that completes it, or 0 for none. A key on the right side can be a modifier of its own.
+@repr(C) @derive(Copy, Eq)
+pub struct Chord { mods: u32 = 0, key: u32 = 0 }
+
+// The same numbers as in dict.h.
+const CTRL: u32 = 1
+const ALT: u32 = 2
+const SHIFT: u32 = 4
+const META: u32 = 8
+const HOLD: i32 = 0
+const CANCEL: i32 = 4
+const COMMAND: i32 = 6
+
+fn at(all: [Chord], which: i32) -> Chord { if which < 0 || which.to_u64() >= all.len() { .{} } else { all[which.to_u64()] } }
+
+/// Shortcuts that are held down to talk. All the others do their work at once.
+@export("chords_talks")
+pub fn chords_talks(which: i32) -> bool { which == HOLD || which == COMMAND }
+
+/// The modifier that a key on the right side is, or 0.
+@export("chords_side")
+pub fn chords_side(key: u32) -> u32 { side(key) }
+fn side(key: u32) -> u32 { match key { 0xA3 => CTRL, 0xA5 => ALT, 0xA1 => SHIFT, 0x5C => META, _ => 0 } }
+
+/// Every modifier it needs, also one on the right.
+@export("chords_mods")
+pub fn chords_mods(all: [Chord], which: i32) -> u32 { let c = at(all, which); c.mods | side(c.key) }
+
+/// No other keys.
+@export("chords_is_mods")
+pub fn chords_is_mods(all: [Chord], which: i32) -> bool { let c = at(all, which); if c.key != 0 { side(c.key) != 0 } else { c.mods != 0 } }
+
+/// Ctrl alone, for one, whichever side. It is half of so many other things that a click or a key soon after it is never meant for this app.
+@export("chords_is_one_mod")
+pub fn chords_is_one_mod(all: [Chord], which: i32) -> bool { let c = at(all, which); c.key == 0 && c.mods.popcount() == 1 }
+
+/// Which one is completed by the modifier `mod` going down while `before` are held. `quiet` are the modifiers held to talk: they don't
+/// get in the way of Cancel. `right` is the key's number when it is the one on that side.
+@export("chords_by_mod")
+pub fn chords_by_mod(all: [Chord], before: u32, quiet: u32, mod: u32, right: u32) -> i32 {
+    let found = -1i32
+    for i in 0i32..all.len().to_i32() {
+        let c = at(all, i)
+        let held = if i == CANCEL { before & ~quiet } else { before }
+        if c.key != 0 && c.key == right && held == c.mods { return i } // the right one by itself is more than either of the two
+        if c.key == 0 && c.mods != 0 && held != c.mods && (held | mod) == c.mods { found = i }
+    }
+    found
+}
+
+/// Which one is completed by any other key.
+@export("chords_by_key")
+pub fn chords_by_key(all: [Chord], mods: u32, quiet: u32, key: u32) -> i32 {
+    for i in 0i32..all.len().to_i32() {
+        let c = at(all, i)
+        if c.key != 0 && c.key == key && c.mods == (if i == CANCEL { mods & ~quiet } else { mods }) { return i }
+    }
+    -1
+}
+
+/// It is no longer held. `left`: modifiers still down. `up`: the key let go.
+@export("chords_ends")
+pub fn chords_ends(all: [Chord], which: i32, left: u32, up: u32) -> bool { let c = at(all, which); if c.key != 0 { c.key == up } else { (left & c.mods) != c.mods } }

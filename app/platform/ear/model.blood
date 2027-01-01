@@ -1,0 +1,59 @@
+/// The speech model, as far as one sentence needs it. Tests bring one that says what they like.
+namespace dictation.ear
+
+/// `session` stands for one sentence. 0 is none.
+pub service Model {
+    /// `names`: words that are likely, such as people's names. `why`: what went wrong, when it returns 0.
+    fn open(lang: Option<std.ffi.CStr>, names: Option<std.ffi.CStr>, mut why: str) -> u64
+    fn close(session: u64)
+    fn quick(session: u64, on: bool)
+    /// What it has written by now, for this sound. So do `ended` and `finish`.
+    fn push(session: u64, pcm: [f32]) -> str
+    /// Looks at all of it again. `p`: how sure it is that the sentence is over, or less than 0 when it can't say.
+    fn ended(session: u64, mut p: f32) -> str
+    fn finish(session: u64) -> str
+    /// How much sound there was since it heard a voice.
+    fn silent(session: u64) -> u64
+    /// How well each phrase fits what was said, one per line, and last how well nothing at all does. Returns how many.
+    fn likely(session: u64, phrases: str, mut out: [f32]) -> u64
+}
+
+// vendor/include/tinyasr.h, and what scripts/tinyasr-commands.patch adds. Pointers are numbers here.
+pub extern service Tinyasr {
+    fn session_new(m: u64, lang: Option<std.ffi.CStr>, clock: u64, beam: u32, low_cpu: i32, mut err: [u8]) -> u64 = "tinyasr_session_new"
+    fn session_free(s: u64) = "tinyasr_session_free"
+    fn session_push(s: u64, pcm: [f32]) -> Option<std.ffi.CStr> = "tinyasr_session_push"
+    fn session_finish(s: u64) -> Option<std.ffi.CStr> = "tinyasr_session_finish"
+    fn session_set_context(s: u64, title: Option<std.ffi.CStr>, description: Option<std.ffi.CStr>, caption: Option<std.ffi.CStr>, score: f32) = "tinyasr_session_set_context"
+    fn session_quick(s: u64, on: i32) = "tinyasr_session_quick"
+    fn session_ended(s: u64, mut p: f32) -> Option<std.ffi.CStr> = "tinyasr_session_ended"
+    fn session_likely(s: u64, @ptr phrases: [u8], mut out: [f32]) -> u64 = "tinyasr_session_likely"
+    fn session_silent(s: u64) -> u64 = "tinyasr_session_silent"
+}
+
+fn said(s: Option<std.ffi.CStr>) -> str { 
+    let .Some(s) = s else { return "" }
+    s.to_str() ?? ""
+}
+
+pub layer Model.Tiny(models: u64, clock: u64): Model needs { Tinyasr } {
+    fn open(lang: Option<std.ffi.CStr>, names: Option<std.ffi.CStr>, mut why: str) -> u64 {
+        if models == 0 { return 0 }
+        let err = [0u8; 512]
+        let s = Tinyasr.session_new(models, lang, clock, 0, 0, mut err)
+        if s == 0 {
+            let n = 0u64
+            while n < 512 && err[n] != 0 { n += 1 }
+            why = std.text.from_utf8_lossy(err[0..n])
+        }
+        if s != 0 && names is .Some(_) { Tinyasr.session_set_context(s, names, .None, .None, 0.0) }
+        s
+    }
+    fn close(session: u64) { Tinyasr.session_free(session) }
+    fn quick(session: u64, on: bool) { Tinyasr.session_quick(session, if on { 1 } else { 0 }) }
+    fn push(session: u64, pcm: [f32]) -> str { said(Tinyasr.session_push(session, pcm)) }
+    fn ended(session: u64, mut p: f32) -> str { said(Tinyasr.session_ended(session, mut p)) }
+    fn finish(session: u64) -> str { said(Tinyasr.session_finish(session)) }
+    fn silent(session: u64) -> u64 { Tinyasr.session_silent(session) }
+    fn likely(session: u64, phrases: str, mut out: [f32]) -> u64 { Tinyasr.session_likely(session, std.bytes.of_str("${phrases}\0"), mut out) }
+}

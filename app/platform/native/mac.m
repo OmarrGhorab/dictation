@@ -11,6 +11,9 @@
 #include "mac.h"
 #include "unix.h"
 
+struct dict_chord g_chords[DICT_KEYS];
+volatile uint32_t g_keys_on = 1;
+
 #define APP_TITLE @"Dictation"
 enum { BUFFERS = 4 };
 
